@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Themes</string>
+
+<string name="system_themes_title">System Themes</string>
+    <string name="system_icons_title">System Icons</string>
+    <string name="no_theme_packages">No theme packages installed</string>
+    <string name="no_theme_packages_desc">Install theme packages to customize system icons and UI</string>
+    <string name="theme_applied">Applied</string>
+    <string name="theme_not_applied">Not applied</string>
+    <string name="create_theme">Create Theme</string>
+    <string name="theme_creator_title">Theme Creator</string>
+    <string name="theme_name">Theme name</string>
+    <string name="theme_name_hint">Give your theme a name to identify it later</string>
+    <string name="section_wifi_icons">Wi-Fi Icons</string>
+    <string name="section_signal_icons">Cellular Signal Icons</string>
+    <string name="wifi_icons_desc">Replace the 5 Wi-Fi signal strength indicators shown in the status bar</string>
+    <string name="signal_icons_desc">Replace the 5 cellular signal strength indicators shown in the status bar</string>
+    <string name="current_icons_label">CURRENT</string>
+    <string name="your_icons_label">YOUR REPLACEMENTS</string>
+    <string name="import_drawable">Import</string>
+    <string name="save_and_apply">Save &amp; Apply</string>
+    <string name="save_and_apply_count">Save &amp; Apply (%d icons)</string>
+    <string name="creator_guide_title">How to create a system icon theme</string>
+    <string name="creator_guide_body">Replace system status bar icons with your own. Import PNG or vector images (recommended 24\u00d724dp, transparent background, white foreground). The system will tint them to match your theme. You don\'t need to replace all icons \u2014 only the ones you import will be overridden.</string>
+    <string name="advanced_overrides">Advanced: Override any drawable</string>
+    <string name="advanced_overrides_desc">Search and replace any system drawable resource by name</string>
+    <string name="search_resource_name">Resource name</string>
+    <string name="search_resource_hint">e.g. ic_bluetooth, stat_sys_data, ic_qs_</string>
+    <string name="search_results_count">%d resources found</string>
+
+    <string name="featured">Featured</string>
+    <string name="installed">Installed</string>
+    <string name="themes">Themes</string>
+    <string name="search_themes">Search themes</string>
+    <string name="recent_searches">Recent searches</string>
+    <string name="no_recent_searches">No recent searches</string>
+    <string name="clear_all">Clear all</string>
+    <string name="no_results_found">No results found</string>
+
+    <string name="loading_themes">Loading themes\u2026</string>
+    <string name="failed_to_load_themes">Failed to load themes</string>
+    <string name="no_themes_found">No themes found</string>
+    <string name="no_themes_available">No themes available</string>
+    <string name="try_different_search">Try a different search term</string>
+    <string name="check_back_later">Check back later for new themes</string>
+    <string name="retry">Retry</string>
+
+    <string name="installed_components">Installed Components</string>
+    <string name="active_theme_components">Active Theme Components</string>
+    <string name="active_theme_components_desc">View all components currently applied to your system</string>
+    <string name="ui_style">UI Style</string>
+    <string name="icon_theme_components">Icon Theme Components</string>
+    <string name="no_icon_themes_installed">No Icon Themes Installed</string>
+    <string name="browse_for_icon_themes">Browse the theme store to install icon themes</string>
+    <string name="active">Active</string>
+
+    <string name="app_icon_packs">App Icon Packs</string>
+    <string name="themed_icons">Themed Icons</string>
+    <string name="themed_icons_desc">Monochrome icons that adapt to your wallpaper colors</string>
+    <string name="icon_style">Icon Style</string>
+    <string name="axicons">AxIcons</string>
+    <string name="neutral">Neutral</string>
+    <string name="aosp">AOSP</string>
+    <string name="accent">Accent</string>
+    <string name="default_system_icon_pack">Default system icon pack</string>
+
+    <string name="download">Download</string>
+    <string name="install">Install</string>
+    <string name="apply">Apply</string>
+    <string name="apply_changes">Apply Changes</string>
+    <string name="disable">Disable</string>
+    <string name="uninstall">Uninstall</string>
+    <string name="resume_installation">Resume Installation</string>
+    <string name="downloading">Downloading %s\u2026</string>
+    <string name="installing">Installing\u2026</string>
+    <string name="update_to">Update to v%s</string>
+    <string name="pending_changes">Pending changes</string>
+    <string name="components">Components</string>
+    <string name="tags">Tags</string>
+    <string name="error_prefix">Error: %s</string>
+    <string name="components_installed">%1$d of %2$d components installed</string>
+
+    <string name="back">Back</string>
+    <string name="search">Search</string>
+    <string name="refresh">Refresh</string>
+    <string name="remove">Remove</string>
+    <string name="clear">Clear</string>
+
+    <string name="default_ui_style">Default (Axion)</string>
+</resources>

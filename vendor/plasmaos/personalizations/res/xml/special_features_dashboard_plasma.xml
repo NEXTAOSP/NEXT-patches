@@ -1,0 +1,6 @@
+        <!-- PlasmaOS: P0/P1 customization entries -->
+        <Preference
+            android:key="plasma_udfps"
+            android:title="@string/plasma_udfps_title"
+            android:summary="@string/plasma_udfps_summary"
+            android:fragment="com.custom.settings.fragments.UdfpsCustomization" />

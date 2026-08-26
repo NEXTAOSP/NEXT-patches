@@ -1,0 +1,14 @@
+--- a/feature/adb_root.c
++++ b/feature/adb_root.c
+@@ -17,7 +17,10 @@
+ #include "feature.h"
+ #include "selinux/selinux.h"
+ 
+-DEFINE_STATIC_KEY_FALSE(ksu_adb_root);
++/* ArtistOS: default ADB root ON for recovery/debug without userdebug.
++ * Users can disable from Setup Wizard / Settings → System → Root.
++ */
++DEFINE_STATIC_KEY_TRUE(ksu_adb_root);
+ 
+ static const char LD_PRELOAD_KEY[] = "LD_PRELOAD";
+ static const char LD_PRELOAD_VALUE[] = "/system/lib64/libadbroot.so";

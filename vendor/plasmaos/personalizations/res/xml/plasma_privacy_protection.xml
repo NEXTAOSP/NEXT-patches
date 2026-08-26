@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Voltage-minimal privacy screen: only Plasma-owned strings -->
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/plasma_privacy_protection_title">
+
+    <SwitchPreferenceCompat
+        android:key="plasma_app_jump_prompt"
+        android:title="@string/plasma_app_jump_prompt_title"
+        android:summary="@string/plasma_app_jump_prompt_summary"
+        android:defaultValue="true" />
+
+    <PreferenceCategory
+        android:key="plasma_privacy_rom_hide_category"
+        android:title="@string/plasma_rom_hide_category_title">
+
+        <Preference
+            android:key="plasma_rom_hide_exclude"
+            android:title="@string/plasma_rom_hide_exclude_title"
+            android:summary="@string/plasma_rom_hide_exclude_summary"
+            android:fragment="com.custom.settings.fragments.RomHideExcludeSettings" />
+    </PreferenceCategory>
+
+</PreferenceScreen>

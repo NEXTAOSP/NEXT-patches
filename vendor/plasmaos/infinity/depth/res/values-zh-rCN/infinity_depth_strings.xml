@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="depth_wallpaper_generate_subject_title">生成景深壁纸主体图像</string>
+    <string name="depth_wallpaper_generate_subject_summary">在此处导入您的锁屏壁纸图像，以自动生成其抠图主体图像。\n从 /sdcard/InfinityResources 文件夹获取生成的主体图像，并导入下方以应用到您的锁屏</string>
+    <string name="dw_file_header_select_title">导入景深壁纸主体图像</string>
+    <string name="dw_file_header_select_summary">从存储中选择景深壁纸主体图像</string>
+    <string name="dw_wallpaper_enabled_title">景深壁纸</string>
+    <string name="dw_wallpaper_enabled_summary">启用受 iOS 启发的景深壁纸。需要一个主体图像</string>
+    <string name="dw_wallpaper_opacity_title">景深壁纸不透明度</string>
+    <string name="dw_footer_text">景深壁纸会在锁屏壁纸前叠加一层主体图像。可使用「生成」在 /sdcard/InfinityResources 创建抠图 PNG，再在下方导入。</string>
+</resources>

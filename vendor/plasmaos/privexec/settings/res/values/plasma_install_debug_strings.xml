@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- PlasmaOS privexec BEGIN -->
+    <string name="plasma_install_debug_title">Install and debugging</string>
+    <string name="plasma_install_debug_summary">Package authorizer, ADB root, and stealth pause list</string>
+    <string name="plasma_privexec_risk_title">Detection warning</string>
+    <string name="plasma_privexec_risk_summary">This device includes an install authorizer. If USB debugging or ADB root is on, some banking, payment, and game apps can flag the device as unsafe via the app list, Binder, or system properties. Settings spoofing does not hide getprop. An unlocked bootloader and unofficial ROM can also be detected. Add those apps below and choose to pause features when they open.</string>
+    <string name="plasma_adb_root_ok_title">Allow ADB root</string>
+    <string name="plasma_adb_root_ok_summary">After USB debugging is enabled and a computer is authorized, adb root may run adbd as uid 0. Unauthorized computers still get the USB debugging prompt. This does not make the build userdebug.</string>
+    <string name="plasma_privexec_add_app_title">Add app to pause list</string>
+    <string name="plasma_privexec_add_app_summary">When a listed app opens, you can pause the authorizer and USB debugging</string>
+    <string name="plasma_privexec_stealth_list_title">Pause list</string>
+    <string name="plasma_privexec_stealth_empty">No apps added</string>
+    <string name="plasma_privexec_mode_ask">Ask every time</string>
+    <string name="plasma_privexec_mode_pause">Always pause</string>
+    <string name="plasma_privexec_mode_keep">Always keep features on</string>
+    <string name="plasma_privexec_remove">Remove</string>
+    <string name="plasma_privexec_pause_dialog_title">Hide install/debug features?</string>
+    <string name="plasma_privexec_pause_dialog_message">%1$s is on the pause list. Temporarily turn off the install authorizer and USB debugging so fewer traces are visible? ADB on the computer will disconnect. Features restore when you leave the app.</string>
+    <string name="plasma_privexec_pause_yes">Pause to hide traces</string>
+    <string name="plasma_privexec_pause_no">Keep features on</string>
+    <!-- PlasmaOS privexec END -->
+</resources>

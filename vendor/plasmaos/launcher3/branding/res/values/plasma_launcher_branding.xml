@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PlasmaOS: PlasmaAOSP Launcher settings title (app_name patched in strings.xml) -->
+<resources>
+    <string name="plasma_launcher_settings_title" translatable="false">PlasmaAOSP Launcher</string>
+</resources>

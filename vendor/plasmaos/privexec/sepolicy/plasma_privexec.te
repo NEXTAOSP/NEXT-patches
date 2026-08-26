@@ -1,0 +1,9 @@
+# Allow init to run the starter script as shell (same as adb shell app_process).
+# File is copied into device sepolicy/private.
+
+allow shell system_file:file { read open execute execute_no_trans getattr map };
+allow shell system_file:dir { search read };
+allow shell system_ext_file:file { read open execute execute_no_trans getattr map };
+allow shell system_ext_file:dir { search read };
+allow shell zygote_exec:file { read open execute execute_no_trans getattr };
+allow shell app_data_file:dir search;

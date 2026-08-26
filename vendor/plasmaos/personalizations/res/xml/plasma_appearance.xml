@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 PlasmaOS
+     Licensed under the Apache License, Version 2.0
+-->
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:settings="http://schemas.android.com/apk/res/com.android.settings"
+    android:title="@string/plasma_appearance_title">
+
+    <PreferenceCategory android:title="@string/plasma_statusbar_category">
+        <com.voltage.support.preferences.SystemSettingSwitchPreference
+            android:key="plasma_sb_land_cutout_reserve"
+            android:title="@string/plasma_sb_land_cutout_reserve_title"
+            android:summary="@string/plasma_sb_land_cutout_reserve_summary"
+            android:defaultValue="false" />
+
+        <com.voltage.support.preferences.SystemSettingSeekBarPreference
+            android:key="plasma_privacy_dot_min_padding"
+            android:title="@string/plasma_privacy_dot_min_padding_title"
+            android:summary="@string/plasma_privacy_dot_min_padding_summary"
+            android:defaultValue="20"
+            android:max="40"
+            settings:min="0"
+            settings:units="dp" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/plasma_notification_category">
+        <com.voltage.support.preferences.SecureSettingSwitchPreference
+            android:key="plasma_notif_bubbles"
+            android:title="@string/plasma_notif_bubbles_title"
+            android:summary="@string/plasma_notif_bubbles_summary"
+            android:defaultValue="false" />
+    </PreferenceCategory>
+
+</PreferenceScreen>

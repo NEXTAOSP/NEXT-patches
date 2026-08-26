@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Voltage A17: keep cuttlefish/trusty/qemu-kernel for soong; drop heavy emulator only -->
+<manifest>
+    <remove-project name="platform/prebuilts/android-emulator" optional="true" />
+    <remove-project name="device/google/trout" optional="true" />
+    <remove-project name="platform/prebuilts/clang/host/darwin-x86" optional="true" />
+</manifest>

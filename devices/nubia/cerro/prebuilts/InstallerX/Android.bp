@@ -1,0 +1,8 @@
+android_app_import {
+    name: "InstallerXRevived",
+    apk: "InstallerX.apk",
+    certificate: "platform",
+    privileged: false,
+    dex_preopt: { enabled: false },
+    presigned: false,
+}

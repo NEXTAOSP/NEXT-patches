@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="system_animation_styles_entries">
+        <item>@string/default_system_animation_style</item>
+        <item>@string/pie_system_animation_style</item>
+        <item>@string/scale_system_animation_style</item>
+        <item>@string/slide_system_animation_style</item>
+        <item>@string/perf_system_animation_style</item>
+    </string-array>
+
+    <string-array name="system_animation_styles_values" translatable="false">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+    </string-array>
+
+    <string-array name="infinity_qs_style_entries">
+        <item>@string/infinity_qs_style_stock</item>
+        <item>@string/infinity_qs_style_infinity_x</item>
+        <item>@string/infinity_qs_style_hyperos</item>
+        <item>@string/infinity_qs_style_oxygenos</item>
+    </string-array>
+
+    <string-array name="infinity_qs_style_values" translatable="false">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+    </string-array>
+
+    <string-array name="qs_panel_style_entries" translatable="false">
+        <item>@string/qs_panel_style_card</item>
+        <item>@string/qs_panel_style_classic</item>
+    </string-array>
+
+    <string-array name="qs_panel_style_values" translatable="false">
+        <item>0</item>
+        <item>1</item>
+    </string-array>
+
+    <string-array name="qs_tile_animation_style_entries" translatable="false">
+        <item>@string/default_value</item>
+        <item>@string/qs_tile_animation_style_bounce</item>
+        <item>@string/qs_tile_animation_style_ripple</item>
+        <item>@string/qs_tile_animation_style_flip</item>
+        <item>@string/qs_tile_animation_style_fade</item>
+        <item>@string/qs_tile_animation_style_pulse</item>
+        <item>@string/qs_tile_animation_style_shake</item>
+        <item>@string/qs_tile_animation_style_wobble</item>
+    </string-array>
+
+    <string-array name="qs_tile_animation_style_values" translatable="false">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+        <item>5</item>
+        <item>6</item>
+        <item>7</item>
+    </string-array>
+
+    <string-array name="plasma_boot_animation_entries">
+        <item>@string/plasma_boot_animation_default</item>
+        <item>@string/plasma_boot_animation_evo_reveal</item>
+        <item>@string/plasma_boot_animation_aokp</item>
+        <item>@string/plasma_boot_animation_cm</item>
+        <item>@string/plasma_boot_animation_ctos</item>
+        <item>@string/plasma_boot_animation_cyberpunk</item>
+        <item>@string/plasma_boot_animation_du</item>
+        <item>@string/plasma_boot_animation_google</item>
+        <item>@string/plasma_boot_animation_google_monet</item>
+        <item>@string/plasma_boot_animation_pac</item>
+        <item>@string/plasma_boot_animation_rr</item>
+        <item>@string/plasma_boot_animation_slim</item>
+        <item>@string/plasma_boot_animation_valorant</item>
+        <item>@string/plasma_boot_animation_custom_entry</item>
+    </string-array>
+
+    <string-array name="plasma_boot_animation_values" translatable="false">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+        <item>5</item>
+        <item>6</item>
+        <item>7</item>
+        <item>8</item>
+        <item>9</item>
+        <item>10</item>
+        <item>11</item>
+        <item>12</item>
+        <item>13</item>
+    </string-array>
+
+    <string-array name="plasma_sound_preset_entries">
+        <item>@string/plasma_sound_preset_axion</item>
+        <item>@string/plasma_sound_preset_hydrogen</item>
+    </string-array>
+
+    <string-array name="plasma_sound_preset_values" translatable="false">
+        <item>axion</item>
+        <item>hydrogen</item>
+    </string-array>
+
+    <string-array name="plasma_udfps_icon_type_entries">
+        <item>@string/plasma_udfps_icon_type_prebuilt</item>
+        <item>@string/plasma_udfps_icon_type_custom</item>
+    </string-array>
+
+    <string-array name="plasma_udfps_icon_type_values" translatable="false">
+        <item>0</item>
+        <item>1</item>
+    </string-array>
+
+    <string-array name="rom_hide_exclude_hidden_apps" translatable="false">
+        <item>android</item>
+        <item>com.android.settings</item>
+        <item>com.android.systemui</item>
+        <item>com.android.shell</item>
+        <item>com.android.chrome</item>
+        <item>com.android.webview</item>
+        <item>com.google.android.webview</item>
+    </string-array>
+
+    <string-array name="plasma_powermenu_style_entries">
+        <item>@string/plasma_powermenu_style_default</item>
+        <item>@string/plasma_powermenu_style_cyberpunk</item>
+        <item>@string/plasma_powermenu_style_duoline</item>
+        <item>@string/plasma_powermenu_style_fluid</item>
+        <item>@string/plasma_powermenu_style_ios</item>
+        <item>@string/plasma_powermenu_style_layers</item>
+    </string-array>
+
+    <string-array name="plasma_powermenu_style_values" translatable="false">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+        <item>5</item>
+    </string-array>
+</resources>

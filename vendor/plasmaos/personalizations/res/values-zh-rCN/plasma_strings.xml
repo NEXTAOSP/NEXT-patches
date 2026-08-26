@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="custom_settings_title">PlasmaAOSP Plus!</string>
+    <string name="custom_settings_summary">隐私、外观、声音等</string>
+    <string name="plasma_privacy_protection_title">PlasmaAOSP 用户隐私保护功能</string>
+    <string name="plasma_privacy_protection_summary">PlasmaAOSP 隐私相关功能</string>
+    <string name="plasma_app_jump_prompt_title">应用跳转提示</string>
+    <string name="plasma_app_jump_prompt_summary">在一个应用打开另一个应用前进行确认</string>
+    <string name="plasma_appearance_title">外观</string>
+    <string name="plasma_appearance_summary">状态栏、系统动画与开机动画</string>
+    <string name="plasma_quicksettings_title">快速设置</string>
+    <string name="plasma_quicksettings_summary">磁贴、页脚与动画</string>
+    <string name="plasma_sound_preset_title">音效预设</string>
+    <string name="plasma_sound_preset_summary">默认铃声、通知音、闹钟与点击反馈音效</string>
+    <string name="plasma_sound_preset_category">系统音效</string>
+    <string name="plasma_sound_preset_axion">Axion（默认）</string>
+    <string name="plasma_sound_preset_oxygen">OxygenOS</string>
+    <string name="plasma_sound_preset_hydrogen">HydrogenOS</string>
+    <string name="plasma_qs_general_category">常规</string>
+    <string name="plasma_qs_footer_category">页脚</string>
+    <string name="plasma_qs_style_category">面板样式</string>
+    <string name="plasma_qs_layout_category">布局</string>
+
+    <string name="plasma_statusbar_category">状态栏</string>
+    <string name="plasma_sb_land_cutout_reserve_title">横屏状态栏摄像头占位</string>
+    <string name="plasma_sb_land_cutout_reserve_summary">横屏时在前置摄像头一侧为状态栏预留空隙（屏下摄像头默认关闭，关闭后与无挖孔机型一致）</string>
+    <string name="plasma_privacy_dot_min_padding_title">隐私指示器占位大小</string>
+    <string name="plasma_privacy_dot_min_padding_summary">状态栏为隐私圆点预留的边距（默认 20 dp，可调 0–40）</string>
+    <string name="plasma_land_notif_scrim_title">横屏通知卡片背景</string>
+    <string name="plasma_land_notif_scrim_summary">横屏下显示通知卡片后方的遮罩背景（默认关闭）</string>
+    <string name="plasma_notification_category">通知</string>
+    <string name="plasma_notif_bubbles_title">弹出通知以消息气泡打开</string>
+    <string name="plasma_notif_bubbles_summary">开启后，弹出的通知会以系统消息气泡显示；在通知栏完全展开通知后，展开箭头左侧也会出现气泡按钮</string>
+
+    <string name="infinity_qs_style_title">快速设置面板样式</string>
+    <string name="infinity_qs_style_stock">原生样式</string>
+    <string name="infinity_qs_style_infinity_x">Infinity X 样式</string>
+    <string name="infinity_qs_style_hyperos">HyperOS 样式</string>
+    <string name="infinity_qs_style_oxygenos">OxygenOS 样式</string>
+    <string name="qs_panel_style_title">磁贴样式</string>
+    <string name="qs_panel_style_card">卡片</string>
+    <string name="qs_panel_style_classic">经典</string>
+
+    <string name="plasma_systemui_restart_title">重启 System UI</string>
+    <string name="plasma_systemui_restart_message">是否立即应用此更改？System UI 将重启。</string>
+    <string name="plasma_systemui_restart_yes">重启</string>
+    <string name="plasma_systemui_restart_no">稍后</string>
+    <string name="plasma_systemui_restarting">正在重启 System UI…</string>
+
+    <string name="system_animation_style_title">系统动画样式</string>
+    <string name="default_system_animation_style">默认</string>
+    <string name="pie_system_animation_style">Android P</string>
+    <string name="scale_system_animation_style">缩放</string>
+    <string name="slide_system_animation_style">滑动</string>
+    <string name="perf_system_animation_style">MTK 平滑过渡</string>
+    <string name="system_animation_style_applied_hint">动画样式会在打开/关闭应用时生效，可在设置或桌面间切换对比效果。</string>
+
+    <string name="plasma_boot_animation_title">开机动画</string>
+    <string name="plasma_boot_animation_summary">选择设备启动时显示的开机动画</string>
+    <string name="plasma_boot_animation_style_title">开机动画样式</string>
+    <string name="plasma_boot_animation_custom_title">自定义开机动画</string>
+    <string name="plasma_boot_animation_custom_summary">从存储中选择 bootanimation.zip</string>
+    <string name="plasma_boot_animation_reboot_title">需要重启</string>
+    <string name="plasma_boot_animation_reboot_summary">更改将在下次重启后生效。调试：adb shell plasma-bootanim list</string>
+    <string name="plasma_boot_animation_applied">开机动画已保存，请重启后生效。</string>
+    <string name="plasma_boot_animation_apply_error">无法应用开机动画</string>
+    <string name="plasma_boot_animation_disabled">此版本未启用开机动画选择</string>
+    <string name="plasma_boot_animation_default">PlasmaAOSP 默认</string>
+    <string name="plasma_boot_animation_evo_reveal">Evolution 揭示</string>
+    <string name="plasma_boot_animation_aokp">AOKP</string>
+    <string name="plasma_boot_animation_cm">CyanogenMod</string>
+    <string name="plasma_boot_animation_ctos">crDroid</string>
+    <string name="plasma_boot_animation_cyberpunk">赛博朋克</string>
+    <string name="plasma_boot_animation_du">DU</string>
+    <string name="plasma_boot_animation_google">Google</string>
+    <string name="plasma_boot_animation_google_monet">Google（Monet）</string>
+    <string name="plasma_boot_animation_pac">PAC-ROM</string>
+    <string name="plasma_boot_animation_rr">Resurrection Remix</string>
+    <string name="plasma_boot_animation_slim">Slim</string>
+    <string name="plasma_boot_animation_valorant">Valorant</string>
+    <string name="plasma_boot_animation_custom_entry">自定义 zip</string>
+
+    <string name="qs_tile_alternate_color_title">备用磁贴颜色</string>
+    <string name="qs_tile_alternate_color_summary">为 QS 磁贴与通知使用备用表面色</string>
+    <string name="qs_single_tone_title">单色 QS</string>
+    <string name="qs_single_tone_summary">隐藏通知遮罩，统一 QS 外观</string>
+    <string name="dual_target_tile_style_title">双目标磁贴单色样式</string>
+    <string name="dual_target_tile_style_summary">Wi‑Fi、蓝牙等双目标磁贴使用完整着色</string>
+
+    <string name="qs_footer_datausage_title">显示流量用量</string>
+    <string name="qs_footer_datausage_summary">在 QS 页脚下方显示当日流量</string>
+    <string name="qs_footer_edit_icon_title">显示编辑按钮</string>
+    <string name="qs_footer_show_power_menu_title">显示电源菜单按钮</string>
+    <string name="qs_footer_settings_icon_title">显示设置按钮</string>
+
+    <string name="qs_tile_animation_style_title">磁贴动画</string>
+    <string name="qs_tile_animation_style_bounce">弹跳</string>
+    <string name="qs_tile_animation_style_ripple">涟漪</string>
+    <string name="qs_tile_animation_style_flip">翻转</string>
+    <string name="qs_tile_animation_style_fade">淡入淡出</string>
+    <string name="qs_tile_animation_style_pulse">脉冲</string>
+    <string name="qs_tile_animation_style_shake">抖动</string>
+    <string name="qs_tile_animation_style_wobble">摇摆</string>
+    <string name="default_value">默认</string>
+
+    <string name="plasma_udfps_title">指纹图标</string>
+    <string name="plasma_udfps_summary">自定义锁屏屏下指纹图标</string>
+    <string name="plasma_udfps_icon_type_title">图标来源</string>
+    <string name="plasma_udfps_icon_type_prebuilt">预置图标</string>
+    <string name="plasma_udfps_icon_type_custom">自定义图片</string>
+    <string name="plasma_udfps_icon_picker_title">选择图标</string>
+    <string name="plasma_udfps_icon_picker_summary">从内置图标包中选择</string>
+    <string name="plasma_udfps_custom_icon_select_title">选择自定义图片</string>
+    <string name="plasma_udfps_custom_icon_select_summary">从相册选择 PNG、JPG、GIF 或 WebP</string>
+    <string name="plasma_udfps_custom_icon_selected">已应用自定义图片</string>
+    <string name="plasma_udfps_custom_icon_success">自定义图标已保存</string>
+    <string name="plasma_udfps_custom_icon_error">无法应用自定义图标</string>
+    <string name="plasma_udfps_picker_error">未找到相册应用</string>
+    <string name="plasma_udfps_icon_aod_title">在息屏显示中使用</string>
+    <string name="plasma_udfps_icon_aod_summary">在 AOD 上显示自定义图标（需已选择预置或自定义图标）</string>
+    <string name="plasma_udfps_footer">更改会立即生效。若自定义图标显示空白，请先选择一款预置图标再切换为自定义图片。</string>
+
+    <string name="plasma_buttons_title">按键与手势</string>
+    <string name="plasma_buttons_summary">音量键、电源键与导航栏快捷操作（Singularity）</string>
+    <string name="plasma_buttons_open_lunaris_title">打开 Singularity 按键设置</string>
+    <string name="plasma_buttons_open_lunaris_summary">在 Singularity 中进行完整 Evolver 风格自定义</string>
+    <string name="plasma_buttons_category">常用快捷项</string>
+    <string name="plasma_buttons_hint_volume_title">音量键</string>
+    <string name="plasma_buttons_hint_volume_summary">唤醒设备、媒体控制、光标控制等</string>
+    <string name="plasma_buttons_hint_power_title">电源键</string>
+    <string name="plasma_buttons_hint_power_summary">手电筒、截图与电源菜单相关选项</string>
+    <string name="plasma_buttons_hint_nav_title">导航</string>
+    <string name="plasma_buttons_hint_nav_summary">导航栏样式、长按操作与手势选项</string>
+
+    <string name="plasma_rom_hide_category_title">ROM 检测屏蔽</string>
+    <string name="plasma_rom_hide_exclude_title">ROM 隐藏排除应用</string>
+    <string name="plasma_rom_hide_exclude_summary">勾选的应用将跳过 bionic ROM 隐藏 hook（例如带反作弊的游戏）。也可通过 adb 配置：settings put secure rom_hide_exclude_applist 包名1,包名2</string>
+
+    <!-- 系统软重置（保留用户应用） -->
+    <string name="plasma_system_soft_reset_title">系统软重置</string>
+    <string name="plasma_system_soft_reset_summary">脏刷后清理系统应用数据，保留用户应用</string>
+    <string name="plasma_system_soft_reset_what_title">会清除什么</string>
+    <string name="plasma_system_soft_reset_what_summary">所有系统应用的数据（设置、系统界面、电话、Play 服务、Wi‑Fi 配置、系统应用内账号等）。适合脏刷 ROM 后未清 /data 出现的玄学问题。</string>
+    <string name="plasma_system_soft_reset_keep_title">会保留什么</string>
+    <string name="plasma_system_soft_reset_keep_summary">用户自行安装的应用及其数据、相册等媒体（/data/media）、磁盘加密与锁屏密钥。之后可能需要重新登录账号、重新授权部分权限。</string>
+    <string name="plasma_system_soft_reset_start_title">开始软重置</string>
+    <string name="plasma_system_soft_reset_start_summary">需确认并验证锁屏；完成后自动重启</string>
+    <string name="plasma_system_soft_reset_confirm_title">清除系统应用数据？</string>
+    <string name="plasma_system_soft_reset_confirm_message">不会卸载你的应用，也不会整机恢复出厂。只会清除系统包的数据。Wi‑Fi 密码与 Google/系统账号可能丢失。是否继续？</string>
+    <string name="plasma_system_soft_reset_confirm_continue">继续</string>
+    <string name="plasma_system_soft_reset_credential_description">清除系统数据前请验证身份</string>
+    <string name="plasma_system_soft_reset_final_title">最后确认</string>
+    <string name="plasma_system_soft_reset_final_message">即将清除约 %d 个系统包的数据并重启。不会清除用户应用数据。</string>
+    <string name="plasma_system_soft_reset_execute">清除并重启</string>
+    <string name="plasma_system_soft_reset_progress_title">正在清除系统数据</string>
+    <string name="plasma_system_soft_reset_progress_preparing">准备中…</string>
+    <string name="plasma_system_soft_reset_done_toast">已清除 %1$d 个包（失败 %2$d）。正在重启…</string>
+    <string name="plasma_system_soft_reset_disabled_by_admin">设备管理策略已禁止此操作</string>
+</resources>

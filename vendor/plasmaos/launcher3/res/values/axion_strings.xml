@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_nav_handle_burn_in_title">Burn-in shift</string>
+    <string name="pref_nav_handle_burn_in_summary">Slowly move the gesture navigation handle to reduce OLED burn-in (off by default)</string>
+    <string name="pref_nav_handle_burn_in_interval_title">Shift interval</string>
+    <string name="pref_nav_handle_burn_in_interval_summary">Time between handle position shifts</string>
+    <string name="icon_theme_debug_category_title">Icon theme debug</string>
+    <string name="icon_theme_debug_category_summary">Troubleshoot themed icons after wallpaper / accent changes</string>
+    <string name="icon_theme_debug_verbose_title">Verbose logcat</string>
+    <string name="icon_theme_debug_verbose_summary">Tag PlasmaOS-IconTheme for adb logcat</string>
+    <string name="icon_theme_debug_status_title">Last refresh status</string>
+    <string name="icon_theme_debug_status_summary">Auto/manual refresh count and timestamps</string>
+    <string name="icon_theme_debug_dump_title">View diagnostics</string>
+    <string name="icon_theme_debug_dump_summary">Theme toggle, Monet colors, controller, workspace state</string>
+    <string name="icon_theme_debug_force_refresh_title">Force refresh icon colors</string>
+    <string name="icon_theme_debug_force_refresh_summary">Requires themed icons enabled; full wallpaper refresh path</string>
+    <string name="icon_theme_debug_force_refresh_ignore_title">Force refresh (ignore themed icons toggle)</string>
+    <string name="icon_theme_debug_force_refresh_ignore_summary">Rebuild controller and reload even if themed icons off</string>
+    <string name="icon_theme_debug_clear_cache_title">Clear icon cache</string>
+    <string name="icon_theme_debug_clear_cache_summary">Clear memory cache and reset IconDB (no workspace reload)</string>
+    <string name="icon_theme_debug_reload_title">Reload launcher model</string>
+    <string name="icon_theme_debug_reload_summary">forceReload only; does not recreate theme controller</string>
+    <string name="icon_theme_debug_verify_title">Run verifyIconState</string>
+    <string name="icon_theme_debug_verify_summary">Same path as overlay / preference change checks</string>
+    <string name="icon_theme_debug_overlay_title">Preview refresh overlay</string>
+    <string name="icon_theme_debug_overlay_summary">Show spinner overlay for ~3.5s</string>
+    <string name="icon_theme_debug_log_title">Dump to logcat</string>
+    <string name="icon_theme_debug_log_summary">Log diagnostics without a dialog</string>
+    <string name="icon_theme_debug_copy">Copy</string>
+    <string name="icon_theme_debug_refresh_toast">Icon color refresh triggered</string>
+    <string name="icon_theme_debug_clear_cache_toast">Icon cache cleared</string>
+    <string name="icon_theme_debug_reload_toast">Workspace reload requested</string>
+    <string name="icon_theme_debug_verify_toast">verifyIconState called</string>
+    <string name="icon_theme_debug_overlay_toast">Showing overlay preview</string>
+    <string name="icon_theme_debug_log_toast">Diagnostics written to logcat</string>
+    <string name="icon_theme_debug_copied_toast">Copied to clipboard</string>
+</resources>

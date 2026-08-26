@@ -1,0 +1,9 @@
+# ROM hide hook exclusion list (one package name per line).
+# Apps listed here will see the real system state — use for games whose
+# anti-cheat detects libc hooks, or apps that must read custom ROM paths.
+#
+# Examples (uncomment as needed):
+# com.tencent.tmgp.sgame
+# com.miHoYo.Yuanshen
+# com.hypergryph.arknights
+org.lineageos.updater

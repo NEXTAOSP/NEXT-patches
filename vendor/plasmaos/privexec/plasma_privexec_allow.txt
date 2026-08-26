@@ -1,0 +1,4 @@
+# Packages auto-granted privexec (InstallerX forks).
+com.rosan.installer.x.revived
+com.rosan.installer.x
+com.rosan.installer

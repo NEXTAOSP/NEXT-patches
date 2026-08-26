@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+    <remote name="github-local"
+            fetch="https://github.com"
+            revision="lineage-23.2" />
+
+    <!-- Nubia Z60 Ultra (cerro) + SM8650 common -->
+    <project path="device/nubia/cerro" name="nubia-sm8650-devs/android_device_nubia_cerro" remote="github-local" />
+    <project path="device/nubia/sm8650-common" name="nubia-sm8650-devs/android_device_nubia_sm8650-common" remote="github-local" />
+
+    <project path="kernel/nubia/sm8650" name="nubia-sm8650-devs/android_kernel_nubia_sm8650" remote="github-local" />
+    <project path="kernel/nubia/sm8650-devicetrees" name="nubia-sm8650-devs/android_kernel_nubia_sm8650-devicetrees" remote="github-local" />
+    <project path="kernel/nubia/sm8650-modules" name="nubia-sm8650-devs/android_kernel_nubia_sm8650-modules" remote="github-local" />
+
+    <project path="vendor/nubia/cerro" name="nubia-sm8650-devs/proprietary_vendor_nubia_cerro" remote="github-local" />
+    <project path="vendor/nubia/sm8650-common" name="nubia-sm8650-devs/proprietary_vendor_nubia_sm8650-common" remote="github-local" />
+</manifest>

@@ -1,0 +1,8 @@
+    <!-- PlasmaOS: Special Features (Settings > System) -->
+    <Preference
+        android:key="plasma_special_features"
+        android:title="@string/custom_settings_title"
+        android:summary="@string/custom_settings_summary"
+        android:icon="@drawable/ic_settings_gestures"
+        android:order="-248"
+        android:fragment="com.custom.settings.fragments.PlasmaOsFeaturesFragment" />

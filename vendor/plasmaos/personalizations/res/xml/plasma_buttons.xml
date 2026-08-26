@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <Preference
+        android:key="plasma_open_lunaris_buttons"
+        android:title="@string/plasma_buttons_open_lunaris_title"
+        android:summary="@string/plasma_buttons_open_lunaris_summary" />
+
+    <PreferenceCategory
+        android:title="@string/plasma_buttons_category">
+
+        <Preference
+            android:key="plasma_buttons_hint_volume"
+            android:title="@string/plasma_buttons_hint_volume_title"
+            android:summary="@string/plasma_buttons_hint_volume_summary"
+            android:selectable="false" />
+
+        <Preference
+            android:key="plasma_buttons_hint_power"
+            android:title="@string/plasma_buttons_hint_power_title"
+            android:summary="@string/plasma_buttons_hint_power_summary"
+            android:selectable="false" />
+
+        <Preference
+            android:key="plasma_buttons_hint_nav"
+            android:title="@string/plasma_buttons_hint_nav_title"
+            android:summary="@string/plasma_buttons_hint_nav_summary"
+            android:selectable="false" />
+    </PreferenceCategory>
+</PreferenceScreen>

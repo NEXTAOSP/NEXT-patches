@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 PlasmaOS — Voltage-minimal Quick Settings prefs
+     Licensed under the Apache License, Version 2.0
+-->
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:settings="http://schemas.android.com/apk/res/com.android.settings"
+    android:title="@string/plasma_quicksettings_title">
+
+    <PreferenceCategory android:title="@string/plasma_qs_layout_category">
+        <com.voltage.support.preferences.SecureSettingSwitchPreference
+            android:key="plasma_land_notif_scrim"
+            android:title="@string/plasma_land_notif_scrim_title"
+            android:summary="@string/plasma_land_notif_scrim_summary"
+            android:defaultValue="false" />
+    </PreferenceCategory>
+
+</PreferenceScreen>

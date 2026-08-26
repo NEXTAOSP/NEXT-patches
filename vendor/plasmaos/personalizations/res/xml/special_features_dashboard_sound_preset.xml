@@ -1,0 +1,5 @@
+        <Preference
+            android:key="plasma_sound_preset"
+            android:title="@string/plasma_sound_preset_title"
+            android:summary="@string/plasma_sound_preset_summary"
+            android:fragment="com.custom.settings.fragments.SoundPreset" />

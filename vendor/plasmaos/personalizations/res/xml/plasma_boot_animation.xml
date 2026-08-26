@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:settings="http://schemas.android.com/apk/res/com.android.settings"
+    android:title="@string/plasma_boot_animation_title">
+
+    <ListPreference
+        android:key="boot_animation_style"
+        android:title="@string/plasma_boot_animation_style_title"
+        android:summary="%s"
+        android:dialogTitle="@string/plasma_boot_animation_style_title"
+        android:entries="@array/plasma_boot_animation_entries"
+        android:entryValues="@array/plasma_boot_animation_values"
+        android:defaultValue="0" />
+
+    <Preference
+        android:key="boot_animation_custom"
+        android:title="@string/plasma_boot_animation_custom_title"
+        android:summary="@string/plasma_boot_animation_custom_summary" />
+
+    <Preference
+        android:key="boot_animation_reboot_hint"
+        android:title="@string/plasma_boot_animation_reboot_title"
+        android:summary="@string/plasma_boot_animation_reboot_summary"
+        android:selectable="false" />
+
+</PreferenceScreen>

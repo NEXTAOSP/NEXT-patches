@@ -1,0 +1,9 @@
+Extracted from NebulaAIOS 2.0.13 A16 on 2026-08-22T23:34:43+08:00
+Source archive: /mnt/data/ArtistAOSP/网络资源/努比亚Z60Ultra_9008线刷救砖包_NebulaAIOS2.0.13正式版_NX721J_安卓16_2026.7.14_未测试.7z
+Staging: /mnt/data/ArtistAOSP/vendor/plasmaos/device/cerro-opt/overlays/camera-a16/{vendor,system}
+Includes full camera proprietary-files set (CHI feature2, CAMERA_ICP, APK) +
+patchelf allocator-V1-ndk → V2-ndk (Lineage blob_fixup).
+Apply: CERRO_CAMERA_A16_BLOBS=1 bash scripts/apply-plasma-cerro-device-opt.sh
+  (YES_CAMERA_A16=0 skips the rsync; default is write)
+libtensorflowlite_gpu_jni stays a sm8650-common vendor module (soc_specific).
+Keep device-tree nubia-camera-patches (apktool) — extract tries to apply them.

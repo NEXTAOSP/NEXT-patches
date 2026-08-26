@@ -1,0 +1,44 @@
+# VoltageOS / AOSP checkout and build (never the truth source)
+/source/
+/source-voltage
+/source-lunaris/
+/source-ascp/
+/reference/
+/neo-reference/
+/.repo/
+/out/
+/source/out/
+
+# Nested checkouts
+**/.git/
+
+# Proprietary / huge local trees (fetch or keep private)
+/vendor/aviumui/
+/vendor/artistos/
+/vendor/plasmaos/device/cerro-opt/overlays/camera-a16/
+/vendor/plasmaos/backups/
+/vendor/plasmaos/sukisu/ReSukiSU/
+/vendor/plasmaos/sukisu/SukiSU-Ultra/
+/vendor/plasmaos/sukisu/prebuilt/keys/
+/vendor/plasmaos/launcher3/lunaris-tree/
+
+# Host-specific / secrets — do not publish
+/vendor/plasmaos/product/adb_keys
+**/*.pk8
+**/*.pem
+**/*.keystore
+keystore.properties
+.env
+.env.*
+
+# Large optional prebuilts (use fetch scripts)
+/devices/nubia/cerro/prebuilts/apps/Gboard/*.apk
+/devices/nubia/cerro/prebuilts/apps/AGC/*.apk
+
+# Caches and logs
+*.log
+__pycache__/
+*.pyc
+.gradle/
+local.properties
+/swapfile*

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+<string name="depth_wallpaper_category">纵深壁纸</string>
+
+<string name="footer_category">底部</string>
+
+<string name="general_category">常规</string>
+
+<string name="header_category">头部</string>
+
+<string name="media_player_category">媒体播放器</string>
+
+<string name="media_waveform_seekbar_summary">为媒体播放进度启用动画波形效果</string>
+
+<string name="media_waveform_seekbar_title">波形媒体进度条</string>
+
+<string name="qs_brightness_slider_style_summary">为亮度滑块启用极简样式</string>
+
+<string name="qs_brightness_slider_style_title">极简亮度滑块样式</string>
+
+<string name="qs_compact_media_player_mode_summary">为快速设置媒体播放器启用完全紧凑模式，隐藏进度条和播放器按钮</string>
+
+<string name="qs_compact_media_player_mode_title">超紧凑快速设置媒体播放器</string>
+
+<string name="qs_dual_tone_summary">切换到原生 AOSP 快速设置面板 Monet 颜色，而不是纯黑</string>
+
+<string name="qs_dual_tone_title">原生快速设置面板颜色</string>
+
+<string name="qs_header_clock_style_title">快速设置头部时钟样式</string>
+
+<string name="qs_header_style1">芯片</string>
+
+<string name="qs_header_style2">Oxygen 风格</string>
+
+<string name="qs_header_style3">模拟</string>
+
+<string name="qs_header_style4">简洁</string>
+
+<string name="qs_media_stock_summary">启用原生展开的快速设置媒体播放器\n注意：必须关闭上面的“超紧凑快速设置媒体播放器”开关才能启用此选项</string>
+
+<string name="qs_media_stock_title">原生快速设置媒体播放器</string>
+
+<string name="quick_settings_footer_category">锁屏</string>
+
+<string name="quicksettings_title">快速设置</string>
+
+<string name="split_qs_summary">将通知面板（左滑）与展开的快速设置面板（右滑）分离</string>
+
+<string name="split_qs_title">拆分快速设置面板布局</string>
+</resources>

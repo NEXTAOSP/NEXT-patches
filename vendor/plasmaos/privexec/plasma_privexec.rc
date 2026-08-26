@@ -1,0 +1,22 @@
+# PlasmaOS: shell-uid privexec (Shizuku protocol). No Wi-Fi / USB required.
+on post-fs-data
+    setprop persist.sys.privexec.pause 0
+
+on property:sys.boot_completed=1
+    start plasma_privexec
+
+on property:sys.user.0.ce_available=1
+    start plasma_privexec
+
+on property:persist.sys.privexec.pause=1
+    stop plasma_privexec
+
+on property:persist.sys.privexec.pause=0
+    start plasma_privexec
+
+service plasma_privexec /system/bin/sh /system_ext/bin/plasma_privexec.sh
+    class late_start
+    user shell
+    group shell inet
+    seclabel u:r:shell:s0
+    disabled

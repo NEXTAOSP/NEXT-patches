@@ -1,0 +1,4 @@
+# sysfs_fan is declared in packages/apps/NubiaParts/sepolicy/public/file.te (avoid duplicate with NubiaParts).
+
+# Trigger buttons
+type proc_touchkey, fs_type, proc_type;

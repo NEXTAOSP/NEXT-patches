@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PlasmaOS: stub resources required by Voltage Launcher3 sources -->
+<resources>
+    <string name="home_screen_files_file_icon_path_data" translatable="false">M6,2H14L20,8V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V4A2,2 0 0,1 6,2M13,3.5V9H18.5</string>
+    <string name="home_screen_files_folder_icon_path_data" translatable="false">M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z</string>
+    <integer name="home_screen_files_folder_icon_path_intrinsic_size">24</integer>
+    <dimen name="home_organizer_background_blur_radius">20dp</dimen>
+    <string name="fallback_search_package_name" translatable="false">com.google.android.googlequicksearchbox</string>
+    <bool name="reduce_workspace_blur_usage">false</bool>
+    <item name="widget_x_stiffness" type="dimen" format="float">1500</item>
+    <item name="widget_y_stiffness" type="dimen" format="float">1500</item>
+    <item name="widget_rect_scale_stiffness" type="dimen" format="float">1500</item>
+</resources>

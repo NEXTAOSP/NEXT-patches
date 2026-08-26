@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navbar_burn_in_protection_title">Gesture bar burn-in protection</string>
+    <string name="navbar_burn_in_protection_summary">Slowly shift the bottom gesture pill to reduce OLED burn-in (off by default)</string>
+    <string name="navbar_burn_in_interval_title">Shift interval</string>
+</resources>

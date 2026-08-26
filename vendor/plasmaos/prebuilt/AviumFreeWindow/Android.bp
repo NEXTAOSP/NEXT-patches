@@ -1,0 +1,20 @@
+android_app_import {
+    name: "AviumFreeWindow",
+    apk: "AviumFreeWindow.apk",
+    presigned: false,
+    preprocessed: false,
+    certificate: "platform",
+    dex_preopt: {
+        enabled: false,
+    },
+    system_ext_specific: true,
+    required: ["privapp-permissions-aviumwindow.xml"],
+}
+
+prebuilt_etc {
+    name: "privapp-permissions-aviumwindow.xml",
+    system_ext_specific: true,
+    sub_dir: "permissions",
+    src: "privapp-permissions-aviumwindow.xml",
+    filename_from_src: true,
+}

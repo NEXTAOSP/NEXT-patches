@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pulse_settings_title">设置</string>
+    <string name="pulse_settings_brand_subtitle">启动器设置</string>
+
+    <string name="settings_category_general">通用</string>
+    <string name="settings_category_general_summary">图标、通知圆点</string>
+    <string name="settings_category_home">主屏幕</string>
+    <string name="settings_category_home_summary">布局、标签、图标</string>
+    <string name="settings_category_drawer">应用抽屉</string>
+    <string name="settings_category_drawer_summary">布局、隐藏应用、图标</string>
+    <string name="settings_category_search">搜索</string>
+    <string name="settings_category_search_summary">主屏搜索栏、抽屉搜索提供方</string>
+    <string name="settings_category_gestures">手势</string>
+    <string name="settings_category_gestures_summary">点击与滑动</string>
+    <string name="settings_category_about">关于</string>
+    <string name="settings_category_about_summary">Pulse 启动器</string>
+    <string name="settings_category_behavior">行为</string>
+    <string name="settings_category_privacy">隐私</string>
+
+    <string name="settings_section_icons">图标</string>
+    <string name="settings_section_display">显示</string>
+    <string name="settings_section_layout">布局</string>
+    <string name="settings_section_labels">标签</string>
+    <string name="settings_section_style">样式</string>
+    <string name="settings_section_providers">提供方</string>
+    <string name="settings_section_search_bar">主屏搜索栏</string>
+
+    <string name="pref_themed_icons_global_title">启用主题图标</string>
+    <string name="pref_themed_icons_global_summary">在启动器中使用单色主题图标</string>
+    <string name="pref_themed_icons_drawer_title">主题图标</string>
+    <string name="pref_themed_icons_drawer_summary">在应用抽屉中应用主题图标</string>
+    <string name="pref_disable_wallpaper_zoom_title">禁用壁纸缩放</string>
+    <string name="pref_disable_wallpaper_zoom_summary">切换状态时不再缩放壁纸</string>
+    <string name="pref_all_apps_opacity_title">背景不透明度</string>
+    <string name="pref_all_apps_opacity_summary">调整应用抽屉背景透明度</string>
+    <string name="pref_all_apps_opacity_percent">%1$d%%</string>
+    <string name="drawer_layout_smart">智能</string>
+    <string name="drawer_layout_legacy">默认</string>
+    <string name="drawer_layout_beta_badge">测试版</string>
+    <string name="icon_size_slider_summary">相对于默认大小的缩放</string>
+    <string name="icon_size_home">主屏幕</string>
+    <string name="icon_size_drawer">应用抽屉</string>
+    <string name="pref_landscape_mode_title">横屏模式</string>
+    <string name="pref_landscape_mode_summary">主屏幕始终使用横屏布局</string>
+
+    <string name="all_apps_suggestions_title">应用建议</string>
+    <string name="all_apps_suggestions_summary">在抽屉顶部显示预测应用</string>
+    <string name="drawer_search_bar_position_title">搜索栏位置</string>
+    <string name="drawer_search_bar_position_bottom">底部</string>
+    <string name="drawer_search_bar_position_top">顶部</string>
+    <string name="drawer_search_clear">清除搜索</string>
+    <string name="drawer_no_apps_found">未找到应用</string>
+    <string name="pref_search_bar_provider_title">搜索提供方</string>
+    <string name="pref_search_bar_provider_none">无</string>
+    <string name="pref_search_bar_provider_unavailable">所选搜索提供方不可用</string>
+    <string name="pref_search_bar_settings_title">搜索栏设置</string>
+    <string name="pref_search_bar_settings_summary">配置所选搜索栏小部件</string>
+    <string name="pref_search_bar_settings_unavailable">未选择可配置的搜索栏提供方</string>
+    <string name="search_bar_settings_launch_failed">搜索栏设置不可用</string>
+
+    <string name="action_pin_to_top">置顶</string>
+    <string name="action_unpin">取消置顶</string>
+    <string name="action_add_to_folder">添加到文件夹</string>
+    <string name="action_remove_from_folder">从文件夹移除</string>
+    <string name="action_new_folder">新建文件夹</string>
+
+    <string name="pref_sleep_gesture_title">双击休眠</string>
+    <string name="pref_sleep_gesture_summary">在主屏幕空白处双击关闭屏幕</string>
+
+    <string name="settings_category_recents">最近任务</string>
+    <string name="settings_category_recents_summary">概览外观与操作</string>
+    <string name="pref_recents_appearance_category">外观</string>
+    <string name="pref_recents_overview_scrim_opacity_title">概览遮罩不透明度</string>
+    <string name="pref_recents_overview_scrim_opacity_summary">调整最近任务背景变暗程度</string>
+    <string name="pref_recents_overview_scrim_opacity_percent">%1$d%%</string>
+    <string name="pref_recents_buttons_category">操作按钮</string>
+    <string name="pref_recents_show_lock_title">锁定应用</string>
+    <string name="pref_recents_show_lock_summary">锁定当前任务以免被清除</string>
+    <string name="pref_recents_show_screenshot_title">截图</string>
+    <string name="pref_recents_show_screenshot_summary">截取当前任务画面</string>
+    <string name="pref_recents_show_select_text_title">选择文字</string>
+    <string name="pref_recents_show_select_text_summary">从当前任务中选择文字</string>
+    <string name="pref_recents_show_freeform_title">自由窗口</string>
+    <string name="pref_recents_show_freeform_summary">以自由窗口打开当前任务</string>
+    <string name="pref_recents_show_clear_all_title">全部清除</string>
+    <string name="pref_recents_show_clear_all_summary">清除所有最近任务</string>
+    <string name="pref_recents_show_memory_info_title">内存信息</string>
+    <string name="pref_recents_show_memory_info_summary">在概览中显示可用内存</string>
+    <string name="overview_memory_usage">可用 %1$s | %2$s</string>
+
+    <string name="pref_launcher_blur_category">启动器模糊</string>
+    <string name="pref_launcher_blur_title">启用启动器模糊</string>
+    <string name="pref_launcher_blur_summary">模糊启动器界面后的壁纸</string>
+    <string name="pref_launcher_blur_radius_title">模糊半径</string>
+    <string name="pref_launcher_blur_radius_summary">最大模糊强度</string>
+    <string name="pref_launcher_blur_radius_pixels">%1$d 像素</string>
+
+    <string name="pref_nav_handle_burn_in_category">导航条</string>
+    <string name="pref_nav_handle_burn_in_title">防烧屏偏移</string>
+    <string name="pref_nav_handle_burn_in_summary">缓慢移动底部手势小白条，减轻 OLED 烧屏（默认关闭）</string>
+    <string name="pref_nav_handle_burn_in_interval_title">偏移间隔</string>
+    <string name="pref_nav_handle_burn_in_interval_summary">小白条移动到新位置的时间间隔</string>
+    <string name="pref_nav_handle_burn_in_interval_seconds">%1$d 秒</string>
+
+    <string name="about_version">版本</string>
+    <string name="about_based_on">基于 Launcher3</string>
+    <string name="about_contributors">贡献者</string>
+    <string name="about_github">GitHub</string>
+    <string name="about_translate">翻译</string>
+    <string name="about_donate">捐赠</string>
+
+    <string name="icon_theme_debug_category_title">图标取色调试</string>
+    <string name="icon_theme_debug_category_summary">排查壁纸/主题色切换后图标不刷新的问题</string>
+    <string name="icon_theme_debug_verbose_title">详细日志 (logcat)</string>
+    <string name="icon_theme_debug_verbose_summary">标签 PlasmaOS-IconTheme，便于 adb logcat 过滤</string>
+    <string name="icon_theme_debug_status_title">最近刷新状态</string>
+    <string name="icon_theme_debug_status_summary">显示自动/手动刷新的次数与时间</string>
+    <string name="icon_theme_debug_dump_title">查看诊断信息</string>
+    <string name="icon_theme_debug_dump_summary">主题开关、Monet 色、控制器、桌面加载状态</string>
+    <string name="icon_theme_debug_force_refresh_title">强制刷新图标取色</string>
+    <string name="icon_theme_debug_force_refresh_summary">需已开启「主题图标」；等同壁纸变色触发的完整刷新</string>
+    <string name="icon_theme_debug_force_refresh_ignore_title">强制刷新（忽略主题图标开关）</string>
+    <string name="icon_theme_debug_force_refresh_ignore_summary">即使未开启主题图标也重建控制器并 reload</string>
+    <string name="icon_theme_debug_clear_cache_title">清空图标缓存</string>
+    <string name="icon_theme_debug_clear_cache_summary">清除内存缓存并重置 IconDB（不 reload 桌面）</string>
+    <string name="icon_theme_debug_reload_title">重新加载桌面模型</string>
+    <string name="icon_theme_debug_reload_summary">仅 forceReload，不重建主题控制器</string>
+    <string name="icon_theme_debug_verify_title">触发 verifyIconState</string>
+    <string name="icon_theme_debug_verify_summary">模拟 overlay/偏好变化时的校验路径</string>
+    <string name="icon_theme_debug_overlay_title">预览刷新遮罩</string>
+    <string name="icon_theme_debug_overlay_summary">显示「正在刷新图标取色中」转圈界面约 3.5 秒</string>
+    <string name="icon_theme_debug_log_title">写入 logcat</string>
+    <string name="icon_theme_debug_log_summary">将诊断信息输出到 logcat，不弹窗</string>
+    <string name="icon_theme_debug_copy">复制</string>
+    <string name="icon_theme_debug_refresh_toast">已触发图标取色刷新</string>
+    <string name="icon_theme_debug_clear_cache_toast">已清空图标缓存</string>
+    <string name="icon_theme_debug_reload_toast">已请求重新加载桌面</string>
+    <string name="icon_theme_debug_verify_toast">已调用 verifyIconState</string>
+    <string name="icon_theme_debug_overlay_toast">正在预览刷新遮罩</string>
+    <string name="icon_theme_debug_log_toast">诊断信息已写入 logcat</string>
+    <string name="icon_theme_debug_copied_toast">已复制到剪贴板</string>
+</resources>

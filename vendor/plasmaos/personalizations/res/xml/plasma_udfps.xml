@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:settings="http://schemas.android.com/apk/res/com.android.settings"
+    android:title="@string/plasma_udfps_title">
+
+    <ListPreference
+        android:key="udfps_icon_type"
+        android:title="@string/plasma_udfps_icon_type_title"
+        android:summary="%s"
+        android:entries="@array/plasma_udfps_icon_type_entries"
+        android:entryValues="@array/plasma_udfps_icon_type_values"
+        android:defaultValue="0" />
+
+    <SwitchPreference
+        android:key="udfps_icon_aod"
+        android:title="@string/plasma_udfps_icon_aod_title"
+        android:summary="@string/plasma_udfps_icon_aod_summary"
+        android:defaultValue="false" />
+
+    <Preference
+        android:key="udfps_icon_picker"
+        android:title="@string/plasma_udfps_icon_picker_title"
+        android:summary="@string/plasma_udfps_icon_picker_summary"
+        android:fragment="com.custom.settings.fragments.UdfpsIconPicker" />
+
+    <Preference
+        android:key="udfps_custom_icon_select"
+        android:title="@string/plasma_udfps_custom_icon_select_title"
+        android:summary="@string/plasma_udfps_custom_icon_select_summary" />
+
+    <com.android.settingslib.widget.FooterPreference
+        android:key="plasma_udfps_footer"
+        android:title="@string/plasma_udfps_footer"
+        android:selectable="false"
+        settings:searchable="false" />
+
+</PreferenceScreen>

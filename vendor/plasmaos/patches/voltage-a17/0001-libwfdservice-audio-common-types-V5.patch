@@ -1,0 +1,14 @@
+# Apply under source-voltage (or SOURCE_DIR) with:
+#   patch -p1 < this file
+# or sed-replace in apply script.
+#
+# Voltage A17: libaudioclient pulls android.media.audio.common.types-V5;
+# prebuilt libwfdservice still listed V4 → soong "multiple versions" error.
+--- a/vendor/nubia/sm8650-common/Android.bp
++++ b/vendor/nubia/sm8650-common/Android.bp
+@@ -1 +1 @@
+-                "android.media.audio.common.types-V4-cpp",
++                "android.media.audio.common.types-V5-cpp",
+
+# Also: check_elf_files: false on cc_prebuilt_library_shared libwfdservice
+# because proprietary .so still DT_NEEDED V4 while shared_libs use V5 for soong.

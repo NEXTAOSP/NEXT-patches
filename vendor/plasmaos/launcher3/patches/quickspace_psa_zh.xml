@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PlasmaOS Quickspace PSA zh -->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string-array name="quickspace_psa_midnight">
+        <item>时间不早了，是时候好好睡一觉了。</item>
+        <item>夜晚是机会的低语。</item>
+        <item>在夜的寂静里，找到内在力量。</item>
+        <item>拥抱黑暗，它握着梦想的钥匙。</item>
+        <item>世界睡了，你的潜力还醒着。</item>
+        <item>夜虽深，野心却不受时间限制。</item>
+        <item>保持好奇、保持清醒，让夜晚指引你。</item>
+        <item>鼓起勇气去追逐梦想。</item>
+        <item>伟大很少来自舒适区。</item>
+        <item>你有能力书写自己的命运。</item>
+        <item>快乐是一种选择，每天都要选。</item>
+        <item>生活是你亲手创造的，让它有意义。</item>
+        <item>保持专注、保持稳健、势不可挡。</item>
+        <item>你是自己故事的主角。</item>
+        <item>进步永远比完美更重要。</item>
+        <item>每天都是新开始，好好过。</item>
+        <item>做真实的自己，去感染别人。</item>
+        <item>你的态度，决定你的方向。</item>
+    </string-array>
+    <string-array name="quickspace_psa_random">
+        <item>感谢 Abysscentt！！</item>
+        <item>想知道我家猫叫什么吗？(:</item>
+        <item>我的 token 全烧光了！！！！</item>
+        <item>这个年代，不必死磕死板的学校教育——去见识真实世界吧！</item>
+        <item>爱无边界</item>
+        <item>继续探索，别停下脚步</item>
+        <item>改变世界，从自己开始</item>
+        <item>有好点子？去参加黑客松把它做出来！</item>
+        <item>在酷安和 B 站搜作者：爱玩电脑的小融融！</item>
+        <item>Technoblade never dies!!!!!</item>
+        <item>去玩 Minecraft 吧！</item>
+        <item>这就是艺术！</item>
+        <item>无知也是一种幸福</item>
+        <item>心安理得地佛系一下。</item>
+        <item>Flyme！！</item>
+        <item>点一下 PlasmaAOSP 版本号，有惊喜！</item>
+        <item>我家猫叫喵财！</item>
+        <item>又在刷更新了？你是懂生活的。</item>
+        <item>保持平和，保持务实。</item>
+        <item>rong 最爱沙盒游戏</item>
+        <item>嗨，最近怎么样？</item>
+        <item>欢迎来到真实世界！</item>
+        <item>你今天截了多少图？</item>
+        <item>用 PlasmaAOSP 打开美好</item>
+        <item>传播爱，而不是麻烦</item>
+        <item>AI 就是新时代的电</item>
+        <item>火不是我们点的！</item>
+        <item>来点好音乐吧！</item>
+        <item>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</item>
+        <item>rong 罩着你</item>
+        <item>记得独角兽的血脉</item>
+        <item>享受超长续航</item>
+        <item>从零开始，也不赖</item>
+        <item>我们爱你 3000 遍</item>
+        <item>资源管理器又崩了？试试 Linux！</item>
+        <item>今天做一件善良的事</item>
+        <item>这就是最好的 Pixel 体验，对吧？</item>
+        <item>没有幻觉，欢迎回到现实！</item>
+        <item>感谢你的支持</item>
+        <item>没有翻车节——只有完美！</item>
+        <item>编译机今天又在猛肝</item>
+        <item>编译机器人的精选之一</item>
+        <item>为你的偏执症带来理智</item>
+        <item>平静中崛起</item>
+        <item>体验不错，不是吗？</item>
+        <item>进化？据说是个神话。</item>
+        <item>你刷什么就是什么——别当土豆</item>
+        <item>你在想什么？</item>
+        <item>Expecto Patronum</item>
+        <item>Wubba Lubba Dub Dub（对存在的有效回应）</item>
+        <item>赢家赢家……？</item>
+        <item>rm -rf /</item>
+        <item>品客其实不算薯片……</item>
+        <item>记得看看设备电量！</item>
+        <item>看看邮件和消息。</item>
+        <item>有待办清单的话，检查一下。</item>
+        <item>你可以关掉一览信息，但何必呢？</item>
+        <item>喜欢我们？请我们吃个橘子！</item>
+        <item>史上最佳 ROM。</item>
+        <item>来 Telegram 或咱们 QQ 群打个招呼！</item>
+        <item>我们爱你 3000 遍</item>
+        <item>编译机今天又在猛肝这档事</item>
+    </string-array>
+</resources>

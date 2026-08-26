@@ -1,0 +1,5 @@
+# Ensure custom boot animation storage exists before bootanim starts.
+on post-fs-data
+    mkdir /data/misc/bootanim 0771 system system
+    mkdir /data/misc/bootanim/time 0771 system system
+    restorecon_recursive /data/misc/bootanim

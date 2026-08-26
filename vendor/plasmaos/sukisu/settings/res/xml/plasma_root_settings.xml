@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/plasma_root_settings_title">
+
+    <SwitchPreferenceCompat
+        android:key="plasma_root_enabled"
+        android:title="@string/plasma_root_master_title"
+        android:summary="@string/plasma_root_master_summary"
+        android:defaultValue="true" />
+
+    <SwitchPreferenceCompat
+        android:key="plasma_root_adb_root"
+        android:title="@string/plasma_root_adb_root_title"
+        android:summary="@string/plasma_root_adb_root_summary"
+        android:defaultValue="true" />
+
+    <Preference
+        android:key="plasma_root_open_manager"
+        android:title="@string/plasma_root_open_manager_title"
+        android:summary="@string/plasma_root_open_manager_summary" />
+
+</PreferenceScreen>

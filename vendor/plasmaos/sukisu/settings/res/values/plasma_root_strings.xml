@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- PlasmaOS root BEGIN -->
+    <string name="plasma_root_settings_title">Root</string>
+    <string name="plasma_root_settings_summary">Built-in root (ReSukiSU kernel): app grants and ADB root. Manager is not preinstalled.</string>
+    <string name="plasma_root_status_title">Status</string>
+    <string name="plasma_root_master_title">Root access</string>
+    <string name="plasma_root_master_summary">Master switch for built-in root (su_compat). Turning off blocks app root and ADB root until you reboot and turn it back on.</string>
+    <string name="plasma_root_master_reboot_title">Reboot required</string>
+    <string name="plasma_root_master_enable_reboot_message">Root will be fully enabled after reboot (app grants and ADB root follow your settings).</string>
+    <string name="plasma_root_master_disable_reboot_message">Root will be fully disabled after reboot (no app su, no ADB root).</string>
+    <string name="plasma_root_master_reboot_now">Reboot now</string>
+    <string name="plasma_root_policy_title">Design</string>
+    <string name="plasma_root_policy_summary">Not userdebug and no build-prop spoofing. Install the official ReSukiSU Manager from GitHub when needed; it is hidden from other apps after install.</string>
+    <string name="plasma_root_adb_root_title">ADB root</string>
+    <string name="plasma_root_adb_root_summary">Enable the ReSukiSU ADB-root service (libadbroot LD_PRELOAD for adbd). Default on.</string>
+    <string name="plasma_root_adb_root_enabled_toast">ADB root enabled; restarting adbd</string>
+    <string name="plasma_root_adb_root_disabled_toast">ADB root disabled; restarting adbd</string>
+    <string name="plasma_root_open_manager_title">Root manager</string>
+    <string name="plasma_root_open_manager_summary">Open the official ReSukiSU Manager or download it from GitHub.</string>
+    <string name="plasma_root_open_manager_summary_installed">Open the installed ReSukiSU Manager (hidden from other apps).</string>
+    <string name="plasma_root_open_manager_summary_download">ReSukiSU Manager is not installed. Tap to open the download page in your browser.</string>
+    <string name="plasma_root_manager_download_failed">Could not open the download page. Visit github.com/ReSukiSU/ReSukiSU/releases</string>
+    <string name="plasma_root_soft_reset_title">System soft reset</string>
+    <string name="plasma_root_soft_reset_summary">Clear system app data after a dirty flash; keep user apps</string>
+    <string name="plasma_root_soft_reset_hint">Open PlasmaAOSP Plus → System soft reset</string>
+    <string name="plasma_suw_adb_root_title">ADB root</string>
+    <string name="plasma_suw_adb_root_summary">Keep ADB root enabled so you can repair the device over USB if something breaks. You can change this later in Settings → System → Root.</string>
+    <string name="plasma_suw_adb_root_checkbox">Enable ADB root (recommended)</string>
+    <!-- PlasmaOS root END -->
+</resources>

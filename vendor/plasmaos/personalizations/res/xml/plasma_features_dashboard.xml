@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <Preference
+        android:key="plasma_privacy_protection"
+        android:title="@string/plasma_privacy_protection_title"
+        android:summary="@string/plasma_privacy_protection_summary"
+        android:fragment="com.custom.settings.fragments.PlasmaOsPrivacyProtectionFragment" />
+
+    <Preference
+        android:key="plasma_appearance"
+        android:title="@string/plasma_appearance_title"
+        android:summary="@string/plasma_appearance_summary"
+        android:fragment="com.custom.settings.fragments.Appearance" />
+
+    <Preference
+        android:key="plasma_quicksettings"
+        android:title="@string/plasma_quicksettings_title"
+        android:summary="@string/plasma_quicksettings_summary"
+        android:fragment="com.custom.settings.fragments.QuickSettings" />
+
+    <Preference
+        android:key="plasma_powermenu"
+        android:title="@string/plasma_powermenu_title"
+        android:summary="@string/plasma_powermenu_summary"
+        android:fragment="com.custom.settings.fragments.PlasmaOsPowerMenuSettingsFragment" />
+
+    <Preference
+        android:key="plasma_system_soft_reset"
+        android:title="@string/plasma_system_soft_reset_title"
+        android:summary="@string/plasma_system_soft_reset_summary"
+        android:fragment="com.custom.settings.fragments.PlasmaOsSystemSoftResetFragment" />
+
+</PreferenceScreen>

@@ -1,0 +1,25 @@
+android_app_import {
+    name: "MoonWidget",
+    apk: "MoonWidget.apk",
+    presigned: false,
+    preprocessed: false,
+    certificate: "platform",
+    dex_preopt: {
+        enabled: true,
+    },
+    system_ext_specific: true,
+    privileged: true,
+    required: ["privapp_whitelist_org.exthm.moonwidget"],
+    optional_uses_libs: [
+        "androidx.window.extensions",
+        "androidx.window.sidecar",
+    ],
+}
+
+prebuilt_etc {
+    name: "privapp_whitelist_org.exthm.moonwidget",
+    system_ext_specific: true,
+    sub_dir: "permissions",
+    src: "privapp_whitelist_org.exthm.moonwidget.xml",
+    filename_from_src: true,
+}

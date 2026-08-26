@@ -1,0 +1,154 @@
+    private boolean consumeAppJumpBypassTokenIfNeeded() {
+        final String bypassToken = mIntent.getStringExtra(EXTRA_APP_JUMP_BYPASS_TOKEN);
+        if (bypassToken == null) {
+            return false;
+        }
+        mIntent.removeExtra(EXTRA_APP_JUMP_BYPASS_TOKEN);
+        final AppJumpBlockPolicy policy = mService.getAppJumpBlockPolicyLocked();
+        if (policy != null && policy.isEnabled(mUserId)) {
+            return policy.consumeBypassToken(bypassToken);
+        }
+        // PlasmaOS: token present but policy off — still allow the relaunch.
+        return true;
+    }
+
+    private boolean interceptUserAppJumpIfNeeded() {
+        if (!shouldInterceptUserAppJump()) {
+            return false;
+        }
+        final AppJumpBlockPolicy policy = mService.getAppJumpBlockPolicyLocked();
+        if (policy == null || !policy.isEnabled(mUserId)) {
+            return false;
+        }
+
+        final String targetPackage = mAInfo.packageName;
+        if (targetPackage == null) {
+            return false;
+        }
+        final int pairMode = policy.getPairMode(mUserId, mCallingPackage, targetPackage);
+        final int effectiveMode = pairMode != ActivityTaskManager.APP_JUMP_PAIR_MODE_INHERIT
+                ? pairMode
+                : resolveAppJumpMode(
+                        policy.getSourceMode(mUserId, mCallingPackage),
+                        policy.getTargetMode(mUserId, targetPackage));
+        if (effectiveMode == ActivityTaskManager.APP_JUMP_SOURCE_MODE_ALLOW) {
+            return false;
+        }
+        if (effectiveMode == ActivityTaskManager.APP_JUMP_SOURCE_MODE_BLOCK) {
+            mAppJumpLaunchBlocked = true;
+            mAppJumpBlockedMessage = mServiceContext.getString(
+                    com.android.internal.R.string.app_jump_blocked_toast,
+                    loadAppLabel(mCallingPackage), loadAppLabel(targetPackage));
+            return true;
+        }
+
+        final IntentSender target = createAppJumpTargetIntentSender(policy);
+        mIntent = AppJumpPromptActivity.createConfirmIntent(mServiceContext, mUserId,
+                mCallingPackage, targetPackage, target);
+        mCallingPid = mRealCallingPid;
+        mCallingUid = mRealCallingUid;
+        mResolvedType = null;
+        mRInfo = mSupervisor.resolveIntent(mIntent, mResolvedType, mUserId, 0,
+                mRealCallingUid, mRealCallingPid);
+        mAInfo = mSupervisor.resolveActivity(mIntent, mRInfo, mStartFlags, null /* profilerInfo*/);
+        return true;
+    }
+
+    private CharSequence loadAppLabel(String packageName) {
+        final PackageManager packageManager = mServiceContext.getPackageManager();
+        try {
+            final ApplicationInfo appInfo = packageManager.getApplicationInfoAsUser(
+                    packageName, 0, mUserId);
+            return appInfo.loadSafeLabel(packageManager,
+                    PackageItemInfo.DEFAULT_MAX_LABEL_SIZE_PX,
+                    PackageItemInfo.SAFE_LABEL_FLAG_FIRST_LINE
+                            | PackageItemInfo.SAFE_LABEL_FLAG_TRIM);
+        } catch (PackageManager.NameNotFoundException e) {
+            return packageName;
+        }
+    }
+
+    private IntentSender createAppJumpTargetIntentSender(AppJumpBlockPolicy policy) {
+        final Intent forwardIntent = new Intent(mIntent);
+        forwardIntent.putExtra(EXTRA_APP_JUMP_BYPASS_TOKEN, policy.createBypassToken());
+        final int displayId = mPresumableLaunchDisplayArea != null
+                ? mPresumableLaunchDisplayArea.getDisplayId()
+                : Display.INVALID_DISPLAY;
+        return createIntentSenderForIntent(forwardIntent, mCallingUid,
+                FLAG_CANCEL_CURRENT | FLAG_ONE_SHOT | FLAG_IMMUTABLE, displayId);
+    }
+
+    private static int resolveAppJumpMode(int sourceMode, int targetMode) {
+        if (sourceMode == ActivityTaskManager.APP_JUMP_SOURCE_MODE_BLOCK
+                || targetMode == ActivityTaskManager.APP_JUMP_SOURCE_MODE_BLOCK) {
+            return ActivityTaskManager.APP_JUMP_SOURCE_MODE_BLOCK;
+        }
+        if (sourceMode == ActivityTaskManager.APP_JUMP_SOURCE_MODE_ALLOW
+                || targetMode == ActivityTaskManager.APP_JUMP_SOURCE_MODE_ALLOW) {
+            return ActivityTaskManager.APP_JUMP_SOURCE_MODE_ALLOW;
+        }
+        return ActivityTaskManager.APP_JUMP_SOURCE_MODE_ASK;
+    }
+
+    private boolean shouldInterceptUserAppJump() {
+        if (mCallingPackage == null || mAInfo == null || mAInfo.applicationInfo == null) {
+            return false;
+        }
+        // Result-returning launches must preserve the original caller identity so the target can
+        // deliver results and URI grants back to the requesting app.
+        if (mIsResultExpected) {
+            return false;
+        }
+        if (mCallingPackage.equals(mAInfo.packageName)) {
+            return false;
+        }
+        if (!Process.isApplicationUid(mRealCallingUid)) {
+            return false;
+        }
+        if (isAllowedSystemMediatorTarget(mAInfo)) {
+            return false;
+        }
+        if (LAUNCHER3_PACKAGE_NAME.equals(mCallingPackage)) {
+            return false;
+        }
+
+        final PackageManagerInternal pmi = mService.getPackageManagerInternalLocked();
+        if (pmi == null) {
+            return false;
+        }
+        final ApplicationInfo callingAppInfo = pmi.getApplicationInfo(mCallingPackage,
+                0 /* flags */, Process.SYSTEM_UID, mUserId);
+        return isUserApp(callingAppInfo);
+    }
+
+    static boolean isAllowedSystemMediatorTarget(ActivityInfo activityInfo) {
+        final String packageName = activityInfo.packageName;
+        final String className = activityInfo.name;
+        if (packageName == null || className == null) {
+            return false;
+        }
+        if (INTENT_RESOLVER_PACKAGE_NAME.equals(packageName)) {
+            return true;
+        }
+        if (PERMISSION_CONTROLLER_PACKAGE_NAME.equals(packageName)) {
+            return true;
+        }
+        if (VPN_DIALOGS_PACKAGE_NAME.equals(packageName)) {
+            return true;
+        }
+        if (MEDIA_PROVIDER_PACKAGE_NAME.equals(packageName)
+                && className.startsWith(PHOTO_PICKER_CLASS_PREFIX)) {
+            return true;
+        }
+        return (DOCUMENTS_UI_PACKAGE_NAME.equals(packageName)
+                || GOOGLE_DOCUMENTS_UI_PACKAGE_NAME.equals(packageName))
+                && className.startsWith(DOCUMENTS_UI_PICKER_CLASS_PREFIX);
+    }
+
+    private static boolean isUserApp(@Nullable ApplicationInfo appInfo) {
+        if (appInfo == null) {
+            return false;
+        }
+        return (appInfo.flags & ApplicationInfo.FLAG_SYSTEM) == 0
+                && (appInfo.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0;
+    }
