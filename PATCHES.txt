@@ -1,0 +1,27 @@
+AuroraAOSP patches index
+========================
+
+1. cerro local manifest (ASCP sixteen-qpr2 + device trees)
+   .repo/local_manifests/cerro.xml
+
+2. 构建 / 初始化脚本
+   scripts/init-source.sh              # ASCP 主线
+   scripts/sync-ascp-upstream.sh
+   scripts/sync-lunaris-upstream.sh    # 参考树 source-lunaris/
+   scripts/clone-uwuaosp.sh
+   scripts/apply-cerro-lunaris-build.sh
+   scripts/apply-all.sh
+   scripts/build-cerro.sh
+
+3. AuroraAOSP cerro 产品定义
+   devices/nubia/cerro/artist_cerro.mk
+   devices/nubia/cerro/AndroidProducts.mk
+
+4. 隐私指示器占位 20dp -> 8dp
+   patches/0001-systemui-privacy-indicator-placeholder-8dp.patch
+
+5. Iconify 系统 RRO (MVP)
+   vendor/auroraos/iconify/
+
+6. uwuAOSP Plus 同步清单
+   vendor/auroraos/uwuaosp/sync-dirs.list

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# 从 InfinityX_cerro_src 同步 SystemUI QS / 亮度 / 音量等到 vendor/plasmaos/systemui
+# 从 InfinityX_cerro_src 同步 SystemUI QS / 亮度 / 音量等到 vendor/auroraos/systemui
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE_DIR="${SOURCE_DIR:-$ROOT/source}"
 INFINITYX_SRC="${INFINITYX_SRC:-/home/rong/InfinityX_cerro_src}"
-VENDOR_SYSUI="$ROOT/vendor/plasmaos/systemui"
+VENDOR_SYSUI="$ROOT/vendor/auroraos/systemui"
 IX_SYSUI="$INFINITYX_SRC/frameworks/base/packages/SystemUI"
 VENDOR_REL="$VENDOR_SYSUI/frameworks/base/packages/SystemUI"
 
 if [[ ! -d "$IX_SYSUI/src" ]]; then
   if [[ -d "$VENDOR_REL/src/com/android/systemui/qs/panels" ]]; then
-    echo "[sync-infinityx-sysui] 跳过: InfinityX 源不可用，使用已有 vendor/plasmaos/systemui"
+    echo "[sync-infinityx-sysui] 跳过: InfinityX 源不可用，使用已有 vendor/auroraos/systemui"
     exit 0
   fi
   echo "[sync-infinityx-sysui] 错误: 未找到 $IX_SYSUI" >&2
@@ -70,7 +70,7 @@ for rel in "${SYNC_FILES[@]}"; do
   echo "[sync-infinityx-sysui] -> vendor .../${rel}"
 done
 
-# PlasmaOS 保留：UDFPS 定制
+# AuroraOS 保留：UDFPS 定制
 for keep in \
   src/com/android/systemui/biometrics/UdfpsFpIconDrawable.kt \
   ; do
@@ -85,8 +85,8 @@ OBSOLETE=(
   src/com/android/systemui/quicklook/ui
   src/com/android/systemui/stylus/ui
   src/com/android/systemui/smartspace/ui
-  src/com/android/systemui/qs/panels/ui/compose/infinitegrid/PlasmaOsQsCompositionLocals.kt
-  src/com/android/systemui/qs/panels/ui/compose/infinitegrid/PlasmaOsTileColors.kt
+  src/com/android/systemui/qs/panels/ui/compose/infinitegrid/AuroraOsQsCompositionLocals.kt
+  src/com/android/systemui/qs/panels/ui/compose/infinitegrid/AuroraOsTileColors.kt
   src/com/android/systemui/qs/panels/ui/compose/infinitegrid/AxTileStyle.kt
   src/com/android/systemui/qs/panels/ui/compose/infinitegrid/InfinityQsStyleHelper.kt
   src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt.infinityx

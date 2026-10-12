@@ -17,8 +17,8 @@
 
 | 路径 | 说明 |
 |------|------|
-| `vendor/plasmaos/device/cerro-opt/configs/camera-init/` | `init.cerro.camera.sh` + `.rc` |
-| `vendor/plasmaos/device/cerro-opt/sepolicy/private/platform_app_36.te` | **system_ext private** 侧 `get_prop` + transfer HAL |
+| `vendor/auroraos/device/cerro-opt/configs/camera-init/` | `init.cerro.camera.sh` + `.rc` |
+| `vendor/auroraos/device/cerro-opt/sepolicy/private/platform_app_36.te` | **system_ext private** 侧 `get_prop` + transfer HAL |
 | `patch_cerro_camera_bootstrap.py` | 写入 `device/nubia/cerro` + `sm8650-common/sepolicy/private` |
 
 ## 验证

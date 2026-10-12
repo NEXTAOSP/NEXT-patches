@@ -1,0 +1,5 @@
+=== /proc/self/maps keyword hits (shell) ===
+NONE
+
+=== /proc/1/maps keyword hits ===
+NONE_OR_DENIED

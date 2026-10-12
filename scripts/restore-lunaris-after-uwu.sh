@@ -78,8 +78,8 @@ python3 - <<'PY'
 import re
 from pathlib import Path
 
-marker = "# PlasmaOS: uwuAOSP Plus"
-root = Path("/home/rong/PlasmaAOSP/source")
+marker = "# AuroraOS: uwuAOSP Plus"
+root = Path("/home/rong/AuroraAOSP/source")
 for rel in ("vendor/extras/config.mk", "vendor/addons/config.mk"):
     path = root / rel
     if not path.exists():
@@ -151,13 +151,13 @@ PY
 
 # 撤销 uwu sepolicy workaround（若曾写入）
 LINEAGE_SS="$SOURCE_DIR/device/lineage/sepolicy/common/private/system_server.te"
-if [[ -f "$LINEAGE_SS" ]] && grep -q "PlasmaOS: uwu sepolicy neverallow workaround" "$LINEAGE_SS"; then
+if [[ -f "$LINEAGE_SS" ]] && grep -q "AuroraOS: uwu sepolicy neverallow workaround" "$LINEAGE_SS"; then
   sed -i \
-    -e 's/^# PlasmaOS: uwu sepolicy neverallow workaround$//' \
+    -e 's/^# AuroraOS: uwu sepolicy neverallow workaround$//' \
     -e 's/^# allow system_server vndbinder_device:chr_file write;$/allow system_server vndbinder_device:chr_file write;/' \
     -e 's/^# set_prop(system_server, bootloader_prop)$/set_prop(system_server, bootloader_prop)/' \
     "$LINEAGE_SS"
   echo "[restore-lunaris] 已恢复 system_server.te sepolicy 行"
 fi
 
-echo "[restore-lunaris] 完成。请运行: bash scripts/apply-plasma-appjump.sh && bash scripts/apply-all.sh"
+echo "[restore-lunaris] 完成。请运行: bash scripts/apply-aurora-appjump.sh && bash scripts/apply-all.sh"

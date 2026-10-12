@@ -4,7 +4,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE_DIR="${SOURCE_DIR:-$ROOT/source}"
-PLASMAOS="$ROOT/vendor/plasmaos"
+AURORAOS="$ROOT/vendor/auroraos"
 SETTINGS="$SOURCE_DIR/packages/apps/Settings"
 
 if [[ ! -d "$SETTINGS" ]]; then
@@ -12,9 +12,9 @@ if [[ ! -d "$SETTINGS" ]]; then
   exit 0
 fi
 
-RECEIVER_SRC="$PLASMAOS/personalizations/src/com/custom/settings/PlasmaOsInputMethodReceiver.java"
-MANIFEST_SNIP="$PLASMAOS/personalizations/patches/AndroidManifest_input_method.snippet"
-RECEIVER_LEGACY="$SETTINGS/src/com/custom/settings/PlasmaOsInputMethodReceiver.java"
+RECEIVER_SRC="$AURORAOS/personalizations/src/com/custom/settings/AuroraOsInputMethodReceiver.java"
+MANIFEST_SNIP="$AURORAOS/personalizations/patches/AndroidManifest_input_method.snippet"
+RECEIVER_LEGACY="$SETTINGS/src/com/custom/settings/AuroraOsInputMethodReceiver.java"
 
 if [[ ! -f "$RECEIVER_SRC" ]]; then
   echo "[cerro-gboard-default] 错误: 缺少 $RECEIVER_SRC" >&2
@@ -22,7 +22,7 @@ if [[ ! -f "$RECEIVER_SRC" ]]; then
 fi
 
 rm -f "$RECEIVER_LEGACY"
-echo "[cerro-gboard-default] 使用 Personalizations 内 PlasmaOsInputMethodReceiver"
+echo "[cerro-gboard-default] 使用 Personalizations 内 AuroraOsInputMethodReceiver"
 
 python3 - "$SETTINGS/AndroidManifest.xml" "$MANIFEST_SNIP" <<'PY'
 import re
@@ -32,11 +32,11 @@ from pathlib import Path
 manifest = Path(sys.argv[1])
 snippet = Path(sys.argv[2]).read_text(encoding="utf-8")
 text = manifest.read_text(encoding="utf-8")
-marker = "com.custom.settings.PlasmaOsInputMethodReceiver"
+marker = "com.custom.settings.AuroraOsInputMethodReceiver"
 if marker in text:
     pattern = (
         r'        <receiver\n'
-        r'            android:name="com\.custom\.settings\.PlasmaOsInputMethodReceiver"[\s\S]*?'
+        r'            android:name="com\.custom\.settings\.AuroraOsInputMethodReceiver"[\s\S]*?'
         r'        </receiver>\n'
     )
     if re.search(pattern, text):

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 AuroraOS
+     Licensed under the Apache License, Version 2.0
+-->
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:settings="http://schemas.android.com/apk/res/com.android.settings"
+    android:title="@string/aurora_appearance_title">
+
+    <PreferenceCategory android:title="@string/aurora_statusbar_category">
+        <com.voltage.support.preferences.SystemSettingSwitchPreference
+            android:key="aurora_sb_land_cutout_reserve"
+            android:title="@string/aurora_sb_land_cutout_reserve_title"
+            android:summary="@string/aurora_sb_land_cutout_reserve_summary"
+            android:defaultValue="false" />
+
+        <com.voltage.support.preferences.SystemSettingSeekBarPreference
+            android:key="aurora_privacy_dot_min_padding"
+            android:title="@string/aurora_privacy_dot_min_padding_title"
+            android:summary="@string/aurora_privacy_dot_min_padding_summary"
+            android:defaultValue="20"
+            android:max="40"
+            settings:min="0"
+            settings:units="dp" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/aurora_notification_category">
+        <com.voltage.support.preferences.SecureSettingSwitchPreference
+            android:key="aurora_notif_bubbles"
+            android:title="@string/aurora_notif_bubbles_title"
+            android:summary="@string/aurora_notif_bubbles_summary"
+            android:defaultValue="false" />
+    </PreferenceCategory>
+
+</PreferenceScreen>

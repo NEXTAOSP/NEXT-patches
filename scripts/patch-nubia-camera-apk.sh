@@ -5,7 +5,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APK="${1:-}"
-PATCH_DIR="${2:-$ROOT/vendor/plasmaos/device/cerro-opt/patches/nubia-camera-apk}"
+PATCH_DIR="${2:-$ROOT/vendor/auroraos/device/cerro-opt/patches/nubia-camera-apk}"
 APKTOOL="${APKTOOL_JAR:-$ROOT/source/prebuilts/extract-tools/common/apktool/apktool.jar}"
 WORK="${NUBIA_CAMERA_APKTOOL_WORK:-$HOME/nebula-a16-work/apktool-nubia}"
 

@@ -48,11 +48,11 @@ if [[ -d "$src_np" ]]; then
   log "  -> $mirror/"
 fi
 
-# 3. vendor/plasmaos/systemui 镜像（仅 vendor 已有路径）
-VENDOR_SYSUI="$ROOT/vendor/plasmaos/systemui/frameworks/base/packages/SystemUI"
+# 3. vendor/auroraos/systemui 镜像（仅 vendor 已有路径）
+VENDOR_SYSUI="$ROOT/vendor/auroraos/systemui/frameworks/base/packages/SystemUI"
 SYSUI_SRC="$SOURCE_DIR/frameworks/base/packages/SystemUI"
 log ""
-log "## vendor/plasmaos/systemui"
+log "## vendor/auroraos/systemui"
 if [[ -d "$VENDOR_SYSUI" && -d "$SYSUI_SRC" ]]; then
   count=0
   while IFS= read -r -d '' ven; do
@@ -69,16 +69,16 @@ fi
 for rel in res/layout/qs_header_clock_chip.xml res/layout/combined_qs_header.xml \
   res/xml/combined_qs_header_scene.xml res/xml/qs_header.xml res/xml/qqs_header.xml; do
   src="$SYSUI_SRC/$rel"
-  dst="$ROOT/vendor/plasmaos/systemui/$rel"
+  dst="$ROOT/vendor/auroraos/systemui/$rel"
   if [[ -f "$src" ]]; then
     mkdir -p "$(dirname "$dst")"
     cp -a "$src" "$dst"
-    log "  -> vendor/plasmaos/systemui/$rel"
+    log "  -> vendor/auroraos/systemui/$rel"
   fi
 done
 
 # 4. Avium 锁屏通知胶囊 snippet
-snippet="$ROOT/vendor/plasmaos/avium/snippets/systemui/NotificationIconsSection.kt"
+snippet="$ROOT/vendor/auroraos/avium/snippets/systemui/NotificationIconsSection.kt"
 src_avium="$SYSUI_SRC/src/org/avium/systemui/lockscreen/sections/NotificationIconsSection.kt"
 if [[ -f "$src_avium" ]]; then
   cp -a "$src_avium" "$snippet"
@@ -87,8 +87,8 @@ fi
 
 # 5. Personalizations（若 source 有而 vendor 有对应路径）
 log ""
-log "## vendor/plasmaos/personalizations"
-PERS_VENDOR="$ROOT/vendor/plasmaos/personalizations"
+log "## vendor/auroraos/personalizations"
+PERS_VENDOR="$ROOT/vendor/auroraos/personalizations"
 PERS_SRC="$SOURCE_DIR/packages/apps/Settings/Personalizations"
 if [[ -d "$PERS_SRC" ]]; then
   rsync -a --exclude='.git' "$PERS_SRC/" "$PERS_VENDOR/"

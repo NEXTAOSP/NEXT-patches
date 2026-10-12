@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AuroraOS privexec BEGIN -->
+    <string name="aurora_install_debug_title">安装与调试</string>
+    <string name="aurora_install_debug_summary">给应用授权、ADB root、授权器 root，以及打开应用时暂停</string>
+    <string name="aurora_privexec_risk_title">可能被检测</string>
+    <string name="aurora_privexec_risk_summary">本机预装了安装授权服务。只能在本页给应用授权（类似 SukiSU）。未授权的应用收不到 binder，也就检测不到 Shizuku 在运行。若同时打开 USB 调试，部分银行、支付、游戏仍可能通过应用列表、Binder、SELinux 策略或系统属性判定为不安全。Settings 伪装挡不住 getprop。解锁 bootloader 与非官方 ROM 本身也可能被扫到。检测类应用请加入下方暂停列表。勾选应用的页面与 Power Hub → 高级选项 → 隐藏应用列表相同。</string>
+    <string name="aurora_adb_root_ok_title">允许 ADB root</string>
+    <string name="aurora_adb_root_ok_summary">允许已授权电脑执行 adb root。与安装授权器无关。部分检测仍会扫 ADB root 属性。</string>
+    <string name="aurora_privexec_root_ok_title">授权器 root</string>
+    <string name="aurora_privexec_root_ok_summary">安装授权器（Shizuku）以 uid 0、shell 域运行。关闭则为普通 shell（uid 2000）。与 ADB root 开关无关。不是 Magisk / su。</string>
+    <string name="aurora_privexec_grant_category">应用授权</string>
+    <string name="aurora_privexec_add_grant_title">授权应用</string>
+    <string name="aurora_privexec_add_grant_summary">只有列表中的应用会收到安装授权。未授权的应用检测不到。</string>
+    <string name="aurora_privexec_grant_list_title">已授权应用</string>
+    <string name="aurora_privexec_grant_empty">尚未授权任何应用</string>
+    <string name="aurora_privexec_revoke_confirm">撤销该应用的授权？之后它将收不到授权器 binder。</string>
+    <string name="aurora_privexec_stealth_category">打开应用时暂停</string>
+    <string name="aurora_privexec_add_app_title">添加要暂停的应用</string>
+    <string name="aurora_privexec_add_app_summary">打开列表中的应用时，可以暂停授权器和 USB 调试</string>
+    <string name="aurora_privexec_stealth_list_title">暂停列表</string>
+    <string name="aurora_privexec_stealth_empty">尚未添加应用</string>
+    <string name="aurora_privexec_mode_ask">每次询问</string>
+    <string name="aurora_privexec_mode_pause">打开即暂停</string>
+    <string name="aurora_privexec_mode_keep">打开保持权限</string>
+    <string name="aurora_privexec_remove">移除</string>
+    <string name="aurora_privexec_pause_dialog_title">暂时隐藏安装/调试特征？</string>
+    <string name="aurora_privexec_pause_dialog_message">%1$s 在暂停列表中。是否暂时关闭安装授权器和 USB 调试以减少痕迹？电脑上的 adb 会断开。离开该应用后自动恢复。</string>
+    <string name="aurora_privexec_pause_yes">暂时关闭以隐藏特征</string>
+    <string name="aurora_privexec_pause_no">继续开启权限</string>
+    <!-- AuroraOS privexec END -->
+</resources>

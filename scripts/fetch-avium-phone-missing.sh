@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 补下手机 PlasmaAOSP dump 里用过、但 vendor/aviumui 尚缺的 AviumUI 仓库
+# 补下手机 AuroraAOSP dump 里用过、但 vendor/aviumui 尚缺的 AviumUI 仓库
 set -uo pipefail
 export PATH="/usr/bin:/bin:/usr/local/bin:${HOME}/bin:${PATH}"
 

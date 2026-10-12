@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Remove all PlasmaAOSP Iconify integration from source/ and stale out/ artifacts.
-# See vendor/plasmaos/disabled/iconify/README.md
+# Remove all AuroraAOSP Iconify integration from source/ and stale out/ artifacts.
+# See vendor/auroraos/disabled/iconify/README.md
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE_DIR="${SOURCE_DIR:-$ROOT/source}"
-PLASMAOS="$ROOT/vendor/plasmaos"
+AURORAOS="$ROOT/vendor/auroraos"
 
 if [[ ! -d "$SOURCE_DIR/build" ]]; then
   echo "[cleanup-iconify] 跳过: source/ 未就绪"
@@ -33,13 +33,13 @@ rm_file() {
 }
 
 # Vendor Iconify tree (RRO + prebuilt APK + native libs)
-rm_tree "$SOURCE_DIR/vendor/plasmaos/iconify"
-rm_tree "$ROOT/vendor/plasmaos/iconify"
+rm_tree "$SOURCE_DIR/vendor/auroraos/iconify"
+rm_tree "$ROOT/vendor/auroraos/iconify"
 
 # Settings Personalizations (legacy)
 PERS="$SOURCE_DIR/packages/apps/Settings/Personalizations"
 rm_file "$PERS/src/com/custom/settings/fragments/IconifyCustomization.java"
-rm_file "$PERS/res/xml/plasma_iconify.xml"
+rm_file "$PERS/res/xml/aurora_iconify.xml"
 
 # Stale install / soong outputs (safe if missing)
 OUT="$SOURCE_DIR/out/target/product/cerro"
@@ -49,8 +49,8 @@ for pkg in IconifyOverlayQS IconifyOverlayStatusBar IconifyOverlayVolume Iconify
   rm_tree "$OUT/system_ext/overlay/${pkg}.apk"
   rm_tree "$OUT/system_ext/overlay/$pkg"
 done
-rm_tree "$SOURCE_DIR/out/soong/.intermediates/vendor/plasmaos/iconify"
-rm_tree "$SOURCE_DIR/out/soong/.intermediates/provenance_metadata/vendor/plasmaos/iconify"
+rm_tree "$SOURCE_DIR/out/soong/.intermediates/vendor/auroraos/iconify"
+rm_tree "$SOURCE_DIR/out/soong/.intermediates/provenance_metadata/vendor/auroraos/iconify"
 
 # Broader stale out/ sweep (soong intermediates, obj, symbols)
 if [[ -d "$SOURCE_DIR/out" ]]; then
@@ -59,7 +59,7 @@ if [[ -d "$SOURCE_DIR/out" ]]; then
   done < <(
     find "$SOURCE_DIR/out" \
       \( -ipath '*IconifyPrebuilt*' -o -ipath '*IconifyOverlay*' \
-         -o -ipath '*/vendor/plasmaos/iconify/*' -o -ipath '*plasma_iconify*' \
+         -o -ipath '*/vendor/auroraos/iconify/*' -o -ipath '*aurora_iconify*' \
          -o -ipath '*/obj/FAKE/iconify_*' \) \
       -print0 2>/dev/null || true
   )
@@ -75,9 +75,9 @@ root = Path(sys.argv[1])
 source = Path(sys.argv[2])
 changed = False
 
-mk_globs = list(root.glob("vendor/plasmaos/product/*.mk"))
+mk_globs = list(root.glob("vendor/auroraos/product/*.mk"))
 mk_globs += list(root.glob("devices/**/*.mk"))
-mk_globs += list(source.glob("vendor/plasmaos/product/*.mk"))
+mk_globs += list(source.glob("vendor/auroraos/product/*.mk"))
 mk_globs += list(source.glob("device/nubia/cerro/*.mk"))
 mk_globs += list(source.glob("vendor/extras/config.mk"))
 mk_globs += list(source.glob("vendor/addons/config.mk"))
@@ -89,7 +89,7 @@ patterns = [
     (re.compile(r"^\s*PRODUCT_PACKAGES\s*\+?=\s*\\\s*\n(?:\s*Iconify[^\n]*\\\s*\n)*\s*Iconify[^\n]*\n", re.M), ""),
     (re.compile(r"^\s*Iconify[A-Za-z0-9_]+\s*\\\s*\n", re.M), ""),
     (re.compile(r"^\s*Iconify[A-Za-z0-9_]+\s*\n", re.M), ""),
-    (re.compile(r"^\s*vendor/plasmaos/iconify\s*\\\s*\n", re.M), ""),
+    (re.compile(r"^\s*vendor/auroraos/iconify\s*\\\s*\n", re.M), ""),
 ]
 
 for path in sorted(set(mk_globs)):
@@ -109,7 +109,7 @@ for path in sorted(set(mk_globs)):
         changed = True
 
 bp_paths = [
-    source / "vendor/plasmaos/iconify/prebuilt/Android.bp",
+    source / "vendor/auroraos/iconify/prebuilt/Android.bp",
     source / "device/nubia/cerro/prebuilts/apps/Android.bp",
     root / "devices/nubia/cerro/prebuilts/apps/Android.bp",
 ]

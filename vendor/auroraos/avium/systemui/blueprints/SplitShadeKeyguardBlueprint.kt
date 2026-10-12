@@ -1,0 +1,116 @@
+/*
+ * Copyright (C) 2023 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.systemui.keyguard.ui.view.layout.blueprints
+
+import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.keyguard.shared.model.KeyguardBlueprint
+import com.android.systemui.keyguard.shared.model.KeyguardSection
+import com.android.systemui.keyguard.ui.view.layout.sections.AccessibilityActionsSection
+import com.android.systemui.keyguard.ui.view.layout.sections.AodBurnInSection
+import com.android.systemui.keyguard.ui.view.layout.sections.AodNotificationIconsSection
+import com.android.systemui.keyguard.ui.view.layout.sections.AodPromotedNotificationSection
+import com.android.systemui.keyguard.ui.view.layout.sections.ClockSection
+import com.android.systemui.keyguard.ui.view.layout.sections.DefaultDeviceEntrySection
+import com.android.systemui.keyguard.ui.view.layout.sections.DefaultIndicationAreaSection
+import com.android.systemui.keyguard.ui.view.layout.sections.DefaultSettingsPopupMenuSection
+import com.android.systemui.keyguard.ui.view.layout.sections.DefaultShortcutsSection
+import com.android.systemui.keyguard.ui.view.layout.sections.DefaultStatusBarSection
+import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSectionsModule
+import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSliceViewSection
+import com.android.systemui.keyguard.ui.view.layout.sections.SmartspaceSection
+import com.android.systemui.keyguard.ui.view.layout.sections.SplitShadeGuidelines
+import com.android.systemui.keyguard.ui.view.layout.sections.SplitShadeMediaSection
+import com.android.systemui.keyguard.ui.view.layout.sections.SplitShadeNotificationStackScrollLayoutSection
+import com.android.systemui.scene.shared.flag.SceneContainerFlag
+import com.android.systemui.util.kotlin.getOrNull
+import java.util.Optional
+import javax.inject.Inject
+import javax.inject.Named
+import org.avium.systemui.lockscreen.CustomLockscreenRepository
+import org.avium.systemui.lockscreen.sections.CustomClockSection
+import org.avium.systemui.lockscreen.sections.NotificationIconsSection
+
+@SysUISingleton
+@JvmSuppressWildcards
+class SplitShadeKeyguardBlueprint
+@Inject
+constructor(
+    accessibilityActionsSection: AccessibilityActionsSection,
+    defaultIndicationAreaSection: DefaultIndicationAreaSection,
+    defaultDeviceEntrySection: DefaultDeviceEntrySection,
+    defaultShortcutsSection: DefaultShortcutsSection,
+    @Named(KeyguardSectionsModule.KEYGUARD_AMBIENT_INDICATION_AREA_SECTION)
+    defaultAmbientIndicationAreaSection: Optional<KeyguardSection>,
+    defaultSettingsPopupMenuSection: DefaultSettingsPopupMenuSection,
+    defaultStatusBarSection: DefaultStatusBarSection,
+    splitShadeNotificationStackScrollLayoutSection:
+        SplitShadeNotificationStackScrollLayoutSection,
+    splitShadeGuidelines: SplitShadeGuidelines,
+    aodPromotedNotificationSection: AodPromotedNotificationSection,
+    aodNotificationIconsSection: AodNotificationIconsSection,
+    aodBurnInSection: AodBurnInSection,
+    clockSection: ClockSection,
+    smartspaceSection: SmartspaceSection,
+    mediaSection: SplitShadeMediaSection,
+    keyguardSliceViewSection: KeyguardSliceViewSection,
+    private val customLockscreenRepository: CustomLockscreenRepository,
+    private val customClockSection: CustomClockSection,
+    private val notificationIconsSection: NotificationIconsSection,
+) : KeyguardBlueprint {
+    override val id: String = ID
+
+    override val sections by lazy {
+        SceneContainerFlag.assertInLegacyMode()
+        val allSections =
+            listOfNotNull(
+                accessibilityActionsSection,
+                defaultIndicationAreaSection,
+                defaultShortcutsSection,
+                defaultAmbientIndicationAreaSection.getOrNull(),
+                defaultSettingsPopupMenuSection,
+                defaultStatusBarSection,
+                splitShadeNotificationStackScrollLayoutSection,
+                splitShadeGuidelines,
+                aodPromotedNotificationSection,
+                aodNotificationIconsSection,
+                smartspaceSection,
+                aodBurnInSection,
+                clockSection,
+                keyguardSliceViewSection,
+                mediaSection,
+                defaultDeviceEntrySection,
+            )
+
+        if (customLockscreenRepository.isEnabled.value) {
+            allSections.filterNot { section ->
+                section is ClockSection ||
+                    section is SmartspaceSection ||
+                    section is KeyguardSliceViewSection ||
+                    section is SplitShadeMediaSection ||
+                    section is SplitShadeNotificationStackScrollLayoutSection ||
+                    section is AodNotificationIconsSection ||
+                    section is AodPromotedNotificationSection
+            } + customClockSection + notificationIconsSection
+        } else {
+            allSections
+        }
+    }
+
+    companion object {
+        const val ID = "split-shade"
+    }
+}

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ax Pc模式</string>
+    <string name="settings">设置</string>
+    <!-- Settings -->
+    <string name="pc_mode_title">PC 模式</string>
+    <string name="pref_category_general">通用</string>
+    <string name="pref_category_taskbar">任务栏</string>
+    <string name="pref_enable_pc_mode_title">启用 PC 模式</string>
+    <string name="pref_enable_pc_mode_summary">将您的设备转换为桌面式体验</string>
+    <string name="pref_taskbar_timeout_title">自动隐藏超时</string>
+    <string name="pref_taskbar_timeout_summary">任务栏自动隐藏时长</string>
+    <string name="back_button_desc">返回</string>
+    <!-- Context Menus -->
+    <string name="action_floating_window">浮动窗口</string>
+    <string name="action_close_app">关闭</string>
+    <string name="action_pin_to_taskbar">置顶到任务栏</string>
+    <string name="action_unpin_from_taskbar">取消置顶任务栏</string>
+    <string name="action_add_to_desktop">添加到桌面</string>
+    <string name="action_remove_from_desktop">从桌面移除</string>
+    <string name="action_app_info">应用信息</string>
+    <!-- Panels & UI -->
+    <string name="task_overview_no_active_tasks">无活动任务</string>
+    <string name="task_overview_clear_all">清空所有任务</string>
+    <string name="task_overview_close_task_format">关闭 %1$s</string>
+    <string name="desktop_wallpaper_desc">桌面壁纸</string>
+    <string name="search_apps_hint">搜索应用……</string>
+    <string name="active_tiles">活动磁贴 (拖动以重排/移除)</string>
+    <string name="available_tiles">可用磁贴(拖动或点击以添加)</string>
+    <string name="drag_tiles_here">拖动磁贴到此处</string>
+    <string name="all_tiles_added">已添加所有磁贴</string>
+    <string name="edit_tiles">编辑磁贴</string>
+    <string name="calendar_today">今日</string>
+    <string name="calendar_no_events">无事件</string>
+    <string name="wallpaper_settings_title">壁纸设置</string>
+    <string name="select_wallpaper">选择壁纸</string>
+    <string name="remove_custom_wallpaper">移除自定义壁纸</string>
+    <string name="wallpaper_preview_title">预览</string>
+    <string name="wallpaper_preview_summary">仅作为桌面背景，位于应用窗口和任务栏的下层</string>
+    <string name="wallpaper_actions_title">壁纸</string>
+    <string name="wallpaper_scaling_title">缩放比例</string>
+    <string name="wallpaper_scaling_summary">选择壁纸在桌面上的适配方式</string>
+    <string name="wallpaper_scale_fill">填充</string>
+    <string name="wallpaper_scale_fill_summary">裁剪边缘，填满整个桌面</string>
+    <string name="wallpaper_scale_fit">自适应</string>
+    <string name="wallpaper_scale_fit_summary">完整显示图片，其余部分留空</string>
+    <string name="wallpaper_scale_stretch">伸展</string>
+    <string name="wallpaper_scale_stretch_summary">不裁剪即填充桌面</string>
+    <string name="wallpaper_scale_center">居中</string>
+    <string name="wallpaper_scale_center_summary">保持原始尺寸</string>
+    <string name="back_to_desktop">返回桌面</string>
+    <string name="wallpaper_preview_desc">壁纸预览</string>
+    <string name="action_wallpaper_settings">壁纸设置</string>
+</resources>

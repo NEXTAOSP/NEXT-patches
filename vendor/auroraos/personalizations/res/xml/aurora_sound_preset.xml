@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 AuroraOS
+-->
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:settings="http://schemas.android.com/apk/res/com.android.settings"
+    android:title="@string/aurora_sound_preset_title">
+
+    <PreferenceCategory android:title="@string/aurora_sound_preset_category">
+
+        <com.android.settings.preferences.SystemSettingListPreference
+            android:key="aurora_sound_preset"
+            android:title="@string/aurora_sound_preset_title"
+            android:entries="@array/aurora_sound_preset_entries"
+            android:entryValues="@array/aurora_sound_preset_values"
+            android:defaultValue="axion"
+            android:summary="%s" />
+
+    </PreferenceCategory>
+
+</PreferenceScreen>

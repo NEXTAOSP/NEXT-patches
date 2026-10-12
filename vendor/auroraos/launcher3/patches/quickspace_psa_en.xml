@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AuroraOS Quickspace PSA -->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string-array name="quickspace_psa_midnight">
+        <item>It\'s getting late—time to get some proper sleep.</item>
+        <item>Nights are the quiet whispers of opportunity.</item>
+        <item>In the stillness of the night, find your inner strength.</item>
+        <item>Embrace the darkness, for it holds the keys to your dreams.</item>
+        <item>The world sleeps, but your potential is wide awake.</item>
+        <item>The night may be late, but your ambitions are timeless.</item>
+        <item>Stay curious, stay awake, and let nights guide you.</item>
+        <item>Find the courage to chase your dreams.</item>
+        <item>Great things never come from comfort zones.</item>
+        <item>You have the power to create your own destiny.</item>
+        <item>Happiness is a choice; choose it every day.</item>
+        <item>Life is what you make it, so make it count.</item>
+        <item>Stay focused, stay steady, stay unstoppable.</item>
+        <item>You are the author of your own story.</item>
+        <item>Progress over perfection, always.</item>
+        <item>Every day is a new beginning; make it a great one.</item>
+        <item>Inspire others by being your authentic self.</item>
+        <item>Your attitude determines your direction.</item>
+    </string-array>
+    <string-array name="quickspace_psa_random">
+        <item>Thanks to Abysscentt!!</item>
+        <item>Want to know what my cat is called? (:</item>
+        <item>My tokens are all burned up!!!!</item>
+        <item>In this day and age, you don\'t have to accept rigid schooling—go explore the real world!</item>
+        <item>Love knows no bounds</item>
+        <item>Keep exploring, never stop moving</item>
+        <item>Change the world, starting with yourself</item>
+        <item>Got a great idea? Join a hackathon and make it real!</item>
+        <item>Find the author on CoolApk and Bilibili as 爱玩电脑的小融融!</item>
+        <item>Technoblade never dies!!!!!</item>
+        <item>Go play Minecraft!</item>
+        <item>This is art!</item>
+        <item>Ignorance is bliss</item>
+        <item>Blissfully unbothered.</item>
+        <item>Flyme!!</item>
+        <item>Tap the AuroraAOSP version number for a surprise!</item>
+        <item>My cat\'s name is Miaocai!</item>
+        <item>Flashing another update? You know how to live.</item>
+        <item>Keep it peaceful, keep it practical.</item>
+        <item>rong loves sandbox games the most</item>
+        <item>Hey, how have you been?</item>
+        <item>Welcome to the real world!</item>
+        <item>How many screenshots did you take today?</item>
+        <item>Open goodness with AuroraAOSP</item>
+        <item>Spread love, not havoc</item>
+        <item>AI is the new electricity</item>
+        <item>We didn\'t start the fire!</item>
+        <item>Time for some good music!</item>
+        <item>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</item>
+        <item>rong got you</item>
+        <item>Remember the Lineage of the Unicorn</item>
+        <item>Enjoy extended battery life</item>
+        <item>Starting from zero isn\'t so bad</item>
+        <item>We love you 3000</item>
+        <item>Explorer keeps crashing? Try Linux!</item>
+        <item>Do something kind today</item>
+        <item>This is the best Pixel experience, isn\'t it?</item>
+        <item>No illusions, welcome to reality!</item>
+        <item>Thank you for your support</item>
+        <item>No festival for derps—only perfection!</item>
+        <item>The build machine is cooking again today</item>
+        <item>One of the buildbot\'s best picks</item>
+        <item>Sanity for your paranoia</item>
+        <item>Rising in peace</item>
+        <item>What a lovely experience, isn\'t it?</item>
+        <item>Evolution is a myth, apparently.</item>
+        <item>You are what you flash—don\'t be a potato</item>
+        <item>What\'s on your mind?</item>
+        <item>Expecto Patronum</item>
+        <item>Wubba Lubba Dub Dub (valid response to existence)</item>
+        <item>Winner winner....?</item>
+        <item>rm -rf \/</item>
+        <item>Pringles aren\'t actually potato chips..</item>
+        <item>Remember to check your battery level!</item>
+        <item>Check your email and messages.</item>
+        <item>Check your to-do list if you have one.</item>
+        <item>You can disable Quickspace, but why would you?</item>
+        <item>Like us? Buy us an orange!</item>
+        <item>Best ROM ever.</item>
+        <item>Say hi on Telegram or our QQ group!</item>
+        <item>We love you 3000</item>
+        <item>Not the buildbot cooking this hard again</item>
+    </string-array>
+</resources>

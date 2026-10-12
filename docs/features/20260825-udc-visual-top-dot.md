@@ -1,4 +1,4 @@
-# UDC 黑圆：常显验证 + 钉在当前界面视觉顶部
+# UDC 黑圆：仅前置摄像头使用时显示，钉在镜头所在短边
 
 ## 1. 背景
 
@@ -14,23 +14,30 @@ Nubia Z60 Ultra (`cerro`) 屏下前摄。为去掉横屏整侧 cutout 空隙，`
 2. HWC decoration 走 **A8 coverage**，不是不透明 RGB 填色。
 3. `PRIVATE_FLAG_IS_ROUNDED_CORNERS_OVERLAY` 会把 RGB fill 从截图/合成里藏掉。
 
-验证手段：SystemUI 启动后常显一层 **不用** rounded-corners overlay flag 的 `View` 画黑圆。能看见 = 合成/窗口问题。位置确认后再改回仅前摄 `showCameraProtection` + `enableShowProtection` 缩放/人脸 rim。
+实现：`showCameraProtection`（前摄打开）时加一层不用 rounded-corners overlay flag 的 RGB `View` 画黑圆；`hideCameraProtection` 时 `removeView`。不要在 SystemUI 启动时常显。
 
-## 3. 横屏贴充电口 / 应对调 90/270
+**多机门闩**：SystemUI `config_plasmaUdcCameraProtect` 默认 **false**。只有 cerro 的 `SystemUIResCerro` RRO 设为 true。别的机编译这份 frameworks 不会出现软件黑圆。不要再用「cutout bounding 为空」当 UDC 检测。
+
+## 3. 横屏 / 180°
 
 WM 对 `TYPE_NAVIGATION_BAR_PANEL` 的 gravity 是**逻辑坐标**。自然顶边（UDC）对应：0→TOP，90→LEFT，180→BOTTOM，270→RIGHT。
 
-误写成 90→RIGHT / 270→LEFT 时，两种横屏都会落在 USB 短边。180 的 BOTTOM 本来就是对的（倒置后镜头在逻辑底边）。
+误写成 90→RIGHT / 270→LEFT 时，两种横屏都会落在 USB 短边。180 的 BOTTOM 本来就是对的（倒置后镜头在逻辑底边）。转屏时若 overlay 仍在，走 `relayoutPlasmaUdcProtect()`。
 
 ## 4. 真相源
 
 | 路径 | 角色 |
 |------|------|
-| `vendor/plasmaos/systemui/patches/patch_udc_camera_protection.py` | ScreenDecorations overlay + 转屏 relayout |
-| `vendor/plasmaos/systemui/patches/patch_cerro_clear_udc_cutout.py` | 横屏空隙：空 RectApproximation |
+| `vendor/auroraos/systemui/patches/patch_udc_camera_protection.py` | ScreenDecorations overlay + 转屏 relayout；仅前摄；bool 门闩 |
+| `vendor/auroraos/device/cerro-opt/overlays/SystemUIResCerro/` | cerro RRO：`config_plasmaUdcCameraProtect=true` |
+| `devices/nubia/cerro/overlay/SystemUIResCerro/` | 同上，进产品 overlay |
+| `vendor/auroraos/systemui/patches/patch_cerro_clear_udc_cutout.py` | 横屏空隙：空 RectApproximation（只改 sm8650 overlay） |
 
 ## 5. 验证
 
-- 竖屏：黑圆在镜头/屏幕上方
-- 两种横屏：黑圆在镜头所在短边，不在充电口
-- 180°：黑圆仍在镜头处（逻辑底边）
+- 不开前摄：没有黑圆
+- 竖屏开前摄：黑圆在镜头/屏幕上方
+- 两种横屏开前摄：黑圆在镜头所在短边，不在充电口
+- 180° 开前摄：黑圆仍在镜头处（逻辑底边）
+- 关掉前摄：黑圆消失
+- 无 `SystemUIResCerro` 的产品：`config_plasmaUdcCameraProtect=false`，开前摄无 Plasma 黑圆

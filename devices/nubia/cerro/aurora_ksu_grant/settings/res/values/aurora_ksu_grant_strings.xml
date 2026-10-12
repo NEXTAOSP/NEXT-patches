@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aurora_ksu_grant_category">KernelSU system grant</string>
+    <string name="aurora_ksu_grant_title">Grant + late-load now</string>
+    <string name="aurora_ksu_grant_summary">Run ksud late-load with system root (replaces Magica CVE jailbreak escalate). Requires your own boot/init_boot KernelSU patch + Manager. Does not conflict with other LKM/GKI roots.</string>
+    <string name="aurora_ksu_soft_reboot_title">Soft-reboot 2s after grant</string>
+    <string name="aurora_ksu_soft_reboot_summary">After late-load succeeds, wait 2 seconds then run ksud soft-reboot to load modules (default on)</string>
+    <string name="aurora_ksu_grant_status_title">Last status</string>
+</resources>

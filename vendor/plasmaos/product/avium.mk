@@ -1,6 +1,7 @@
 # PlasmaAOSP: AviumUI feature packages
 
 $(call inherit-product-if-exists, vendor/plasmaos/product/lockscreen_store.mk)
+$(call inherit-product-if-exists, vendor/plasmaos/product/axpcmode.mk)
 
 PRODUCT_PACKAGES += \
     AviumUseful \

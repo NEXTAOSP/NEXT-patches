@@ -12,6 +12,7 @@ import android.widget.Toast;
 import androidx.preference.Preference;
 import androidx.preference.SwitchPreferenceCompat;
 
+import com.android.internal.logging.nano.MetricsProto;
 import com.android.settings.R;
 import com.android.settings.SettingsPreferenceFragment;
 import com.android.settings.search.BaseSearchIndexProvider;
@@ -31,6 +32,11 @@ public class PlasmaInstallDebugFragment extends SettingsPreferenceFragment
     private static final String KEY_ADB_ROOT = "plasma_adb_root_ok";
     private static final String KEY_ADD_APP = "plasma_privexec_add_stealth_app";
     private static final String KEY_LIST = "plasma_privexec_stealth_list";
+
+    @Override
+    public int getMetricsCategory() {
+        return MetricsProto.MetricsEvent.VIEW_UNKNOWN;
+    }
 
     @Override
     public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {

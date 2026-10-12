@@ -1,0 +1,6 @@
+// Runtime resource overlay host path via PRODUCT_PACKAGE_OVERLAYS.
+// Empty bp keeps Soong happy if the directory is scanned.
+filegroup {
+    name: "plasma_axpcmode_framework_overlay_files",
+    srcs: ["frameworks/**/*"],
+}

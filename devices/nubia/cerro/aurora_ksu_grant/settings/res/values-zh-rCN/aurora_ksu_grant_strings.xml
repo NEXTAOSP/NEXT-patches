@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aurora_ksu_grant_category">KernelSU 系统授权</string>
+    <string name="aurora_ksu_grant_title">立即授权并晚加载</string>
+    <string name="aurora_ksu_grant_summary">用系统 root 跑 ksud late-load（替代 Magica CVE 越狱提权）。需已自行修补 boot/init_boot 并安装 KernelSU Manager。不与其它 LKM/GKI root 抢内核。</string>
+    <string name="aurora_ksu_soft_reboot_title">授权后 2 秒软重启</string>
+    <string name="aurora_ksu_soft_reboot_summary">late-load 成功后等待 2 秒执行 ksud soft-reboot 以加载模块（默认开）</string>
+    <string name="aurora_ksu_grant_status_title">上次状态</string>
+</resources>

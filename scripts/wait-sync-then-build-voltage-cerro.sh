@@ -12,16 +12,16 @@ source "$ROOT/scripts/unlimit-build-env.sh" 2>/dev/null || true
 export PATH="$HOME/bin:/usr/bin:/bin:$PATH"
 
 SOURCE_DIR="${SOURCE_DIR:-$ROOT/source}"
-OUT_DIR="${OUT_DIR:-/home/rong/PlasmaAOSP-out}"
+OUT_DIR="${OUT_DIR:-/home/rong/AuroraAOSP-out}"
 LOG="${LOG:-$ROOT/source-voltage-build.log}"
 MARKER="$ROOT/source-voltage-SYNC-OK"
 JOBS="${JOBS:-8}"
 LUNCH_TARGET="${LUNCH_TARGET:-voltage_cerro-cp2a-userdebug}"
 
 # repo sync may call `git var GIT_COMMITTER_IDENT` — do not require global git config
-export GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-PlasmaAOSP}"
+export GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-AuroraAOSP}"
 export GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-dev@plasmaaosp.local}"
-export GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-PlasmaAOSP}"
+export GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-AuroraAOSP}"
 export GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-dev@plasmaaosp.local}"
 if [[ -d $SOURCE_DIR/.repo/manifests ]]; then
   git -C "$SOURCE_DIR/.repo/manifests" config user.name "$GIT_COMMITTER_NAME" 2>/dev/null || true
@@ -145,7 +145,7 @@ if [[ -d $SOURCE_DIR/device/nubia/cerro ]]; then
     if ! grep -q 'voltage_cerro' "$AP"; then
       cat >>"$AP" <<'EOF'
 
-# PlasmaAOSP VoltageOS 17
+# AuroraAOSP VoltageOS 17
 PRODUCT_MAKEFILES += $(LOCAL_DIR)/voltage_cerro.mk
 COMMON_LUNCH_CHOICES += voltage_cerro-cp2a-userdebug
 EOF

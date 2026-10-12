@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# 从 AviumUI vendor 同步 QS / Shade / Compose 面板到 vendor/plasmaos/systemui（镜像，供 apply 使用）
+# 从 AviumUI vendor 同步 QS / Shade / Compose 面板到 vendor/auroraos/systemui（镜像，供 apply 使用）
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AVIUM_SYSUI="$ROOT/vendor/aviumui/android_frameworks_base/packages/SystemUI"
-VENDOR_REL="$ROOT/vendor/plasmaos/systemui/frameworks/base/packages/SystemUI"
+VENDOR_REL="$ROOT/vendor/auroraos/systemui/frameworks/base/packages/SystemUI"
 
 if [[ ! -d "$AVIUM_SYSUI/src" ]]; then
   echo "[sync-avium-qs] 错误: 未找到 $AVIUM_SYSUI" >&2

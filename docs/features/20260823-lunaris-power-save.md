@@ -4,7 +4,7 @@
 |----|------|
 | 状态 | 研究笔记（**未**整包迁入 Voltage 主线；本文不改代码） |
 | 日期 | 2026-08-23 |
-| 开关 | 无独立 `PLASMA_*`。分层里曾用 `RESTORE_LUNARIS_SYSTEMUI` 保住 `lunaris/`，Voltage 树里该目录为空 |
+| 开关 | 无独立 `AURORA_*`。分层里曾用 `RESTORE_LUNARIS_SYSTEMUI` 保住 `lunaris/`，Voltage 树里该目录为空 |
 | 对照源 | Lunaris 备份 `backups/baselines/qs-infinity-project-pre-20260701-145056/`；Infinity 镜像 `reference/feature-mirrors/infinityx/`（IdleManager 同源，版权头仍写 Lunaris AOSP） |
 | 当前主线 | VoltageOS 17 `source/` |
 
@@ -335,6 +335,6 @@ source/frameworks/base/packages/SystemUI/src/com/android/systemui/power/PowerNot
 
 ## 10. 相关文档
 
-- [`infinityx-lunaris-plasmaos-layers.md`](../infinityx-lunaris-plasmaos-layers.md) — 分层（路径级）
+- [`infinityx-lunaris-auroraos-layers.md`](../infinityx-lunaris-auroraos-layers.md) — 分层（路径级）
 - [`infinityx-suite-user-decisions.md`](../infinityx-suite-user-decisions.md) — AOD 频闪 vs 省电
 - `docs/TROUBLESHOOTING.md` — 「IdleManager / Deep Sleep / 低电弹窗易混」

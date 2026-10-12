@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="thermal_title">优化配置文件</string>
+    <string name="thermal_summary">性能与温控档位</string>
+    <string name="thermal_profile_title">配置文件</string>
+    <string name="thermal_profile_default">默认</string>
+    <string name="thermal_profile_performance">性能</string>
+    <string name="thermal_profile_gaming">游戏</string>
+    <string name="thermal_profile_battery">省电</string>
+    <string name="thermal_profile_note">cerro 没有小米 thermal sconfig 节点。此开关只写入 persist.sys.aurora.thermal_profile。</string>
+</resources>

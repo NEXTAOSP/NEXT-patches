@@ -2,7 +2,7 @@
 # 一次性安装系统 limits（memlock/stack），需 sudo
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SRC="$ROOT/vendor/plasmaos/build/limits-plasma-build.conf"
+SRC="$ROOT/vendor/auroraos/build/limits-plasma-build.conf"
 DST="/etc/security/limits.d/99-plasma-build.conf"
 
 if [[ ! -f "$SRC" ]]; then

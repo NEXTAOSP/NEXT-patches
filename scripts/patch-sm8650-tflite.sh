@@ -33,7 +33,7 @@ pattern = re.compile(
 text, n = pattern.subn("\n", text)
 text2, n2 = re.subn(r'\n\s*"libtensorflowlite_gpu_jni",?\n', "\n", text)
 text = text2
-marker = "// PlasmaOS: stripped dangling libtensorflowlite_gpu_jni\n"
+marker = "// AuroraOS: stripped dangling libtensorflowlite_gpu_jni\n"
 if marker not in text:
     text = marker + text
 path.write_text(text, encoding="utf-8")

@@ -4,11 +4,17 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERIFY=0
+# Default ON — AGENTS.md 硬性规则 8：刷后必须稳定性验收
+VERIFY="${HOTPUSH_VERIFY:-1}"
+WATCH_SEC="${HOTPUSH_WATCH_SEC:-60}"
 SERIAL="${ANDROID_SERIAL:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --verify) VERIFY=1; shift ;;
+    --no-verify)
+      echo "[hotpush-systemui] REFUSING --no-verify (AGENTS.md rule 8). Set HOTPUSH_VERIFY=0 only for emergency recovery." >&2
+      if [[ "${HOTPUSH_VERIFY:-}" == "0" ]]; then VERIFY=0; shift; else exit 1; fi
+      ;;
     -*) echo "[hotpush-systemui] unknown option: $1" >&2; exit 1 ;;
     *) SERIAL="$1"; shift ;;
   esac
@@ -49,20 +55,20 @@ push_systemui_apk() {
   need_kb=$(( ($(wc -c <"$local_apk") + 4096) / 1024 ))
   avail_kb=$("${ADB[@]}" shell "df -k /system_ext | tail -1 | awk '{print \$4}'" | tr -d '\r')
 
-  "${ADB[@]}" push "$local_apk" /data/adb/plasma-hotpush/SystemUI.apk
-  "${ADB[@]}" shell chmod 644 /data/adb/plasma-hotpush/SystemUI.apk
+  "${ADB[@]}" push "$local_apk" /data/adb/aurora-hotpush/SystemUI.apk
+  "${ADB[@]}" shell chmod 644 /data/adb/aurora-hotpush/SystemUI.apk
 
   if [[ "${avail_kb:-0}" -ge "$need_kb" ]]; then
     echo "[hotpush-systemui] direct cp to $remote (avail=${avail_kb}K need=${need_kb}K)"
-    "${ADB[@]}" shell "cp /data/adb/plasma-hotpush/SystemUI.apk '$remote' && chmod 644 '$remote'"
+    "${ADB[@]}" shell "cp /data/adb/aurora-hotpush/SystemUI.apk '$remote' && chmod 644 '$remote'"
   else
     echo "[hotpush-systemui] bind-mount (system_ext full: avail=${avail_kb}K need=${need_kb}K)"
     "${ADB[@]}" shell "touch '$remote' 2>/dev/null || true"
-    if ! "${ADB[@]}" shell "mount --bind /data/adb/plasma-hotpush/SystemUI.apk '$remote'"; then
+    if ! "${ADB[@]}" shell "mount --bind /data/adb/aurora-hotpush/SystemUI.apk '$remote'"; then
       echo "[hotpush-systemui] bind failed; try freeing system_ext or remove a priv-app" >&2
       exit 1
     fi
-    "${ADB[@]}" shell "printf '%s\n' '#!/system/bin/sh' '[ -f /data/adb/plasma-hotpush/SystemUI.apk ] && mount --bind /data/adb/plasma-hotpush/SystemUI.apk /system_ext/priv-app/SystemUI/SystemUI.apk 2>/dev/null' > /data/adb/plasma-hotpush/mount-systemui.sh && chmod 755 /data/adb/plasma-hotpush/mount-systemui.sh"
+    "${ADB[@]}" shell "printf '%s\n' '#!/system/bin/sh' '[ -f /data/adb/aurora-hotpush/SystemUI.apk ] && mount --bind /data/adb/aurora-hotpush/SystemUI.apk /system_ext/priv-app/SystemUI/SystemUI.apk 2>/dev/null' > /data/adb/aurora-hotpush/mount-systemui.sh && chmod 755 /data/adb/aurora-hotpush/mount-systemui.sh"
   fi
 
   "${ADB[@]}" shell rm -rf /system_ext/priv-app/SystemUI/oat 2>/dev/null || true
@@ -118,11 +124,18 @@ verify_systemui() {
   echo "[hotpush-systemui] PASS: safe to proceed with full ROM build"
 }
 
-echo "[hotpush-systemui] device=${SERIAL:-default} verify=$VERIFY"
+echo "[hotpush-systemui] device=${SERIAL:-default} verify=$VERIFY watch=${WATCH_SEC}s"
 "${ADB[@]}" wait-for-device
-"${ADB[@]}" root
+# cerro + KSU: `adb root` often yields uid=0 but u:r:shell:s0 (cannot write /data/local/tmp).
+# Prefer `adb unroot` → u:r:ksu:s0 for remount/push. See TROUBLESHOOTING 2026-10-10.
+"${ADB[@]}" unroot >/dev/null 2>&1 || true
 sleep 2
-"${ADB[@]}" shell id | grep -q 'uid=0(root)' || { echo "[hotpush-systemui] adb root failed" >&2; exit 1; }
+ctx=$("${ADB[@]}" shell cat /proc/self/attr/current 2>/dev/null | tr -d '\r' || true)
+if ! "${ADB[@]}" shell id | grep -q 'uid=0(root)'; then
+  echo "[hotpush-systemui] need uid=0 (KSU). Got: $("${ADB[@]}" shell id | tr -d '\r')" >&2
+  exit 1
+fi
+echo "[hotpush-systemui] root ctx=${ctx:-unknown}"
 
 preflight_device
 remount_rw
@@ -134,16 +147,19 @@ echo "[hotpush-systemui] rebooting to load SystemUI..."
 "${ADB[@]}" wait-for-device
 "${ADB[@]}" root >/dev/null 2>&1 || true
 sleep 2
-"${ADB[@]}" shell /data/adb/plasma-hotpush/mount-systemui.sh 2>/dev/null || true
+"${ADB[@]}" shell /data/adb/aurora-hotpush/mount-systemui.sh 2>/dev/null || true
 wait_boot_quick
 
 if [[ "$VERIFY" == "1" ]]; then
   verify_systemui
+  if [[ ! -x "$ROOT/scripts/watch-systemui-stability.sh" ]]; then
+    echo "[hotpush-systemui] FATAL: missing watch-systemui-stability.sh" >&2
+    exit 1
+  fi
+  echo "[hotpush-systemui] running stability watch ${WATCH_SEC}s (blocks until PASS/FAIL)..."
+  DURATION_SEC="$WATCH_SEC" bash "$ROOT/scripts/watch-systemui-stability.sh" "$SERIAL"
+  echo "[hotpush-systemui] PASS: boot + ${WATCH_SEC}s stability OK"
 else
   PID=$("${ADB[@]}" shell pidof com.android.systemui 2>/dev/null | tr -d '\r' || true)
-  echo "[hotpush-systemui] done systemui=$PID (manual: power menu, QS, lockscreen)"
-fi
-
-if [[ "$VERIFY" == "1" ]] && [[ -x "$ROOT/scripts/watch-systemui-stability.sh" ]]; then
-  bash "$ROOT/scripts/watch-systemui-stability.sh" "$SERIAL" &
+  echo "[hotpush-systemui] done systemui=$PID (VERIFY skipped — emergency only)"
 fi

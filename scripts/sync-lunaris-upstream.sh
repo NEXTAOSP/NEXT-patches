@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pull latest Lunaris-AOSP 16.2 into the reference tree (default: source-lunaris/).
 # Mainline base is ASCP under source/ — use sync-ascp-upstream.sh for that.
-# Does NOT run PlasmaAOSP apply/patch scripts.
+# Does NOT run AuroraAOSP apply/patch scripts.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -43,7 +43,7 @@ done
 
 MANIFEST_REV=$(git -C .repo/manifests rev-parse --short HEAD 2>/dev/null || echo unknown)
 echo "[lunaris-upstream] manifest @ $MANIFEST_REV"
-echo "[lunaris-upstream] 丢弃 $SOURCE_DIR 内已跟踪项目的本地修改（不打 PlasmaAOSP 补丁）"
+echo "[lunaris-upstream] 丢弃 $SOURCE_DIR 内已跟踪项目的本地修改（不打 AuroraAOSP 补丁）"
 repo forall -c 'git reset --hard HEAD && git clean -fd' 2>&1 | tail -5 || true
 echo "[lunaris-upstream] repo sync -c --force-sync --no-tags --optimized-fetch -j$JOBS (log: $LOG)"
 
@@ -60,6 +60,6 @@ else
   echo "[lunaris-upstream] WARN: $VERSION_MK not present yet"
 fi
 
-echo "[lunaris-upstream] 完成（参考树，未打 PlasmaAOSP 补丁）"
+echo "[lunaris-upstream] 完成（参考树，未打 AuroraAOSP 补丁）"
 echo "[lunaris-upstream] 主线基线是 ASCP: bash scripts/sync-ascp-upstream.sh"
 echo "[lunaris-upstream] 主线打补丁: bash scripts/apply-all.sh"

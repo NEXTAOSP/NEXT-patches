@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Initialize ASCP OS (sixteen-qpr2) source tree under PlasmaAOSP/source/
+# Initialize ASCP OS (sixteen-qpr2) source tree under AuroraAOSP/source/
 # Cerro device tree comes from .repo/local_manifests/cerro.xml
 # Lunaris reference tree (optional): SOURCE_DIR=$ROOT/source-lunaris bash scripts/sync-lunaris-upstream.sh
 set -euo pipefail

@@ -208,7 +208,7 @@ def patch_activity_starter_blocked_toast() -> None:
     path = FB / "services/core/java/com/android/server/wm/ActivityStarter.java"
     text = path.read_text(encoding="utf-8")
     marker = "PlasmaOS: app jump blocked toast"
-    if marker in text:
+    if marker in text or "AuroraOS: app jump blocked toast" in text:
         print("[appjump] ActivityStarter.java: blocked toast already present")
         return
     anchor = (
@@ -219,6 +219,13 @@ def patch_activity_starter_blocked_toast() -> None:
         "        if (abort) {"
     )
     if anchor not in text:
+        # Voltage drift: toast is optional if intercept already sets abort.
+        if "mAppJumpLaunchBlocked" in text or "mInterceptor.hasIntercepted()" in text:
+            print(
+                "[appjump] WARN: abort toast anchor missing; "
+                "intercept already present — skip toast hook"
+            )
+            return
         sys.exit("ActivityStarter.java: abort anchor not found for app jump toast")
     insert = f"""            // The interception target shouldn't get any permission grants
             // intended for the original destination

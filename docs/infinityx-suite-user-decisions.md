@@ -8,8 +8,8 @@
 | 边缘光 / Pulse | **保留 Lunaris** | 不覆盖 |
 | 模糊 | **保留 Lunaris** | restore 白名单已加 blur 相关路径 |
 | USB 模式页 | **保留 Lunaris** | 不覆盖 |
-| 桌面提示语/彩蛋 | **不删** | 已恢复：`Launcher3` `quickspace_psa_*`（Abysscentt/喵财/PlasmaAOSP…）；固化在 `vendor/plasmaos/launcher3/patches/apply_quickspace_psa.py` |
-| Infinity 字体 | **全部导入** | 已 + `apply-plasma-infinityx-fonts.sh` |
+| 桌面提示语/彩蛋 | **不删** | 已恢复：`Launcher3` `quickspace_psa_*`（Abysscentt/喵财/AuroraAOSP…）；固化在 `vendor/auroraos/launcher3/patches/apply_quickspace_psa.py` |
+| Infinity 字体 | **全部导入** | 已 + `apply-aurora-infinityx-fonts.sh` |
 | Infinity 锁屏时钟 | **并入**超集 | 已追加 `keyguard_clock_none`（index 90） |
 | 自适应播放 / 网速监视 | 按推荐补页 + 框架 | 已 |
 

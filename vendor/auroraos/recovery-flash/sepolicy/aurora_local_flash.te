@@ -1,0 +1,23 @@
+# AuroraOS: Settings copies a recovery zip to /data/ota_package for uncrypt.
+allow system_app ota_package_file:dir create_dir_perms;
+allow system_app ota_package_file:file create_file_perms;
+
+# cerro (and other A/B FBE layouts) mount /cache as a symlink whose inode
+# is cache_file:lnk_file. AOSP uncrypt.te only allows cache_file:dir search,
+# so processPackage dies with status -1 before writing block.map.
+allow uncrypt cache_file:lnk_file r_file_perms;
+
+# Settings (system_app) then File.exists() on /cache/recovery/block.map.
+# Same symlink AVC: "Failed to find block map file" even after uncrypt 100.
+allow system_app cache_file:lnk_file r_file_perms;
+allow system_app cache_file:dir { search getattr };
+allow system_app cache_recovery_file:dir rw_dir_perms;
+allow system_app cache_recovery_file:file create_file_perms;
+
+# cerro has no cache partition. Copy uncrypt block.map to /metadata/ota
+# (0750 root system, first_stage in fstab) so recovery can mount it.
+allow system_app metadata_file:dir search;
+allow system_app ota_metadata_file:dir create_dir_perms;
+allow system_app ota_metadata_file:file create_file_perms;
+allow system_server ota_metadata_file:dir create_dir_perms;
+allow system_server ota_metadata_file:file create_file_perms;

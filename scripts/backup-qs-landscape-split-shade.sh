@@ -30,8 +30,8 @@ append_path() {
 }
 
 for rel in \
-  vendor/plasmaos/systemui/patches/qs_shade_visibility_fixes.py \
-  vendor/plasmaos/systemui/patches/verify_qs_shade_landscape_fix.py \
+  vendor/auroraos/systemui/patches/qs_shade_visibility_fixes.py \
+  vendor/auroraos/systemui/patches/verify_qs_shade_landscape_fix.py \
   scripts/restore-qs-landscape-split-shade.sh \
   scripts/backup-qs-landscape-split-shade.sh \
   "$SYSUI/src/com/android/systemui/shade/NotificationsQSContainerController.kt" \
@@ -46,7 +46,7 @@ for rel in \
   append_path "$rel"
 done
 
-python3 "$ROOT/vendor/plasmaos/systemui/patches/verify_qs_shade_landscape_fix.py" \
+python3 "$ROOT/vendor/auroraos/systemui/patches/verify_qs_shade_landscape_fix.py" \
   "$SOURCE_DIR/frameworks/base/packages/SystemUI" "$ROOT" || {
   echo "[backup-qs-landscape] refuse to snapshot: invariants failed" >&2
   rm -rf "$DEST"

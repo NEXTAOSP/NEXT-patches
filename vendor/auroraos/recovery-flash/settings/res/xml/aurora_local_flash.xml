@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/aurora_local_flash_title">
+
+    <Preference
+        android:key="aurora_local_flash_info"
+        android:selectable="false"
+        android:title="@string/aurora_local_flash_info_title"
+        android:summary="@string/aurora_local_flash_info_summary" />
+
+    <Preference
+        android:key="aurora_local_flash_pick"
+        android:title="@string/aurora_local_flash_pick_title"
+        android:summary="@string/aurora_local_flash_pick_summary" />
+</PreferenceScreen>

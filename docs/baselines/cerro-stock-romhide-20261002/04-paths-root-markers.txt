@@ -1,0 +1,55 @@
+=== blocked dirnames under common parents ===
+missing /system/addon.d
+missing /system/init.d
+missing /system/TWRP
+missing /system/etc/addon.d
+missing /system/etc/init.d
+missing /system/etc/TWRP
+missing /system_ext/addon.d
+missing /system_ext/init.d
+missing /system_ext/TWRP
+missing /system_ext/etc/addon.d
+missing /system_ext/etc/init.d
+missing /system_ext/etc/TWRP
+missing /product/addon.d
+missing /product/init.d
+missing /product/TWRP
+missing /product/etc/addon.d
+missing /product/etc/init.d
+missing /product/etc/TWRP
+missing /vendor/addon.d
+missing /vendor/init.d
+missing /vendor/TWRP
+missing /vendor/etc/addon.d
+missing /vendor/etc/init.d
+missing /vendor/etc/TWRP
+missing /sdcard/addon.d
+missing /sdcard/init.d
+missing /sdcard/TWRP
+missing /data/media/0/addon.d
+missing /data/media/0/init.d
+missing /data/media/0/TWRP
+
+=== common root/mod paths ===
+missing /data/adb
+missing /data/adb/ksu
+missing /data/adb/magisk
+EXISTS /debug_ramdisk
+drwxr-xr-x 2 root root 27 2009-01-01 08:00 /debug_ramdisk
+missing /sbin/.magisk
+missing /system/xbin/su
+missing /system/bin/su
+missing /system/xbin/busybox
+missing /vendor/bin/su
+missing /system/addon.d
+missing /system/etc/init.d
+
+=== which / ls su-ish ===
+/system/bin/cksum
+/system/bin/lsusb
+/system/bin/md5sum
+/system/bin/sha1sum
+/system/bin/sha224sum
+/system/bin/sha256sum
+/system/bin/sha384sum
+/system/bin/sha512sum

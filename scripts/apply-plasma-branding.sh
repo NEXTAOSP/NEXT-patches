@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Apply PlasmaAOSP visible branding into SOURCE_DIR (Voltage/ASCP tree).
+# Apply AuroraAOSP visible branding into SOURCE_DIR (Voltage/ASCP tree).
 # Does not rename vendor/plasmaos paths (internal apply IDs stay PLASMA_*).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,35 +11,52 @@ for f in \
   "$SOURCE_DIR/packages/apps/SetupWizard/res/values-zh-rCN/strings.xml"; do
   [[ -f "$f" ]] || continue
   sed -i \
-    -e 's/>VoltageOS</>PlasmaAOSP</g' \
-    -e 's/example="VoltageOS"/example="PlasmaAOSP"/g' \
-    -e 's/VoltageOS features/PlasmaAOSP features/g' \
-    -e 's/Help improve VoltageOS/Help improve PlasmaAOSP/g' \
+    -e 's/>VoltageOS</>AuroraAOSP</g' \
+    -e 's/>PlasmaAOSP</>AuroraAOSP</g' \
+    -e 's/>ArtistAOSP</>AuroraAOSP</g' \
+    -e 's/example="VoltageOS"/example="AuroraAOSP"/g' \
+    -e 's/example="PlasmaAOSP"/example="AuroraAOSP"/g' \
+    -e 's/VoltageOS features/AuroraAOSP features/g' \
+    -e 's/Help improve VoltageOS/Help improve AuroraAOSP/g' \
+    -e 's/Help improve PlasmaAOSP/Help improve AuroraAOSP/g' \
     "$f"
   echo "[plasma-brand] patched $(basename "$(dirname "$f")")/$(basename "$f")"
 done
 
 # Voltage about / brand defaults if present
 COMMON="$SOURCE_DIR/vendor/voltage/config/common.mk"
-if [[ -f "$COMMON" ]] && grep -q 'PRODUCT_BRAND ?= VoltageOS' "$COMMON"; then
-  sed -i 's/PRODUCT_BRAND ?= VoltageOS/PRODUCT_BRAND ?= PlasmaAOSP/' "$COMMON"
-  echo "[plasma-brand] PRODUCT_BRAND default -> PlasmaAOSP"
+if [[ -f "$COMMON" ]]; then
+  sed -i \
+    -e 's/PRODUCT_BRAND ?= VoltageOS/PRODUCT_BRAND ?= AuroraAOSP/' \
+    -e 's/PRODUCT_BRAND ?= PlasmaAOSP/PRODUCT_BRAND ?= AuroraAOSP/' \
+    -e 's/PRODUCT_BRAND ?= ArtistAOSP/PRODUCT_BRAND ?= AuroraAOSP/' \
+    "$COMMON"
+  echo "[plasma-brand] PRODUCT_BRAND default -> AuroraAOSP"
 fi
 
 VER="$SOURCE_DIR/vendor/voltage/config/version.mk"
 if [[ -f "$VER" ]]; then
   # Soften display strings without breaking curl device list
-  if ! grep -q 'PlasmaAOSP branding' "$VER"; then
+  if ! grep -q 'AuroraAOSP branding' "$VER"; then
     cat >> "$VER" <<'EOF'
 
-# PlasmaAOSP branding (Artist apply — keep after Voltage defaults)
-ifneq ($(PLASMA_AOSP_VERSION),)
-VOLTAGE_DISPLAY_VERSION := PlasmaAOSP-$(PLASMA_AOSP_VERSION)-$(VOLTAGE_BUILD_TYPE)
-VOLTAGE_MOD_VERSION := $(TARGET_PRODUCT)-PlasmaAOSP-$(PLASMA_AOSP_VERSION)-$(shell date +%Y%m%d)
+# AuroraAOSP branding (display names — keep after Voltage defaults)
+ifneq ($(AURORA_AOSP_VERSION)$(PLASMA_AOSP_VERSION),)
+AURORA_AOSP_VERSION ?= $(PLASMA_AOSP_VERSION)
+VOLTAGE_DISPLAY_VERSION := AuroraAOSP-$(AURORA_AOSP_VERSION)-$(VOLTAGE_BUILD_TYPE)
+VOLTAGE_MOD_VERSION := $(TARGET_PRODUCT)-AuroraAOSP-$(AURORA_AOSP_VERSION)-$(shell date +%Y%m%d)
+VOLTAGE_FINGERPRINT := AuroraAOSP/$(VOLTAGE_MOD_VERSION)/$(TARGET_PRODUCT_SHORT)/$(VOLTAGE_BUILD_DATE)
 endif
 EOF
-    echo "[plasma-brand] appended version.mk Plasma overrides"
+    echo "[plasma-brand] appended version.mk Aurora overrides"
   fi
+  sed -i \
+    -e 's/VOLTAGE_DISPLAY_VERSION := VoltageOS-/VOLTAGE_DISPLAY_VERSION := AuroraAOSP-/' \
+    -e 's/VOLTAGE_DISPLAY_VERSION := PlasmaAOSP-/VOLTAGE_DISPLAY_VERSION := AuroraAOSP-/' \
+    -e 's/VOLTAGE_DISPLAY_VERSION := ArtistAOSP-/VOLTAGE_DISPLAY_VERSION := AuroraAOSP-/' \
+    -e 's|VOLTAGE_FINGERPRINT := VoltageOS/|VOLTAGE_FINGERPRINT := AuroraAOSP/|' \
+    -e 's|VOLTAGE_FINGERPRINT := PlasmaAOSP/|VOLTAGE_FINGERPRINT := AuroraAOSP/|' \
+    "$VER"
 fi
 
 # Sync branding makefile + product mk from devices truth source
@@ -89,6 +106,28 @@ PY
   if [[ -f "$PATCH_PY" ]]; then
     python3 "$PATCH_PY" "$SETTINGS"
   fi
+  # Visible ROM name in About / Plus (do not touch voltageos.permission)
+  find "$SETTINGS/res" -name '*.xml' -print0 2>/dev/null | xargs -0 sed -i \
+    -e 's/>PlasmaAOSP</>AuroraAOSP</g' \
+    -e 's/>ArtistAOSP</>AuroraAOSP</g' \
+    -e 's/>VoltageOS version</>AuroraAOSP version</g' \
+    -e 's/>VoltageOS</>AuroraAOSP</g' \
+    -e 's/PlasmaAOSP Plus!/AuroraAOSP Plus!/g' \
+    -e 's/ArtistAOSP Plus!/AuroraAOSP Plus!/g' \
+    -e 's/PlasmaAOSP/AuroraAOSP/g' \
+    -e 's/ArtistAOSP/AuroraAOSP/g' \
+    2>/dev/null || true
+fi
+
+# Visible toasts that named the ROM
+TOAST="$SOURCE_DIR/packages/apps/Settings/res/values/voltage_toasts.xml"
+if [[ -f "$TOAST" ]]; then
+  sed -i -e 's/VoltageOS/AuroraAOSP/g' -e 's/PlasmaAOSP/AuroraAOSP/g' "$TOAST"
+fi
+
+# AuroraAOSP logos (About / SetupWizard / SystemUI bolt) — truth in vendor/auroraos/branding
+if [[ -x "$ROOT/scripts/apply-aurora-branding.sh" ]]; then
+  SOURCE_DIR="$SOURCE_DIR" bash "$ROOT/scripts/apply-aurora-branding.sh" || true
 fi
 
 echo "[plasma-brand] done for SOURCE_DIR=$SOURCE_DIR"

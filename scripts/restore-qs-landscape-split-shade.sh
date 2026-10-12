@@ -15,8 +15,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE_DIR="${SOURCE_DIR:-$ROOT/source}"
 SYSUI_SRC="$SOURCE_DIR/frameworks/base/packages/SystemUI"
-PATCH_PY="$ROOT/vendor/plasmaos/systemui/patches/qs_shade_visibility_fixes.py"
-VERIFY_PY="$ROOT/vendor/plasmaos/systemui/patches/verify_qs_shade_landscape_fix.py"
+PATCH_PY="$ROOT/vendor/auroraos/systemui/patches/qs_shade_visibility_fixes.py"
+VERIFY_PY="$ROOT/vendor/auroraos/systemui/patches/verify_qs_shade_landscape_fix.py"
 FROM_BASELINE=0
 DO_BUILD=0
 DO_PUSH=0

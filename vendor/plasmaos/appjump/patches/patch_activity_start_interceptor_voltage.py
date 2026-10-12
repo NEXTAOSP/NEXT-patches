@@ -10,7 +10,7 @@ MARKER = "PlasmaOS: app jump interceptor"
 
 def patch(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
-    if MARKER in text:
+    if MARKER in text or "AuroraOS: app jump interceptor" in text:
         print(f"[appjump] {path.name}: already patched")
         return
 

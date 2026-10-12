@@ -1,0 +1,12 @@
+# cwd: kernel/nubia/sm8650 ; patch -p1
+--- a/drivers/input/misc/qcom-hv-haptics.c
++++ b/drivers/input/misc/qcom-hv-haptics.c
+@@ -1003,7 +1003,7 @@
+ 		"RNAT_RCAL_INT",
+ 		"BRAKE_CAL_SCALAR",
+ 	};
+-	const char *name;
++	const char *name = "UNKNOWN"; /* ArtistOS: -Werror,-Wsometimes-uninitialized */
+ 
+ 	mod_sel_val[0] = sel & 0xff;
+ 	mod_sel_val[1] = (sel >> 8) & 0xff;

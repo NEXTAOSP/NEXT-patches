@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/aurora_root_settings_title">
+
+    <SwitchPreferenceCompat
+        android:key="aurora_root_enabled"
+        android:title="@string/aurora_root_master_title"
+        android:summary="@string/aurora_root_master_summary"
+        android:defaultValue="true" />
+
+    <SwitchPreferenceCompat
+        android:key="aurora_root_adb_root"
+        android:title="@string/aurora_root_adb_root_title"
+        android:summary="@string/aurora_root_adb_root_summary"
+        android:defaultValue="true" />
+
+    <Preference
+        android:key="aurora_root_open_manager"
+        android:title="@string/aurora_root_open_manager_title"
+        android:summary="@string/aurora_root_open_manager_summary" />
+
+</PreferenceScreen>

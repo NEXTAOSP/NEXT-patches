@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AxPcMode</string>
+    <string name="settings">Settings</string>
+
+    <!-- Settings -->
+    <string name="pc_mode_title">PC Mode</string>
+    <string name="pref_category_general">General</string>
+    <string name="pref_category_taskbar">Taskbar</string>
+    <string name="pref_enable_pc_mode_title">Enable PC Mode</string>
+    <string name="pref_enable_pc_mode_summary">Transform your device into a desktop-like experience</string>
+    <string name="pref_taskbar_timeout_title">Auto-hide timeout</string>
+    <string name="pref_taskbar_timeout_summary">Duration before taskbar hides automatically</string>
+    <string name="back_button_desc">Back</string>
+
+    <!-- Context Menus -->
+    <string name="action_floating_window">Floating Window</string>
+    <string name="action_close_app">Close</string>
+    <string name="action_pin_to_taskbar">Pin to Taskbar</string>
+    <string name="action_unpin_from_taskbar">Unpin from Taskbar</string>
+    <string name="action_add_to_desktop">Add to Desktop</string>
+    <string name="action_remove_from_desktop">Remove from Desktop</string>
+    <string name="action_app_info">App Info</string>
+
+    <!-- Panels & UI -->
+    <string name="task_overview_no_active_tasks">No active tasks</string>
+    <string name="task_overview_clear_all">Clear All Tasks</string>
+    <string name="task_overview_close_task_format">Close %1$s</string>
+    <string name="desktop_wallpaper_desc">Desktop Wallpaper</string>
+    <string name="search_apps_hint">Search apps...</string>
+    <string name="active_tiles">Active Tiles (Drag to reorder/remove)</string>
+    <string name="available_tiles">Available Tiles (Drag/Tap to add)</string>
+    <string name="drag_tiles_here">Drag tiles here</string>
+    <string name="all_tiles_added">All tiles added</string>
+    <string name="edit_tiles">Edit Tiles</string>
+    <string name="calendar_today">Today</string>
+    <string name="calendar_no_events">No events</string>
+    <string name="wallpaper_settings_title">Wallpaper Settings</string>
+    <string name="select_wallpaper">Select Wallpaper</string>
+    <string name="remove_custom_wallpaper">Remove Custom Wallpaper</string>
+    <string name="wallpaper_preview_title">Preview</string>
+    <string name="wallpaper_preview_summary">Desktop-only wallpaper shown behind apps and the taskbar</string>
+    <string name="wallpaper_actions_title">Wallpaper</string>
+    <string name="wallpaper_scaling_title">Scaling</string>
+    <string name="wallpaper_scaling_summary">Choose how the image is fitted to the desktop</string>
+    <string name="wallpaper_scale_fill">Fill</string>
+    <string name="wallpaper_scale_fill_summary">Crop edges to cover the whole desktop</string>
+    <string name="wallpaper_scale_fit">Fit</string>
+    <string name="wallpaper_scale_fit_summary">Show the full image with empty space if needed</string>
+    <string name="wallpaper_scale_stretch">Stretch</string>
+    <string name="wallpaper_scale_stretch_summary">Fill the desktop without cropping</string>
+    <string name="wallpaper_scale_center">Center</string>
+    <string name="wallpaper_scale_center_summary">Keep the image at its original size</string>
+    <string name="back_to_desktop">Back to Desktop</string>
+    <string name="wallpaper_preview_desc">Wallpaper Preview</string>
+    <string name="action_wallpaper_settings">Wallpaper Settings</string>
+
+
+    <!-- QS / settings (PlasmaAOSP PC Mode) -->
+    <string name="qs_tile_pc_mode">PC Mode</string>
+    <string name="qs_tile_on">On</string>
+    <string name="qs_tile_off">Off</string>
+    <string name="pref_category_display">Display</string>
+    <string name="pref_pc_mode_screen_off_title">Turn off internal screen</string>
+    <string name="pref_pc_mode_screen_off_summary">Turn off the device screen when PC Mode is active on an external display</string>
+    <string name="pref_pc_mode_density_title">Display Density</string>
+    <string name="pref_pc_mode_density_summary">Adjust the UI scale for PC Mode</string>
+    <string name="pref_pc_mode_secondary_density_title">External Display Density</string>
+    <string name="pref_pc_mode_secondary_density_summary">Adjust the UI scale for the external display (lower = more content)</string>
+    <string name="resolution_override_title">Resolution Override</string>
+    <string name="resolution_default">Default</string>
+    <string name="resolution_dialog_title">Set Resolution</string>
+    <string name="resolution_input_label">WidthxHeight (e.g. 1920x1080)</string>
+    <string name="resolution_invalid_format">Invalid format. Use WxH.</string>
+    <string name="resolution_max_limit_error">Resolution too high. Max is 4096x4096.</string>
+    <string name="resolution_min_limit_error">Resolution too low. Min is 640x480.</string>
+    <string name="resolution_odd_dimension_error">Width and height must be even numbers.</string>
+    <string name="resolution_aspect_error">Unsupported aspect ratio. Keep it between 1:2 and 3:1.</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_cancel">Cancel</string>
+
+
+    <string name="pref_pc_mode_secondary_only_title">Secondary display only</string>
+    <string name="pref_pc_mode_secondary_only_summary">Run PC Mode only on the external display without changing the main display</string>
+    <string name="action_reset_default">Reset to Default</string>
+
+</resources>

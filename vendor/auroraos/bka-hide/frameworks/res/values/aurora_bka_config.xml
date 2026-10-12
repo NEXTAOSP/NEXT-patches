@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AuroraOS: BKA/Neotric PropImitation + Keybox resource defaults (no private keybox). -->
+<resources>
+    <!-- Build properties from a GMS certified device (public fingerprint fields). -->
+    <string-array name="config_certifiedBuildProperties" translatable="false">
+        <item>MANUFACTURER:Google</item>
+        <item>MODEL:Pixel Tablet</item>
+        <item>FINGERPRINT:google/tangorpro_beta/tangorpro:CANARY/ZP11.260618.005/15760424:user/release-keys</item>
+        <item>BRAND:google</item>
+        <item>PRODUCT:tangorpro_beta</item>
+        <item>DEVICE:tangorpro</item>
+        <item>VERSION.RELEASE:16</item>
+        <item>ID:ZP11.260618.005</item>
+        <item>VERSION.INCREMENTAL:15760424</item>
+        <item>TAGS:release-keys</item>
+        <item>VERSION.DEVICE_INITIAL_SDK_INT:32</item>
+    </string-array>
+
+    <!-- Empty: import keybox XML via Settings (KEYBOX_DATA). Do not ship private keys. -->
+    <string-array name="config_certifiedKeybox" translatable="false">
+    </string-array>
+
+    <string name="config_stockFingerprint" translatable="false"></string>
+    <string name="config_netflixSpoofModel" translatable="false"></string>
+</resources>

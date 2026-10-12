@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navbar_burn_in_protection_title">手势条防烧屏</string>
+    <string name="navbar_burn_in_protection_summary">缓慢移动桌面底部小白条，减轻 OLED 烧屏（默认关闭）</string>
+    <string name="navbar_burn_in_interval_title">移动间隔</string>
+</resources>

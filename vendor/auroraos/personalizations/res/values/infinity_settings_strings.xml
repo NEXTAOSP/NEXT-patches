@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+<string name="depth_wallpaper_category">Depth Wallpaper</string>
+
+<string name="footer_category">Footer</string>
+
+<string name="general_category">General</string>
+
+<string name="header_category">Header</string>
+
+<string name="media_player_category">Media player</string>
+
+<string name="media_waveform_seekbar_summary">Enable animated waveform effect for media playback progress</string>
+
+<string name="media_waveform_seekbar_title">Waveform Media Seekbar</string>
+
+<string name="qs_brightness_slider_style_summary">Enable minimal style for brightness slider</string>
+
+<string name="qs_brightness_slider_style_title">Minimal brightness-slider style</string>
+
+<string name="qs_compact_media_player_mode_summary">Enable complete compact mode for QuickSettings media player hiding seekbar and player buttons</string>
+
+<string name="qs_compact_media_player_mode_title">Extra compact QS media player</string>
+
+<string name="qs_dual_tone_summary">Switch to Stock AOSP QS panel monet color instead of pure black</string>
+
+<string name="qs_dual_tone_title">Stock QS Panel Colors</string>
+
+<string name="qs_header_clock_style_title">QS header clock style</string>
+
+<string name="qs_header_style1">Chip</string>
+
+<string name="qs_header_style2">Oxygen</string>
+
+<string name="qs_header_style3">Analog</string>
+
+<string name="qs_header_style4">Simple</string>
+
+<string name="qs_media_stock_summary">Enable stock expanded QuickSettings media player\nNOTE: Extra compact QS media player toggle above must be turned off to enable this</string>
+
+<string name="qs_media_stock_title">Stock QS media player</string>
+
+<string name="quick_settings_footer_category">Lockscreen</string>
+
+<string name="quicksettings_title">Quick Settings</string>
+
+<string name="split_qs_summary">Separate the notification panel (left swipe) from the expanded QS panel (right swipe)</string>
+
+<string name="split_qs_title">Split QS Panel layout</string>
+
+<string-array name="qs_header_clock_style_entries">
+        <item>@string/default_value</item>
+        <item>@string/qs_header_style1</item>
+        <item>@string/qs_header_style2</item>
+        <item>@string/qs_header_style3</item>
+        <item>@string/qs_header_style4</item>
+    </string-array>
+
+<string-array name="qs_header_clock_style_values" translatable="false">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+    </string-array>
+</resources>

@@ -31,7 +31,7 @@ fi
 
 bash "$ROOT/scripts/pull-chromium-webview-lfs.sh"
 
-bash "$ROOT/scripts/validate-plasmaaosp-tree.sh"
+bash "$ROOT/scripts/validate-auroraaosp-tree.sh"
 
 if [[ "${SKIP_APPLY:-0}" != "1" ]]; then
   bash "$ROOT/scripts/apply-cerro-lunaris-build.sh"
@@ -55,7 +55,7 @@ cd "$SOURCE_DIR"
 if [[ ! -f vendor/lineage-priv/keys/releasekey.pk8 ]]; then
   echo "[build-cerro] 生成签名密钥 (openssl)..."
   mkdir -p vendor/lineage-priv/keys
-  subj='/C=US/ST=California/L=Mountain View/O=PlasmaAOSP/CN=PlasmaAOSP/emailAddress=dev@localhost'
+  subj='/C=US/ST=California/L=Mountain View/O=AuroraAOSP/CN=AuroraAOSP/emailAddress=dev@localhost'
   for k in releasekey platform shared media networkstack; do
     openssl genrsa -out "vendor/lineage-priv/keys/$k.pem" 4096
     openssl pkcs8 -topk8 -inform PEM -outform DER \

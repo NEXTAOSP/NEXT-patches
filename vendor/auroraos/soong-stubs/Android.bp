@@ -1,0 +1,18 @@
+// AuroraOS: stubs for Trusty QEMU host tooling (not needed for cerro phone images).
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+filegroup {
+    name: "trusty_qemu_shared_files",
+    srcs: [],
+}
+
+// Satisfy references from device/generic/trusty trusty-host_package.
+cc_binary_host {
+    name: "trusty_qemu_system_aarch64",
+    srcs: ["empty.c"],
+    stl: "none",
+    // Never installed; only unblocks soong graph.
+    compile_multilib: "first",
+}

@@ -1,0 +1,14 @@
+    <PreferenceCategory
+        android:key="aurora_keybox_category"
+        android:title="@string/aurora_keybox_category_title">
+
+        <com.custom.settings.fragments.KeyboxDataPreference
+            android:key="aurora_keybox_import"
+            android:title="@string/aurora_keybox_import_title"
+            android:summary="@string/aurora_keybox_import_summary" />
+
+        <Preference
+            android:key="aurora_keybox_fetch_community"
+            android:title="@string/aurora_keybox_fetch_community_title"
+            android:summary="@string/aurora_keybox_fetch_community_summary" />
+    </PreferenceCategory>

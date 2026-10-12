@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Initialize VoltageOS Android 17 source under PlasmaAOSP/source-voltage/
+# Initialize VoltageOS Android 17 source under AuroraAOSP/source-voltage/
 # Manifest: https://github.com/VoltageOS/manifest -b 17 (default: android-17.0.0_r1)
 set -euo pipefail
 

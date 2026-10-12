@@ -20,5 +20,9 @@ fi
 python3 "$ROOT/vendor/plasmaos/launcher3/patches/apply_plasma_lunaris_popup.py" \
   "$SOURCE_DIR" --skip-voltage-overlay
 
+# Axion-style workspace long-press: separate rounded rows (not one connected sheet)
+python3 "$ROOT/vendor/plasmaos/launcher3/patches/patch_workspace_options_popup_axion_style.py" \
+  "$SOURCE_DIR"
+
 date -Iseconds >"$STAMP"
 echo "[plasma-voltage-launcher-popup] done"

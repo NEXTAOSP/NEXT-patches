@@ -1,0 +1,15 @@
+=== /proc/cmdline (may deny) ===
+cat: /proc/cmdline: Permission denied
+
+=== /proc/1/cmdline ===
+/system/bin/init second_stage 
+
+=== bootconfig ===
+cat: /proc/bootconfig: Permission denied
+
+=== relevant boot props for cmdline spoof targets ===
+ro.boot.verifiedbootstate=orange
+ro.boot.flash.locked=0
+ro.boot.vbmeta.device_state=unlocked
+ro.boot.veritymode=enforcing
+ro.boot.force_debuggable=

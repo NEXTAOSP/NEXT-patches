@@ -1,0 +1,6 @@
+# FeatureSettings / AviumUseful / SystemUIEX share android.uid.system → system_app
+allow system_app system_prop:property_service set;
+
+allow system_app avium_data_file:dir create_dir_perms;
+allow system_app avium_data_file:file create_file_perms;
+allow system_app avium_data_file:dir { getattr setattr };

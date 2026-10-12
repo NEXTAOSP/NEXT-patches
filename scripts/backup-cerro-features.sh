@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="$ROOT/backups/portable/cerro-features"
 DEVICE="$ROOT/devices/nubia/cerro"
-FONTS="$ROOT/vendor/plasmaos/fonts"
+FONTS="$ROOT/vendor/auroraos/fonts"
 
 echo "[backup-cerro] -> $DEST"
 rm -rf "$DEST"
@@ -19,7 +19,7 @@ cp -a "$DEVICE/etc/sysconfig/preinstalled-packages-com.agc.gcam87.xml" "$DEST/ag
 
 # 字体
 cp -a "$FONTS/." "$DEST/fonts/"
-cp -a "$ROOT/scripts/apply-plasma-lunaris-fonts.sh" "$DEST/scripts/"
+cp -a "$ROOT/scripts/apply-aurora-lunaris-fonts.sh" "$DEST/scripts/"
 
 cp -a "$DEVICE/prebuilts/apps/Android.bp" "$DEST/device/Android.bp"
 cp -a "$DEVICE/POLICY.md" "$DEST/device/" 2>/dev/null || true
@@ -70,7 +70,7 @@ AGC 相机、Minecraft AE / GNU Unifont、5G vendor.prop、Via 浏览器。输�
 ## 快速恢复（repo sync 后）
 
 ```bash
-cd ~/PlasmaOS
+cd ~/AuroraOS
 bash backups/portable/cerro-features/apply-all.sh
 ```
 

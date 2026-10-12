@@ -1,0 +1,9 @@
+--- a/frameworks/base/packages/SystemUI/res/values/dimens.xml
++++ b/frameworks/base/packages/SystemUI/res/values/dimens.xml
+@@ -1361,7 +1361,7 @@
+     <dimen name="ongoing_appops_chip_animation_out_status_bar_translation_x">7dp</dimen>
+     <!--  Total minimum padding to enforce to ensure that the dot can always show  -->
+-    <dimen name="ongoing_appops_dot_min_padding">20dp</dimen>
++    <dimen name="ongoing_appops_dot_min_padding">8dp</dimen>
+ 
+     <dimen name="ongoing_appops_dialog_side_margins">@dimen/notification_shade_content_margin_horizontal</dimen>

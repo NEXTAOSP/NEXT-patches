@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="edge_swipe_category_title">Edge swipe</string>
+    <string name="edge_swipe_left_title">Left edge swipe</string>
+    <string name="edge_swipe_left_summary">Swipe down from the left edge to open the app index</string>
+    <string name="edge_swipe_right_title">Right edge swipe</string>
+    <string name="edge_swipe_right_summary">Swipe down from the right edge to open the app index</string>
+    <string-array name="edge_swipe_mode_entries">
+        <item>Default</item>
+        <item>Off</item>
+        <item>Chinese (pinyin initial)</item>
+        <item>English only</item>
+        <item>Color</item>
+    </string-array>
+    <string-array name="edge_swipe_mode_values" translatable="false">
+        <item>default</item>
+        <item>off</item>
+        <item>chinese</item>
+        <item>english</item>
+        <item>color</item>
+    </string-array>
+</resources>

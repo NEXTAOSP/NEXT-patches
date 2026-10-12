@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="custom_settings_title">PlasmaAOSP Plus!</string>
+    <string name="custom_settings_title">AuroraAOSP Plus!</string>
     <string name="custom_settings_summary">隐私、外观、声音等</string>
-    <string name="plasma_privacy_protection_title">PlasmaAOSP 用户隐私保护功能</string>
-    <string name="plasma_privacy_protection_summary">PlasmaAOSP 隐私相关功能</string>
+    <string name="plasma_privacy_protection_title">AuroraAOSP 用户隐私保护功能</string>
+    <string name="plasma_privacy_protection_summary">AuroraAOSP 隐私相关功能</string>
     <string name="plasma_app_jump_prompt_title">应用跳转提示</string>
     <string name="plasma_app_jump_prompt_summary">在一个应用打开另一个应用前进行确认</string>
     <string name="plasma_appearance_title">外观</string>
@@ -20,6 +20,16 @@
     <string name="plasma_qs_footer_category">页脚</string>
     <string name="plasma_qs_style_category">面板样式</string>
     <string name="plasma_qs_layout_category">布局</string>
+    <string name="plasma_qs_brightness_slider_category">亮度滑块</string>
+    <string name="plasma_qs_volume_slider_category">音量滑块</string>
+    <string name="plasma_qs_brightness_show_title">显示亮度滑块</string>
+    <string name="plasma_qs_volume_show_title">显示音量滑块</string>
+    <string name="plasma_qs_slider_position_title">滑块位置</string>
+    <string name="plasma_qs_slider_show_never">从不</string>
+    <string name="plasma_qs_slider_show_expanded">仅完全展开快速设置时</string>
+    <string name="plasma_qs_slider_show_always">始终（快捷 QS + 完全展开）</string>
+    <string name="plasma_qs_slider_position_top">磁贴上方</string>
+    <string name="plasma_qs_slider_position_bottom">磁贴下方</string>
 
     <string name="plasma_statusbar_category">状态栏</string>
     <string name="plasma_sb_land_cutout_reserve_title">横屏状态栏摄像头占位</string>
@@ -65,7 +75,7 @@
     <string name="plasma_boot_animation_applied">开机动画已保存，请重启后生效。</string>
     <string name="plasma_boot_animation_apply_error">无法应用开机动画</string>
     <string name="plasma_boot_animation_disabled">此版本未启用开机动画选择</string>
-    <string name="plasma_boot_animation_default">PlasmaAOSP 默认</string>
+    <string name="plasma_boot_animation_default">AuroraAOSP 默认</string>
     <string name="plasma_boot_animation_evo_reveal">Evolution 揭示</string>
     <string name="plasma_boot_animation_aokp">AOKP</string>
     <string name="plasma_boot_animation_cm">CyanogenMod</string>
@@ -156,4 +166,11 @@
     <string name="plasma_system_soft_reset_progress_preparing">准备中…</string>
     <string name="plasma_system_soft_reset_done_toast">已清除 %1$d 个包（失败 %2$d）。正在重启…</string>
     <string name="plasma_system_soft_reset_disabled_by_admin">设备管理策略已禁止此操作</string>
+    <string name="qs_evo_widget_panel_category">EvolutionX 滑条</string>
+    <string name="qs_evo_widget_panel_title">媒体 + 音量/亮度面板</string>
+    <string name="qs_evo_widget_panel_summary">在磁贴上方显示 EvolutionX 风格媒体卡片与竖向亮度/音量滑条</string>
+    <string name="qs_evo_widget_ios_music_title">iOS 风格媒体播放器</string>
+    <string name="qs_evo_widget_ios_music_summary">面板内使用另一套媒体播放器样式</string>
+    <string name="qs_evo_widget_slider_corner_title">竖向滑条圆角</string>
+    <string name="qs_evo_widget_slider_corner_summary">竖向亮度/音量条使用更大圆角</string>
 </resources>

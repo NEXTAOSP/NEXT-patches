@@ -1,0 +1,12 @@
+// AuroraOS: SukiSU ksud userspace CLI (late-load). Must not use PRODUCT_COPY_FILES
+// for ELF — AOSP check-non-elf-file-timestamps rejects it.
+cc_prebuilt_binary {
+    name: "ksud",
+    srcs: ["ksud"],
+    compile_multilib: "64",
+    system_ext_specific: true,
+    check_elf_files: false,
+    strip: {
+        none: true,
+    },
+}

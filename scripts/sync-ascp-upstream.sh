@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Pull latest ASCP OS sixteen-qpr2 upstream into PlasmaAOSP/source/
-# Does NOT run PlasmaAOSP apply/patch scripts — use apply-all.sh after.
+# Pull latest ASCP OS sixteen-qpr2 upstream into AuroraAOSP/source/
+# Does NOT run AuroraAOSP apply/patch scripts — use apply-all.sh after.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -47,7 +47,7 @@ done
 
 MANIFEST_REV=$(git -C .repo/manifests rev-parse --short HEAD 2>/dev/null || echo unknown)
 echo "[ascp-upstream] manifest @ $MANIFEST_REV"
-echo "[ascp-upstream] 丢弃 source/ 内已跟踪项目的本地修改（不打 PlasmaAOSP 补丁）"
+echo "[ascp-upstream] 丢弃 source/ 内已跟踪项目的本地修改（不打 AuroraAOSP 补丁）"
 repo forall -c 'git reset --hard HEAD && git clean -fd' 2>&1 | tail -5 || true
 echo "[ascp-upstream] repo sync -c --force-sync --no-tags --optimized-fetch -j$JOBS (log: $LOG)"
 
@@ -56,5 +56,5 @@ echo "[ascp-upstream] repo sync -c --force-sync --no-tags --optimized-fetch -j$J
   repo sync -c --force-sync --no-tags --optimized-fetch -j"$JOBS"
 } 2>&1 | tee -a "$LOG"
 
-echo "[ascp-upstream] 完成（未打 PlasmaAOSP 补丁）"
+echo "[ascp-upstream] 完成（未打 AuroraAOSP 补丁）"
 echo "[ascp-upstream] 打补丁: bash scripts/apply-all.sh"

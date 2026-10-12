@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SRC="$ROOT/vendor/plasmaos/build/zram-generator-plasma.conf"
+SRC="$ROOT/vendor/auroraos/build/zram-generator-plasma.conf"
 DST="/etc/systemd/zram-generator.conf.d/50-plasma-build.conf"
 
 if [[ ! -f "$SRC" ]]; then

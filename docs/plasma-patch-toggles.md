@@ -112,7 +112,7 @@ PLASMA_LAUNCHER_MISC=0
 # Launcher3 中文文案、Infinity 应用打开插值、烧屏保护等（不含主题图标补丁，见下方 LAUNCHER_*）
 
 PLASMA_VOLTAGE_LAUNCHER_POPUP=1
-# Voltage 桌面不动，仅长按菜单改为 Lunaris 分层样式 + 模糊（关 Compose 菜单）
+# Voltage 桌面不动：图标长按 = Lunaris 分层+模糊；桌面空白长按 = Axion 分行圆角（OptionsPopupView）
 
 PLASMA_LAUNCHER_BURNIN=1
 # 桌面主页设置：手势小白条防烧屏开关（默认关，Misc 页同步）
@@ -160,6 +160,12 @@ PLASMA_DEFAULT_APPS_RECEIVER=1
 RESTORE_LUNARIS_SYSTEMUI=0
 # InfinityX 覆盖后，从 git 恢复 Lunaris 必保项（scrim、lunaris/省电、音量触感、onthego、logo 等）；不含 QS/亮度（已由 InfinityX 全量替换）
 
+PLASMA_QS_SLIDERS=1
+# Compose QS 亮度/音量滑块（EvoX 式 Secure 开关 + QuickSettingsLayout；非 Evolution 全套 QS）
+
+PLASMA_QS_EVO_DUAL=1
+# EvolutionX dual shade xor（aurora_qs_framework=3；`apply-aurora-qs-style.sh` 内 patch_qs_dual_shade_evo.py）
+
 QS_INFINITY=0
 # InfinityX QS 全套（sync-infinityx + Compose 磁贴 + Settings 常量 + 网络图标等）
 
@@ -191,6 +197,12 @@ LAUNCHER_AVIUM_INDEX=0
 
 LAUNCHER_AVIUM_FEATURES=0
 # Avium 桌面功能补丁
+
+LAUNCHER_AVIUM_LARGE_FOLDERS=1
+
+PLASMA_AXPCMODE=1
+# AxionOS PC Mode（桌面模式）：AxPcMode 应用 + Launcher/SystemUI 挂钩 + desktop windowing overlay
+# Avium/Axion 可变尺寸大文件夹（2x2+ 桌面 span、长按放大/编辑/调整）
 
 LAUNCHER_THEMED_ICON_WALLPAPER=0
 # 主题图标随壁纸刷新

@@ -1,0 +1,62 @@
+=== mounts lines matching RomHide kMountFilterKeywords ===
+(none)
+
+=== mountinfo lines matching same ===
+(none)
+
+=== filesystems overlay ===
+28:nodev	overlay
+
+=== mounts system/vendor/product/system_ext/odm ===
+11:/dev/block/dm-10 /system_ext erofs ro,seclabel,relatime,user_xattr,acl,cache_strategy=readaround 0 0
+12:/dev/block/dm-11 /product erofs ro,seclabel,relatime,user_xattr,acl,cache_strategy=readaround 0 0
+13:/dev/block/dm-12 /vendor erofs ro,seclabel,relatime,user_xattr,acl,cache_strategy=readaround 0 0
+16:/dev/block/dm-15 /odm erofs ro,seclabel,relatime,user_xattr,acl,cache_strategy=readaround 0 0
+
+=== mountinfo same ===
+11:46 36 254:10 / /system_ext ro,relatime shared:9 - erofs /dev/block/dm-10 ro,seclabel,user_xattr,acl,cache_strategy=readaround
+12:47 36 254:11 / /product ro,relatime shared:10 - erofs /dev/block/dm-11 ro,seclabel,user_xattr,acl,cache_strategy=readaround
+13:48 36 254:12 / /vendor ro,relatime shared:11 - erofs /dev/block/dm-12 ro,seclabel,user_xattr,acl,cache_strategy=readaround
+16:51 36 254:15 / /odm ro,relatime shared:14 - erofs /dev/block/dm-15 ro,seclabel,user_xattr,acl,cache_strategy=readaround
+
+=== all overlay / loop / tmpfs interesting ===
+24:tracefs /sys/kernel/tracing tracefs rw,seclabel,relatime,gid=3012 0 0
+25:/dev/block/loop2 /bootstrap-apex/com.android.i18n@1 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+26:/dev/block/loop0 /bootstrap-apex/com.android.virt@3 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+27:/dev/block/loop1 /bootstrap-apex/com.android.runtime@1 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+28:/dev/block/loop3 /bootstrap-apex/com.android.tzdata@360499999 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+29:/dev/block/loop4 /bootstrap-apex/com.android.vndk.v34@1 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+30:/dev/block/loop1 /bootstrap-apex/com.android.runtime ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+31:/dev/block/loop2 /bootstrap-apex/com.android.i18n ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+32:/dev/block/loop0 /bootstrap-apex/com.android.virt ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+33:/dev/block/loop3 /bootstrap-apex/com.android.tzdata ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+34:/dev/block/loop4 /bootstrap-apex/com.android.vndk.v34 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+37:binder /dev/binderfs binder rw,relatime,max=1048576,stats=global 0 0
+59:/dev/block/loop17 /apex/com.android.virt@3 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+61:/dev/block/loop9 /apex/com.android.compos@3 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+62:/dev/block/loop6 /apex/com.android.healthfitness@360499999 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+63:/dev/block/loop9 /apex/com.android.compos ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+64:/dev/block/loop17 /apex/com.android.virt ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+66:/dev/block/loop12 /apex/com.android.i18n@1 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+67:/dev/block/loop6 /apex/com.android.healthfitness ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+68:/dev/block/loop13 /apex/com.android.rkpd@360499999 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+69:/dev/block/loop12 /apex/com.android.i18n ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+70:/dev/block/loop16 /apex/com.android.runtime@1 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+72:/dev/block/loop18 /apex/com.android.sdkext@360499999 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+73:/dev/block/loop8 /apex/com.android.bt@360499999 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+74:/dev/block/loop13 /apex/com.android.rkpd ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+75:/dev/block/loop16 /apex/com.android.runtime ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+76:/dev/block/loop18 /apex/com.android.sdkext ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+79:/dev/block/loop8 /apex/com.android.bt ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+90:/dev/block/loop7 /apex/com.android.vndk.v34@1 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+91:/dev/block/loop11 /apex/com.android.devicelock@1 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+92:/dev/block/loop5 /apex/com.android.apex.cts.shim@1 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+93:/dev/block/loop7 /apex/com.android.vndk.v34 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+95:/dev/block/loop11 /apex/com.android.devicelock ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+115:/dev/block/loop5 /apex/com.android.apex.cts.shim ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+119:/dev/block/loop29 /apex/com.android.tzdata@360499999 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+120:/dev/block/loop29 /apex/com.android.tzdata ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+121:/dev/block/loop41 /apex/com.google.android.widevine@341310000 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+122:/dev/block/loop38 /apex/com.android.os.statsd@360499999 ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+124:/dev/block/loop38 /apex/com.android.os.statsd ext4 ro,dirsync,seclabel,nodev,noatime 0 0
+125:/dev/block/loop41 /apex/com.google.android.widevine ext4 ro,dirsync,seclabel,nodev,noatime 0 0

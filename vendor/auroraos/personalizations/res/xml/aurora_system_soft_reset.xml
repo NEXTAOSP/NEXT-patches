@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/aurora_system_soft_reset_title">
+
+    <Preference
+        android:key="aurora_system_soft_reset_info"
+        android:selectable="false"
+        android:persistent="false"
+        android:title="@string/aurora_system_soft_reset_what_title"
+        android:summary="@string/aurora_system_soft_reset_what_summary" />
+
+    <Preference
+        android:key="aurora_system_soft_reset_keep"
+        android:selectable="false"
+        android:persistent="false"
+        android:title="@string/aurora_system_soft_reset_keep_title"
+        android:summary="@string/aurora_system_soft_reset_keep_summary" />
+
+    <Preference
+        android:key="aurora_system_soft_reset_start"
+        android:title="@string/aurora_system_soft_reset_start_title"
+        android:summary="@string/aurora_system_soft_reset_start_summary" />
+
+</PreferenceScreen>

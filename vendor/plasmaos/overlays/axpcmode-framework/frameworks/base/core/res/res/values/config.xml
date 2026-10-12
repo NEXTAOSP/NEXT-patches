@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Axion PC Mode / AOSP desktop windowing on external displays -->
+    <bool name="config_isDesktopModeSupported">true</bool>
+    <bool name="config_isDesktopModeDevOptionSupported">true</bool>
+    <!-- Keep phone panel as phone; HDMI secondary can host desktop -->
+    <bool name="config_canInternalDisplayHostDesktops">false</bool>
+    <bool name="config_enterDesktopByDefaultOnFreeformDisplay">true</bool>
+</resources>

@@ -27,11 +27,11 @@ trap 'rm -f "$PATHS_TMP"' EXIT
 
 # --- vendor: InfinityX QS staging + personalizations + framework patches ---
 for rel in \
-  vendor/plasmaos/systemui \
-  vendor/plasmaos/personalizations \
-  vendor/plasmaos/frameworks/base/patches \
-  vendor/plasmaos/avium/patches \
-  vendor/plasmaos/bootanimation \
+  vendor/auroraos/systemui \
+  vendor/auroraos/personalizations \
+  vendor/auroraos/frameworks/base/patches \
+  vendor/auroraos/avium/patches \
+  vendor/auroraos/bootanimation \
   ; do
   append_path "$rel"
 done
@@ -63,8 +63,8 @@ for rel in \
   "$SYSUI/compose/features/src/com/android/systemui/qs" \
   "$SYSUI/compose/core/src/com/android/compose/theme/typography/TypefaceTokens.kt" \
   "$SYSUI/compose/core/src/com/android/compose/animation/Expandable.kt" \
-  "$SYSUI/res/values/plasma_strings.xml" \
-  "$SYSUI/res/values-zh-rCN/plasma_strings.xml" \
+  "$SYSUI/res/values/aurora_strings.xml" \
+  "$SYSUI/res/values-zh-rCN/aurora_strings.xml" \
   "$SYSUI/res/values/lunaris_strings.xml" \
   "$SYSUI/res/values/cr_config.xml" \
   "$SYSUI/res/values/cm_strings.xml" \
@@ -93,11 +93,11 @@ done
 
 # --- scripts ---
 for rel in \
-  scripts/apply-plasma-qs-infinity.sh \
+  scripts/apply-aurora-qs-infinity.sh \
   scripts/sync-infinityx-systemui.sh \
   scripts/restore-lunaris-systemui-build.sh \
-  scripts/apply-plasma-system.sh \
-  scripts/plasma-backup.sh \
+  scripts/apply-aurora-system.sh \
+  scripts/aurora-backup.sh \
   scripts/plasma-rollback.sh \
   scripts/backup-qs-infinity-project.sh \
   ; do
@@ -105,8 +105,8 @@ for rel in \
 done
 
 # --- portable reinstall-pack mirror (if present) ---
-if [[ -d /home/rong/backups/portable/reinstall-pack/vendor/plasmaos/systemui ]]; then
-  echo "portable/reinstall-pack/vendor/plasmaos/systemui" >> "$PATHS_TMP"
+if [[ -d /home/rong/backups/portable/reinstall-pack/vendor/auroraos/systemui ]]; then
+  echo "portable/reinstall-pack/vendor/auroraos/systemui" >> "$PATHS_TMP"
 fi
 
 mkdir -p "$DEST"
@@ -171,19 +171,19 @@ cat > "$README" <<'EOF'
 ## 恢复
 
 ```bash
-# 从本 baseline 恢复（覆盖 PlasmaAOSP 工作区）
-bash scripts/plasma-backup.sh restore baseline qs-infinity-project-pre-YYYYMMDD-HHMMSS
+# 从本 baseline 恢复（覆盖 AuroraAOSP 工作区）
+bash scripts/aurora-backup.sh restore baseline qs-infinity-project-pre-YYYYMMDD-HHMMSS
 
 # 或手动
-cp -a backups/baselines/<name>/tree/. /home/rong/PlasmaAOSP/
+cp -a backups/baselines/<name>/tree/. /home/rong/AuroraAOSP/
 ```
 
 ## 范围摘要
 
 | 区域 | 内容 |
 |------|------|
-| `vendor/plasmaos/systemui` | InfinityX QS 模块（144+ 文件） |
-| `vendor/plasmaos/personalizations` | QS 设置 UI、预设、渐变色键 |
+| `vendor/auroraos/systemui` | InfinityX QS 模块（144+ 文件） |
+| `vendor/auroraos/personalizations` | QS 设置 UI、预设、渐变色键 |
 | `source/.../SystemUI/qs/**` | 已应用的 QS / Infinity 源码 |
 | `source/.../axion/volume` | Axion 音量对话框（与 QS 音量并存） |
 | `source/.../lunaris/**` | Scrim、logo、brightness 等 Lunaris 保留项 |

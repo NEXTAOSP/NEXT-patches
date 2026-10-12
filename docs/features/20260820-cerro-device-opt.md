@@ -21,17 +21,17 @@
 
 | 角色 | 路径 |
 |------|------|
-| 补丁 | `vendor/plasmaos/device/cerro-opt/` |
-| apply | `scripts/apply-plasma-cerro-device-opt.sh` |
+| 补丁 | `vendor/auroraos/device/cerro-opt/` |
+| apply | `scripts/apply-aurora-cerro-device-opt.sh` |
 | 挂载 | `scripts/apply-cerro-lunaris-build.sh` |
 | A16 解包 | `scripts/extract-nebula-a16-camera-thermal.sh` |
 
 ```bash
 bash scripts/apply-all.sh
-# 或：bash scripts/apply-plasma-cerro-device-opt.sh
+# 或：bash scripts/apply-aurora-cerro-device-opt.sh
 ```
 
-幂等：prop / init 用 `PlasmaOS:` MARKER；重复 apply 跳过。
+幂等：prop / init 用 `AuroraOS:` MARKER；重复 apply 跳过。
 
 ## 4. AOSP 落点
 
@@ -77,7 +77,7 @@ bash scripts/apply-all.sh
 
 ### 魔改 GPU `.so`（默认关）
 
-见 `vendor/plasmaos/device/cerro-opt/README.md`：解压模块 → `overlays/gpu-mod-vendor/` → `CERRO_GPU_MOD_BLOB=1 YES_GPU_BLOB=1`。
+见 `vendor/auroraos/device/cerro-opt/README.md`：解压模块 → `overlays/gpu-mod-vendor/` → `CERRO_GPU_MOD_BLOB=1 YES_GPU_BLOB=1`。
 
 ### A16 extract 工作目录
 
@@ -85,7 +85,7 @@ bash scripts/apply-all.sh
 
 ## 8. 搜索关键词
 
-`PlasmaOS: CERRO_OP12`、`set_idle_timer_ms`、`use_smooth_motion`、`framepacing`、`camera-daemon`
+`AuroraOS: CERRO_OP12`、`set_idle_timer_ms`、`use_smooth_motion`、`framepacing`、`camera-daemon`
 
 ## 9. 相关文档
 

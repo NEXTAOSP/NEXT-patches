@@ -20,22 +20,23 @@ rsync -a \
   --exclude 'disabled/' \
   --exclude '_restore_from_transcript/' \
   --exclude 'fonts/.cache/' \
-  "$ROOT/vendor/plasmaos/" "$PACK/vendor/plasmaos/"
+  "$ROOT/vendor/auroraos/" "$PACK/vendor/auroraos/"
 
 rsync -a \
   --exclude 'prebuilts/apps/AGC/*.apk' \
   "$ROOT/devices/nubia/cerro/" "$PACK/devices/nubia/cerro/"
 
 APPLY_SCRIPTS=(
-  apply-plasma-disable-axthemestore.sh
-  apply-plasma-framework-min.sh
-  apply-plasma-lunaris-fonts.sh
-  apply-plasma-lunaris-framework-merge.sh
-  apply-plasma-qs-infinity.sh
-  apply-plasma-settings-wiring.sh
-  apply-plasma-system.sh
-  apply-plasma-udfps.sh
-  apply-plasma-appjump.sh
+  apply-aurora-disable-axthemestore.sh
+  apply-aurora-framework-min.sh
+  apply-aurora-lunaris-fonts.sh
+  apply-aurora-lunaris-framework-merge.sh
+  apply-aurora-qs-infinity.sh
+  apply-aurora-qs-style.sh
+  apply-aurora-settings-wiring.sh
+  apply-aurora-system.sh
+  apply-aurora-udfps.sh
+  apply-aurora-appjump.sh
   restore-lunaris-after-uwu.sh
   apply-cerro-fcitx5-default.sh
   apply-cerro-features-to-source.sh
@@ -53,7 +54,7 @@ for s in "${APPLY_SCRIPTS[@]}"; do
   cp -a "$ROOT/scripts/$s" "$PACK/scripts/"
 done
 
-[[ -d "$ROOT/docs/plasma-sync" ]] && cp -a "$ROOT/docs/plasma-sync" "$PACK/docs/"
+[[ -d "$ROOT/docs/aurora-sync" ]] && cp -a "$ROOT/docs/aurora-sync" "$PACK/docs/"
 
 if [[ -n "$README_CONTENT" ]]; then
   printf '%s\n' "$README_CONTENT" > "$PACK/README.md"

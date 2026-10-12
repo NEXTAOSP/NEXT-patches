@@ -1,13 +1,13 @@
-# PlasmaAOSP 纯补丁换机指南（无需保留 source/）
+# AuroraAOSP 纯补丁换机指南（无需保留 source/）
 
 本项目设计为：**所有定制保存在 `devices/`、`vendor/`、`scripts/`，`source/` 可随时删除并重新 `repo sync`。**
 
 ## 本机应保留什么
 
 ```
-PlasmaAOSP/
+AuroraAOSP/
 ├── devices/nubia/cerro/     # 设备树、相机/温控/NubiaParts
-├── vendor/plasmaos/         # SystemUI/Settings/Launcher/补丁脚本
+├── vendor/auroraos/         # SystemUI/Settings/Launcher/补丁脚本
 ├── vendor/aviumui/          # Avium 应用克隆
 ├── scripts/                 # init / apply / build
 ├── .repo/local_manifests/   # cerro 设备 manifest
@@ -51,15 +51,15 @@ bash scripts/build-cerro.sh va
 
 | 功能 | 真相源 | apply 脚本 |
 |------|--------|------------|
-| QS 时钟/分屏/芯片样式 | `vendor/plasmaos/systemui/` | `apply-plasma-qs-infinity.sh` |
-| 锁屏胶囊过滤静音通知 | `vendor/plasmaos/avium/snippets/` | `apply-plasma-avium.sh` |
+| QS 时钟/分屏/芯片样式 | `vendor/auroraos/systemui/` | `apply-aurora-qs-infinity.sh` |
+| 锁屏胶囊过滤静音通知 | `vendor/auroraos/avium/snippets/` | `apply-aurora-avium.sh` |
 | 相机稳定性 | `devices/nubia/cerro/` | `apply-cerro-features-to-source.sh` |
 | NubiaParts/风扇/温控 | `devices/.../NubiaParts-mirror/` | 同上 |
-| About → PlasmaAOSP | `devices/.../artist_cerro.mk` | 同上 |
-| ROM zip 命名 | `vendor/plasmaos/patches/version.mk.artist` | 同上 |
-| Personalizations 设置 | `vendor/plasmaos/personalizations/` | `apply-plasma-system.sh` |
-| Avium 万象时钟 | `vendor/aviumui/` | `apply-plasma-avium.sh` |
-| uwuAOSP Plus | `~/uwuaosp/` + vendor | `apply-plasma-appjump.sh` |
+| About → AuroraAOSP | `devices/.../artist_cerro.mk` | 同上 |
+| ROM zip 命名 | `vendor/auroraos/patches/version.mk.artist` | 同上 |
+| Personalizations 设置 | `vendor/auroraos/personalizations/` | `apply-aurora-system.sh` |
+| Avium 万象时钟 | `vendor/aviumui/` | `apply-aurora-avium.sh` |
+| uwuAOSP Plus | `~/uwuaosp/` + vendor | `apply-aurora-appjump.sh` |
 
 ## 删除本机 source/
 
@@ -83,4 +83,4 @@ YES=1 bash scripts/purge-source.sh
 
 - `backups/migration-20260712/FEATURES-FINAL.md` — 聊天里修好的功能最终状态
 - `backups/migration-20260712/CHAT-TRANSCRIPT.jsonl` — 完整聊天记录
-- `docs/plasma-patch-toggles.md` — 补丁开关
+- `docs/aurora-patch-toggles.md` — 补丁开关

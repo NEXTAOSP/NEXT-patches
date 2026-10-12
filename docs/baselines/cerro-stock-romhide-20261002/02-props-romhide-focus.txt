@@ -1,0 +1,42 @@
+=== RomHide spoof empty ===
+ro.voltage.version=
+ro.lineage.version=
+ro.lineage.build.version=
+org.voltage.version=
+ro.modversion=
+init.svc_debug_pid.adb_root=
+init.svc.adb_root=
+service.adb.root=
+persist.sys.adb.root_ok=
+persist.sys.privexec.root_ok=
+=== RomHide spoof values ===
+ro.debuggable=0
+ro.build.type=user
+ro.build.tags=release-keys
+ro.secure=1
+ro.adb.secure=1
+=== boot / vbmeta / lock ===
+ro.boot.verifiedbootstate=orange
+ro.boot.flash.locked=0
+ro.boot.vbmeta.device_state=unlocked
+ro.boot.vbmeta.digest=615a34d96600ff0b1c394a52dddd19f7d0851e4a1b8dd7730c6c5002dafaaac6
+ro.boot.vbmeta.hash_alg=sha256
+ro.boot.vbmeta.size=15872
+ro.boot.warranty_bit=
+ro.warranty_bit=
+sys.oem_unlock_allowed=
+ro.oem_unlock_supported=
+ro.boot.slot_suffix=_a
+ro.boot.dynamic_partitions=true
+=== brand / usb / misc ===
+ro.nubia.build.version=
+ro.nubia.rom.code=
+ro.vendor.build.security_patch=2026-05-01
+ro.system.build.type=user
+ro.system.build.tags=release-keys
+ro.vendor.build.type=user
+ro.vendor.build.tags=release-keys
+persist.sys.usb.config=adb
+sys.usb.config=adb
+init.svc.adbd=running
+=== magisk/ksu/custom leak props ===

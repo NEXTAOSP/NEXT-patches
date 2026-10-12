@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">KernelSU 加载</string>
+    <string name="loading_hint">正在准备安全环境</string>
+    <string name="unlock_hint">请先解锁以解密数据</string>
+</resources>

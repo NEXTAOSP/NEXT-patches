@@ -1,0 +1,10 @@
+PlasmaPrivexec includes AIDL and BinderContainer derived from Shizuku / Shizuku-API
+(https://github.com/RikkaApps/Shizuku), licensed under Apache License 2.0.
+
+The in-tree server (org.auroraos.privexec) is a AuroraAOSP implementation of that
+protocol. Package/process/permission names are renamed; AIDL package moe.shizuku.server
+is kept so Shizuku-API clients (InstallerX) can talk to the service.
+
+InstallerX-Revived is GPL-3.0. Corresponding source for any prebuilt APK is kept at
+$HOME/src/InstallerX-Revived (not under /mnt/data — that partition is too full for
+the full git tree). Build with scripts/build-plasma-installerx.sh.

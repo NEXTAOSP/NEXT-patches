@@ -1,0 +1,18 @@
+  <!-- AuroraOS: Minecraft AE + GNU Unifont（两种独立字体，未做字形合并） -->
+  <family customizationType="new-named-family" name="minecraft-ae">
+      <font weight="400" style="normal">MinecraftAE.ttf</font>
+  </family>
+  <alias name="minecraft-ae-light" to="minecraft-ae" weight="300"/>
+  <alias name="minecraft-ae-medium" to="minecraft-ae" weight="500"/>
+  <alias name="minecraft-ae-semi-bold" to="minecraft-ae" weight="600"/>
+  <alias name="minecraft-ae-bold" to="minecraft-ae" weight="700"/>
+  <alias name="minecraft" to="minecraft-ae" />
+
+  <family customizationType="new-named-family" name="gnu-unifont">
+      <font weight="400" style="normal">GNUUnifont.otf</font>
+  </family>
+  <alias name="gnu-unifont-light" to="gnu-unifont" weight="300"/>
+  <alias name="gnu-unifont-medium" to="gnu-unifont" weight="500"/>
+  <alias name="gnu-unifont-semi-bold" to="gnu-unifont" weight="600"/>
+  <alias name="gnu-unifont-bold" to="gnu-unifont" weight="700"/>
+  <alias name="unifont" to="gnu-unifont" />

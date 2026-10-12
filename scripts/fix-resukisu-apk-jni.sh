@@ -2,7 +2,7 @@
 # Re-pack ReSukiSU.apk with STORED JNI libs, re-align, re-sign, refresh manager_sign.inc.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PRE="$ROOT/vendor/plasmaos/sukisu/prebuilt"
+PRE="$ROOT/vendor/auroraos/sukisu/prebuilt"
 KEYS="$PRE/keys"
 ZIPALIGN="${ZIPALIGN:-$ROOT/source/prebuilts/sdk/tools/linux/bin/zipalign}"
 APKSIGNER_BIN="${APKSIGNER_BIN:-$ROOT/source/out/host/linux-x86/bin/apksigner}"
@@ -28,16 +28,16 @@ with zipfile.ZipFile(src, "r") as zin, zipfile.ZipFile(dst, "w") as zout:
 PY
 
 "$ZIPALIGN" -f -p 4 "$WORK/packed.apk" "$WORK/aligned.apk"
-openssl pkcs8 -inform DER -nocrypt -in "$KEYS/plasma_manager.pk8" -out "$WORK/key.pem"
+openssl pkcs8 -inform DER -nocrypt -in "$KEYS/aurora_manager.pk8" -out "$WORK/key.pem"
 openssl pkcs12 -export \
-  -in "$KEYS/plasma_manager.x509.pem" -inkey "$WORK/key.pem" \
+  -in "$KEYS/aurora_manager.x509.pem" -inkey "$WORK/key.pem" \
   -out "$WORK/plasma.p12" -name plasma -password pass:plasma
 "$APKSIGNER_BIN" sign \
   --ks "$WORK/plasma.p12" --ks-pass pass:plasma --ks-key-alias plasma \
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
   --in "$WORK/aligned.apk" --out "$PRE/ReSukiSU.apk"
 
-bash "$ROOT/scripts/prepare-plasma-resukisu-manager.sh" --sign-only 2>/dev/null || \
+bash "$ROOT/scripts/prepare-aurora-resukisu-manager.sh" --sign-only 2>/dev/null || \
   python3 - "$PRE/ReSukiSU.apk" "$PRE/manager_sign.inc" <<'PY'
 import hashlib, struct, sys
 from pathlib import Path
@@ -85,8 +85,8 @@ PY
 
 # Sync into source tree if apply already ran
 for dst in \
-  "$ROOT/source/device/nubia/cerro/plasma_sukisu/prebuilt/ReSukiSU.apk" \
-  "$ROOT/devices/nubia/cerro/plasma_sukisu/prebuilt/ReSukiSU.apk"; do
+  "$ROOT/source/device/nubia/cerro/aurora_sukisu/prebuilt/ReSukiSU.apk" \
+  "$ROOT/devices/nubia/cerro/aurora_sukisu/prebuilt/ReSukiSU.apk"; do
   [[ -d "$(dirname "$dst")" ]] && cp -a "$PRE/ReSukiSU.apk" "$dst"
 done
 

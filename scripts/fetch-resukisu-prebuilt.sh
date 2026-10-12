@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Download ReSukiSU ksud + extract libadbroot.so (ADB-root service only; no Manager preinstall).
 # Temporarily downloads the release APK only to extract libadbroot.so, then discards it.
-# Pin: vendor/plasmaos/sukisu/prebuilt/VERSION
+# Pin: vendor/auroraos/sukisu/prebuilt/VERSION
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=proxy-env.sh
 source "$ROOT/scripts/proxy-env.sh" 2>/dev/null || true
 
-PRE="$ROOT/vendor/plasmaos/sukisu/prebuilt"
+PRE="$ROOT/vendor/auroraos/sukisu/prebuilt"
 TAG="${RESUKISU_TAG:-}"
 if [[ -z "$TAG" && -f "$PRE/VERSION" ]]; then
   TAG="$(tr -d '[:space:]' < "$PRE/VERSION")"

@@ -1,0 +1,4 @@
+    <string name="avium_aod_schedule_title">息屏显示时段</string>
+    <string name="avium_aod_schedule_summary">仅在设定时段内显示息屏时钟</string>
+    <string name="avium_aod_shake_title">摇一摇显示息屏</string>
+    <string name="avium_aod_shake_summary">息屏关闭时摇一摇设备，约 10 秒内显示息屏内容</string>

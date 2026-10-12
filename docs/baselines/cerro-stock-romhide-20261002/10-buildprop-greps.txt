@@ -1,0 +1,22 @@
+=== /system/build.prop ===
+
+=== /vendor/build.prop ===
+
+=== product/system_ext/odm build.prop ===
+-- /product/build.prop
+missing
+-- /product/etc/build.prop
+ro.product.product.brand=nubia
+ro.product.product.manufacturer=nubia
+ro.product.build.fingerprint=nubia/CN_PQ83A01/PQ83A01:16/BQ2A.250705.001-BP2A.250605.031.A3/20260612.181220:user/release-keys
+ro.product.build.tags=release-keys
+ro.product.build.type=user
+-- /system_ext/build.prop
+missing
+-- /system_ext/etc/build.prop
+ro.product.system_ext.brand=nubia
+ro.product.system_ext.manufacturer=nubia
+ro.system_ext.build.fingerprint=nubia/CN_PQ83A01/PQ83A01:16/BQ2A.250705.001-BP2A.250605.031.A3/20260612.181220:user/release-keys
+ro.system_ext.build.tags=release-keys
+ro.system_ext.build.type=user
+-- /odm/etc/build.prop

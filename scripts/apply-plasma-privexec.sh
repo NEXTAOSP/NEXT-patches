@@ -76,8 +76,9 @@ android_app_import {
 EOF
   done
   for mk in "$SOURCE_DIR/device/nubia/cerro/voltage_cerro.mk" "$ROOT/devices/nubia/cerro/voltage_cerro.mk"; do
-    if [[ -f "$mk" ]] && ! grep -q 'InstallerXRevived' "$mk"; then
-      printf '\nPRODUCT_PACKAGES += \\\n    InstallerXRevived\n' >> "$mk"
+    # not_system_installer_guard: do not auto PRODUCT_PACKAGES (dual-installer bootloop).
+    if [[ -f "$mk" ]] && grep -q 'InstallerXRevived' "$mk"; then
+      echo "[privexec] InstallerXRevived referenced in $(basename "$mk") — ensure not-system-installer APK"
     fi
   done
   echo "[privexec] preinstalled InstallerX APK"

@@ -1,0 +1,20 @@
+getenforce=Enforcing
+=== selinuxfs mount ===
+selinuxfs /sys/fs/selinux selinuxfs rw,relatime 0 0
+=== try policy access ===
+-r--r--r-- 1 root root u:object_r:selinuxfs:s0  1519584 1970-01-01 08:00 /sys/fs/selinux/policy
+uid=2000(shell) gid=2000(shell) groups=2000(shell),1004(input),1007(log),1011(adb),1015(sdcard_rw),1028(sdcard_r),1078(ext_data_rw),1079(ext_obb_rw),3001(net_bt_admin),3002(net_bt),3003(inet),3006(net_bw_stats),3009(readproc),3011(uhid),3012(readtracefs) context=u:r:shell:s0
+1=== sepolicy files ===
+-rw-r--r-- 1 root root 2339674 2009-01-01 08:00 /system/etc/selinux/plat_sepolicy.cil
+-rw-r--r-- 1 root root 120687 2009-01-01 08:00 /system/etc/selinux/plat_property_contexts
+-rw-r--r-- 1 root root 1516063 2009-01-01 08:00 /vendor/etc/selinux/vendor_sepolicy.cil
+-rw-r--r-- 1 root root 978650 2009-01-01 08:00 /vendor/etc/selinux/plat_pub_versioned.cil
+-rw-r--r-- 1 root root 42335 2009-01-01 08:00 /system/etc/selinux/plat_service_contexts
+-rw-r--r-- 1 root root 4241 2009-01-01 08:00 /system/etc/selinux/plat_seapp_contexts
+-rw-r--r-- 1 root root 48488 2009-01-01 08:00 /system/etc/selinux/plat_file_contexts
+=== grep lineage/adbroot/voltage/ksu in readable contexts ===
+/system/etc/selinux/plat_property_contexts:bluetooth.hardware.power.operating_voltage_mv        u:object_r:bluetooth_config_prop:s0 exact int
+/vendor/etc/selinux/vendor_property_contexts:# for RCHIP NMEA command checksum and <CR>
+/vendor/etc/selinux/vendor_property_contexts:persist.vendor.nmea.ignore_checksum     u:object_r:vendor_rchip_prop:s0
+EXIT:0
+=== note: /sys/fs/selinux/policy unreadable as shell on stock without root ===

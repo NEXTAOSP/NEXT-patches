@@ -1,0 +1,6 @@
+persist.avium.    u:object_r:system_prop:s0
+ro.avium.         u:object_r:system_prop:s0
+# PlasmaOS KernelSU system grant (shell may trigger for adb; Settings also writes)
+sys.plasma.ksu.           u:object_r:shell_prop:s0
+persist.sys.plasma.ksu.   u:object_r:shell_prop:s0
+sys.plasma.privexec.      u:object_r:shell_prop:s0

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="depth_wallpaper_generate_subject_title">Generate depth wallpaper subject image</string>
+    <string name="depth_wallpaper_generate_subject_summary">Import your lockscreen wallpaper image here to automatically generate its cutout subject image.\nGet the generated subject image from /sdcard/InfinityResources folder and import below to apply to your lockscreen</string>
+    <string name="dw_file_header_select_title">Import depth wallpaper subject image</string>
+    <string name="dw_file_header_select_summary">Select depth wallpaper subject image from storage</string>
+    <string name="dw_wallpaper_enabled_title">Depth wallpaper</string>
+    <string name="dw_wallpaper_enabled_summary">Enable iOS-inspired depth wallpaper. Requires a subject image</string>
+    <string name="dw_wallpaper_opacity_title">Depth wallpaper opacity</string>
+    <string name="dw_footer_text">Depth wallpaper places a subject layer in front of your lockscreen wallpaper. Use Generate to create a cutout PNG in /sdcard/InfinityResources, then import it below.</string>
+</resources>

@@ -1,0 +1,15 @@
+package com.android.axion.axpcmode.receivers
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import com.android.axion.axpcmode.services.PcModeBootstrapService
+
+class PcModeBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action == Intent.ACTION_BOOT_COMPLETED ||
+            intent?.action == Intent.ACTION_LOCKED_BOOT_COMPLETED) {
+            PcModeBootstrapService.ensureStarted(context)
+        }
+    }
+}

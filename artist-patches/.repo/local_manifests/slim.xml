@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ArtistAOSP 精简：本机只编 cerro；其他机型由对应编译者自己拉设备树。
+  name= 必须与上游 manifest 的 name 一致；optional 避免上游改名时整树挂掉。
+-->
+<manifest>
+    <!-- 模拟器 / 虚拟设备 -->
+    <remove-project name="platform/prebuilts/android-emulator" optional="true" />
+    <remove-project name="platform/prebuilts/qemu-kernel" optional="true" />
+    <remove-project name="device/google/cuttlefish" optional="true" />
+    <remove-project name="device/google/cuttlefish_prebuilts" optional="true" />
+    <remove-project name="device/google/cuttlefish_vmm" optional="true" />
+    <remove-project name="device/google/trout" optional="true" />
+    <remove-project name="LineageOS/android_device_generic_goldfish" optional="true" />
+    <remove-project name="device/generic/trusty" optional="true" />
+
+    <!-- 非 Linux 主机工具链 / 车机 / ATV（本机不编） -->
+    <remove-project name="platform/prebuilts/clang/host/darwin-x86" optional="true" />
+    <remove-project name="LineageOS/android_device_google_atv" optional="true" />
+    <remove-project name="LineageOS/android_device_google_car" optional="true" />
+    <remove-project name="LineageOS/android_device_generic_car" optional="true" />
+    <remove-project name="LineageOS/android_device_lineage_car" optional="true" />
+    <remove-project name="LineageOS/android_device_lineage_atv" optional="true" />
+</manifest>

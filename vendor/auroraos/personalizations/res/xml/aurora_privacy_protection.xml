@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Privacy: BKA-style hide (no libc environment hide exclude). -->
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/aurora_privacy_protection_title">
+
+    <SwitchPreferenceCompat
+        android:key="aurora_app_jump_prompt"
+        android:title="@string/aurora_app_jump_prompt_title"
+        android:summary="@string/aurora_app_jump_prompt_summary"
+        android:defaultValue="true" />
+
+    <PreferenceCategory
+        android:key="aurora_privacy_bka_hide_category"
+        android:title="@string/aurora_bka_hide_category_title">
+
+        <Preference
+            android:key="aurora_hide_developer_status"
+            android:title="@string/aurora_hide_developer_status_title"
+            android:summary="@string/aurora_hide_developer_status_summary"
+            android:fragment="com.custom.settings.fragments.HideDeveloperStatusSettings" />
+
+        <Preference
+            android:key="aurora_hide_applist"
+            android:title="@string/aurora_hide_applist_title"
+            android:summary="@string/aurora_hide_applist_summary"
+            android:fragment="com.custom.settings.fragments.HideAppListSettings" />
+    </PreferenceCategory>
+
+    <!-- AuroraOS: keybox category injected by apply-aurora-bka-hide.sh when AURORA_BKA_HIDE=1 -->
+
+</PreferenceScreen>

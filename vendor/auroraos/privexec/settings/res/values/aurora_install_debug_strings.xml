@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AuroraOS privexec BEGIN -->
+    <string name="aurora_install_debug_title">Install and debugging</string>
+    <string name="aurora_install_debug_summary">Authorize apps, ADB root, authorizer root, and stealth pause</string>
+    <string name="aurora_privexec_risk_title">Detection warning</string>
+    <string name="aurora_privexec_risk_summary">This device includes an install authorizer. Authorize apps only in this page (SukiSU-style). Unauthorized apps never receive the binder, so they cannot see Shizuku as running. If USB debugging is on, some banking, payment, and game apps can still flag the device via app list, Binder, SELinux policy, or system properties. Settings spoofing does not hide getprop. An unlocked bootloader and unofficial ROM can also be detected. Add detector apps to the pause list below. App checkboxes use the same picker as Power Hub → Advanced → Hide App List.</string>
+    <string name="aurora_adb_root_ok_title">Allow ADB root</string>
+    <string name="aurora_adb_root_ok_summary">Lets an authorized computer run adb root. Independent of the install authorizer. Some detectors still look at ADB root properties.</string>
+    <string name="aurora_privexec_root_ok_title">Authorizer root</string>
+    <string name="aurora_privexec_root_ok_summary">Run the install authorizer (Shizuku) as uid 0 in the shell domain. Off = shell uid 2000. Independent of ADB root. Not Magisk or su.</string>
+    <string name="aurora_privexec_grant_category">App authorization</string>
+    <string name="aurora_privexec_add_grant_title">Authorize app</string>
+    <string name="aurora_privexec_add_grant_summary">Only listed apps receive the install authorizer. Others cannot detect it.</string>
+    <string name="aurora_privexec_grant_list_title">Authorized apps</string>
+    <string name="aurora_privexec_grant_empty">No apps authorized</string>
+    <string name="aurora_privexec_revoke_confirm">Revoke authorization for this app? It will no longer receive the authorizer binder.</string>
+    <string name="aurora_privexec_stealth_category">Pause when app opens</string>
+    <string name="aurora_privexec_add_app_title">Add app to pause list</string>
+    <string name="aurora_privexec_add_app_summary">When a listed app opens, you can pause the authorizer and USB debugging</string>
+    <string name="aurora_privexec_stealth_list_title">Pause list</string>
+    <string name="aurora_privexec_stealth_empty">No apps added</string>
+    <string name="aurora_privexec_mode_ask">Ask every time</string>
+    <string name="aurora_privexec_mode_pause">Always pause</string>
+    <string name="aurora_privexec_mode_keep">Always keep features on</string>
+    <string name="aurora_privexec_remove">Remove</string>
+    <string name="aurora_privexec_pause_dialog_title">Hide install/debug features?</string>
+    <string name="aurora_privexec_pause_dialog_message">%1$s is on the pause list. Temporarily turn off the install authorizer and USB debugging so fewer traces are visible? ADB on the computer will disconnect. Features restore when you leave the app.</string>
+    <string name="aurora_privexec_pause_yes">Pause to hide traces</string>
+    <string name="aurora_privexec_pause_no">Keep features on</string>
+    <!-- AuroraOS privexec END -->
+</resources>

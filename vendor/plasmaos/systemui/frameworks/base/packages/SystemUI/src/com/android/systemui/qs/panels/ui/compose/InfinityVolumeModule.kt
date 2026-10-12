@@ -410,7 +410,6 @@ fun InfinityVolumeModule(
             .pointerInput(hapticsEnabled) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    view.parent?.requestDisallowInterceptTouchEvent(true)
 
                     val inIconHitArea =
                         down.position.y >= (size.height - iconTouchHeightPx) &&
@@ -460,6 +459,7 @@ fun InfinityVolumeModule(
                             if (!dragging && abs(dragAmount) > viewConfiguration.touchSlop) {
                                 dragging = true
                                 isDragging = true
+                                view.parent?.requestDisallowInterceptTouchEvent(true)
                             }
 
                             if (dragging) {

@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DST="$ROOT/vendor/plasmaos/prebuilt/sounds/oxygen"
+DST="$ROOT/vendor/auroraos/prebuilt/sounds/oxygen"
 TMP="$ROOT/tmp/oos-pack"
 REPO="${OXYGEN_SOUNDS_REPO:-https://github.com/tiago-eusebio-dev/OxygenOS-Sound-Pack.git}"
 

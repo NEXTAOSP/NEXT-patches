@@ -4,7 +4,7 @@
 |----|------|
 | 状态 | 已接入 apply 链 |
 | 日期 | 2026-08-25 |
-| 开关 | `PLASMA_LAUNCHER_BURNIN=1` |
+| 开关 | `AURORA_LAUNCHER_BURNIN=1` |
 
 ## 1. 用户能看到什么
 
@@ -21,15 +21,15 @@ Voltage 已有 Misc 页开关，但默认 `true`，主页设置里看不见。�
 
 | 角色 | 路径 |
 |------|------|
-| Python | `vendor/plasmaos/launcher3/patches/patch_launcher_burnin_toggle.py` |
-| 文案 | `vendor/plasmaos/launcher3/res/values{,-zh-rCN}/plasma_launcher_burnin.xml` |
-| apply | `scripts/apply-plasma-launcher-burnin.sh` |
+| Python | `vendor/auroraos/launcher3/patches/patch_launcher_burnin_toggle.py` |
+| 文案 | `vendor/auroraos/launcher3/res/values{,-zh-rCN}/aurora_launcher_burnin.xml` |
+| apply | `scripts/apply-aurora-launcher-burnin.sh` |
 
 键仍是 `pref_navbar_burn_in_protection` / `LauncherPrefs.NAVBAR_BURN_IN_PROTECTION`（SharedPreferences）。主页与杂项共用同一 key。
 
-**不要**为此打开整个 `PLASMA_LAUNCHER_MISC`（那会带 Infinity 插值等）。
+**不要**为此打开整个 `AURORA_LAUNCHER_MISC`（那会带 Infinity 插值等）。
 
-英文文案已在 Voltage `voltage_strings.xml`。apply **只复制** `values-zh-rCN/plasma_launcher_burnin.xml`，避免与英文 string 重名导致 aapt 失败。
+英文文案已在 Voltage `voltage_strings.xml`。apply **只复制** `values-zh-rCN/aurora_launcher_burnin.xml`，避免与英文 string 重名导致 aapt 失败。
 
 ## 4. AOSP 落点
 

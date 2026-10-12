@@ -136,9 +136,9 @@ fi
 echo "[cerro-features] 3/3 字体..."
 if [[ -d "$SOURCE_DIR/vendor/extras" ]]; then
   echo "[cerro-features] -> vendor/extras (Lunaris)"
-  bash "$ROOT/scripts/apply-plasma-lunaris-fonts.sh"
+  bash "$ROOT/scripts/apply-aurora-lunaris-fonts.sh"
 else
-  echo "[cerro-features] 跳过 Lunaris 字体（无 vendor/extras；Voltage 见 apply-plasma-system / vendor/voltage/fonts）"
+  echo "[cerro-features] 跳过 Lunaris 字体（无 vendor/extras；Voltage 见 apply-aurora-system / vendor/voltage/fonts）"
 fi
 
 bash "$ROOT/scripts/patch-cerro-no-latinime.sh"
@@ -168,7 +168,7 @@ if [[ -f "$sepolicy_file" ]]; then
   if [[ -f "$nubia_parts_fan" ]] && grep -q '^type sysfs_fan,' "$nubia_parts_fan"; then
     if grep -q '^type sysfs_fan,' "$sepolicy_file"; then
       sed -i '/^# Fan control$/,/^type sysfs_fan, fs_type, sysfs_type;$/d' "$sepolicy_file"
-      sed -i '/^# PlasmaOS: declare here/,/^type sysfs_fan, fs_type, sysfs_type;$/d' "$sepolicy_file"
+      sed -i '/^# AuroraOS: declare here/,/^type sysfs_fan, fs_type, sysfs_type;$/d' "$sepolicy_file"
       if ! grep -q 'sysfs_fan is declared in packages/apps/NubiaParts' "$sepolicy_file"; then
         sed -i '1i# sysfs_fan is declared in packages/apps/NubiaParts/sepolicy/public/file.te (avoid duplicate with NubiaParts).' "$sepolicy_file"
       fi
@@ -177,7 +177,7 @@ if [[ -f "$sepolicy_file" ]]; then
   else
     if ! grep -q '^type sysfs_fan,' "$sepolicy_file"; then
       printf '%s\n' \
-        '# PlasmaOS: declare here — NubiaParts sepolicy may be absent on Voltage' \
+        '# AuroraOS: declare here — NubiaParts sepolicy may be absent on Voltage' \
         'type sysfs_fan, fs_type, sysfs_type;' \
         '' >> "$sepolicy_file"
       echo "[cerro-features] sm8650-common/sepolicy: 声明 sysfs_fan（无 NubiaParts）"
@@ -185,9 +185,9 @@ if [[ -f "$sepolicy_file" ]]; then
   fi
 fi
 
-# PlasmaAOSP ROM zip naming (PlasmaAOSP-cerro-Community-26.0702-VANILLA-*.zip)
+# AuroraAOSP ROM zip naming (AuroraAOSP-cerro-Community-26.0702-VANILLA-*.zip)
 version_mk="$SOURCE_DIR/vendor/lineage/config/version.mk"
-version_patch="$ROOT/vendor/plasmaos/patches/version.mk.artist"
+version_patch="$ROOT/vendor/auroraos/patches/version.mk.artist"
 if [[ -f "$version_mk" && -f "$version_patch" ]]; then
   if ! grep -q 'ARTIST_AOSP_VERSION' "$version_mk"; then
     python3 - "$version_mk" "$version_patch" <<'PY'
@@ -206,7 +206,7 @@ LINEAGE_DISPLAY_VERSION := v$(LUNARIS_VERSION)-$(shell date -u +%Y%m%d)
 if old not in text:
     raise SystemExit(f"[cerro-features] {path}: version.mk 已 patch 或格式变化")
 path.write_text(text.replace(old, patch.rstrip() + "\n", 1), encoding="utf-8")
-print(f"[cerro-features] -> {path} (PlasmaAOSP zip naming)")
+print(f"[cerro-features] -> {path} (AuroraAOSP zip naming)")
 PY
   fi
 fi
@@ -214,10 +214,10 @@ fi
 echo "[cerro-features] 完成（source/ 已写入 AGC/Via/字体/5G/Gboard/NubiaParts/温控 槽位；默认 IME 走 apply-cerro-gboard-default；隐私指示器请 apply-cerro-privacy-overlay）。"
 
 # Voltage Launcher3 stub resources (missing upstream strings/dimens)
-STUB_SRC="$ROOT/vendor/plasmaos/launcher3/res/values/plasma_launcher_stubs.xml"
-STUB_DST="$SOURCE_DIR/packages/apps/Launcher3/res/values/plasma_launcher_stubs.xml"
+STUB_SRC="$ROOT/vendor/auroraos/launcher3/res/values/aurora_launcher_stubs.xml"
+STUB_DST="$SOURCE_DIR/packages/apps/Launcher3/res/values/aurora_launcher_stubs.xml"
 if [[ -f "$STUB_SRC" && -d "$(dirname "$STUB_DST")" ]]; then
   cp -a "$STUB_SRC" "$STUB_DST"
-  echo "[cerro-features] Launcher3 plasma_launcher_stubs.xml"
+  echo "[cerro-features] Launcher3 aurora_launcher_stubs.xml"
 fi
 

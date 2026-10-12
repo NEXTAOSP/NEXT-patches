@@ -14,7 +14,7 @@ LUNCH_TARGET="${LUNCH_TARGET:-voltage_cerro-cp2a-user}"
 WITH_POWER_LAYERS="${WITH_POWER_LAYERS:-1}"
 
 if [[ "${SKIP_APPLY:-0}" != "1" ]]; then
-  bash "$ROOT/scripts/apply-plasma-rising-powermenu.sh"
+  bash "$ROOT/scripts/apply-aurora-rising-powermenu.sh"
   # Rising copies Java sources; force SystemUI relink after apply.
   rm -rf "$SOURCE_DIR/out/target/product/cerro/system_ext/priv-app/SystemUI" \
     "$SOURCE_DIR/out/soong/.intermediates/frameworks/base/packages/SystemUI" 2>/dev/null || true
@@ -34,7 +34,7 @@ if [[ "$WITH_POWER_LAYERS" == "1" ]]; then
 fi
 
 echo "[build-systemui-only] mka ${TARGETS[*]} -j${JOBS}"
-plasma_build mka "${TARGETS[@]}" -j"$JOBS"
+aurora_build mka "${TARGETS[@]}" -j"$JOBS"
 
 APK="$SOURCE_DIR/out/target/product/cerro/system_ext/priv-app/SystemUI/SystemUI.apk"
 [[ -f "$APK" ]] || { echo "[build-systemui-only] missing $APK" >&2; exit 1; }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 在 EvolutionX_src 树编译 cerro 完整 Evolution X ROM（圆角 QS，便于与 PlasmaAOSP 对比测试）
+# 在 EvolutionX_src 树编译 cerro 完整 Evolution X ROM（圆角 QS，便于与 AuroraAOSP 对比测试）
 #
 # 用法:
 #   bash scripts/build-cerro-evox.sh              # 默认 userdebug + -j14
@@ -9,7 +9,7 @@
 # 环境变量:
 #   EVOX_SRC=/home/rong/EvolutionX_src
 #   JOBS=14
-#   LOG=/home/rong/PlasmaAOSP/build-evox-cerro-$(date +%Y%m%d-%H%M%S).log
+#   LOG=/home/rong/AuroraAOSP/build-evox-cerro-$(date +%Y%m%d-%H%M%S).log
 set -e
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

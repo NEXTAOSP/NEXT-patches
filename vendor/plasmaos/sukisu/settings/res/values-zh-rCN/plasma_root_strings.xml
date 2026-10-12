@@ -23,7 +23,7 @@
     <string name="plasma_root_manager_download_failed">无法打开下载页，请访问 github.com/ReSukiSU/ReSukiSU/releases</string>
     <string name="plasma_root_soft_reset_title">系统软重置</string>
     <string name="plasma_root_soft_reset_summary">脏刷后清理系统应用数据，保留用户应用</string>
-    <string name="plasma_root_soft_reset_hint">请到 PlasmaAOSP Plus → 系统软重置</string>
+    <string name="plasma_root_soft_reset_hint">请到 AuroraAOSP Plus → 系统软重置</string>
     <string name="plasma_suw_adb_root_title">ADB root</string>
     <string name="plasma_suw_adb_root_summary">建议保持开启，以便系统出问题后仍可用 USB/adb 修复。之后可在 设置 → 系统 → Root 中修改。</string>
     <string name="plasma_suw_adb_root_checkbox">启用 ADB root（推荐）</string>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/aurora_install_debug_title">
+
+    <Preference
+        android:key="aurora_privexec_risk"
+        android:selectable="false"
+        android:title="@string/aurora_privexec_risk_title"
+        android:summary="@string/aurora_privexec_risk_summary" />
+
+    <com.voltage.support.preferences.SystemSettingSwitchPreference
+        android:key="aurora_adb_root_ok"
+        android:title="@string/aurora_adb_root_ok_title"
+        android:summary="@string/aurora_adb_root_ok_summary"
+        android:defaultValue="true" />
+
+    <com.voltage.support.preferences.SystemSettingSwitchPreference
+        android:key="aurora_privexec_root_ok"
+        android:title="@string/aurora_privexec_root_ok_title"
+        android:summary="@string/aurora_privexec_root_ok_summary"
+        android:defaultValue="true" />
+
+    <PreferenceCategory android:title="@string/aurora_privexec_grant_category">
+        <Preference
+            android:key="aurora_privexec_grant_list"
+            android:title="@string/aurora_privexec_grant_list_title"
+            android:summary="@string/aurora_privexec_grant_empty" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/aurora_ksu_grant_category">
+        <Preference
+            android:key="aurora_ksu_grant_settings"
+            android:title="@string/aurora_ksu_grant_page_title"
+            android:summary="@string/aurora_ksu_grant_page_summary"
+            android:fragment="com.custom.settings.fragments.AuroraKsuGrantFragment" />
+    </PreferenceCategory>
+</PreferenceScreen>

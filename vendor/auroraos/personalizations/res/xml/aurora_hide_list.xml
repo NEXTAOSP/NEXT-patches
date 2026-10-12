@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/aurora_hide_list_screen_title">
+
+    <com.android.settingslib.widget.LayoutPreference
+        android:key="aurora_hide_list_layout"
+        android:selectable="false"
+        android:layout="@layout/aurora_rom_hide_exclude_layout" />
+</PreferenceScreen>

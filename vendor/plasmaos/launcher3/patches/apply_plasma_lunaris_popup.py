@@ -47,6 +47,42 @@ ARROW_BLUR_METHODS = f"""
     }}
 """
 
+ARROW_BLUR_HIERARCHY_OLD = """\
+    private void applyPopupBlurToHierarchy(View view, View parent) { // PlasmaOS: Lunaris popup blur
+        if (isShortcutContainer(view)) {
+            mBlurBackgroundHelper.applyPopupBlurBackground(view);
+        } else if (isShortcutOrWrapper(view)
+                && (parent == null || !isShortcutContainer(parent))) {
+            mBlurBackgroundHelper.applyPopupBlurBackground(view);
+        }
+        if (view instanceof ViewGroup viewGroup) {
+            for (int i = 0; i < viewGroup.getChildCount(); i++) {
+                applyPopupBlurToHierarchy(viewGroup.getChildAt(i), view);
+            }
+        }
+    }
+"""
+
+ARROW_BLUR_HIERARCHY_NEW = f"""\
+    private void applyPopupBlurToHierarchy(View view, View parent) {{ // {MARKER}
+        // Sheet containers keep one blur; null-bg category wrappers blur each child row
+        // (Axion-style intra-category seams for app long-press).
+        if (isShortcutContainer(view) && view.getBackground() != null) {{
+            mBlurBackgroundHelper.applyPopupBlurBackground(view);
+        }} else if (isShortcutOrWrapper(view)
+                && (parent == null
+                        || !isShortcutContainer(parent)
+                        || parent.getBackground() == null)) {{
+            mBlurBackgroundHelper.applyPopupBlurBackground(view);
+        }}
+        if (view instanceof ViewGroup viewGroup) {{
+            for (int i = 0; i < viewGroup.getChildCount(); i++) {{
+                applyPopupBlurToHierarchy(viewGroup.getChildAt(i), view);
+            }}
+        }}
+    }}
+"""
+
 COMPOSE_FLAG_FILES = [
     "src/com/android/launcher3/popup/PopupContainer.kt",
     "src/com/android/launcher3/popup/PopupContainerWithArrow.kt",
@@ -390,6 +426,10 @@ def patch_arrow_popup(launcher: Path) -> None:
     path = launcher / "src/com/android/launcher3/popup/ArrowPopup.java"
     text = path.read_text(encoding="utf-8")
     if MARKER in text:
+        if ARROW_BLUR_HIERARCHY_NEW in text:
+            path.write_text(text.replace(ARROW_BLUR_HIERARCHY_NEW, ARROW_BLUR_HIERARCHY_OLD), encoding="utf-8")
+            print("[plasma-lunaris-popup] ArrowPopup blur: restore category sheet")
+            return
         print("[plasma-lunaris-popup] ArrowPopup already patched")
         return
 
@@ -504,28 +544,219 @@ def disable_voltage_launcher_overlay(source: Path) -> None:
         print("[plasma-lunaris-popup] Voltage Launcher3 overlay absent (ok after sync)")
 
 
-def patch_menu_collapse_style(launcher: Path) -> None:
-    """Lunaris segments system shortcuts into an icon-only row when deep shortcuts exist."""
+def patch_icon_strip_inset(launcher: Path) -> None:
+    """Keep stock icon-strip layout (4 icons / gravity end). Five-icon wrap is code-only."""
+    path = launcher / "res/layout/system_shortcut_icons_container.xml"
+    text = path.read_text(encoding="utf-8")
+    original = """<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/system_shortcuts_container"
+    android:tag="@string/popup_container_iterate_children"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/system_shortcut_header_height"
+    android:orientation="horizontal"
+    android:gravity="end|center_vertical"
+    android:background="@drawable/popup_background"
+    android:elevation="@dimen/deep_shortcuts_elevation"/>"""
+    if 'gravity="end|center_vertical"' in text and "paddingStart" not in text:
+        print("[plasma-lunaris-popup] icon strip layout stock")
+        return
+    if original.split("android:id", 1)[0] not in text and "system_shortcuts_container" in text:
+        # Restore stock gravity / drop padding if a previous inset patch is present.
+        import re
+        text2 = re.sub(
+            r'android:gravity="center_vertical"\n'
+            r'(?:\s+android:paddingStart="[^"]+"\n)?'
+            r'(?:\s+android:paddingEnd="[^"]+"\n)?'
+            r'(?:\s+android:clipToPadding="false"\n)?',
+            'android:gravity="end|center_vertical"\n',
+            text,
+            count=1,
+        )
+        text2 = text2.replace(
+            "<!-- PlasmaOS: horizontal inset so stadium corners (r≈h/2) wrap the first/last icons -->\n",
+            "",
+        )
+        text2 = text2.replace(
+            "<!-- AuroraOS: horizontal inset so stadium corners (r≈h/2) wrap the first/last icons -->\n",
+            "",
+        )
+        if text2 != text:
+            path.write_text(text2, encoding="utf-8")
+            print("[plasma-lunaris-popup] restored stock icon strip layout")
+            return
+    print("[plasma-lunaris-popup] icon strip layout unchanged")
+
+
+def patch_app_popup_axion_seams(launcher: Path) -> None:
+    """No-op: stay on Lunaris-AOSP sheet layout (no Axion intra-category seams)."""
     path = launcher / "src/com/android/launcher3/popup/PopupContainerWithArrow.kt"
     text = path.read_text(encoding="utf-8")
-    marker = "PlasmaOS: Lunaris segmented popup"
-    if marker in text:
-        print("[plasma-lunaris-popup] collapse style already patched")
+    if "fun adaptFiveIconStripBackground" in text:
+        print("[plasma-lunaris-popup] WARN: leftover five-icon adapter still in tree")
         return
+    print("[plasma-lunaris-popup] Lunaris sheet layout (no Axion seams)")
 
-    old = """    private fun addAllShortcuts(deepShortcutCount: Int, systemShortcuts: List<SystemShortcut<*>>) {
-        if (deepShortcutCount + systemShortcuts.size <= SHORTCUT_COLLAPSE_THRESHOLD) {"""
 
-    new = f"""    private fun addAllShortcuts(deepShortcutCount: Int, systemShortcuts: List<SystemShortcut<*>>) {{
-        val useLunarisSegmentedPopup =
-            deepShortcutCount > 0 && systemShortcuts.isNotEmpty() // {marker}
-        if (!useLunarisSegmentedPopup
-            && deepShortcutCount + systemShortcuts.size <= SHORTCUT_COLLAPSE_THRESHOLD) {{"""
+def patch_menu_collapse_style(launcher: Path) -> None:
+    """Keep Lunaris-AOSP View popup control flow (threshold sheets / icon-strip widen)."""
+    path = launcher / "src/com/android/launcher3/popup/PopupContainerWithArrow.kt"
+    text = path.read_text(encoding="utf-8")
+    marker = "PlasmaOS: Lunaris View popup layout"
 
-    if old not in text:
-        raise SystemExit("[plasma-lunaris-popup] PopupContainerWithArrow collapse anchor missing")
-    path.write_text(text.replace(old, new), encoding="utf-8")
-    print("[plasma-lunaris-popup] Lunaris segmented popup collapse rule")
+    if "import kotlin.math.max" not in text:
+        text = text.replace(
+            "import java.util.stream.Collectors\n",
+            "import java.util.stream.Collectors\nimport kotlin.math.max\n",
+            1,
+        )
+
+    # Undo Plasma force-strip populate (always addAllShortcuts) -> Lunaris stock.
+    forced_populate = """        // PlasmaOS: Lunaris View segmented popup — always segment via addAllShortcuts (icon strip).
+        if (deepShortcutCount > 0 || systemShortcuts.isNotEmpty()) {
+            addAllShortcuts(deepShortcutCount, systemShortcuts)
+        }
+        show()
+        loadAppShortcuts(itemInfo)"""
+    lunaris_populate = f"""        // {marker} (same control flow as Lunaris-AOSP Launcher3).
+        if (deepShortcutCount > 0) {{
+            addAllShortcuts(deepShortcutCount, systemShortcuts)
+        }} else if (systemShortcuts.isNotEmpty()) {{
+            addSystemShortcuts(
+                systemShortcuts,
+                R.layout.system_shortcut_rows_container,
+                R.layout.system_shortcut,
+            )
+        }}
+        show()
+        loadAppShortcuts(itemInfo)"""
+    if forced_populate in text:
+        text = text.replace(forced_populate, lunaris_populate)
+    elif marker not in text:
+        stock = """        if (deepShortcutCount > 0) {
+            addAllShortcuts(deepShortcutCount, systemShortcuts)
+        } else if (systemShortcuts.isNotEmpty()) {
+            addSystemShortcuts(
+                systemShortcuts,
+                R.layout.system_shortcut_rows_container,
+                R.layout.system_shortcut,
+            )
+        }
+        show()
+        loadAppShortcuts(itemInfo)"""
+        if stock in text:
+            text = text.replace(stock, lunaris_populate)
+
+    # Undo force-strip / five-icon addAllShortcuts -> Lunaris stock body.
+    if "val useLunarisSegmentedPopup" in text or "fun adaptFiveIconStripBackground" in text:
+        import re
+        lunaris_add = """    private fun addAllShortcuts(deepShortcutCount: Int, systemShortcuts: List<SystemShortcut<*>>) {
+        // PlasmaOS: Lunaris-AOSP - vertical sheets when total <= threshold; else icon strip.
+        if (deepShortcutCount + systemShortcuts.size <= SHORTCUT_COLLAPSE_THRESHOLD) {
+            // add all system shortcuts including widgets shortcut to same container
+            addSystemShortcuts(
+                systemShortcuts,
+                R.layout.system_shortcut_rows_container,
+                R.layout.system_shortcut,
+            )
+            val startingHeight = ((shortcutHeight * systemShortcuts.size) + mChildContainerMargin)
+            addDeepShortcuts(deepShortcutCount, startingHeight)
+            return
+        }
+
+        currentHeight = shortcutHeight + mChildContainerMargin
+
+        collapseEligibleSystemShortcutsIfOverThreshold(systemShortcuts)
+        addDeepShortcuts(deepShortcutCount, currentHeight)
+    }"""
+        text2, n = re.subn(
+            r"    private fun addAllShortcuts\(deepShortcutCount: Int, systemShortcuts: List<SystemShortcut<\*>>\) \{[\s\S]*?\n    \}\n\n    /\*\*\n     \* If the total amount of shortcuts is over threshold",
+            lunaris_add
+            + "\n\n    /**\n     * If the total amount of shortcuts is over threshold",
+            text,
+            count=1,
+        )
+        if n != 1:
+            print("[plasma-lunaris-popup] WARN: could not rewrite addAllShortcuts")
+        else:
+            text = text2
+
+    forced_width = """        addSystemShortcutsIconsOnly(collapsibleSystemShortcuts)
+        containerWidth = resources.getDimensionPixelSize(R.dimen.bg_popup_item_width)
+        adaptFiveIconStripBackground(systemShortcutContainer, collapsibleSystemShortcuts.size)"""
+    lunaris_width = """        addSystemShortcutsIconsOnly(collapsibleSystemShortcuts)
+        // May need to recalculate row width (Lunaris-AOSP)
+        containerWidth =
+            max(
+                    containerWidth.toDouble(),
+                    (collapsibleSystemShortcuts.size *
+                            resources.getDimensionPixelSize(
+                                R.dimen.system_shortcut_header_icon_touch_size
+                            ))
+                        .toDouble(),
+                )
+                .toInt()"""
+    if forced_width in text:
+        text = text.replace(forced_width, lunaris_width)
+    elif "system_shortcut_header_icon_touch_size" not in text:
+        stock_w = """        addSystemShortcutsIconsOnly(collapsibleSystemShortcuts)
+        val nonCollapsibleSystemShortcuts ="""
+        lunaris_w = """        addSystemShortcutsIconsOnly(collapsibleSystemShortcuts)
+        // May need to recalculate row width (Lunaris-AOSP)
+        containerWidth =
+            max(
+                    containerWidth.toDouble(),
+                    (collapsibleSystemShortcuts.size *
+                            resources.getDimensionPixelSize(
+                                R.dimen.system_shortcut_header_icon_touch_size
+                            ))
+                        .toDouble(),
+                )
+                .toInt()
+        val nonCollapsibleSystemShortcuts ="""
+        if stock_w in text:
+            text = text.replace(stock_w, lunaris_w)
+
+    import re as _re
+    text3, n3 = _re.subn(
+        r"\n    /\*\*\n     \* PlasmaOS: Lunaris never shows an icon strip[\s\S]*?\n    \}\n\n    fun configureForLauncher",
+        "\n    fun configureForLauncher",
+        text,
+        count=1,
+    )
+    if n3:
+        text = text3
+
+    text = text.replace("import android.view.Gravity\n", "")
+    text = text.replace("import android.widget.LinearLayout\n", "")
+
+    path.write_text(text, encoding="utf-8")
+    print("[plasma-lunaris-popup] Lunaris-AOSP View popup control flow")
+
+
+def disable_expandable_long_press_aconfig(source: Path) -> None:
+    """Voltage enables Compose expandable menu via aconfig; force DISABLED for Lunaris View."""
+    path = (
+        source
+        / "vendor/voltage/release/aconfig/cp2a/com.android.launcher3"
+        / "expandable_long_press_menu.textproto"
+    )
+    if not path.is_file():
+        print("[plasma-lunaris-popup] expandable_long_press_menu.textproto absent (ok)")
+        return
+    text = path.read_text(encoding="utf-8")
+    marker = "PlasmaOS: Lunaris View — disable Compose expandable menu"
+    if marker in text or "state: DISABLED" in text:
+        print("[plasma-lunaris-popup] expandable_long_press_menu already DISABLED")
+        return
+    if "state: ENABLED" not in text:
+        print("[plasma-lunaris-popup] expandable_long_press_menu unexpected content; skip")
+        return
+    path.write_text(
+        text.replace("state: ENABLED", f"state: DISABLED  # {marker}", 1),
+        encoding="utf-8",
+    )
+    print("[plasma-lunaris-popup] DISABLED expandable_long_press_menu aconfig")
 
 
 def main() -> None:
@@ -546,8 +777,11 @@ def main() -> None:
     patch_search_container_colors(launcher)
     patch_item_info_matcher_clone_user(launcher)
     disable_compose_popup(launcher)
+    disable_expandable_long_press_aconfig(source)
     patch_arrow_popup(launcher)
+    patch_icon_strip_inset(launcher)
     patch_menu_collapse_style(launcher)
+    patch_app_popup_axion_seams(launcher)
 
     if len(sys.argv) == 2:
         disable_voltage_launcher_overlay(source)

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AuroraOS local flash BEGIN -->
+    <string name="aurora_local_flash_title">Flash zip from storage</string>
+    <string name="aurora_local_flash_summary">Pick a ROM / GApps zip while unlocked; recovery installs it after uncrypt</string>
+    <string name="aurora_local_flash_info_title">How this works</string>
+    <string name="aurora_local_flash_info_summary">Does not decrypt /data in recovery. The zip is copied to /data/ota_package, uncrypt writes a block map, then the phone reboots into recovery. The copy may be destroyed. Keep the original zip. Not Magisk. Phone must stay unlocked until reboot. A computer sideload still works if this fails.</string>
+    <string name="aurora_local_flash_pick_title">Choose zip</string>
+    <string name="aurora_local_flash_pick_summary">ROM, GApps, or other recovery zip with update-binary or payload.bin</string>
+    <string name="aurora_local_flash_confirm_title">Reboot to flash this zip?</string>
+    <string name="aurora_local_flash_confirm_message">%1$s (%2$s). The phone will prepare the package then reboot into recovery. Do not power off. The staged copy can be left unreadable after uncrypt. Continue?</string>
+    <string name="aurora_local_flash_confirm">Prepare and reboot</string>
+    <string name="aurora_local_flash_progress_copy">Copying zip… %1$d%%</string>
+    <string name="aurora_local_flash_progress_uncrypt">Preparing for recovery… %1$d%%</string>
+    <string name="aurora_local_flash_progress_reboot">Rebooting to recovery…</string>
+    <string name="aurora_local_flash_error_open">Could not open the selected file</string>
+    <string name="aurora_local_flash_error_space">Not enough free space on /data</string>
+    <string name="aurora_local_flash_error_zip">Not a recovery flash zip (needs update-binary or payload.bin)</string>
+    <string name="aurora_local_flash_error_uncrypt">uncrypt failed. Try adb sideload from a computer, or a USB drive in recovery.</string>
+    <string name="aurora_local_flash_error_install">Could not reboot into recovery to install</string>
+    <string name="aurora_local_flash_error_busy">A flash is already running</string>
+    <string name="aurora_local_flash_disabled_by_admin">This action is disabled by the device admin policy</string>
+    <!-- AuroraOS local flash END -->
+</resources>

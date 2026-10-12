@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_lock_layout_title">锁定布局</string>
+    <string name="settings_lock_layout_summary_on">无法在主屏幕添加、移除或移动图标与小部件</string>
+    <string name="settings_lock_layout_summary_off">可以在主屏幕添加、移除或移动图标与小部件</string>
+    <string name="title_show_google_app">显示 Google 应用</string>
+    <string name="msg_minus_one_on_left">从主屏幕向右滑动时</string>
+    <string name="msg_minus_one_on_right">从主屏幕向左滑动时</string>
+    <string name="desktop_show_labels">在主屏幕显示图标标签</string>
+    <string name="drawer_show_labels">在抽屉中显示图标标签</string>
+    <string name="drawer_open_keyboard_title">滑动开始搜索</string>
+    <string name="drawer_open_keyboard_summary">打开应用抽屉时自动弹出键盘</string>
+</resources>

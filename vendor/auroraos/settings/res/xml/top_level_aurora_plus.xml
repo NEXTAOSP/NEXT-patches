@@ -1,0 +1,9 @@
+        <!-- AuroraAOSP Plus! on Settings homepage -->
+        <com.android.settings.widget.HomepagePreference
+            android:fragment="com.custom.settings.fragments.AuroraOsFeaturesFragment"
+            android:icon="@drawable/ic_settings_gestures"
+            android:key="top_level_aurora_plus"
+            android:order="-15"
+            android:title="@string/custom_settings_title"
+            android:summary="@string/custom_settings_summary"
+            settings:controller="com.custom.settings.TopLevelAuroraOsPlusPreferenceController" />

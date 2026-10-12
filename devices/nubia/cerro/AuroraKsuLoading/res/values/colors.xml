@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="loading_bg">#FF0B0F14</color>
+    <color name="loading_dot">#FFE8EEF7</color>
+    <color name="loading_hint">#99E8EEF7</color>
+    <color name="loading_accent">#FF5B8CFF</color>
+</resources>

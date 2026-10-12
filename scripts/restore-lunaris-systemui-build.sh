@@ -54,8 +54,21 @@ for d in "${LOGO_DRAWABLES[@]}"; do
   LUNARIS_PATHS+=("packages/SystemUI/res/drawable/${d}.xml")
 done
 
-git -C "$FB" checkout HEAD -- "${LUNARIS_PATHS[@]}"
-echo "[restore-sysui-build] 已从 git HEAD 恢复 ${#LUNARIS_PATHS[@]} 个 Lunaris SystemUI 路径（不含 QS/亮度）"
+RESTORE_PATHS=()
+for p in "${LUNARIS_PATHS[@]}"; do
+  if git -C "$FB" cat-file -e "HEAD:${p%/}" 2>/dev/null; then
+    RESTORE_PATHS+=("$p")
+  else
+    echo "[restore-sysui-build] 跳过（Voltage HEAD 无此路径）: $p"
+  fi
+done
+
+if ((${#RESTORE_PATHS[@]})); then
+  git -C "$FB" checkout HEAD -- "${RESTORE_PATHS[@]}"
+  echo "[restore-sysui-build] 已从 git HEAD 恢复 ${#RESTORE_PATHS[@]} 个路径（不含 QS/亮度）"
+else
+  echo "[restore-sysui-build] 没有可从 HEAD 恢复的路径"
+fi
 
 python3 - "$BP" <<'PY'
 import sys

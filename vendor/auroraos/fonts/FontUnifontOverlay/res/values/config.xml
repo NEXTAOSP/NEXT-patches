@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="config_bodyFontFamily" translatable="false">gnu-unifont</string>
+    <string name="config_bodyFontFamilyMedium" translatable="false">gnu-unifont-semi-bold</string>
+    <string name="config_headlineFontFamily" translatable="false">gnu-unifont-medium</string>
+    <string name="config_headlineFontFamilyMedium" translatable="false">gnu-unifont-bold</string>
+    <string name="config_lightFontFamily" translatable="false">gnu-unifont-light</string>
+    <string name="config_regularFontFamily" translatable="false">@string/config_bodyFontFamily</string>
+</resources>

@@ -2,4 +2,5 @@
 <!-- PlasmaOS: About → Build status / maintainer -->
 <resources>
     <string name="voltage_maintainer">Artist Rong</string>
+    <string name="voltage_version">AuroraAOSP version</string>
 </resources>

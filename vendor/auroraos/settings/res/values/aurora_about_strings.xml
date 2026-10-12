@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aurora_about_rom_name">AuroraAOSP</string>
+    <string name="aurora_about_battery">Battery</string>
+    <string name="aurora_about_chipset">Chipset</string>
+    <string name="aurora_about_display">Display</string>
+    <string name="aurora_about_storage">Storage</string>
+    <string name="aurora_about_unknown">Unknown</string>
+</resources>

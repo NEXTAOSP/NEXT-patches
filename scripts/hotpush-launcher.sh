@@ -32,10 +32,12 @@ if ! timeout "$WAIT_SEC" "${ADB[@]}" wait-for-device 2>/dev/null; then
   exit 1
 fi
 
-"${ADB[@]}" root >/dev/null 2>&1 || true
+# cerro + KSU: `adb root` → uid=0 but u:r:shell:s0 cannot write /data/local/tmp.
+# Prefer unroot → u:r:ksu:s0 (same as hotpush-systemui.sh).
+"${ADB[@]}" unroot >/dev/null 2>&1 || true
 sleep 2
 "${ADB[@]}" shell id | grep -q 'uid=0(root)' || {
-  echo "[hotpush-launcher] adb root failed — enable SukiSU adbroot" >&2
+  echo "[hotpush-launcher] need uid=0 (KSU). Got: $("${ADB[@]}" shell id | tr -d '\r')" >&2
   exit 1
 }
 

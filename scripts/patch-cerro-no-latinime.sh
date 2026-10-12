@@ -39,7 +39,7 @@ new = """# Apps
 PRODUCT_PACKAGES += \\
     AvatarPicker
 
-# PlasmaOS cerro: Gboard prebuilt replaces AOSP LatinIME (PRODUCT_PACKAGES_REMOVE is unused in this tree).
+# AuroraOS cerro: Gboard prebuilt replaces AOSP LatinIME (PRODUCT_PACKAGES_REMOVE is unused in this tree).
 ifneq ($(PRODUCT_USE_GBOARD),true)
 PRODUCT_PACKAGES += \\
     LatinIME

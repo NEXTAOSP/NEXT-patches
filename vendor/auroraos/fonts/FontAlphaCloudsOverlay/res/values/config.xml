@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <!-- Use Lunaris stock family name (weight 300 only; no faux-bold aliases) -->
+    <string name="config_bodyFontFamily" translatable="false">AlphaClouds</string>
+    <string name="config_bodyFontFamilyMedium" translatable="false">AlphaClouds</string>
+    <string name="config_headlineFontFamily" translatable="false">AlphaClouds</string>
+    <string name="config_headlineFontFamilyMedium" translatable="false">AlphaClouds</string>
+    <string name="config_lightFontFamily" translatable="false">AlphaClouds</string>
+    <string name="config_regularFontFamily" translatable="false">AlphaClouds</string>
+</resources>

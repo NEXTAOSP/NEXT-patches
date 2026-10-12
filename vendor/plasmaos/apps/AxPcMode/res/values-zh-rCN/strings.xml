@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">电脑模式</string>
+    <string name="pc_mode_title">电脑模式</string>
+    <string name="pref_category_general">常规</string>
+    <string name="pref_category_display">显示</string>
+    <string name="pref_category_taskbar">任务栏</string>
+    <string name="pref_enable_pc_mode_title">启用电脑模式</string>
+    <string name="pref_enable_pc_mode_summary">启用类桌面体验</string>
+    <string name="pref_taskbar_timeout_title">自动隐藏超时</string>
+    <string name="pref_taskbar_timeout_summary">任务栏自动隐藏前的时长</string>
+    <string name="qs_tile_pc_mode">电脑模式</string>
+    <string name="qs_tile_on">开启</string>
+    <string name="qs_tile_off">关闭</string>
+    <string name="pref_pc_mode_screen_off_title">关闭内置屏幕</string>
+    <string name="pref_pc_mode_screen_off_summary">当电脑模式在外接显示器上激活时，关闭设备屏幕</string>
+    <string name="pref_pc_mode_secondary_only_title">仅使用外接显示器</string>
+    <string name="pref_pc_mode_secondary_only_summary">仅在外接显示器上运行电脑模式，不改变主显示器</string>
+    <string name="pref_pc_mode_density_title">显示密度</string>
+    <string name="pref_pc_mode_density_summary">调整电脑模式的界面缩放</string>
+    <string name="pref_pc_mode_secondary_density_title">外接显示密度</string>
+    <string name="pref_pc_mode_secondary_density_summary">调整外接显示器的界面缩放（越低内容越多）</string>
+    <string name="resolution_override_title">分辨率覆盖</string>
+    <string name="resolution_default">默认</string>
+    <string name="resolution_dialog_title">设置分辨率</string>
+    <string name="resolution_input_label">宽x高（例如 1920x1080）</string>
+    <string name="resolution_invalid_format">格式无效。请使用 宽x高。</string>
+    <string name="resolution_max_limit_error">分辨率过高。最大为 4096x4096。</string>
+    <string name="resolution_min_limit_error">分辨率过低。最小为 640x480。</string>
+    <string name="resolution_odd_dimension_error">宽度和高度必须为偶数。</string>
+    <string name="resolution_aspect_error">不支持的宽高比。请保持在 1:2 到 3:1 之间。</string>
+    <string name="action_apply">应用</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_reset_default">恢复默认</string>
+</resources>

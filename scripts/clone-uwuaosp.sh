@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Clone uwuAOSP fork repos into ~/uwuaosp/ for apply-plasma-uwuaosp-plus.sh
+# Clone uwuAOSP fork repos into ~/uwuaosp/ for apply-aurora-uwuaosp-plus.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -1,0 +1,10 @@
+//
+// SPDX-FileCopyrightText: 2026 AuroraAOSP
+// SPDX-License-Identifier: Apache-2.0
+//
+
+runtime_resource_overlay {
+    name: "SystemUIResCerro",
+    device_specific: true,
+    sdk_version: "current",
+}

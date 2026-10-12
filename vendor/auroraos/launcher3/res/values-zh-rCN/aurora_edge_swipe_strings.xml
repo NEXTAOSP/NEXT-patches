@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="edge_swipe_category_title">侧边滑动</string>
+    <string name="edge_swipe_left_title">左侧边缘滑动</string>
+    <string name="edge_swipe_left_summary">从屏幕左边缘下滑打开应用索引</string>
+    <string name="edge_swipe_right_title">右侧边缘滑动</string>
+    <string name="edge_swipe_right_summary">从屏幕右边缘下滑打开应用索引</string>
+    <string-array name="edge_swipe_mode_entries">
+        <item>默认</item>
+        <item>停用</item>
+        <item>仅中文（拼音首字母）</item>
+        <item>仅英文</item>
+        <item>颜色</item>
+    </string-array>
+</resources>

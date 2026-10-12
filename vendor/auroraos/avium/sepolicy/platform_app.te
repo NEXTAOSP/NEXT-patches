@@ -1,0 +1,5 @@
+allow platform_app system_prop:property_service set;
+
+allow platform_app avium_data_file:dir create_dir_perms;
+allow platform_app avium_data_file:file create_file_perms;
+allow platform_app avium_data_file:dir { getattr setattr };

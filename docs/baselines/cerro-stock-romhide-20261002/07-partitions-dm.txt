@@ -1,0 +1,133 @@
+=== df -h key mounts ===
+Filesystem       Size Used Avail Use% Mounted on
+/dev/block/dm-9  6.9G 6.9G     0 100% /
+/dev/block/dm-9  6.9G 6.9G     0 100% /
+/dev/block/dm-12 2.0G 2.0G     0 100% /vendor
+/dev/block/dm-11 0.9G 0.9G     0 100% /product
+/dev/block/dm-10 1.5G 1.5G     0 100% /system_ext
+/dev/block/dm-15 776K 776K     0 100% /odm
+/dev/block/dm-54 460G  40G  421G   9% /data/user/0
+
+=== key partition mount lines ===
+/dev/block/dm-10 /system_ext erofs ro,seclabel,relatime,user_xattr,acl,cache_strategy=readaround 0 0
+/dev/block/dm-11 /product erofs ro,seclabel,relatime,user_xattr,acl,cache_strategy=readaround 0 0
+/dev/block/dm-12 /vendor erofs ro,seclabel,relatime,user_xattr,acl,cache_strategy=readaround 0 0
+/dev/block/dm-15 /odm erofs ro,seclabel,relatime,user_xattr,acl,cache_strategy=readaround 0 0
+/dev/block/dm-54 /data f2fs rw,lazytime,seclabel,nosuid,nodev,noatime,background_gc=on,nogc_merge,discard,discard_unit=block,user_xattr,inline_xattr,acl,inline_data,inline_dentry,flush_merge,barrier,extent_cache,mode=adaptive,active_logs=6,reserve_root=32768,reserve_node=0,resuid=0,resgid=1065,inlinecrypt,alloc_mode=default,checkpoint_merge,fsync_mode=nobarrier,memory=normal,lookup_mode=perf 0 0
+
+=== /dev/block/mapper ===
+total 0
+drwxr-xr-x 2 root root 860 2026-10-02 16:51 by-uuid
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.adbd -> /dev/block/dm-28
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.adservices -> /dev/block/dm-37
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.appsearch -> /dev/block/dm-49
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.art -> /dev/block/dm-46
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.cellbroadcast -> /dev/block/dm-25
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.configinfrastructure -> /dev/block/dm-41
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.conscrypt -> /dev/block/dm-40
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.crashrecovery -> /dev/block/dm-53
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.extservices -> /dev/block/dm-43
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.ipsec -> /dev/block/dm-35
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.media -> /dev/block/dm-34
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.media.swcodec -> /dev/block/dm-29
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.mediaprovider -> /dev/block/dm-30
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.neuralnetworks -> /dev/block/dm-26
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.nfcservices -> /dev/block/dm-24
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.ondevicepersonalization -> /dev/block/dm-23
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.permission -> /dev/block/dm-44
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.profiling -> /dev/block/dm-50
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.resolv -> /dev/block/dm-22
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.scheduling -> /dev/block/dm-20
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.tethering -> /dev/block/dm-18
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.uprobestats -> /dev/block/dm-27
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.uwb -> /dev/block/dm-42
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 com.android.wifi -> /dev/block/dm-16
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 odm-verity -> /dev/block/dm-15
+lrwxrwxrwx 1 root root  15 1970-01-03 06:05 odm_a -> /dev/block/dm-0
+lrwxrwxrwx 1 root root  15 1970-01-03 06:05 odm_a-cow -> /dev/block/dm-7
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 product-verity -> /dev/block/dm-11
+lrwxrwxrwx 1 root root  15 1970-01-03 06:05 product_a -> /dev/block/dm-1
+lrwxrwxrwx 1 root root  15 1970-01-03 06:05 product_a-cow -> /dev/block/dm-8
+lrwxrwxrwx 1 root root  15 1970-01-03 06:05 system-verity -> /dev/block/dm-9
+lrwxrwxrwx 1 root root  15 1970-01-03 06:05 system_a -> /dev/block/dm-2
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 system_dlkm-verity -> /dev/block/dm-14
+lrwxrwxrwx 1 root root  15 1970-01-03 06:05 system_dlkm_a -> /dev/block/dm-3
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 system_ext-verity -> /dev/block/dm-10
+lrwxrwxrwx 1 root root  15 1970-01-03 06:05 system_ext_a -> /dev/block/dm-4
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 userdata -> /dev/block/dm-54
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 vendor-verity -> /dev/block/dm-12
+lrwxrwxrwx 1 root root  15 1970-01-03 06:05 vendor_a -> /dev/block/dm-5
+lrwxrwxrwx 1 root root  16 1970-01-03 06:05 vendor_dlkm-verity -> /dev/block/dm-13
+lrwxrwxrwx 1 root root  15 1970-01-03 06:05 vendor_dlkm_a -> /dev/block/dm-6
+
+=== /dev/block/by-name (system* vendor product) ===
+lrwxrwxrwx 1 root root 16 1970-01-03 06:05 boot_a -> /dev/block/sde11
+lrwxrwxrwx 1 root root 16 1970-01-03 06:05 boot_b -> /dev/block/sde42
+lrwxrwxrwx 1 root root 16 1970-01-03 06:05 init_boot_a -> /dev/block/sde27
+lrwxrwxrwx 1 root root 16 1970-01-03 06:05 init_boot_b -> /dev/block/sde57
+lrwxrwxrwx 1 root root 15 1970-01-03 06:05 super -> /dev/block/sda7
+lrwxrwxrwx 1 root root 16 1970-01-03 06:05 vbmeta_a -> /dev/block/sde14
+lrwxrwxrwx 1 root root 16 1970-01-03 06:05 vbmeta_b -> /dev/block/sde45
+lrwxrwxrwx 1 root root 15 1970-01-03 06:05 vbmeta_system_a -> /dev/block/sda8
+lrwxrwxrwx 1 root root 15 1970-01-03 06:05 vbmeta_system_b -> /dev/block/sda9
+lrwxrwxrwx 1 root root 16 1970-01-03 06:05 vendor_boot_a -> /dev/block/sde22
+lrwxrwxrwx 1 root root 16 1970-01-03 06:05 vendor_boot_b -> /dev/block/sde53
+lrwxrwxrwx 1 root root 16 1970-01-03 06:05 vm-bootsys_a -> /dev/block/sde19
+lrwxrwxrwx 1 root root 16 1970-01-03 06:05 vm-bootsys_b -> /dev/block/sde50
+
+=== dm devices ===
+dm-0 name= dev=
+dm-1 name= dev=
+dm-10 name= dev=
+dm-11 name= dev=
+dm-12 name= dev=
+dm-13 name= dev=
+dm-14 name= dev=
+dm-15 name= dev=
+dm-16 name= dev=
+dm-18 name= dev=
+dm-2 name= dev=
+dm-20 name= dev=
+dm-22 name= dev=
+dm-23 name= dev=
+dm-24 name= dev=
+dm-25 name= dev=
+dm-26 name= dev=
+dm-27 name= dev=
+dm-28 name= dev=
+dm-29 name= dev=
+dm-3 name= dev=
+dm-30 name= dev=
+dm-34 name= dev=
+dm-35 name= dev=
+dm-37 name= dev=
+dm-4 name= dev=
+dm-40 name= dev=
+dm-41 name= dev=
+dm-42 name= dev=
+dm-43 name= dev=
+dm-44 name= dev=
+dm-46 name= dev=
+dm-49 name= dev=
+dm-5 name= dev=
+dm-50 name= dev=
+dm-53 name= dev=
+dm-54 name= dev=
+dm-6 name= dev=
+dm-7 name= dev=
+dm-8 name= dev=
+dm-9 name= dev=
+
+=== stat partitions ===
+-- /
+dev_dec=65033 ino=57 mode=drwxr-xr-x
+-- /system
+dev_dec=65033 ino=206 mode=drwxr-xr-x
+-- /vendor
+dev_dec=65036 ino=50 mode=drwxr-xr-x
+-- /product
+dev_dec=65035 ino=40 mode=drwxr-xr-x
+-- /system_ext
+dev_dec=65034 ino=45 mode=drwxr-xr-x
+-- /odm
+dev_dec=65039 ino=38 mode=drwxr-xr-x

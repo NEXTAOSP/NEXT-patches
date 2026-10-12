@@ -23,7 +23,7 @@
     <string name="plasma_root_manager_download_failed">Could not open the download page. Visit github.com/ReSukiSU/ReSukiSU/releases</string>
     <string name="plasma_root_soft_reset_title">System soft reset</string>
     <string name="plasma_root_soft_reset_summary">Clear system app data after a dirty flash; keep user apps</string>
-    <string name="plasma_root_soft_reset_hint">Open PlasmaAOSP Plus → System soft reset</string>
+    <string name="plasma_root_soft_reset_hint">Open AuroraAOSP Plus → System soft reset</string>
     <string name="plasma_suw_adb_root_title">ADB root</string>
     <string name="plasma_suw_adb_root_summary">Keep ADB root enabled so you can repair the device over USB if something breaks. You can change this later in Settings → System → Root.</string>
     <string name="plasma_suw_adb_root_checkbox">Enable ADB root (recommended)</string>

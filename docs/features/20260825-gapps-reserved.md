@@ -20,8 +20,8 @@ Voltage Virtual A/B 走 `BOARD_PRODUCTIMAGE_MINIMAL_PARTITION_RESERVED_SIZE`，s
 
 | 角色 | 路径 |
 |------|------|
-| 数值 | `devices/nubia/cerro/plasma_gapps_reserved.mk` |
-| apply | `scripts/apply-plasma-gapps-reserved.sh` |
+| 数值 | `devices/nubia/cerro/aurora_gapps_reserved.mk` |
+| apply | `scripts/apply-aurora-gapps-reserved.sh` |
 | 挂载点 | `scripts/apply-cerro-lunaris-build.sh` → `CERRO_GAPPS_RESERVED` |
 
 ```
@@ -36,14 +36,14 @@ BOARD_PRODUCTIMAGE_PARTITION_RESERVED_SIZE := 2147483648     # 2GB
 
 | 路径 | 改动 |
 |------|------|
-| `device/nubia/cerro/BoardConfig.mk` | include `plasma_gapps_reserved.mk` |
-| `device/nubia/cerro/plasma_gapps_reserved.mk` | 副本 |
+| `device/nubia/cerro/BoardConfig.mk` | include `aurora_gapps_reserved.mk` |
+| `device/nubia/cerro/aurora_gapps_reserved.mk` | 副本 |
 
 ## 5. 验证
 
 ```bash
-bash scripts/apply-plasma-gapps-reserved.sh
-grep -n RESERVED_SIZE source/device/nubia/cerro/plasma_gapps_reserved.mk
+bash scripts/apply-aurora-gapps-reserved.sh
+grep -n RESERVED_SIZE source/device/nubia/cerro/aurora_gapps_reserved.mk
 ```
 
 刷机后在 recovery 看 `/system` `/product` 空闲是否明显大于 90MB。若 super 装不下（编译报 partition too large），把 product 降回 1.5GB 并记 TROUBLESHOOTING。

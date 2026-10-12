@@ -4,13 +4,13 @@
 |----|------|
 | 状态 | 已接入 apply 链（含 2026-08-22 bugfix） |
 | 日期 | 2026-08-22 |
-| 开关 | 随 `PLASMA_SYSTEM` / `PLASMA_PERSONALIZATIONS` |
+| 开关 | 随 `AURORA_SYSTEM` / `AURORA_PERSONALIZATIONS` |
 | 上游基线 | VoltageOS 17（`source/`） |
 
 ## 1. 用户能看到什么
 
-- **横屏通知卡片背景**：默认关；快速设置里可开
-- **横屏状态栏摄像头占位**：默认关（对齐无挖孔机）。打开后横屏在镜头侧为状态栏加约 93px 占位
+- **QS/Shade 通知堆叠背景**：已强制去掉（横竖屏、全部样式）；设置开关已删。锁屏通知 scrim 保留。
+- **横屏摄像头占位**：默认关。开关在 **AuroraAOSP Plus!** 首页以及 **外观**。打开后横屏在镜头侧为**应用窗口和状态栏**加约 93px 占位（`DisplayFrames` + `StatusBarContentInsetsProvider`）
 - **隐私指示器占位**：0–40 dp，写入 `Settings.System`，改完立即生效，重启保持
 
 ## 2. 横屏空隙根因（cerro UDC）
@@ -24,7 +24,10 @@ Vendor RRO `FrameworksResTarget_Vendor`：
 仅靠 SystemUI 里 `effectiveCutout=null` **不够**：Settings / QS 等仍吃 WindowInsets 的 DisplayCutout safe inset，左侧黑条来自框架级 cutout。
 
 修复：`patch_cerro_clear_udc_cutout.py` **仅**清空 RectApproximation（保留 `fill=true`）。前摄开启时 SystemUI 走 `config_frontBuiltInDisplayCutoutProtection` 画黑色 UDC 圆；`fill=false` 会让 `DisplayCutoutBaseView` 跳过绘制，前摄避让失效。  
-占位开关打开时，在 `StatusBarContentInsetsProvider` 横屏 **人工加** 93px 侧边距。
+占位开关打开时：
+- SystemUI `StatusBarContentInsetsProvider` 横屏人工加 93px 侧边距
+- `DisplayFrames` 给所有窗口加同侧 display-cutout inset（`patch_display_frames_land_cutout.py`）
+开关在 Plus 首页（`aurora_features_dashboard.xml`）和外观页。
 
 ## 3. 隐私占位：为何要转屏 / 重启变 20
 
@@ -49,21 +52,26 @@ Vendor RRO `FrameworksResTarget_Vendor`：
 
 | 路径 | 角色 |
 |------|------|
-| `vendor/plasmaos/systemui/patches/patch_cerro_clear_udc_cutout.py` | 清空 UDC 全局 cutout 矩形 |
+| `vendor/auroraos/systemui/patches/patch_cerro_clear_udc_cutout.py` | 清空 UDC 全局 cutout 矩形 |
 | `…/patch_udc_camera_protection.py` | 全屏软件层画前摄黑点（保留缩放/人脸 rim 动画）；不恢复横屏 cutout 矩形 |
-| `…/patch_status_bar_insets_settings.py` | System 开关 + reserve + 隐私 dp |
+| `…/patch_status_bar_insets_settings.py` | System 开关 + 状态栏 reserve + 隐私 dp |
+| `…/patch_display_frames_land_cutout.py` | 横屏应用窗口 cutout inset + 改设置立即 relayout |
 | `…/patch_statusbar_insets_live_refresh.py` | 改设置立即刷状态栏 |
-| `vendor/plasmaos/personalizations/res/xml/plasma_appearance.xml` | UI（SystemSetting*） |
+| `vendor/auroraos/personalizations/res/xml/aurora_features_dashboard.xml` | Plus 首页开关 |
+| `vendor/auroraos/personalizations/res/xml/aurora_appearance.xml` | 外观页开关 |
 
 ## 6. Keys
 
 | Key | 表 | 默认 |
 |-----|-----|------|
-| `plasma_sb_land_cutout_reserve` | System | 0 |
-| `plasma_privacy_dot_min_padding` | System | dimen（多为 20） |
+| `aurora_sb_land_cutout_reserve` | System | 0 |
+| `aurora_privacy_dot_min_padding` | System | dimen（多为 20） |
+
+隐私 min padding 与 Voltage/AOSP 一致：LTR 只作用在 **end（右）**；不要为 UDC 空 cutout 左右对称 pad。
 
 ## 7. 验证
 
-- 横屏、占位关：Settings / QS / 状态栏镜头侧无大块黑空
-- 占位开：状态栏侧有预留
+- 横屏、占位关：Settings / QS / 普通应用镜头侧无大块黑空
+- 占位开：状态栏**和**应用窗口镜头侧有预留
+- Plus 首页能直接开关，无需进外观页
 - 拖动隐私 dp：无需转屏；重启后保持

@@ -14,7 +14,7 @@ unset SOONG_UI_NINJA_ARGS
 unset NINJA_ARGS
 
 # 子进程编译：prlimit 解除 address space / rss（memlock 需 limits.conf，失败则跳过）
-plasma_build() {
+aurora_build() {
   if command -v prlimit >/dev/null 2>&1; then
     prlimit --as=unlimited --rss=unlimited --stack=unlimited -- "$@" \
       || prlimit --as=unlimited --rss=unlimited -- "$@" \

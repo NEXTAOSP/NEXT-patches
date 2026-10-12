@@ -1,0 +1,38 @@
+=== settings adb/dev ===
+1
+1
+null
+=== suspicious / brand packages ===
+package:cn.nubia.game.networkacceleration
+package:cn.nubia.filebrowser
+package:cn.nubia.gamehelperline
+package:cn.nubia.game.magicvoice
+package:cn.nubia.diyaod
+package:cn.nubia.gamelauncher
+package:cn.nubia.notepad.preset
+package:cn.nubia.gamepi
+package:cn.nubia.gamehighlights
+package:cn.nubia.keymapcenter
+package:cn.nubia.gif
+package:cn.nubia.gamelab
+package:cn.nubia.identity
+package:cn.nubia.gameassist
+package:com.zte.nebulatranslation
+package:cn.nubia.gifmaker
+package:cn.nubia.gamehelpmodule
+package:cn.nubia.photoeditor
+package:cn.nubia.arkbase
+package:com.zte.nebulagravitation
+package:cn.nubia.gpu.drivers
+package:cn.nubia.gamepad
+package:cn.nubia.virtualgamehandle
+package:cn.nubia.paycomponent
+package:cn.nubia.videoeditor
+package:cn.nubia.healthy
+package:cn.nubia.touping
+package:cn.nubia.nbgame
+package:com.chaozh.iReaderNubia
+package:cn.nubia.gamenotes
+=== package counts ===
+system=362
+third_party=26

@@ -1,0 +1,45 @@
+# AuroraOS: Shizuku-protocol authorizer. No Wi-Fi / USB required.
+#
+# Two services, same script: shell (uid 2000) vs root (uid 0, still
+# u:r:shell:s0). persist.sys.privexec.root_ok is independent of
+# persist.sys.adb.root_ok. Do NOT start at post-fs-data.
+
+on property:sys.boot_completed=1
+    exec_background -- /system/bin/sh /system_ext/bin/aurora_sync_adb_root.sh
+
+on property:persist.sys.privexec.pause=1
+    stop aurora_privexec
+    stop aurora_privexec_root
+
+on property:persist.sys.privexec.root_ok=1 && property:sys.boot_completed=1 && property:persist.sys.privexec.pause=0
+    stop aurora_privexec
+    start aurora_privexec_root
+
+on property:persist.sys.privexec.root_ok=0 && property:sys.boot_completed=1 && property:persist.sys.privexec.pause=0
+    stop aurora_privexec_root
+    start aurora_privexec
+
+on property:sys.aurora.privexec.kick=* && property:sys.boot_completed=1 && property:persist.sys.privexec.root_ok=1 && property:persist.sys.privexec.pause=0
+    start aurora_privexec_root
+
+on property:sys.aurora.privexec.kick=* && property:sys.boot_completed=1 && property:persist.sys.privexec.root_ok=0 && property:persist.sys.privexec.pause=0
+    start aurora_privexec
+
+# KernelSU grant runs only from aurora_ksu_grant.rc (init-domain + selinuxfs wrap).
+# Do not exec the script here as u:r:shell:s0.
+
+service aurora_privexec /system/bin/sh /system_ext/bin/aurora_privexec.sh
+    class late_start
+    user shell
+    group shell inet
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+
+service aurora_privexec_root /system/bin/sh /system_ext/bin/aurora_privexec.sh
+    class late_start
+    user root
+    group root inet shell
+    seclabel u:r:shell:s0
+    disabled
+    oneshot

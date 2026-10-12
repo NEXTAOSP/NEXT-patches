@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AuroraOS: solid colors — system_accent1_* can be ComplexColor (gradient) on API 37 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/drop_target_hover_text_color_light" android:state_selected="true" />
+    <item android:color="@color/workspace_accent_color_light" />
+</selector>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.auroraos.privexec">
+
+    <original-package android:name="org.auroraos.privexec" />
+
+    <permission
+        android:name="org.auroraos.privexec.permission.API_V23"
+        android:protectionLevel="signature" />
+
+    <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS_FULL" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
+    <application
+        android:label="AuroraPrivexec"
+        android:allowBackup="false"
+        android:forceQueryable="false"
+        android:directBootAware="true"
+        android:defaultToDeviceProtectedStorage="true"
+        android:hasCode="true">
+        <provider
+            android:name="org.auroraos.privexec.PrivexecProvider"
+            android:authorities="org.auroraos.privexec.binder;org.auroraos.privexec.shizuku"
+            android:exported="true"
+            android:directBootAware="true" />
+    </application>
+</manifest>

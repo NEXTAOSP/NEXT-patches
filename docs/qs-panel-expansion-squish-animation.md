@@ -9,7 +9,7 @@
 - 通知区展开动画：**已 OK**，不在此范围。
 - 问题在 **QS 面板**下拉过程中的磁贴形变。
 - 参考设备/系统：**红米 K30 Pro + AviumUI**（截图：下拉到约一半时的中间态）。
-- 对比设备/系统：**Z60 Ultra cerro + PlasmaAOSP**（同一下拉进度截图）。
+- 对比设备/系统：**Z60 Ultra cerro + AuroraAOSP**（同一下拉进度截图）。
 
 ## AviumUI 目标行为
 
@@ -38,7 +38,7 @@
 
 连贯的挤压形变，接近 Pixel / Avium 丝滑感；**不是**「上方遮罩往下揭开」那种展开。
 
-## PlasmaAOSP 当前问题（cerro）
+## AuroraAOSP 当前问题（cerro）
 
 1. **行级联动**：缺少顶边锚定、底边往上压、行与行顶底同步且间距恒定的整行挤压链。
 2. **多层磁贴内部**：仅围着图标的那层小背景有挤压，且为 **以该中心为轴的上下压缩**（简单 scale），不是外层+内层背景联动、图标文字位移。
@@ -52,7 +52,7 @@
 ## 关键截图（下拉约 50%）
 
 - AviumUI 参考：`assets/image-f9ed35a4-5021-4e86-a230-8e24be0f0797.png`（红米 K30 Pro）
-- PlasmaAOSP 现状：`assets/Screenshot_20260705-082250_____-9db72e3a-c858-4668-8603-724eef77de98.png`（cerro）
+- AuroraAOSP 现状：`assets/Screenshot_20260705-082250_____-9db72e3a-c858-4668-8603-724eef77de98.png`（cerro）
 
 ## 相关代码搜索关键词
 
@@ -60,23 +60,23 @@
 
 ---
 
-## AviumUI vs PlasmaAOSP 对比结论（2026-07-06）
+## AviumUI vs AuroraAOSP 对比结论（2026-07-06）
 
 ### 架构路径差异（最关键）
 
-| | AviumUI 参考（红米 K30 Pro） | PlasmaAOSP cerro（Infinity 路线） |
+| | AviumUI 参考（红米 K30 Pro） | AuroraAOSP cerro（Infinity 路线） |
 |---|---|---|
 | Shade 里 QQS 渲染 | `QuickSettings(qsSceneAdapter)` → **Legacy View** `QSImpl` / `QSTileViewImpl` | `QuickQuickSettings` → **Compose InfiniteGrid** `Tile.kt` |
 | Squish 落到磁贴 | `TileLayout.setSquishinessFraction` + `QSTileViewImpl.updateHeight` | `TileSquishinessInteractor` → `Modifier.verticalSquish` |
-| vendor 位置 | `vendor/plasmaos/.../qs/ui/composable/QuickSettings.kt` + `QSSceneAdapter` | `source/.../shade/ui/composable/ShadeScene.kt` 直接用 Compose |
+| vendor 位置 | `vendor/auroraos/.../qs/ui/composable/QuickSettings.kt` + `QSSceneAdapter` | `source/.../shade/ui/composable/ShadeScene.kt` 直接用 Compose |
 
-cerro 的 `apply-plasma-qs-infinity.sh` **没有**走 Avium 的 `QSSceneAdapter` 路线，也 **没有**应用 `pixel_shade_animation.py`。
+cerro 的 `apply-aurora-qs-infinity.sh` **没有**走 Avium 的 `QSSceneAdapter` 路线，也 **没有**应用 `pixel_shade_animation.py`。
 
-### PlasmaAOSP 具体缺什么
+### AuroraAOSP 具体缺什么
 
 1. **下拉过程中 squishiness 数据源不对**  
    `QuickSettingsControllerImpl.updateExpansion()` 在 `expanded && !splitShade` 时直接 `squishiness = 1`，展开前半段磁贴几乎不挤。  
-   仓库里有修复补丁 `vendor/plasmaos/systemui/patches/pixel_shade_animation.py`（`squishinessForQsExpansion(qsExpansionFraction)`），但 **infinity 构建链未应用**（仅在 avium/evolution 脚本里）。
+   仓库里有修复补丁 `vendor/auroraos/systemui/patches/pixel_shade_animation.py`（`squishinessForQsExpansion(qsExpansionFraction)`），但 **infinity 构建链未应用**（仅在 avium/evolution 脚本里）。
 
 2. **Compose `verticalSquish` 算法不符合目标**  
    `SquishTile.kt` 是 **垂直居中压缩**（`scroll = (squishedHeight - expectedHeight) / 2`），不是「顶边固定、底边往上压」。
@@ -98,7 +98,7 @@ cerro 的 `apply-plasma-qs-infinity.sh` **没有**走 Avium 的 `QSSceneAdapter`
 
 ### 实现记录（2026-07-06）
 
-- `pixel_shade_animation.py` 已打入 `QuickSettingsControllerImpl` + `apply-plasma-qs-infinity.sh`
+- `pixel_shade_animation.py` 已打入 `QuickSettingsControllerImpl` + `apply-aurora-qs-infinity.sh`
 - `SquishTile.kt`：顶边锚定 `verticalSquish` + `tileSquishContentOffset`（标签位移；图标 offset 已去掉以减错位）
 - `CommonTile.kt` / `AxTileStyle.kt` / `Tile.kt`：外层 `TileExpandable` + 双目标磁铁区 `verticalSquish`
 - 待验证：行级联动在 `VerticalSpannedGrid` 中是否随 squished height 自然生效
@@ -156,7 +156,7 @@ cerro 的 `apply-plasma-qs-infinity.sh` **没有**走 Avium 的 `QSSceneAdapter`
 
 | 文件 | 作用 |
 |------|------|
-| `vendor/plasmaos/systemui/patches/pixel_shade_animation.py` | 注入 `squishinessForQsExpansion` |
+| `vendor/auroraos/systemui/patches/pixel_shade_animation.py` | 注入 `squishinessForQsExpansion` |
 | `.../shade/QuickSettingsControllerImpl.java` | squishiness 源 |
 | `.../infinitegrid/SquishTile.kt` | 顶锚挤压 modifier |
 | `.../infinitegrid/Tile.kt` / `CommonTile.kt` / `AxTileStyle.kt` | 磁贴接线 |
@@ -191,8 +191,8 @@ bash scripts/restore-qs-landscape-split-shade.sh --build --push
 bash scripts/backup-qs-landscape-split-shade.sh
 ```
 
-校验脚本：`vendor/plasmaos/systemui/patches/verify_qs_shade_landscape_fix.py`  
-补丁：`vendor/plasmaos/systemui/patches/qs_shade_visibility_fixes.py`（`apply-plasma-qs-infinity.sh` 也会调用）
+校验脚本：`vendor/auroraos/systemui/patches/verify_qs_shade_landscape_fix.py`  
+补丁：`vendor/auroraos/systemui/patches/qs_shade_visibility_fixes.py`（`apply-aurora-qs-infinity.sh` 也会调用）
 
 ### 必须满足
 
@@ -216,10 +216,10 @@ bash scripts/backup-qs-landscape-split-shade.sh
 - SystemUIResCerro overlay：cerro `devices/nubia/cerro/overlay/SystemUIResCerro/res/values/bools.xml` = `true`
 
 
-| 用途 | AviumUI | PlasmaAOSP source |
+| 用途 | AviumUI | AuroraAOSP source |
 |------|---------|-------------------|
 | Shade 下拉 squish 计算 | `shade/QuickSettingsControllerImpl.java` | 同路径，未打 pixel 补丁 |
-| Pixel squish 补丁 | N/A | `vendor/plasmaos/systemui/patches/pixel_shade_animation.py`（未进 infinity） |
+| Pixel squish 补丁 | N/A | `vendor/auroraos/systemui/patches/pixel_shade_animation.py`（未进 infinity） |
 | Legacy 行/磁贴 squish | `qs/TileLayout.java`, `qs/tileimpl/QSTileViewImpl.kt` | 存在但未用于 cerro Compose shade |
 | Compose squish 修饰符 | `infinitegrid/SquishTile.kt`（居中） | 同实现 |
 | Compose 磁贴 | `infinitegrid/Tile.kt`（squish 禁用） | `Tile.kt`（外层 squish 开启 + reveal 可选） |

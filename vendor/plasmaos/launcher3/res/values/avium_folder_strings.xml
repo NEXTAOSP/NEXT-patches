@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="avium_folder_action_enlarge">Enlarge</string>
+    <string name="avium_folder_action_shrink">Shrink</string>
+    <string name="avium_folder_action_edit">Edit</string>
+    <string name="avium_folder_size_title">Folder size</string>
+    <string name="avium_folder_size_value">%1$dx%2$d</string>
+</resources>

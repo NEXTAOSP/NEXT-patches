@@ -34,6 +34,15 @@ def fix_val_min_reassign(text: str) -> str:
 
 def patch(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
+    # Aurora mainline owns this file; never stack PlasmaOS fields/helpers on top.
+    if "AuroraOS: status bar cutout/privacy insets" in text:
+        fixed = fix_val_min_reassign(text)
+        if fixed != text:
+            path.write_text(fixed, encoding="utf-8")
+            print(f"[plasma-sb-insets] aurora present; fixed val->var only {path}")
+        else:
+            print(f"[plasma-sb-insets] skip: AuroraOS insets already applied {path}")
+        return
     fixed = fix_val_min_reassign(text)
     if fixed != text:
         path.write_text(fixed, encoding="utf-8")

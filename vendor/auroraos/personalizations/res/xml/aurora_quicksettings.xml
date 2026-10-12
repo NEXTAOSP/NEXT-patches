@@ -1,0 +1,432 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 AuroraOS
+     InfinityX QS panel / tile style prefs (Voltage preference classes)
+     Licensed under the Apache License, Version 2.0
+-->
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:settings="http://schemas.android.com/apk/res/com.android.settings"
+    android:title="@string/aurora_quicksettings_title">
+
+    <PreferenceCategory
+        android:key="aurora_qs_framework_category"
+        android:title="@string/aurora_qs_style_category">
+        <com.voltage.support.preferences.SystemSettingListPreference
+            android:key="aurora_qs_framework"
+            android:title="@string/aurora_qs_framework_title"
+            android:summary="%s"
+            android:entries="@array/aurora_qs_framework_entries"
+            android:entryValues="@array/aurora_qs_framework_values"
+            android:defaultValue="0" />
+
+        <Preference
+            android:key="aurora_qs_framework_aosp_hint"
+            android:title="@string/aurora_qs_framework_aosp"
+            android:summary="@string/aurora_qs_framework_aosp_hint"
+            android:selectable="false" />
+
+        <Preference
+            android:key="aurora_qs_framework_rising_hint"
+            android:title="@string/aurora_qs_framework_rising"
+            android:summary="@string/aurora_qs_framework_rising_hint"
+            android:selectable="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="aurora_qs_infinity_category"
+        android:title="@string/aurora_qs_infinity_category">
+
+        <PreferenceCategory android:title="@string/aurora_qs_general_category">
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_bt_show_dialog"
+                android:title="@string/qs_bt_show_dialog_title"
+                android:summary="@string/qs_bt_show_dialog_summary"
+                android:defaultValue="true" />
+
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_tile_alternate_color"
+                android:title="@string/qs_tile_alternate_color_title"
+                android:summary="@string/qs_tile_alternate_color_summary"
+                android:defaultValue="true" />
+
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="dual_target_tile_style"
+                android:title="@string/dual_target_tile_style_title"
+                android:summary="@string/dual_target_tile_style_summary"
+                android:defaultValue="false" />
+
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="single_qs_tone_enabled"
+                android:title="@string/qs_single_tone_title"
+                android:summary="@string/qs_single_tone_summary"
+                android:defaultValue="false" />
+
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_tile_gradient"
+                android:title="@string/qs_tile_gradient_title"
+                android:summary="@string/qs_tile_gradient_summary"
+                android:defaultValue="false" />
+
+            <com.voltage.support.preferences.SystemSettingListPreference
+                android:key="qs_quick_pulldown"
+                android:title="@string/status_bar_quick_qs_pulldown_title"
+                android:summary="%s"
+                android:entries="@array/status_bar_quick_qs_pulldown_entries"
+                android:entryValues="@array/status_bar_quick_qs_pulldown_values"
+                android:defaultValue="1" />
+
+            <Preference
+                android:key="gradient_settings"
+                android:title="@string/gradient_settings_title"
+                android:summary="@string/gradient_settings_summary"
+                android:fragment="com.custom.settings.fragments.GradientSettings" />
+        </PreferenceCategory>
+
+        <PreferenceCategory android:title="@string/aurora_qs_footer_category">
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_footer_show_edit"
+                android:title="@string/qs_footer_edit_icon_title"
+                android:defaultValue="true" />
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_footer_show_power_menu"
+                android:title="@string/qs_footer_show_power_menu_title"
+                android:defaultValue="true" />
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_footer_show_settings"
+                android:title="@string/qs_footer_settings_icon_title"
+                android:defaultValue="true" />
+        </PreferenceCategory>
+
+        <PreferenceCategory android:title="@string/media_player_category">
+            <com.voltage.support.preferences.SecureSettingSwitchPreference
+                android:key="media_squiggle_animation"
+                android:title="@string/media_squiggle_animation_title"
+                android:summary="@string/media_squiggle_animation_summary"
+                android:defaultValue="true" />
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="media_waveform_seekbar"
+                android:title="@string/media_waveform_seekbar_title"
+                android:summary="@string/media_waveform_seekbar_summary"
+                android:defaultValue="false" />
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_compact_media_player_mode"
+                android:title="@string/qs_compact_media_player_mode_title"
+                android:summary="@string/qs_compact_media_player_mode_summary"
+                android:defaultValue="false" />
+        </PreferenceCategory>
+
+        <PreferenceCategory android:title="@string/qs_brightness_slider_category">
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_brightness_slider_style"
+                android:title="@string/qs_brightness_slider_style_title"
+                android:summary="@string/qs_brightness_slider_style_summary"
+                android:defaultValue="false" />
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_brightness_slider_haptic"
+                android:title="@string/qs_brightness_slider_haptic_title"
+                android:summary="@string/qs_brightness_slider_haptic_summary"
+                android:defaultValue="true" />
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_brightness_slider_gradient"
+                android:title="@string/qs_brightness_slider_gradient_title"
+                android:summary="@string/qs_brightness_slider_gradient_summary"
+                android:defaultValue="false" />
+        </PreferenceCategory>
+
+        <com.voltage.support.preferences.SystemSettingListPreference
+            android:key="infinity_revamped_qs"
+            android:title="@string/infinity_qs_style_title"
+            android:summary="%s"
+            android:entries="@array/infinity_qs_style_entries"
+            android:entryValues="@array/infinity_qs_style_values"
+            android:defaultValue="0" />
+
+        <com.voltage.support.preferences.SystemSettingListPreference
+            android:key="qs_panel_style"
+            android:title="@string/qs_panel_style_title"
+            android:summary="%s"
+            android:entries="@array/qs_panel_style_entries"
+            android:entryValues="@array/qs_panel_style_values"
+            android:defaultValue="0" />
+
+        <com.voltage.support.preferences.SystemSettingListPreference
+            android:key="qs_tile_shape"
+            android:title="@string/qs_tile_shape_title"
+            android:summary="%s"
+            android:entries="@array/qs_tile_shape_entries"
+            android:entryValues="@array/qs_tile_shape_values"
+            android:defaultValue="0" />
+
+        <com.voltage.support.preferences.SystemSettingListPreference
+            android:key="qs_tile_icon_shape"
+            android:title="@string/qs_tile_icon_shape_title"
+            android:summary="%s"
+            android:entries="@array/qs_tile_icon_shape_entries"
+            android:entryValues="@array/qs_tile_icon_shape_values"
+            android:defaultValue="circle" />
+
+        <com.voltage.support.preferences.SystemSettingListPreference
+            android:key="qs_tile_animation_style"
+            android:title="@string/qs_tile_animation_style_title"
+            android:summary="%s"
+            android:entries="@array/qs_tile_animation_style_entries"
+            android:entryValues="@array/qs_tile_animation_style_values"
+            android:defaultValue="0" />
+
+        <com.voltage.support.preferences.SystemSettingSwitchPreference
+            android:key="qs_tile_label_hide"
+            android:title="@string/qs_tile_label_hide_title"
+            android:summary="@string/qs_tile_label_hide_summary"
+            android:defaultValue="false" />
+
+        <Preference
+            android:key="qs_layout_columns_rows"
+            android:title="@string/qs_layout_columns_rows_title"
+            android:summary="@string/qs_layout_columns_rows_summary"
+            android:fragment="com.custom.settings.fragments.LayoutSettings" />
+
+        <com.voltage.support.preferences.SystemSettingSwitchPreference
+            android:key="qs_tile_haptic"
+            android:title="@string/qs_tile_haptic_title"
+            android:summary="@string/qs_tile_haptic_summary"
+            android:defaultValue="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="aurora_qs_evolution_category"
+        android:title="@string/aurora_qs_evolution_category">
+
+        <PreferenceCategory
+            android:title="@string/aurora_dual_shade_portrait_layout">
+            <com.voltage.support.preferences.SystemSettingListPreference
+                android:key="aurora_dual_shade_portrait"
+                android:title="@string/aurora_dual_shade_separate"
+                android:summary="%s"
+                android:entries="@array/aurora_dual_shade_mode_entries"
+                android:entryValues="@array/aurora_dual_shade_mode_values"
+                android:defaultValue="1" />
+        </PreferenceCategory>
+
+        <PreferenceCategory
+            android:title="@string/aurora_dual_shade_landscape_layout">
+            <com.voltage.support.preferences.SystemSettingListPreference
+                android:key="aurora_dual_shade_landscape"
+                android:title="@string/aurora_dual_shade_separate"
+                android:summary="%s"
+                android:entries="@array/aurora_dual_shade_mode_entries"
+                android:entryValues="@array/aurora_dual_shade_mode_values"
+                android:defaultValue="0" />
+        </PreferenceCategory>
+
+        <PreferenceCategory android:title="@string/aurora_qs_evo_interface_category">
+            <Preference
+                android:key="status_bar_custom_header"
+                android:title="@string/qs_header_image_title"
+                android:summary="@string/qs_header_image_summary"
+                android:fragment="com.alpha.settings.fragments.quicksettings.QsHeaderImageSettings" />
+
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="single_qs_tone_enabled"
+                android:title="@string/qs_single_tone_title"
+                android:summary="@string/qs_single_tone_summary"
+                android:defaultValue="false" />
+
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_tile_alternate_color"
+                android:title="@string/qs_tile_alternate_color_title"
+                android:summary="@string/qs_tile_alternate_color_summary"
+                android:defaultValue="false" />
+
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="notification_bg_alternate_color"
+                android:title="@string/notification_bg_alternate_color_title"
+                android:summary="@string/notification_bg_alternate_color_summary"
+                android:defaultValue="false" />
+
+            <com.voltage.support.preferences.SecureSettingListPreference
+                android:key="qs_show_media_player"
+                android:title="@string/qs_show_media_player_title"
+                android:summary="%s"
+                android:entries="@array/qs_show_media_player_entries"
+                android:entryValues="@array/qs_show_media_player_values"
+                android:defaultValue="2" />
+
+            <com.voltage.support.preferences.SecureSettingSwitchPreference
+                android:key="media_squiggle_animation"
+                android:title="@string/media_squiggle_animation_title"
+                android:summary="@string/media_squiggle_animation_summary"
+                android:defaultValue="true" />
+
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_compact_media_player_mode"
+                android:title="@string/qs_compact_media_player_mode_title"
+                android:summary="@string/qs_compact_media_player_mode_summary"
+                android:defaultValue="false" />
+        </PreferenceCategory>
+
+        <PreferenceCategory android:title="@string/qs_brightness_slider_category">
+            <com.voltage.support.preferences.SecureSettingListPreference
+                android:key="qs_show_brightness_slider"
+                android:title="@string/qs_show_brightness_slider_title"
+                android:entries="@array/qs_show_brightness_slider_entries"
+                android:entryValues="@array/qs_show_brightness_slider_values"
+                android:defaultValue="1" />
+
+            <com.voltage.support.preferences.SystemSettingListPreference
+                android:key="qs_show_volume_slider"
+                android:title="@string/qs_show_volume_slider_title"
+                android:summary="%s"
+                android:entries="@array/qs_show_volume_slider_entries"
+                android:entryValues="@array/qs_show_volume_slider_values"
+                android:defaultValue="1" />
+
+            <com.voltage.support.preferences.SystemSettingListPreference
+                android:key="qs_brightness_slider_shape"
+                android:title="@string/qs_brightness_slider_shape_title"
+                android:entries="@array/qs_brightness_slider_shape_entries"
+                android:entryValues="@array/qs_brightness_slider_shape_values"
+                android:defaultValue="0" />
+
+            <com.voltage.support.preferences.SecureSettingListPreference
+                android:key="qs_brightness_slider_position"
+                android:title="@string/qs_brightness_slider_position_title"
+                android:entries="@array/qs_brightness_slider_position_entries"
+                android:entryValues="@array/qs_brightness_slider_position_values"
+                android:defaultValue="0" />
+
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_brightness_slider_haptic"
+                android:title="@string/qs_brightness_slider_haptic_title"
+                android:summary="@string/qs_brightness_slider_haptic_summary"
+                android:defaultValue="true" />
+
+            <com.voltage.support.preferences.SecureSettingSwitchPreference
+                android:key="qs_show_auto_brightness"
+                android:title="@string/qs_show_auto_brightness_title"
+                android:summary="@string/qs_show_auto_brightness_summary"
+                android:defaultValue="true" />
+
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_show_ringer_mode"
+                android:title="@string/qs_show_ringer_mode_title"
+                android:summary="@string/qs_show_ringer_mode_summary"
+                android:defaultValue="true" />
+        </PreferenceCategory>
+
+        <PreferenceCategory android:title="@string/aurora_qs_evo_layout_category">
+            <PreferenceCategory android:title="@string/qs_evo_widget_panel_category">
+                <com.voltage.support.preferences.SystemSettingSwitchPreference
+                    android:key="qs_widget_panel"
+                    android:title="@string/qs_evo_widget_panel_title"
+                    android:summary="@string/qs_evo_widget_panel_summary"
+                    android:defaultValue="false" />
+                <com.voltage.support.preferences.SystemSettingSwitchPreference
+                    android:key="qs_widget_ios_music"
+                    android:title="@string/qs_evo_widget_ios_music_title"
+                    android:summary="@string/qs_evo_widget_ios_music_summary"
+                    android:defaultValue="false"
+                    android:dependency="qs_widget_panel" />
+                <com.voltage.support.preferences.SystemSettingSwitchPreference
+                    android:key="qs_widget_slider_corner"
+                    android:title="@string/qs_evo_widget_slider_corner_title"
+                    android:summary="@string/qs_evo_widget_slider_corner_summary"
+                    android:defaultValue="false"
+                    android:dependency="qs_widget_panel" />
+            </PreferenceCategory>
+
+            <com.voltage.support.preferences.SystemSettingListPreference
+                android:key="qs_panel_style"
+                android:title="@string/qs_panel_style_title"
+                android:summary="%s"
+                android:entries="@array/qs_panel_style_entries"
+                android:entryValues="@array/qs_panel_style_values"
+                android:defaultValue="0" />
+
+            <com.voltage.support.preferences.SystemSettingListPreference
+                android:key="qs_tile_shape"
+                android:title="@string/qs_tile_shape_title"
+                android:summary="%s"
+                android:entries="@array/qs_tile_shape_entries"
+                android:entryValues="@array/qs_tile_shape_values"
+                android:defaultValue="0" />
+
+            <com.voltage.support.preferences.SystemSettingListPreference
+                android:key="qs_tile_icon_shape"
+                android:title="@string/qs_tile_icon_shape_title"
+                android:summary="%s"
+                android:entries="@array/qs_tile_icon_shape_entries"
+                android:entryValues="@array/qs_tile_icon_shape_values"
+                android:defaultValue="circle" />
+
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_tile_label_hide"
+                android:title="@string/qs_tile_label_hide_title"
+                android:summary="@string/qs_tile_label_hide_summary"
+                android:defaultValue="false" />
+
+            <com.voltage.support.preferences.SystemSettingListPreference
+                android:key="qs_tile_animation_style"
+                android:title="@string/qs_tile_animation_style_title"
+                android:summary="%s"
+                android:entries="@array/qs_tile_animation_style_entries"
+                android:entryValues="@array/qs_tile_animation_style_values"
+                android:defaultValue="0" />
+
+            <Preference
+                android:key="qs_layout_columns_rows"
+                android:title="@string/qs_layout_columns_rows_title"
+                android:summary="@string/qs_layout_columns_rows_summary"
+                android:fragment="com.custom.settings.fragments.LayoutSettings" />
+
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_tile_haptic"
+                android:title="@string/qs_tile_haptic_title"
+                android:summary="@string/qs_tile_haptic_summary"
+                android:defaultValue="true" />
+        </PreferenceCategory>
+
+        <PreferenceCategory android:title="@string/aurora_qs_footer_category">
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_show_data_usage"
+                android:title="@string/qs_footer_datausage_title"
+                android:summary="@string/qs_footer_datausage_summary"
+                android:defaultValue="false" />
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_footer_show_edit"
+                android:title="@string/qs_footer_edit_icon_title"
+                android:defaultValue="true" />
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_footer_show_power_menu"
+                android:title="@string/qs_footer_show_power_menu_title"
+                android:defaultValue="true" />
+            <com.voltage.support.preferences.SystemSettingSwitchPreference
+                android:key="qs_footer_show_settings"
+                android:title="@string/qs_footer_settings_icon_title"
+                android:defaultValue="true" />
+        </PreferenceCategory>
+
+        <PreferenceCategory android:title="@string/aurora_qs_evo_lock_screen_category">
+            <com.voltage.support.preferences.SecureSettingSwitchPreference
+                android:key="enable_lockscreen_quick_settings"
+                android:title="@string/qs_secure_lock_screen_title"
+                android:summary="@string/qs_secure_lock_screen_summary"
+                android:defaultValue="true" />
+            <com.voltage.support.preferences.SecureSettingSwitchPreference
+                android:key="qstile_requires_unlocking"
+                android:title="@string/qs_require_unlock_title"
+                android:summary="@string/qs_require_unlock_summary"
+                android:defaultValue="true" />
+        </PreferenceCategory>
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="aurora_qs_split_category"
+        android:title="@string/split_qs_title">
+        <com.voltage.support.preferences.SystemSettingSwitchPreference
+            android:key="qs_split_shade"
+            android:title="@string/split_qs_title"
+            android:summary="@string/split_qs_summary"
+            android:defaultValue="true" />
+    </PreferenceCategory>
+</PreferenceScreen>

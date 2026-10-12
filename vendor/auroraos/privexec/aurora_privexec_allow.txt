@@ -1,0 +1,3 @@
+# Legacy file kept for apply-chain PRODUCT_COPY_FILES.
+# Grants are NOT read from here. Authorize packages in
+# Settings → System → Install and debugging (SukiSU-style list).

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="config_bodyFontFamily" translatable="false">minecraft-ae</string>
+    <string name="config_bodyFontFamilyMedium" translatable="false">minecraft-ae-semi-bold</string>
+    <string name="config_headlineFontFamily" translatable="false">minecraft-ae-medium</string>
+    <string name="config_headlineFontFamilyMedium" translatable="false">minecraft-ae-bold</string>
+    <string name="config_lightFontFamily" translatable="false">minecraft-ae-light</string>
+    <string name="config_regularFontFamily" translatable="false">@string/config_bodyFontFamily</string>
+</resources>

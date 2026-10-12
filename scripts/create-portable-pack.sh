@@ -9,12 +9,12 @@ MANIFEST="$DEST/MANIFEST.txt"
 mkdir -p "$DEST"
 
 cat > "$MANIFEST" <<EOF
-PlasmaAOSP 补丁便携包（无需 source/）
+AuroraAOSP 补丁便携包（无需 source/）
 生成时间: $(date -Iseconds)
 
 === 必带目录（约 $(du -sh "$ROOT/devices" "$ROOT/vendor" "$ROOT/scripts" "$ROOT/.repo/local_manifests" "$ROOT/docs" 2>/dev/null | awk '{s+=$1} END{print s}') 需单独 du）===
 devices/          cerro 设备树、overlay、NubiaParts 镜像、温控
-vendor/plasmaos/  补丁真相源（SystemUI/Settings/Launcher/Avium）
+vendor/auroraos/  补丁真相源（SystemUI/Settings/Launcher/Avium）
 vendor/aviumui/   Avium 上游克隆
 scripts/          init-source + apply-all + build
 .repo/local_manifests/  cerro 设备 manifest
@@ -28,7 +28,7 @@ source/out/
 source-lunaris/   （可选）Lunaris 参考树，非主线
 
 === 换机后流程 ===
-1. 拷贝本目录（PlasmaAOSP 根，无 source/）
+1. 拷贝本目录（AuroraAOSP 根，无 source/）
 2. bash scripts/install-repo.sh
 3. bash scripts/init-source.sh          # 重新 repo sync ASCP
 4. bash scripts/clone-uwuaosp.sh        # Pop-Up View

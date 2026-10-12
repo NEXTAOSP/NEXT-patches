@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <com.voltage.support.preferences.SystemSettingSwitchPreference
+        android:key="aurora_sb_land_cutout_reserve"
+        android:title="@string/aurora_sb_land_cutout_reserve_title"
+        android:summary="@string/aurora_sb_land_cutout_reserve_summary"
+        android:defaultValue="false" />
+
+    <com.voltage.support.preferences.SystemSettingSwitchPreference
+        android:key="aurora_nr_signal_display"
+        android:title="@string/aurora_nr_signal_display_title"
+        android:summary="@string/aurora_nr_signal_display_summary"
+        android:defaultValue="true" />
+
+    <Preference
+        android:key="aurora_privacy_protection"
+        android:title="@string/aurora_privacy_protection_title"
+        android:summary="@string/aurora_privacy_protection_summary"
+        android:fragment="com.custom.settings.fragments.AuroraOsPrivacyProtectionFragment" />
+
+    <Preference
+        android:key="aurora_appearance"
+        android:title="@string/aurora_appearance_title"
+        android:summary="@string/aurora_appearance_summary"
+        android:fragment="com.custom.settings.fragments.Appearance" />
+
+    <Preference
+        android:key="aurora_quicksettings"
+        android:title="@string/aurora_quicksettings_title"
+        android:summary="@string/aurora_quicksettings_summary"
+        android:fragment="com.custom.settings.fragments.QuickSettings" />
+
+    <Preference
+        android:key="aurora_powermenu"
+        android:title="@string/aurora_powermenu_title"
+        android:summary="@string/aurora_powermenu_summary"
+        android:fragment="com.custom.settings.fragments.AuroraOsPowerMenuSettingsFragment" />
+
+    <Preference
+        android:key="aurora_system_soft_reset"
+        android:title="@string/aurora_system_soft_reset_title"
+        android:summary="@string/aurora_system_soft_reset_summary"
+        android:fragment="com.custom.settings.fragments.AuroraOsSystemSoftResetFragment" />
+
+    <Preference
+        android:key="aurora_local_flash_settings"
+        android:title="@string/aurora_local_flash_title"
+        android:summary="@string/aurora_local_flash_summary"
+        android:fragment="com.custom.settings.fragments.PlasmaLocalFlashFragment" />
+
+    <!-- PlasmaAOSP: Axion PC Mode settings live in AxPcMode (hotpushable); Plus is a deep link. -->
+    <Preference
+        android:key="aurora_ax_pc_mode"
+        android:title="@string/aurora_ax_pc_mode_title"
+        android:summary="@string/aurora_ax_pc_mode_summary">
+        <intent
+            android:action="com.android.axion.axpcmode.SETTINGS"
+            android:targetPackage="com.android.axion.axpcmode"
+            android:targetClass="com.android.axion.axpcmode.activities.PcModeSettingsActivity" />
+    </Preference>
+
+</PreferenceScreen>

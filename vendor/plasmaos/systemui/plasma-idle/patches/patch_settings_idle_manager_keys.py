@@ -10,8 +10,11 @@ MARKER = "PlasmaOS: idle manager secure keys"
 
 def patch(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
-    if MARKER in text:
-        print(f"[plasma-idle] Settings keys already present")
+    if MARKER in text or "AuroraOS: idle manager secure keys" in text:
+        print("[plasma-idle] Settings keys already present")
+        return
+    if 'public static final String IDLE_MANAGER = "idle_manager"' in text:
+        print("[plasma-idle] Settings keys already present (IDLE_MANAGER)")
         return
     anchor = (
         "        /**\n"

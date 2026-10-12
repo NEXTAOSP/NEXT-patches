@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <ListPreference
+        android:key="thermal_profile"
+        android:title="@string/thermal_profile_title"
+        android:entries="@array/thermal_profile_entries"
+        android:entryValues="@array/thermal_profile_values"
+        android:defaultValue="0"
+        android:persistent="false" />
+    <Preference
+        android:key="thermal_note"
+        android:summary="@string/thermal_profile_note"
+        android:selectable="false" />
+</PreferenceScreen>

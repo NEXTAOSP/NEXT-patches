@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="avium_folder_action_enlarge">放大</string>
+    <string name="avium_folder_action_shrink">缩小</string>
+    <string name="avium_folder_action_edit">编辑</string>
+    <string name="avium_folder_size_title">文件夹大小</string>
+    <string name="avium_folder_size_value">%1$dx%2$d</string>
+</resources>

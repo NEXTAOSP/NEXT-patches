@@ -13,7 +13,7 @@ on property:persist.avium.depthwallpaper=0
 # Enable freeform window support (AviumFreeWindow / lightweight popup launcher)
 on property:sys.boot_completed=1
     exec - system system -- /system/bin/settings put global enable_freeform_support 1
-    exec - system system -- /system/bin/settings put global force_desktop_mode_on_external_displays 0
+    exec - system system -- /system/bin/settings put global force_desktop_mode_on_external_displays 1
 
 on property:persist.sys.avium.freeform=1
     exec - system system -- /system/bin/settings put global enable_freeform_support 1

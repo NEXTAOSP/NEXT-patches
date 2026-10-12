@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Enable Plasma software UDC camera hole. SystemUI default is false. -->
+    <bool name="config_plasmaUdcCameraProtect">true</bool>
+    <!-- Split-shade notification panel rounded corners (SystemUI default false). -->
+    <bool name="config_nubia_split_shade_notification_rounded_corners">true</bool>
+</resources>

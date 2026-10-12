@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AxPcMode</string>
+    <string name="settings">Setelan</string>
+    <!-- Settings -->
+    <string name="pc_mode_title">PC Mode</string>
+    <string name="pref_category_general">Umum</string>
+    <string name="pref_category_taskbar">Taskbar</string>
+    <string name="pref_enable_pc_mode_title">Enable PC Mode</string>
+    <string name="pref_enable_pc_mode_summary">Transform your device into a desktop-like experience</string>
+    <string name="pref_taskbar_timeout_title">Auto-hide timeout</string>
+    <string name="pref_taskbar_timeout_summary">Duration before taskbar hides automatically</string>
+    <string name="back_button_desc">Kembali</string>
+    <!-- Context Menus -->
+    <string name="action_floating_window">Floating Window</string>
+    <string name="action_close_app">Tutup</string>
+    <string name="action_pin_to_taskbar">Sematkan ke Taskbar</string>
+    <string name="action_unpin_from_taskbar">Lepas sematan dari Taskbar</string>
+    <string name="action_add_to_desktop">Add to Desktop</string>
+    <string name="action_remove_from_desktop">Remove from Desktop</string>
+    <string name="action_app_info">App Info</string>
+    <!-- Panels & UI -->
+    <string name="task_overview_no_active_tasks">No active tasks</string>
+    <string name="task_overview_clear_all">Clear All Tasks</string>
+    <string name="task_overview_close_task_format">Tutup %1$s</string>
+    <string name="desktop_wallpaper_desc">Desktop Wallpaper</string>
+    <string name="search_apps_hint">Mencari aplikasi...</string>
+    <string name="active_tiles">Active Tiles (Drag to reorder/remove)</string>
+    <string name="available_tiles">Available Tiles (Drag/Tap to add)</string>
+    <string name="drag_tiles_here">Seret ubin di sini</string>
+    <string name="all_tiles_added">Semua ubin telah ditambahkan</string>
+    <string name="edit_tiles">Edit ubin</string>
+    <string name="calendar_today">Today</string>
+    <string name="calendar_no_events">No events</string>
+    <string name="wallpaper_settings_title">Wallpaper Settings</string>
+    <string name="select_wallpaper">Select Wallpaper</string>
+    <string name="remove_custom_wallpaper">Remove Custom Wallpaper</string>
+    <string name="wallpaper_preview_title">Preview</string>
+    <string name="wallpaper_preview_summary">Desktop-only wallpaper shown behind apps and the taskbar</string>
+    <string name="wallpaper_actions_title">Wallpaper</string>
+    <string name="wallpaper_scaling_title">Scaling</string>
+    <string name="wallpaper_scaling_summary">Choose how the image is fitted to the desktop</string>
+    <string name="wallpaper_scale_fill">Fill</string>
+    <string name="wallpaper_scale_fill_summary">Crop edges to cover the whole desktop</string>
+    <string name="wallpaper_scale_fit">Fit</string>
+    <string name="wallpaper_scale_fit_summary">Show the full image with empty space if needed</string>
+    <string name="wallpaper_scale_stretch">Stretch</string>
+    <string name="wallpaper_scale_stretch_summary">Fill the desktop without cropping</string>
+    <string name="wallpaper_scale_center">Center</string>
+    <string name="wallpaper_scale_center_summary">Keep the image at its original size</string>
+    <string name="back_to_desktop">Back to Desktop</string>
+    <string name="wallpaper_preview_desc">Wallpaper Preview</string>
+    <string name="action_wallpaper_settings">Wallpaper Settings</string>
+</resources>

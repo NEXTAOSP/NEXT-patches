@@ -15,12 +15,22 @@ REPLACEMENTS = [
     (r"(?m)^debug\.sf\.enable_gl_backpressure=.*$", "debug.sf.enable_gl_backpressure=1"),
 ]
 
+# Voltage sm8650-common no longer ships set_touch_timer_ms; insert the full timer
+# block after a stable Display SF line when the old touch_timer anchor is absent.
+SF_TIMER_BLOCK = (
+    "ro.surface_flinger.set_touch_timer_ms=200\n"
+    "ro.surface_flinger.set_idle_timer_ms=80\n"
+    "ro.surface_flinger.set_display_power_timer_ms=1000\n"
+    "ro.surface_flinger.has_HDR_display=true\n"
+    "ro.surface_flinger.game_default_frame_rate_override?=120\n"
+)
 INSERT_AFTER_TOUCH = (
     "ro.surface_flinger.set_idle_timer_ms=80\n"
     "ro.surface_flinger.set_display_power_timer_ms=1000\n"
     "ro.surface_flinger.has_HDR_display=true\n"
     "ro.surface_flinger.game_default_frame_rate_override?=120\n"
 )
+SF_ANCHOR = "ro.surface_flinger.use_content_detection_for_refresh_rate=true\n"
 
 PERF_BLOCK = (
     "# Perf\n"
@@ -40,13 +50,19 @@ def apply_sf(text: str) -> str:
         if n != 1:
             raise SystemExit(f"failed to replace {pattern!r}")
     if "ro.surface_flinger.set_idle_timer_ms=" not in text:
-        if "ro.surface_flinger.set_touch_timer_ms=200" not in text:
-            raise SystemExit("missing set_touch_timer_ms=200 anchor")
-        text = text.replace(
-            "ro.surface_flinger.set_touch_timer_ms=200\n",
-            "ro.surface_flinger.set_touch_timer_ms=200\n" + INSERT_AFTER_TOUCH,
-            1,
-        )
+        if "ro.surface_flinger.set_touch_timer_ms=200\n" in text:
+            text = text.replace(
+                "ro.surface_flinger.set_touch_timer_ms=200\n",
+                "ro.surface_flinger.set_touch_timer_ms=200\n" + INSERT_AFTER_TOUCH,
+                1,
+            )
+        elif SF_ANCHOR in text:
+            text = text.replace(SF_ANCHOR, SF_ANCHOR + SF_TIMER_BLOCK, 1)
+        else:
+            raise SystemExit(
+                "missing SF timer anchor "
+                "(set_touch_timer_ms=200 or use_content_detection_for_refresh_rate)"
+            )
     if MARKER_SF not in text:
         text = text.rstrip() + "\n" + MARKER_SF + "\n"
     return text

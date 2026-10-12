@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -u
-ROOT=/mnt/data/PlasmaAOSP
+ROOT=/mnt/data/AuroraAOSP
 # 默认监视 Lunaris 参考树；主线 ASCP 用: SRC=$ROOT/source bash scripts/watch-lunaris-sync.sh
 SRC=${SRC:-$ROOT/source-lunaris}
 LOG=$SRC/lunaris-init-sync.log

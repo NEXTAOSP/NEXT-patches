@@ -1,0 +1,21 @@
+AuroraAOSP patches backup
+=========================
+
+1. cerro 本地 manifest
+   .repo/local_manifests/cerro.xml
+
+2. 构建脚本
+   scripts/proxy-env.sh
+   scripts/install-cerro-product.sh
+   scripts/build-cerro.sh
+   scripts/sync-status.sh
+
+3. AuroraAOSP cerro 产品定义
+   artist/device/cerro/custom_cerro.mk
+   artist/device/cerro/AndroidProducts.mk
+   device/nubia/cerro/ (安装后的副本)
+
+4. 隐私指示器占位 20dp -> 8dp
+   frameworks/base/packages/SystemUI/res/values/dimens.xml
+   项: ongoing_appops_dot_min_padding
+   patches/0001-systemui-privacy-indicator-placeholder-8dp.patch

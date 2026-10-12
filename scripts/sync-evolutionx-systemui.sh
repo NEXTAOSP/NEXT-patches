@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 从 Evolution X 源码同步 QS 面板 / 动画 / 音量等到 vendor/plasmaos/systemui
+# 从 Evolution X 源码同步 QS 面板 / 动画 / 音量等到 vendor/auroraos/systemui
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE_DIR="${SOURCE_DIR:-$ROOT/source}"
 EVOX_SRC="${EVOX_SRC:-/home/rong/EvolutionX_src}"
-VENDOR_SYSUI="$ROOT/vendor/plasmaos/systemui"
+VENDOR_SYSUI="$ROOT/vendor/auroraos/systemui"
 EVO_SYSUI="$EVOX_SRC/frameworks/base/packages/SystemUI"
 VENDOR_REL="$VENDOR_SYSUI/frameworks/base/packages/SystemUI"
 FB="$SOURCE_DIR/frameworks/base"
@@ -89,8 +89,8 @@ INFINITY_OBSOLETE=(
   src/com/android/systemui/qs/panels/ui/compose/InfinityVolumeModule.kt
   src/com/android/systemui/qs/panels/ui/compose/InfinityConnectivityModule.kt
   src/com/android/systemui/qs/panels/ui/compose/InfinityMediaPanel.kt
-  src/com/android/systemui/qs/panels/ui/compose/infinitegrid/PlasmaOsQsCompositionLocals.kt
-  src/com/android/systemui/qs/panels/ui/compose/infinitegrid/PlasmaOsTileColors.kt
+  src/com/android/systemui/qs/panels/ui/compose/infinitegrid/AuroraOsQsCompositionLocals.kt
+  src/com/android/systemui/qs/panels/ui/compose/infinitegrid/AuroraOsTileColors.kt
   src/com/android/systemui/qs/panels/ui/compose/infinitegrid/AxTileStyle.kt
   src/com/android/systemui/qs/panels/ui/compose/infinitegrid/InfinityQsStyleHelper.kt
   src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt.infinityx

@@ -1,0 +1,19 @@
+// Lunaris LMOFreeformSidebar expects this module; upstream renamed/split wm_shell AIDL exports.
+java_library_static {
+    name: "wm_shell_bubbles_aidl",
+    sdk_version: "core_platform",
+    min_sdk_version: "35",
+    srcs: [
+        "//frameworks/base/libs/WindowManager/Shell/src/com/android/wm/shell/bubbles:IBubbles.aidl",
+        "//frameworks/base/libs/WindowManager/Shell/src/com/android/wm/shell/bubbles:IBubblesListener.aidl",
+    ],
+    static_libs: [
+        "WindowManager-Shell-shared-AOSP",
+    ],
+    aidl: {
+        include_dirs: [
+            "frameworks/base/libs/WindowManager/Shell/src",
+            "frameworks/base/libs/WindowManager/Shell/shared/src",
+        ],
+    },
+}

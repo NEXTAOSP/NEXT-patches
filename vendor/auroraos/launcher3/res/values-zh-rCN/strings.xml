@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="allow_rotation_title">允许主屏幕旋转</string>
+    <string name="allow_rotation_desc">手机旋转时</string>
+    <string name="notification_dots_title">通知圆点</string>
+    <string name="notification_dots_service_title">显示通知圆点</string>
+    <string name="auto_add_shortcuts_label">将应用图标添加到主屏幕</string>
+    <string name="auto_add_shortcuts_description">针对新安装的应用</string>
+    <string name="misc_category_title">杂项</string>
+    <string name="misc_category_summary">其他选项</string>
+    <string name="icon_theme_debug_category_title">图标取色调试</string>
+    <string name="icon_theme_debug_category_summary">排查壁纸/主题色切换后图标不刷新的问题</string>
+    <string name="icon_theme_debug_verbose_title">详细日志 (logcat)</string>
+    <string name="icon_theme_debug_verbose_summary">标签 AuroraOS-IconTheme，便于 adb logcat 过滤</string>
+    <string name="icon_theme_debug_status_title">最近刷新状态</string>
+    <string name="icon_theme_debug_status_summary">显示自动/手动刷新的次数与时间</string>
+    <string name="icon_theme_debug_dump_title">查看诊断信息</string>
+    <string name="icon_theme_debug_dump_summary">主题开关、Monet 色、控制器、桌面加载状态</string>
+    <string name="icon_theme_debug_force_refresh_title">强制刷新图标取色</string>
+    <string name="icon_theme_debug_force_refresh_summary">需已开启「主题图标」；等同壁纸变色触发的完整刷新</string>
+    <string name="icon_theme_debug_force_refresh_ignore_title">强制刷新（忽略主题图标开关）</string>
+    <string name="icon_theme_debug_force_refresh_ignore_summary">即使未开启主题图标也重建控制器并 reload</string>
+    <string name="icon_theme_debug_clear_cache_title">清空图标缓存</string>
+    <string name="icon_theme_debug_clear_cache_summary">清除内存缓存并重置 IconDB（不 reload 桌面）</string>
+    <string name="icon_theme_debug_reload_title">重新加载桌面模型</string>
+    <string name="icon_theme_debug_reload_summary">仅 forceReload，不重建主题控制器</string>
+    <string name="icon_theme_debug_verify_title">触发 verifyIconState</string>
+    <string name="icon_theme_debug_verify_summary">模拟 overlay/偏好变化时的校验路径</string>
+    <string name="icon_theme_debug_overlay_title">预览刷新遮罩</string>
+    <string name="icon_theme_debug_overlay_summary">显示「正在刷新图标取色中」转圈界面约 3.5 秒</string>
+    <string name="icon_theme_debug_log_title">写入 logcat</string>
+    <string name="icon_theme_debug_log_summary">将诊断信息输出到 logcat，不弹窗</string>
+    <string name="icon_theme_debug_copy">复制</string>
+    <string name="icon_theme_debug_refresh_toast">已触发图标取色刷新</string>
+    <string name="icon_theme_debug_clear_cache_toast">已清空图标缓存</string>
+    <string name="icon_theme_debug_reload_toast">已请求重新加载桌面</string>
+    <string name="icon_theme_debug_verify_toast">已调用 verifyIconState</string>
+    <string name="icon_theme_debug_overlay_toast">正在预览刷新遮罩</string>
+    <string name="icon_theme_debug_log_toast">诊断信息已写入 logcat</string>
+    <string name="icon_theme_debug_copied_toast">已复制到剪贴板</string>
+</resources>

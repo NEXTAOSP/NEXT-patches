@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetch and patch Motorola DeskClock for PlasmaOS (AOSP string aliases + no original-package).
+# Fetch and patch Motorola DeskClock for AuroraOS (AOSP string aliases + no original-package).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

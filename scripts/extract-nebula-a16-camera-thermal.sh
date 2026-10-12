@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Extract thermal-engine.conf + camera-related vendor files from NebulaAIOS 2.0.13 A16 9008 pack
-# into vendor/plasmaos/device/cerro-opt/overlays/ for later apply (YES_CAMERA_A16=1 / CERRO_THERMAL_ENGINE_A16=1).
+# into vendor/auroraos/device/cerro-opt/overlays/ for later apply (YES_CAMERA_A16=1 / CERRO_THERMAL_ENGINE_A16=1).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OPT="$ROOT/vendor/plasmaos/device/cerro-opt"
+OPT="$ROOT/vendor/auroraos/device/cerro-opt"
 STAGE_TE="$OPT/overlays/thermal-engine.conf"
 STAGE_CAM="$OPT/overlays/camera-a16"
 WORK="${CERRO_A16_WORK:-}"
@@ -234,7 +234,7 @@ Source archive: $ARCHIVE
 Staging: $STAGE_CAM/{vendor,system}
 Includes full camera proprietary-files set (CHI feature2, CAMERA_ICP, APK) +
 patchelf allocator-V1-ndk → V2-ndk (Lineage blob_fixup).
-Apply: CERRO_CAMERA_A16_BLOBS=1 bash scripts/apply-plasma-cerro-device-opt.sh
+Apply: CERRO_CAMERA_A16_BLOBS=1 bash scripts/apply-aurora-cerro-device-opt.sh
   (YES_CAMERA_A16=0 skips the rsync; default is write)
 libtensorflowlite_gpu_jni stays a sm8650-common vendor module (soc_specific).
 Keep device-tree nubia-camera-patches (apktool) — extract tries to apply them.

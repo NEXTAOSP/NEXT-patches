@@ -24,6 +24,7 @@ patch_run PLASMA_DISABLE_LMO_FREEFORM bash "$ROOT/scripts/apply-plasma-disable-l
 patch_run PLASMA_FRAMEWORK_MIN bash "$ROOT/scripts/apply-plasma-framework-min.sh"
 patch_run PLASMA_SYSTEM bash "$ROOT/scripts/apply-plasma-system.sh"
 patch_run RESTORE_LUNARIS_SYSTEMUI bash "$ROOT/scripts/restore-lunaris-systemui-build.sh"
+patch_run PLASMA_QS_SLIDERS bash "$ROOT/scripts/apply-plasma-qs-sliders.sh"
 patch_run PLASMA_AVIUM bash "$ROOT/scripts/apply-plasma-avium.sh"
 bash "$ROOT/scripts/apply-plasma-infinity-depth.sh"
 patch_run PLASMA_UDFPS bash "$ROOT/scripts/apply-plasma-udfps.sh"
@@ -40,6 +41,10 @@ patch_run PLASMA_NOTIF_BUBBLES bash "$ROOT/scripts/apply-plasma-notif-bubbles.sh
 patch_run PLASMA_VOLTAGE_LAUNCHER_POPUP bash "$ROOT/scripts/apply-plasma-voltage-launcher-popup.sh"
 patch_run PLASMA_LUNARIS_LAUNCHER bash "$ROOT/scripts/apply-plasma-lunaris-launcher.sh"
 bash "$ROOT/scripts/apply-plasma-branding.sh"
+# 场景壁纸：引擎在 vendor/auroraos WallpaperEffects；脚本自读 aurora-patch-toggles
+if [[ -x "$ROOT/scripts/apply-aurora-scene-wallpaper.sh" ]]; then
+  bash "$ROOT/scripts/apply-aurora-scene-wallpaper.sh"
+fi
 patch_run CERRO_GBOARD_DEFAULT_IME bash "$ROOT/scripts/apply-cerro-gboard-default.sh"
 # ASCP missing vendor/qcom/opensource/libvmmem (stub vmmem.h breaks gralloc)
 bash "$ROOT/scripts/apply-libvmmem.sh"
@@ -53,6 +58,16 @@ if patch_enabled LAUNCHER_AVIUM_FEATURES; then
   python3 "$ROOT/vendor/plasmaos/launcher3/patches/apply_avium_launcher_features.py" "$SOURCE_DIR"
 else
   echo "[patch-toggles] OFF LAUNCHER_AVIUM_FEATURES (skip)"
+fi
+if patch_enabled LAUNCHER_AVIUM_LARGE_FOLDERS; then
+  bash "$ROOT/scripts/apply-plasma-avium-large-folders.sh"
+else
+  echo "[patch-toggles] OFF LAUNCHER_AVIUM_LARGE_FOLDERS (skip)"
+fi
+if patch_enabled PLASMA_AXPCMODE; then
+  bash "$ROOT/scripts/apply-plasma-axpcmode.sh"
+else
+  echo "[patch-toggles] OFF PLASMA_AXPCMODE (skip)"
 fi
 if patch_enabled LAUNCHER_THEMED_ICON_WALLPAPER; then
   python3 "$ROOT/vendor/plasmaos/launcher3/patches/patch_themed_icon_wallpaper_refresh.py" "$SOURCE_DIR"

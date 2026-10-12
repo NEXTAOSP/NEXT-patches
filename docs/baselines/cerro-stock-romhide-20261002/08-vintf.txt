@@ -1,0 +1,44 @@
+=== list vintf ===
+/odm/etc/vintf:
+total 12
+drwxr-xr-x 2 root root   51 2009-01-01 08:00 .
+drwxr-xr-x 4 root root  250 2009-01-01 08:00 ..
+-rw-r--r-- 1 root root 1350 2009-01-01 08:00 manifest.xml
+
+/product/etc/vintf:
+total 12
+drwxr-xr-x  3 root root  47 2009-01-01 08:00 .
+drwxr-xr-x 12 root root 516 2009-01-01 08:00 ..
+drwxr-xr-x  2 root root  67 2009-01-01 08:00 manifest
+
+/system/etc/vintf:
+total 72
+drwxr-xr-x  3 root root    352 2009-01-01 08:00 .
+drwxr-xr-x 32 root root   2958 2009-01-01 08:00 ..
+-rw-r--r--  1 root root  98760 2009-01-01 08:00 compatibility_matrix.202404.xml
+-rw-r--r--  1 root root  60855 2009-01-01 08:00 compatibility_matrix.202504.xml
+-rw-r--r--  1 root root 123540 2009-01-01 08:00 compatibility_matrix.5.xml
+-rw-r--r--  1 root root 130173 2009-01-01 08:00 compatibility_matrix.6.xml
+-rw-r--r--  1 root root 102623 2009-01-01 08:00 compatibility_matrix.7.xml
+-rw-r--r--  1 root root 100473 2009-01-01 08:00 compatibility_matrix.8.xml
+-rw-r--r--  1 root root  56723 2009-01-01 08:00 compatibility_matrix.device.xml
+drwxr-xr-x  2 root root    589 2009-01-01 08:00 manifest
+-rw-r--r--  1 root root   2498 2009-01-01 08:00 manifest.xml
+
+/system_ext/etc/vintf:
+total 16
+drwxr-xr-x  3 root root  71 2009-01-01 08:00 .
+drwxr-xr-x 18 root root 760 2009-01-01 08:00 ..
+drwxr-xr-x  2 root root 355 2009-01-01 08:00 manifest
+-rw-r--r--  1 root root 625 2009-01-01 08:00 manifest.xml
+
+/vendor/etc/vintf:
+total 28
+drwxr-xr-x  3 root shell  117 2009-01-01 08:00 .
+drwxr-xr-x 31 root shell 5765 2009-01-01 08:00 ..
+-rw-r--r--  1 root root  2071 2009-01-01 08:00 compatibility_matrix.xml
+drwxr-xr-x  2 root shell 4323 2009-01-01 08:00 manifest
+-rw-r--r--  1 root root  4301 2009-01-01 08:00 manifest_pineapple.xml
+
+=== keyword hits lineage/voltage ===
+DONE

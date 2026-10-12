@@ -21,6 +21,8 @@
 /vendor/plasmaos/sukisu/SukiSU-Ultra/
 /vendor/plasmaos/sukisu/prebuilt/keys/
 /vendor/plasmaos/launcher3/lunaris-tree/
+/vendor/plasmaos/launcher3/axion-tree/
+/vendor/plasmaos/launcher3/voltage-tree/
 
 # Host-specific / secrets — do not publish
 /vendor/plasmaos/product/adb_keys
@@ -34,6 +36,59 @@ keystore.properties
 # Large optional prebuilts (use fetch scripts)
 /devices/nubia/cerro/prebuilts/apps/Gboard/*.apk
 /devices/nubia/cerro/prebuilts/apps/AGC/*.apk
+/devices/nubia/cerro/prebuilts/InstallerX/InstallerX.apk
+/vendor/plasmaos/sukisu/tools/apktool.jar
+
+# Generated plasma logos / bootanimation frames (regenerate via scripts/)
+/vendor/plasmaos/bootanimation/generated/
+/.venv-plasma-assets/
+
+# Local work / flash / media dumps (never truth source)
+.work/
+/backups/
+/logs/
+/.disk-test
+/.no-poweroff
+/AuroraAOSP-bootanim/
+*.raw
+*-flash.img
+
+# vendor/auroraos: keep patch sources; ignore dumps & huge blobs
+/vendor/auroraos/alphadroid/
+/vendor/auroraos/backups/
+/vendor/auroraos/bootanimation/generated/
+/vendor/auroraos/bootanimation/prebuilts/
+/vendor/auroraos/prebuilt/
+/vendor/auroraos/device/cerro-opt/overlays/camera-a16/
+/vendor/auroraos/sukisu/ReSukiSU/
+/vendor/auroraos/sukisu/SukiSU-Ultra/
+/vendor/auroraos/sukisu/prebuilt/keys/
+/vendor/auroraos/sukisu/tools/apktool.jar
+/vendor/auroraos/privexec/prebuilt/
+/vendor/auroraos/nothing-interrupt/AuroraNothingLauncher/
+/vendor/auroraos/fonts/.cache/
+/vendor/auroraos/launcher3/lunaris-tree/
+/vendor/auroraos/launcher3/axion-tree/
+/vendor/auroraos/launcher3/voltage-tree/
+/vendor/auroraos/**/*.apk
+/vendor/auroraos/**/*.tflite
+/vendor/auroraos/**/*.aar
+/vendor/auroraos/**/m2repository/
+/vendor/auroraos/**/*.so
+/vendor/auroraos/**/*.bin
+/vendor/auroraos/**/*.zip
+
+# Scratch / local dumps not truth source
+/*.jpg
+/*.apk
+/*.zip
+/chat-exports/
+/releases/
+/edl-tools/
+/logcat.txt
+/source-voltage-CLANG-OK
+/source-voltage-SYNC-OK
+/网络资源/
 
 # Caches and logs
 *.log
@@ -42,3 +97,6 @@ __pycache__/
 .gradle/
 local.properties
 /swapfile*
+# aurora-apps: 基座 clone 与图标生成产物不入 git
+aurora-apps/apps/*/upstream/
+aurora-apps/icons/out/

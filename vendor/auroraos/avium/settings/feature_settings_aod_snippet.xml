@@ -1,0 +1,11 @@
+    <SwitchPreferenceCompat
+        android:key="avium_aod_schedule"
+        android:title="@string/avium_aod_schedule_title"
+        android:summary="@string/avium_aod_schedule_summary"
+        android:defaultValue="false" />
+
+    <SwitchPreferenceCompat
+        android:key="avium_aod_shake"
+        android:title="@string/avium_aod_shake_title"
+        android:summary="@string/avium_aod_shake_summary"
+        android:defaultValue="false" />

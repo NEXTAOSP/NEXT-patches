@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AxPcMode</string>
+    <string name="settings">Configurações</string>
+    <!-- Settings -->
+    <string name="pc_mode_title">Modo PC</string>
+    <string name="pref_category_general">Geral</string>
+    <string name="pref_category_taskbar">Barra de Tarefas</string>
+    <string name="pref_enable_pc_mode_title">Ativar Modo PC</string>
+    <string name="pref_enable_pc_mode_summary">Transforme seu dispositivo em uma experiência no computador</string>
+    <string name="pref_taskbar_timeout_title">Auto ocultar o tempo limite</string>
+    <string name="pref_taskbar_timeout_summary">Duração antes da barra de tarefas se esconder automaticamente</string>
+    <string name="back_button_desc">Voltar</string>
+    <!-- Context Menus -->
+    <string name="action_floating_window">Janela flutuante</string>
+    <string name="action_close_app">Fechar</string>
+    <string name="action_pin_to_taskbar">Fixar na barra de tarefas</string>
+    <string name="action_unpin_from_taskbar">Desafixar da Barra de Tarefas</string>
+    <string name="action_add_to_desktop">Adicionar à Área de Trabalho</string>
+    <string name="action_remove_from_desktop">Remover da Área de Trabalho</string>
+    <string name="action_app_info">Informações do app</string>
+    <!-- Panels & UI -->
+    <string name="task_overview_no_active_tasks">Nenhuma tarefa ativa</string>
+    <string name="task_overview_clear_all">Limpar todas as tarefas</string>
+    <string name="task_overview_close_task_format">Fechar %1$s</string>
+    <string name="desktop_wallpaper_desc">Papéis de Parede</string>
+    <string name="search_apps_hint">Pesquisar aplicativos...</string>
+    <string name="active_tiles">Blocos ativos (Arraste para reordenar/remover)</string>
+    <string name="available_tiles">Blocos disponíveis (Arrastar/Toque para adicionar)</string>
+    <string name="drag_tiles_here">Arraste os blocos aqui</string>
+    <string name="all_tiles_added">Todos os blocos adicionados</string>
+    <string name="edit_tiles">Editar botões</string>
+    <string name="calendar_today">Hoje</string>
+    <string name="calendar_no_events">Não há eventos</string>
+    <string name="wallpaper_settings_title">Configurações do Papel de Parede</string>
+    <string name="select_wallpaper">Escolha o Papel de Parede</string>
+    <string name="remove_custom_wallpaper">Remover Papel de Parede personalizado</string>
+    <string name="wallpaper_preview_title">Pré-visualizar</string>
+    <string name="wallpaper_preview_summary">Papel de parede exclusivo para a área de trabalho, exibido atrás dos aplicativos e da barra de tarefas</string>
+    <string name="wallpaper_actions_title">Papel de Parede</string>
+    <string name="wallpaper_scaling_title">Escala</string>
+    <string name="wallpaper_scaling_summary">Escolha como a imagem é ajustada à área de trabalho</string>
+    <string name="wallpaper_scale_fill">Preencher</string>
+    <string name="wallpaper_scale_fill_summary">Corte as bordas para cobrir toda a área de trabalho</string>
+    <string name="wallpaper_scale_fit">Ajustar</string>
+    <string name="wallpaper_scale_fit_summary">Mostrar a imagem inteira com espaço vazio, se necessário</string>
+    <string name="wallpaper_scale_stretch">Estender</string>
+    <string name="wallpaper_scale_stretch_summary">Preencher o desktop sem recortar</string>
+    <string name="wallpaper_scale_center">Centralizar</string>
+    <string name="wallpaper_scale_center_summary">Manter a imagem no seu tamanho original</string>
+    <string name="back_to_desktop">Voltar para a área de trabalho</string>
+    <string name="wallpaper_preview_desc">Prévia do papel de parede</string>
+    <string name="action_wallpaper_settings">Configurações do Papel de Parede</string>
+</resources>

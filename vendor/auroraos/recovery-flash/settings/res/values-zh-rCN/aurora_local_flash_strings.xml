@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AuroraOS local flash BEGIN -->
+    <string name="aurora_local_flash_title">从存储刷入 zip</string>
+    <string name="aurora_local_flash_summary">解锁后选择 ROM / GApps 等 zip，经 uncrypt 后重启进 recovery 安装</string>
+    <string name="aurora_local_flash_info_title">原理</string>
+    <string name="aurora_local_flash_info_summary">不会在 recovery 里解密整盘 /data。zip 会拷到 /data/ota_package，由 uncrypt 写成 block map，再重启进 recovery 安装。分期副本可能被写坏，请保留原文件。不是 Magisk。准备完成前请保持解锁。失败时仍可用电脑 adb sideload。</string>
+    <string name="aurora_local_flash_pick_title">选择 zip</string>
+    <string name="aurora_local_flash_pick_summary">ROM、GApps 或其它带 update-binary / payload.bin 的 recovery 包</string>
+    <string name="aurora_local_flash_confirm_title">重启刷入这个 zip？</string>
+    <string name="aurora_local_flash_confirm_message">%1$s（%2$s）。手机会先准备安装包再进 recovery。不要关机。uncrypt 后分期副本可能无法再当普通文件打开。继续？</string>
+    <string name="aurora_local_flash_confirm">准备并重启</string>
+    <string name="aurora_local_flash_progress_copy">正在复制… %1$d%%</string>
+    <string name="aurora_local_flash_progress_uncrypt">正在准备 recovery… %1$d%%</string>
+    <string name="aurora_local_flash_progress_reboot">正在重启进 recovery…</string>
+    <string name="aurora_local_flash_error_open">无法打开所选文件</string>
+    <string name="aurora_local_flash_error_space">/data 空间不足</string>
+    <string name="aurora_local_flash_error_zip">不是 recovery 刷机包（需要 update-binary 或 payload.bin）</string>
+    <string name="aurora_local_flash_error_uncrypt">uncrypt 失败。请改用电脑 adb sideload，或 recovery 里 U 盘。</string>
+    <string name="aurora_local_flash_error_install">无法重启进 recovery 安装</string>
+    <string name="aurora_local_flash_error_busy">已有刷入任务在进行</string>
+    <string name="aurora_local_flash_disabled_by_admin">设备管理策略已禁止此操作</string>
+    <!-- AuroraOS local flash END -->
+</resources>

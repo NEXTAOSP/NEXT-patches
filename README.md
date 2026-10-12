@@ -1,6 +1,6 @@
-# PlasmaAOSP
+# AuroraAOSP
 
-Nubia Z60 Ultra (`cerro`) 上的 VoltageOS 17 定制层。对外系统名 **PlasmaAOSP**。
+Nubia Z60 Ultra (`cerro`) 上的 VoltageOS 17 定制层。对外系统名 **AuroraAOSP**。
 
 本仓库是**补丁真相源**，不是完整 ROM 树。别人的流程是：先 `repo sync` VoltageOS 17 + cerro 设备树，再在本仓执行 `apply-all.sh`。
 

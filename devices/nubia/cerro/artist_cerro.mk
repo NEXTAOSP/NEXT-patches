@@ -1,5 +1,5 @@
 #
-# Compat product name for ASCP: PlasmaAOSP cerro (alias of custom_cerro packaging)
+# Compat product name for ASCP: AuroraAOSP cerro (alias of custom_cerro packaging)
 #
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
@@ -9,7 +9,7 @@ $(call inherit-product, vendor/custom/build/target/product/custom_generic_target
 TARGET_SCREEN_HEIGHT := 2480
 TARGET_SCREEN_WIDTH := 1116
 
-PRODUCT_BRAND := PlasmaAOSP
+PRODUCT_BRAND := AuroraAOSP
 PRODUCT_DEVICE := cerro
 PRODUCT_MANUFACTURER := nubia
 PRODUCT_MODEL := NX721J

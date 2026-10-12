@@ -1,0 +1,9 @@
+# AuroraOS privexec starter runs as u:r:shell:s0 (init seclabel).
+# Copied into device sepolicy/private (compiled as system_ext CIL).
+#
+# Do not add extra allows here:
+# - system_ext_file is plat-only → checkpolicy "unknown type"
+# - shell is mlstrustedsubject → neverallow app_data_file dir search
+#   (mlstrustedsubject.te). Starter only reads /system{,_ext}/app APKs.
+# Plat already allows shell_exec / zygote_exec / system_file for app_process.
+# file_contexts labels /system_ext/bin/aurora_privexec.sh as shell_exec.

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Modo PC Axion</string>
+    <string name="settings">Ajustes</string>
+    <!-- Settings -->
+    <string name="pc_mode_title">PC Mode</string>
+    <string name="pref_category_general">General</string>
+    <string name="pref_category_taskbar">Taskbar</string>
+    <string name="pref_enable_pc_mode_title">Enable PC Mode</string>
+    <string name="pref_enable_pc_mode_summary">Transforma tu dispositivo en una experiencia parecida al escritorio</string>
+    <string name="pref_taskbar_timeout_title">Auto-hide timeout</string>
+    <string name="pref_taskbar_timeout_summary">Duration before taskbar hides automatically</string>
+    <string name="back_button_desc">Atrás</string>
+    <!-- Context Menus -->
+    <string name="action_floating_window">Ventana flotante</string>
+    <string name="action_close_app">Cerrar</string>
+    <string name="action_pin_to_taskbar">Anclar a la barra de tareas</string>
+    <string name="action_unpin_from_taskbar">Quitar de la barra de tareas</string>
+    <string name="action_add_to_desktop">Añadir al escritorio</string>
+    <string name="action_remove_from_desktop">Eliminar del escritorio</string>
+    <string name="action_app_info">Información de la aplicación</string>
+    <!-- Panels & UI -->
+    <string name="task_overview_no_active_tasks">No hay tareas activas</string>
+    <string name="task_overview_clear_all">Limpiar todas las tareas</string>
+    <string name="task_overview_close_task_format">Cerrar %1$s</string>
+    <string name="desktop_wallpaper_desc">Fondo de escritorio</string>
+    <string name="search_apps_hint">Buscar aplicaciones...</string>
+    <string name="active_tiles">Mosaicos Activos (Arrastre para reordenar/eliminar)</string>
+    <string name="available_tiles">Mosaicos Disponibles (Arrastre/toque para agregar)</string>
+    <string name="drag_tiles_here">Arrastra los mosaicos aquí</string>
+    <string name="all_tiles_added">Todos los mosaicos agregados</string>
+    <string name="edit_tiles">Editar mosaico</string>
+    <string name="calendar_today">Hoy</string>
+    <string name="calendar_no_events">No hay eventos</string>
+    <string name="wallpaper_settings_title">Configuración de Fondo de pantalla</string>
+    <string name="select_wallpaper">Seleccionar Fondo de Pantalla</string>
+    <string name="remove_custom_wallpaper">Eliminar fondo de pantalla personalizado</string>
+    <string name="wallpaper_preview_title">Preview</string>
+    <string name="wallpaper_preview_summary">Fondo de escritorio mostrado detrás de las aplicaciones y la barra de tareas</string>
+    <string name="wallpaper_actions_title">Fondo de Pantalla</string>
+    <string name="wallpaper_scaling_title">Escala</string>
+    <string name="wallpaper_scaling_summary">Elija cómo se ajusta la imagen al escritorio</string>
+    <string name="wallpaper_scale_fill">Rellenar</string>
+    <string name="wallpaper_scale_fill_summary">Recortar bordes para cubrir todo el escritorio</string>
+    <string name="wallpaper_scale_fit">Ajustar</string>
+    <string name="wallpaper_scale_fit_summary">Mostrar la imagen completa con espacio vacío si es necesario</string>
+    <string name="wallpaper_scale_stretch">Estirar</string>
+    <string name="wallpaper_scale_stretch_summary">Rellena el escritorio sin recortar</string>
+    <string name="wallpaper_scale_center">Centro</string>
+    <string name="wallpaper_scale_center_summary">Mantener la imagen en su tamaño original</string>
+    <string name="back_to_desktop">Volver al escritorio</string>
+    <string name="wallpaper_preview_desc">Vista previa del fondo de pantalla</string>
+    <string name="action_wallpaper_settings">Configuración de Fondo de pantalla</string>
+</resources>

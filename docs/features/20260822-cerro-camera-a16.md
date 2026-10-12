@@ -4,7 +4,7 @@
 |----|------|
 | 状态 | 已接入 apply 链 |
 | 日期 | 2026-08-22 |
-| 开关 | `CERRO_CAMERA_A16_BLOBS`（`docs/plasma-patch-toggles.md`） |
+| 开关 | `CERRO_CAMERA_A16_BLOBS`（`docs/aurora-patch-toggles.md`） |
 | 上游基线 | VoltageOS 17 + `device/nubia/cerro` Lineage extract-files |
 
 ## 1. 用户能看到什么
@@ -21,23 +21,23 @@
 
 | 角色 | 路径 |
 |------|------|
-| staging（blob 真相源） | `vendor/plasmaos/device/cerro-opt/overlays/camera-a16/` |
-| 文件清单 | `vendor/plasmaos/device/cerro-opt/configs/camera-proprietary-files.txt` |
-| ELF 修复 | `vendor/plasmaos/device/cerro-opt/patches/patch_cerro_camera_elf.py` |
-| Soong 安全网 | `vendor/plasmaos/device/cerro-opt/patches/patch_cerro_camera_bp_elf.py` |
-| APK smali | `vendor/plasmaos/device/cerro-opt/patches/nubia-camera-apk/` |
+| staging（blob 真相源） | `vendor/auroraos/device/cerro-opt/overlays/camera-a16/` |
+| 文件清单 | `vendor/auroraos/device/cerro-opt/configs/camera-proprietary-files.txt` |
+| ELF 修复 | `vendor/auroraos/device/cerro-opt/patches/patch_cerro_camera_elf.py` |
+| Soong 安全网 | `vendor/auroraos/device/cerro-opt/patches/patch_cerro_camera_bp_elf.py` |
+| APK smali | `vendor/auroraos/device/cerro-opt/patches/nubia-camera-apk/` |
 | extract | `scripts/extract-nebula-a16-camera-thermal.sh` |
-| apply | `scripts/apply-plasma-cerro-device-opt.sh`（`CERRO_CAMERA_A16_BLOBS=1`） |
+| apply | `scripts/apply-aurora-cerro-device-opt.sh`（`CERRO_CAMERA_A16_BLOBS=1`） |
 | 挂载点 | `scripts/apply-cerro-lunaris-build.sh` → cerro-opt |
 
 ```bash
 # 仅当 9008 包尚未解过、或 staging 被删时
 bash scripts/extract-nebula-a16-camera-thermal.sh
 # 写入 source/vendor/nubia/cerro（apply-all 默认会做）
-bash scripts/apply-plasma-cerro-device-opt.sh
+bash scripts/apply-aurora-cerro-device-opt.sh
 ```
 
-幂等：`patchelf` 只改仍 NEEDED V1 的 `.so`；`check_elf_files: false` 带 `PlasmaOS: CERRO_CAMERA_CHECK_ELF`。`YES_CAMERA_A16=0` 可跳过 rsync。
+幂等：`patchelf` 只改仍 NEEDED V1 的 `.so`；`check_elf_files: false` 带 `AuroraOS: CERRO_CAMERA_CHECK_ELF`。`YES_CAMERA_A16=0` 可跳过 rsync。
 
 ## 4. AOSP 落点
 
@@ -48,7 +48,7 @@ bash scripts/apply-plasma-cerro-device-opt.sh
 | `vendor/nubia/cerro/proprietary/system/priv-app/NubiaCamera/NubiaCamera.apk` | rsync | `11.0.001-master_newUI.2603241205` |
 | `vendor/nubia/cerro/Android.bp` | python | `check_elf_files: false`（勿同时写 V1+V2 shared_libs） |
 
-不要改：`vendor/plasmaos/systemui/`、PowerLayers、`camera.qcom.so`←单独改名 sm8650。
+不要改：`vendor/auroraos/systemui/`、PowerLayers、`camera.qcom.so`←单独改名 sm8650。
 
 ## 5. 实现要点
 
@@ -74,10 +74,10 @@ bash scripts/apply-plasma-cerro-device-opt.sh
 
 ## 8. 搜索关键词
 
-`PlasmaOS: CERRO_CAMERA_CHECK_ELF`、`allocator-V1-ndk`、`com.qti.feature2.fusion`、`CAMERA_ICP`、`2603241205`
+`AuroraOS: CERRO_CAMERA_CHECK_ELF`、`allocator-V1-ndk`、`com.qti.feature2.fusion`、`CAMERA_ICP`、`2603241205`
 
 ## 9. 相关文档
 
 - `docs/TROUBLESHOOTING.md` — 2026-08-22 cerro 相机 A16 未真正写入
 - `docs/features/20260820-cerro-device-opt.md`
-- `docs/plasma-patch-toggles.md` — `CERRO_CAMERA_*`
+- `docs/aurora-patch-toggles.md` — `CERRO_CAMERA_*`

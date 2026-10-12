@@ -1,0 +1,4 @@
+    <string name="avium_aod_schedule_title">AOD schedule</string>
+    <string name="avium_aod_schedule_summary">Only show always-on display during a daily time window</string>
+    <string name="avium_aod_shake_title">Shake to show AOD</string>
+    <string name="avium_aod_shake_summary">When AOD is off, shake the device to show it for about 10 seconds</string>

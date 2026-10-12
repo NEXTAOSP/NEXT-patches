@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AuroraOS root BEGIN -->
+    <string name="aurora_root_settings_title">Root 权限</string>
+    <string name="aurora_root_settings_summary">内置 Root（ReSukiSU 内核）：应用授权与 ADB root。不预装管理器。</string>
+    <string name="aurora_root_status_title">状态</string>
+    <string name="aurora_root_master_title">Root 总开关</string>
+    <string name="aurora_root_master_summary">内置 Root 总开关（su_compat）。关闭后需重启，应用 Root 与 ADB root 都会停用。</string>
+    <string name="aurora_root_master_reboot_title">需要重启</string>
+    <string name="aurora_root_master_enable_reboot_message">重启后将完全启用 Root（应用授权与 ADB root 按下方开关）。</string>
+    <string name="aurora_root_master_disable_reboot_message">重启后将完全关闭 Root（无应用 su、无 ADB root）。</string>
+    <string name="aurora_root_master_reboot_now">立即重启</string>
+    <string name="aurora_root_policy_title">设计说明</string>
+    <string name="aurora_root_policy_summary">不是 userdebug，也不伪装 build 属性。需要时从 GitHub 安装官方 ReSukiSU 管理器；安装后会对其他应用隐藏。</string>
+    <string name="aurora_root_adb_root_title">ADB root</string>
+    <string name="aurora_root_adb_root_summary">开关 ReSukiSU 的 ADB root 服务（对 adbd 注入 libadbroot）。默认开启。</string>
+    <string name="aurora_root_adb_root_enabled_toast">已开启 ADB root，正在重启 adbd</string>
+    <string name="aurora_root_adb_root_disabled_toast">已关闭 ADB root，正在重启 adbd</string>
+    <string name="aurora_root_open_manager_title">Root 管理器</string>
+    <string name="aurora_root_open_manager_summary">打开官方 ReSukiSU 管理器，或前往 GitHub 下载。</string>
+    <string name="aurora_root_open_manager_summary_installed">打开已安装的 ReSukiSU 管理器（对其他应用隐藏）。</string>
+    <string name="aurora_root_open_manager_summary_download">尚未安装 ReSukiSU 管理器。点击在浏览器中打开下载页。</string>
+    <string name="aurora_root_manager_download_failed">无法打开下载页，请访问 github.com/ReSukiSU/ReSukiSU/releases</string>
+    <string name="aurora_root_soft_reset_title">系统软重置</string>
+    <string name="aurora_root_soft_reset_summary">脏刷后清理系统应用数据，保留用户应用</string>
+    <string name="aurora_root_soft_reset_hint">请到 AuroraAOSP Plus → 系统软重置</string>
+    <string name="aurora_suw_adb_root_title">ADB root</string>
+    <string name="aurora_suw_adb_root_summary">建议保持开启，以便系统出问题后仍可用 USB/adb 修复。之后可在 设置 → 系统 → Root 中修改。</string>
+    <string name="aurora_suw_adb_root_checkbox">启用 ADB root（推荐）</string>
+    <!-- AuroraOS root END -->
+</resources>

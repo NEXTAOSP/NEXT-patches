@@ -7,7 +7,7 @@
 |----|------|
 | 状态 | 草稿 / 开发中 / 已接入 apply 链 / 暂停 |
 | 日期 | YYYY-MM-DD |
-| 开关 | `SOME_TOGGLE=1`（`docs/plasma-patch-toggles.md`） |
+| 开关 | `SOME_TOGGLE=1`（`docs/aurora-patch-toggles.md`） |
 | 上游基线 | ASCP OS sixteen-qpr2（对照可用 `source-lunaris/`） |
 
 ## 1. 用户能看到什么
@@ -72,9 +72,9 @@ bash scripts/apply-all.sh
 
 ## 8. 搜索关键词
 
-给其他 agent 在 `source/` 里定位用，例如：`UdfpsFpIconDrawable`、`PlasmaOS:`。
+给其他 agent 在 `source/` 里定位用，例如：`UdfpsFpIconDrawable`、`AuroraOS:`。
 
 ## 9. 相关文档
 
 - `docs/TROUBLESHOOTING.md` 条目标题：
-- 分层 / 开关：`docs/infinityx-lunaris-plasmaos-layers.md`、`docs/plasma-patch-toggles.md`
+- 分层 / 开关：`docs/infinityx-lunaris-auroraos-layers.md`、`docs/aurora-patch-toggles.md`

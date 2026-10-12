@@ -1,16 +1,5 @@
-// PlasmaOS: ReSukiSU ADB-root userspace (ksud + libadbroot). Manager is NOT preinstalled.
-
-cc_prebuilt_binary {
-    name: "ksud",
-    srcs: ["ksud"],
-    stem: "ksud",
-    system_ext_specific: true,
-    check_elf_files: false,
-    strip: {
-        none: true,
-    },
-}
-
+// AuroraOS: ADB-root helper only. ksud is NOT preinstalled — copy from Manager
+// (libksud.so) to /data/adb/ksu/bin/ksud at late-load time.
 cc_prebuilt_library_shared {
     name: "libadbroot",
     srcs: ["libadbroot.so"],
