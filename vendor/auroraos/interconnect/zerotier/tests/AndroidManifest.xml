@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.auroraaosp.interconnect.tests">
+    <application android:label="Aurora transfer tests" />
+    <instrumentation android:name="androidx.test.runner.AndroidJUnitRunner"
+        android:targetPackage="org.auroraaosp.interconnect" />
+</manifest>

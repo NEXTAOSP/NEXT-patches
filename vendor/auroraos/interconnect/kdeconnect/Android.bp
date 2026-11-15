@@ -1,0 +1,17 @@
+package {
+    default_applicable_licenses: ["aurora_kdeconnect_license"],
+}
+
+license {
+    name: "aurora_kdeconnect_license",
+    visibility: [":__subpackages__"],
+    license_kinds: ["SPDX-license-identifier-GPL-3.0-only"],
+    license_text: ["COPYING"],
+}
+
+android_app_import {
+    name: "AuroraKDEConnect",
+    apk: "KDEConnect.apk",
+    preprocessed: true,
+    product_specific: true,
+}

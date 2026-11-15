@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: Apache-2.0
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/netip"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// netd owns the lower 21 bits, bits 29-30 are vendor and bit 31 is wakeup.
+// Bit 28 must be reserved by the ROM network integration before applying a plan.
+const proxyMark = "0x10000000/0x10000000"
+const clearProxyMark = "0x0/0x10000000"
+const outputChain = "aurora_proxy_out"
+const inputChain = "aurora_proxy_in"
+const filterChain = "aurora_proxy_block"
+
+type routingOptions struct {
+	CoreUID         int            `json:"core_uid"`
+	ExemptUIDs      []int          `json:"exempt_uids"`
+	ApplicationUIDs []int          `json:"application_uids"`
+	Bypass          []netip.Prefix `json:"bypass_networks"`
+	Table           int            `json:"route_table"`
+	Priority        int            `json:"rule_priority"`
+}
+
+type routingFamily struct {
+	Family int `json:"family"`
+	// Each payload goes to the netd-owned restore controller, with --noflush.
+	Mangle string `json:"mangle"`
+	Filter string `json:"filter"`
+	// Attach only after route, listening sockets and all chains are ready.
+	Attach       [][]string `json:"attach"`
+	Detach       [][]string `json:"detach"`
+	SetupRoute   [][]string `json:"setup_route"`
+	RemoveRoute  [][]string `json:"remove_route"`
+	DeleteChains [][]string `json:"delete_chains"`
+}
+
+type routingPlan struct {
+	Version  int             `json:"version"`
+	Mark     string          `json:"mark"`
+	Families []routingFamily `json:"families"`
+}
+
+// buildRoutingPlan is pure: generating a plan never changes this host's network.
+// The privileged integration must allocate Table/Priority, reserve proxyMark in
+// netd, and reject conflicting VPN/lockdown sessions before applying it.
+func buildRoutingPlan(raw []byte, options routingOptions) ([]byte, error) {
+	normalized, err := normalize(raw)
+	if err != nil {
+		return nil, err
+	}
+	var selected policy
+	if err := json.Unmarshal(normalized, &selected); err != nil {
+		return nil, err
+	}
+	if options.CoreUID < 1 || options.CoreUID > 1<<31-1 {
+		return nil, errors.New("a dedicated proxy core UID is required")
+	}
+	// IDs are supplied by the network owner, never taken from imported Clash data.
+	if options.Table < 1 || options.Table > 1<<31-1 || options.Table == 253 || options.Table == 254 || options.Table == 255 {
+		return nil, errors.New("a private route table allocation is required")
+	}
+	// Local table must run first, our loopback route must precede VPN override rules.
+	if options.Priority < 1 || options.Priority >= 10000 {
+		return nil, errors.New("proxy route priority must be between 1 and 9999")
+	}
+	exempt := map[int]bool{options.CoreUID: true}
+	for _, uid := range options.ExemptUIDs {
+		if uid < 0 || uid > 1<<31-1 {
+			return nil, errors.New("invalid exempt UID")
+		}
+		exempt[uid] = true
+	}
+	applicationUIDs := make(map[int]bool, len(options.ApplicationUIDs))
+	if len(options.ApplicationUIDs) > 4096 {
+		return nil, errors.New("too many application UIDs")
+	}
+	for _, uid := range options.ApplicationUIDs {
+		appID := uid % 100000
+		if uid < 0 || uid > 1<<31-1 || appID < 10000 || appID > 19999 {
+			return nil, errors.New("invalid resolved application UID")
+		}
+		if applicationUIDs[uid] {
+			return nil, errors.New("duplicate resolved application UID")
+		}
+		applicationUIDs[uid] = true
+	}
+	if selected.Mode == "default-proxy" && len(applicationUIDs) == 0 {
+		return nil, errors.New("default-proxy requires the current installed application UID list")
+	}
+	explicit := make(map[int]bool, len(selected.Rules))
+	for _, entry := range selected.Rules {
+		// Android app IDs occupy 10000..19999. Exclude isolated, SDK sandbox and
+		// system UIDs rather than letting a stale package mapping proxy the system.
+		explicit[entry.UID] = true
+		appID := entry.UID % 100000
+		if appID < 10000 || appID > 19999 {
+			return nil, errors.New("routing rules require application UIDs")
+		}
+		if exempt[entry.UID] && entry.Action != "direct" {
+			return nil, errors.New("core and interconnect UIDs cannot be proxied or blocked")
+		}
+	}
+	var exemptionUIDs []int
+	for uid := range exempt {
+		exemptionUIDs = append(exemptionUIDs, uid)
+	}
+	sort.Ints(exemptionUIDs)
+	plan := routingPlan{Version: 1, Mark: proxyMark}
+	for _, family := range []int{4, 6} {
+		var mangle, filter strings.Builder
+		fmt.Fprintf(&mangle, "*mangle\n:%s - [0:0]\n:%s - [0:0]\n-F %s\n-F %s\n", outputChain, inputChain, outputChain, inputChain)
+		// Preserve all Android and vendor bits. Clear only the bit owned by this feature.
+		fmt.Fprintf(&mangle, "-A %s -j MARK --set-xmark %s\n", outputChain, clearProxyMark)
+		for _, uid := range exemptionUIDs {
+			fmt.Fprintf(&mangle, "-A %s -m owner --uid-owner %d -j RETURN\n", outputChain, uid)
+		}
+		// Honour explicitly bound sockets. Background VPN protection is gated by the
+		// integration, since per-UID VPN selection cannot be inferred from fwmark alone.
+		fmt.Fprintf(&mangle, "-A %s -m mark --mark 0x10000/0x10000 -j RETURN\n", outputChain)
+		prefixes := []string{"0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/4", "240.0.0.0/4"}
+		if family == 6 {
+			prefixes = []string{"::/128", "::1/128", "fe80::/10", "ff00::/8"}
+		}
+		for _, prefix := range options.Bypass {
+			if !prefix.IsValid() || prefix.Addr().Is4In6() {
+				return nil, errors.New("invalid bypass network")
+			}
+			if prefix.Addr().Is4() == (family == 4) {
+				prefixes = append(prefixes, prefix.Masked().String())
+			}
+		}
+		sort.Strings(prefixes)
+		for _, prefix := range prefixes {
+			fmt.Fprintf(&mangle, "-A %s -d %s -j RETURN\n", outputChain, prefix)
+		}
+		// Per-app exclusions are terminal, including block (handled in filter).
+		for _, entry := range selected.Rules {
+			switch entry.Action {
+			case "direct", "block":
+				fmt.Fprintf(&mangle, "-A %s -m owner --uid-owner %d -j RETURN\n", outputChain, entry.UID)
+			case "proxy":
+				addUIDMark(&mangle, entry.UID)
+				fmt.Fprintf(&mangle, "-A %s -m owner --uid-owner %d -j RETURN\n", outputChain, entry.UID)
+			}
+		}
+		if selected.Mode == "default-proxy" {
+			var defaults []int
+			for uid := range applicationUIDs {
+				if !explicit[uid] && !exempt[uid] {
+					defaults = append(defaults, uid)
+				}
+			}
+			sort.Ints(defaults)
+			for _, uid := range defaults {
+				addUIDMark(&mangle, uid)
+			}
+		}
+
+		loopback := "127.0.0.1"
+		route := "0.0.0.0/0"
+		if family == 6 {
+			loopback = "::1"
+			route = "::/0"
+		}
+		for _, protocol := range []string{"tcp", "udp"} {
+			fmt.Fprintf(&mangle, "-A %s -i lo -m mark --mark %s -p %s -j TPROXY --on-ip %s --on-port 17893 --tproxy-mark %s\n", inputChain, proxyMark, protocol, loopback, proxyMark)
+		}
+		mangle.WriteString("COMMIT\n")
+		fmt.Fprintf(&filter, "*filter\n:%s - [0:0]\n-F %s\n", filterChain, filterChain)
+		for _, entry := range selected.Rules {
+			if entry.Action == "block" {
+				fmt.Fprintf(&filter, "-A %s -m owner --uid-owner %d -j REJECT\n", filterChain, entry.UID)
+			}
+		}
+		filter.WriteString("COMMIT\n")
+		familyFlag := "-" + strconv.Itoa(family)
+		table := strconv.Itoa(options.Table)
+		priority := strconv.Itoa(options.Priority)
+		rule := []string{familyFlag, "rule", "add", "priority", priority, "fwmark", proxyMark, "lookup", table}
+		ruleDelete := append([]string(nil), rule...)
+		ruleDelete[2] = "del"
+		routeAdd := []string{familyFlag, "route", "add", "local", route, "dev", "lo", "table", table}
+		routeDelete := append([]string(nil), routeAdd...)
+		routeDelete[2] = "del"
+		plan.Families = append(plan.Families, routingFamily{
+			Family: family, Mangle: mangle.String(), Filter: filter.String(),
+			Attach:     [][]string{{"-t", "filter", "-I", "OUTPUT", "1", "-j", filterChain}, {"-t", "mangle", "-I", "PREROUTING", "1", "-j", inputChain}, {"-t", "mangle", "-I", "OUTPUT", "1", "-j", outputChain}},
+			Detach:     [][]string{{"-t", "mangle", "-D", "OUTPUT", "-j", outputChain}, {"-t", "mangle", "-D", "PREROUTING", "-j", inputChain}, {"-t", "filter", "-D", "OUTPUT", "-j", filterChain}},
+			SetupRoute: [][]string{routeAdd, rule}, RemoveRoute: [][]string{ruleDelete, routeDelete},
+			DeleteChains: [][]string{{"-t", "mangle", "-F", outputChain}, {"-t", "mangle", "-F", inputChain}, {"-t", "filter", "-F", filterChain}, {"-t", "mangle", "-X", outputChain}, {"-t", "mangle", "-X", inputChain}, {"-t", "filter", "-X", filterChain}},
+		})
+	}
+	return json.Marshal(plan)
+}
+
+func addUIDMark(output *strings.Builder, uid int) {
+	for _, protocol := range []string{"tcp", "udp"} {
+		fmt.Fprintf(output, "-A %s -m owner --uid-owner %d -p %s -j MARK --set-xmark %s\n", outputChain, uid, protocol, proxyMark)
+	}
+}

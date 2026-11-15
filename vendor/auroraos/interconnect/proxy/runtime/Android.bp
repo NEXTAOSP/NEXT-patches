@@ -1,0 +1,7 @@
+prebuilt_etc {
+    name: "aurora-proxy-network-reservation",
+    src: "reservation.json",
+    filename: "reservation.json",
+    sub_dir: "aurora-proxy",
+    system_ext_specific: true,
+}

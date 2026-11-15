@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<permissions>
+    <privapp-permissions package="org.auroraaosp.interconnect">
+        <permission name="android.permission.WRITE_SECURE_SETTINGS" />
+        <permission name="android.permission.READ_WALLPAPER_INTERNAL" />
+        <permission name="android.permission.APP_DATA_BACKUP" />
+        <permission name="android.permission.APP_DATA_RESTORE" />
+    </privapp-permissions>
+</permissions>

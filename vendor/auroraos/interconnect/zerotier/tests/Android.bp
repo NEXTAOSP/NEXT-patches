@@ -1,0 +1,10 @@
+android_test {
+    name: "AuroraTransferTests",
+    manifest: "AndroidManifest.xml",
+    srcs: ["src/**/*.java"],
+    platform_apis: true,
+    certificate: "platform",
+    static_libs: ["androidx.test.ext.junit", "androidx.test.runner"],
+    instrumentation_for: "AuroraInterconnect",
+    test_suites: ["device-tests"],
+}

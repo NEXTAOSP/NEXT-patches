@@ -1,0 +1,35 @@
+android_app {
+    name: "AuroraInterconnect",
+    manifest: "AndroidManifest.xml",
+    srcs: ["src/**/*.java", "sdk-java/**/*.java"],
+    static_libs: ["androidx.core_core", "zxing-core"],
+    jni_libs: ["libaurora_zerotier"],
+    platform_apis: true,
+    certificate: "platform",
+    min_sdk_version: "29",
+    use_embedded_native_libs: true,
+    system_ext_specific: true,
+    privileged: true,
+    required: ["aurora-interconnect-privapp-permissions", "aurora-proxy-network-reservation"],
+}
+
+cc_prebuilt_library_shared {
+    name: "libaurora_zerotier",
+    stem: "libzt",
+    sdk_version: "29",
+    system_ext_specific: true,
+    compile_multilib: "64",
+    arch: {
+        arm64: { srcs: ["sdk-native/arm64-v8a/libzt.so"] },
+        x86_64: { srcs: ["sdk-native/x86_64/libzt.so"] },
+    },
+    stl: "none",
+    strip: { none: true },
+}
+
+prebuilt_etc {
+    name: "aurora-interconnect-privapp-permissions",
+    src: "permissions/privapp-permissions-aurora-interconnect.xml",
+    sub_dir: "permissions",
+    system_ext_specific: true,
+}
