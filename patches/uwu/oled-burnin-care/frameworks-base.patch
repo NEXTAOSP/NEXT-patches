@@ -1,0 +1,2208 @@
+diff --git a/packages/SystemUI/src/com/android/systemui/dagger/SystemUICoreStartableModule.kt b/packages/SystemUI/src/com/android/systemui/dagger/SystemUICoreStartableModule.kt
+index 145b93a2b..a70eed22d 100644
+--- a/packages/SystemUI/src/com/android/systemui/dagger/SystemUICoreStartableModule.kt
++++ b/packages/SystemUI/src/com/android/systemui/dagger/SystemUICoreStartableModule.kt
+@@ -21,6 +21,7 @@ import com.android.systemui.CoreStartable
+ import com.android.systemui.LatencyTester
+ import com.android.systemui.SliceBroadcastRelayHandler
+ import com.android.systemui.accessibility.Magnification
++import com.android.systemui.aurora.burnincare.OledBurnInCareCoreStartable
+ import com.android.systemui.back.domain.interactor.BackActionInteractor
+ import com.android.systemui.biometrics.BiometricNotificationService
+ import com.android.systemui.bouncer.domain.startable.BouncerStartable
+@@ -364,4 +365,10 @@ abstract class SystemUICoreStartableModule {
+     @IntoMap
+     @ClassKey(KeyguardSmartspaceStartable::class)
+     abstract fun bindKeyguardSmartspaceStartable(impl: KeyguardSmartspaceStartable): CoreStartable
++
++    /** Inject into OledBurnInCareCoreStartable. */
++    @Binds
++    @IntoMap
++    @ClassKey(OledBurnInCareCoreStartable::class)
++    abstract fun bindOledBurnInCareCoreStartable(impl: OledBurnInCareCoreStartable): CoreStartable
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/doze/dagger/DozeModule.java b/packages/SystemUI/src/com/android/systemui/doze/dagger/DozeModule.java
+index 3c518eec0..4aeb5f7e9 100644
+--- a/packages/SystemUI/src/com/android/systemui/doze/dagger/DozeModule.java
++++ b/packages/SystemUI/src/com/android/systemui/doze/dagger/DozeModule.java
+@@ -17,6 +17,7 @@
+ package com.android.systemui.doze.dagger;
+ 
+ import com.android.systemui.Flags;
++import com.android.systemui.aurora.burnincare.OledBurnInCareDozePart;
+ import com.android.systemui.doze.DozeAuthRemover;
+ import com.android.systemui.doze.DozeBrightnessHostForwarder;
+ import com.android.systemui.doze.DozeDockHandler;
+@@ -75,7 +76,8 @@ public abstract class DozeModule {
+             DozeScreenBrightness dozeScreenBrightness, DozeWallpaperState dozeWallpaperState,
+             DozeDockHandler dozeDockHandler, DozeMinMode dozeMinMode,
+             DozeAuthRemover dozeAuthRemover,
+-            DozeSuppressor dozeSuppressor, DozeTransitionListener dozeTransitionListener) {
++            DozeSuppressor dozeSuppressor, DozeTransitionListener dozeTransitionListener,
++            OledBurnInCareDozePart oledBurnInCareDozePart) {
+         List<DozeMachine.Part> parts = new ArrayList<>();
+         parts.add(dozePauser);
+         parts.add(dozeFalsingManagerAdapter);
+@@ -88,6 +90,7 @@ public abstract class DozeModule {
+         parts.add(dozeAuthRemover);
+         parts.add(dozeSuppressor);
+         parts.add(dozeTransitionListener);
++        parts.add(oledBurnInCareDozePart);
+ 
+         if (Flags.enableMinmode()) {
+             parts.add(dozeMinMode);
+diff --git a/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledBurnInCareConfig.kt b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledBurnInCareConfig.kt
+new file mode 100644
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledBurnInCareConfig.kt
+@@ -0,0 +1,196 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.aurora.burnincare
++
++import android.content.Context
++import android.database.ContentObserver
++import android.net.Uri
++import android.os.Handler
++import android.os.UserHandle
++import android.provider.Settings
++import android.util.Log
++import com.android.systemui.dagger.SysUISingleton
++import com.android.systemui.dagger.qualifiers.Main
++import java.util.concurrent.CopyOnWriteArrayList
++import javax.inject.Inject
++
++/** Reads and observes Settings.Secure preferences for OLED Burn-In Care. */
++@SysUISingleton
++class OledBurnInCareConfig @Inject constructor(
++    private val context: Context,
++    @Main private val mainHandler: Handler,
++) {
++    data class Snapshot(
++        val enabled: Boolean,
++        val mode: Int,
++        val requireCharging: Boolean,
++        val minBatteryPercent: Int,
++        val maxDailyMinutes: Int,
++        val maxSessionMinutes: Int,
++        val maxBrightnessPercent: Int,
++        val resetNonce: Long,
++    )
++
++    interface Listener {
++        fun onConfigChanged(snapshot: Snapshot) {}
++        fun onResetRequested() {}
++    }
++
++    private val resolver = context.contentResolver
++    private val listeners = CopyOnWriteArrayList<Listener>()
++
++    @Volatile
++    var snapshot: Snapshot = readSnapshot()
++        private set
++
++    private var started = false
++
++    private val observer = object : ContentObserver(mainHandler) {
++        override fun onChange(selfChange: Boolean, uri: Uri?) {
++            val prev = snapshot
++            val next = readSnapshot()
++            snapshot = next
++            val resetTriggered = next.resetNonce != prev.resetNonce && next.resetNonce > 0L
++            for (listener in listeners) {
++                listener.onConfigChanged(next)
++                if (resetTriggered) {
++                    listener.onResetRequested()
++                }
++            }
++        }
++    }
++
++    fun start() {
++        if (started) return
++        started = true
++        snapshot = readSnapshot()
++        for (key in INPUT_KEYS) {
++            resolver.registerContentObserver(
++                Settings.Secure.getUriFor(key),
++                false,
++                observer,
++                UserHandle.USER_ALL,
++            )
++        }
++    }
++
++    fun addListener(listener: Listener) {
++        listeners.addIfAbsent(listener)
++    }
++
++    fun removeListener(listener: Listener) {
++        listeners.remove(listener)
++    }
++
++    fun writeStatusJson(json: String) {
++        try {
++            Settings.Secure.putStringForUser(
++                resolver,
++                KEY_STATUS_JSON,
++                json,
++                UserHandle.USER_CURRENT,
++            )
++        } catch (t: Throwable) {
++            Log.w(TAG, "Failed writing status json", t)
++        }
++    }
++
++    fun writePreviewBase64(b64: String) {
++        try {
++            Settings.Secure.putStringForUser(
++                resolver,
++                KEY_PREVIEW_B64,
++                b64,
++                UserHandle.USER_CURRENT,
++            )
++        } catch (t: Throwable) {
++            Log.w(TAG, "Failed writing preview base64", t)
++        }
++    }
++
++    private fun readSnapshot(): Snapshot {
++        val enabled = getInt(KEY_ENABLED, 0) == 1
++        val mode = getInt(KEY_MODE, MODE_ADAPTIVE_INVERSE)
++            .coerceIn(MODE_ADAPTIVE_INVERSE, MODE_TRANSIENT_REFRESH)
++        val requireCharging = getInt(KEY_REQUIRE_CHARGING, 1) == 1
++        val minBattery = getInt(KEY_MIN_BATTERY, DEFAULT_MIN_BATTERY).coerceIn(30, 95)
++        val maxDailyMin = getInt(KEY_MAX_DAILY_MIN, DEFAULT_MAX_DAILY_MIN).coerceIn(5, 60)
++        val maxSessionMin = getInt(KEY_MAX_SESSION_MIN, DEFAULT_MAX_SESSION_MIN).coerceIn(2, 30)
++        val maxBrightness = getInt(KEY_MAX_BRIGHTNESS, DEFAULT_MAX_BRIGHTNESS).coerceIn(20, 60)
++        val resetNonce = getLong(KEY_RESET_NONCE, 0L)
++        return Snapshot(
++            enabled = enabled,
++            mode = mode,
++            requireCharging = requireCharging,
++            minBatteryPercent = minBattery,
++            maxDailyMinutes = maxDailyMin,
++            maxSessionMinutes = maxSessionMin,
++            maxBrightnessPercent = maxBrightness,
++            resetNonce = resetNonce,
++        )
++    }
++
++    private fun getInt(key: String, def: Int): Int {
++        return try {
++            Settings.Secure.getIntForUser(resolver, key, def, UserHandle.USER_CURRENT)
++        } catch (t: Throwable) {
++            def
++        }
++    }
++
++    private fun getLong(key: String, def: Long): Long {
++        return try {
++            Settings.Secure.getLongForUser(resolver, key, def, UserHandle.USER_CURRENT)
++        } catch (t: Throwable) {
++            def
++        }
++    }
++
++    companion object {
++        private const val TAG = "OledBurnInCareConfig"
++
++        const val KEY_ENABLED = "aurora_oled_burnin_care_enabled"
++        const val KEY_MODE = "aurora_oled_burnin_care_mode"
++        const val KEY_REQUIRE_CHARGING = "aurora_oled_burnin_care_require_charging"
++        const val KEY_MIN_BATTERY = "aurora_oled_burnin_care_min_battery"
++        const val KEY_MAX_DAILY_MIN = "aurora_oled_burnin_care_max_daily_min"
++        const val KEY_MAX_SESSION_MIN = "aurora_oled_burnin_care_max_session_min"
++        const val KEY_MAX_BRIGHTNESS = "aurora_oled_burnin_care_max_brightness"
++        const val KEY_RESET_NONCE = "aurora_oled_burnin_care_reset_nonce"
++        const val KEY_STATUS_JSON = "aurora_oled_burnin_care_status"
++        const val KEY_PREVIEW_B64 = "aurora_oled_burnin_care_preview"
++
++        const val MODE_ADAPTIVE_INVERSE = 0
++        const val MODE_TRANSIENT_REFRESH = 1
++
++        const val DEFAULT_MIN_BATTERY = 60
++        const val DEFAULT_MAX_DAILY_MIN = 20
++        const val DEFAULT_MAX_SESSION_MIN = 10
++        const val DEFAULT_MAX_BRIGHTNESS = 40
++
++        private val INPUT_KEYS = listOf(
++            KEY_ENABLED,
++            KEY_MODE,
++            KEY_REQUIRE_CHARGING,
++            KEY_MIN_BATTERY,
++            KEY_MAX_DAILY_MIN,
++            KEY_MAX_SESSION_MIN,
++            KEY_MAX_BRIGHTNESS,
++            KEY_RESET_NONCE,
++        )
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledBurnInCareController.kt b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledBurnInCareController.kt
+new file mode 100644
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledBurnInCareController.kt
+@@ -0,0 +1,665 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.aurora.burnincare
++
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.hardware.Sensor
++import android.hardware.SensorEvent
++import android.hardware.SensorEventListener
++import android.hardware.SensorManager
++import android.hardware.TriggerEvent
++import android.hardware.TriggerEventListener
++import android.media.AudioManager
++import android.os.BatteryManager
++import android.os.Handler
++import android.os.Looper
++import android.os.PowerManager
++import android.os.SystemClock
++import android.util.Log
++import android.view.Display
++import android.view.WindowManager
++import com.android.systemui.Dumpable
++import com.android.systemui.dagger.SysUISingleton
++import com.android.systemui.dagger.qualifiers.Main
++import com.android.systemui.doze.DozeMachine
++import com.android.systemui.dump.DumpManager
++import com.android.systemui.keyguard.WakefulnessLifecycle
++import com.android.systemui.util.sensors.AsyncSensorManager
++import java.io.PrintWriter
++import java.util.Locale
++import javax.inject.Inject
++import kotlin.math.abs
++import kotlin.math.max
++import kotlin.math.min
++import org.json.JSONObject
++
++/**
++ * State machine & safety gatekeeper for OLED Burn-In Care.
++ *
++ * Hooks into [DozeMachine.State.DOZE_AOD_PAUSED] (face-down AOD off), verifies prolonged flat
++ * face-down stillness + power/thermal/quota guardrails, drives [OledCompensationOverlay], and
++ * dismisses in <50ms upon pickup, tilt, proximity-far, touch, wake-up, or thermal/power abort.
++ */
++@SysUISingleton
++class OledBurnInCareController @Inject constructor(
++    private val context: Context,
++    private val sensorManager: AsyncSensorManager,
++    private val powerManager: PowerManager,
++    private val audioManager: AudioManager,
++    windowManager: WindowManager,
++    private val wakefulnessLifecycle: WakefulnessLifecycle,
++    private val dumpManager: DumpManager,
++    @Main private val mainHandler: Handler,
++    private val config: OledBurnInCareConfig,
++    private val store: OledStressStore,
++    private val stressTracker: OledStressTracker,
++) : Dumpable {
++
++    enum class State {
++        IDLE,
++        ARMED,
++        RUNNING,
++        STOPPING,
++    }
++
++    private val overlay = OledCompensationOverlay(context, windowManager, mainHandler)
++    private val wakeLock: PowerManager.WakeLock = powerManager.newWakeLock(
++        PowerManager.PARTIAL_WAKE_LOCK,
++        "Aurora:OledBurnInCare",
++    ).apply { setReferenceCounted(false) }
++
++    private val accelSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
++    private val proxSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY)
++    private val pickupSensor: Sensor? =
++        sensorManager.getDefaultSensor(Sensor.TYPE_PICK_UP_GESTURE)
++    private val sigMotionSensor: Sensor? =
++        sensorManager.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)
++
++    private val sensorsAvailable: Boolean
++        get() = accelSensor != null && proxSensor != null
++
++    @Volatile
++    private var state: State = State.IDLE
++
++    private var started = false
++    private var activeDozeService: DozeMachine.Service? = null
++    private var inDozePaused = false
++
++    private var sensorsRegistered = false
++    private var batteryReceiverRegistered = false
++    private var pickupTriggerArmed = false
++    private var sigMotionTriggerArmed = false
++
++    private var stillStartMs = 0L
++    private var lastAx = 0f
++    private var lastAy = 0f
++    private var lastAz = 0f
++    private var hasLastAccel = false
++    private var proxNear = true
++
++    private var runStartMs = 0L
++    private var activeCompArgb: IntArray? = null
++    private var activeBrightness = 0.4f
++    private var lastStopReason = "none"
++
++    private val sessionTimeoutRunnable = Runnable {
++        stopImmediate("session_limit", restoreScreenOff = true)
++    }
++
++    private val safetyTickRunnable = object : Runnable {
++        override fun run() {
++            if (state != State.RUNNING) return
++            val failReason = checkRunningSafety()
++            if (failReason != null) {
++                stopImmediate(failReason, restoreScreenOff = true)
++                return
++            }
++            mainHandler.postDelayed(this, SAFETY_TICK_MS)
++        }
++    }
++
++    private val armTimeoutRunnable = Runnable {
++        if (state == State.ARMED) {
++            stopImmediate("arm_timeout", restoreScreenOff = false)
++        }
++    }
++
++    private val accelListener = object : SensorEventListener {
++        override fun onSensorChanged(event: SensorEvent) {
++            if (event.values.size < 3) return
++            val ax = event.values[0]
++            val ay = event.values[1]
++            val az = event.values[2]
++            when (state) {
++                State.ARMED -> handleArmedAccel(ax, ay, az)
++                State.RUNNING -> handleRunningAccel(ax, ay, az)
++                else -> Unit
++            }
++        }
++
++        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
++    }
++
++    private val proxListener = object : SensorEventListener {
++        override fun onSensorChanged(event: SensorEvent) {
++            if (event.values.isEmpty()) return
++            val maxRange = proxSensor?.maximumRange ?: 5f
++            val dist = event.values[0]
++            val isNear = dist < min(maxRange, 5f)
++            proxNear = isNear
++            if (!isNear) {
++                when (state) {
++                    State.ARMED -> stopImmediate("prox_far", restoreScreenOff = false)
++                    State.RUNNING -> stopImmediate("prox_far", restoreScreenOff = false)
++                    else -> Unit
++                }
++            }
++        }
++
++        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
++    }
++
++    private val pickupTriggerListener = object : TriggerEventListener() {
++        override fun onTrigger(event: TriggerEvent?) {
++            pickupTriggerArmed = false
++            if (state == State.RUNNING || state == State.ARMED) {
++                stopImmediate("pickup_gesture", restoreScreenOff = false)
++            }
++        }
++    }
++
++    private val sigMotionTriggerListener = object : TriggerEventListener() {
++        override fun onTrigger(event: TriggerEvent?) {
++            sigMotionTriggerArmed = false
++            if (state == State.RUNNING || state == State.ARMED) {
++                stopImmediate("significant_motion", restoreScreenOff = false)
++            }
++        }
++    }
++
++    private val batteryReceiver = object : BroadcastReceiver() {
++        override fun onReceive(context: Context?, intent: Intent?) {
++            if (state != State.RUNNING) return
++            val reason = checkBatteryIntent(intent, isStarting = false)
++            if (reason != null) {
++                stopImmediate(reason, restoreScreenOff = true)
++            }
++        }
++    }
++
++    private val wakeObserver = object : WakefulnessLifecycle.Observer {
++        override fun onStartedWakingUp() {
++            if (state == State.ARMED || state == State.RUNNING) {
++                stopImmediate("wake_up", restoreScreenOff = false)
++            }
++        }
++    }
++
++    private val configListener = object : OledBurnInCareConfig.Listener {
++        override fun onConfigChanged(snapshot: OledBurnInCareConfig.Snapshot) {
++            if (!snapshot.enabled && (state == State.ARMED || state == State.RUNNING)) {
++                stopImmediate("disabled", restoreScreenOff = true)
++            }
++            publishTelemetry()
++        }
++
++        override fun onResetRequested() {
++            if (state == State.RUNNING) {
++                stopImmediate("reset_requested", restoreScreenOff = true)
++            }
++            store.resetAll()
++            lastStopReason = "reset"
++            publishTelemetry()
++        }
++    }
++
++    fun start() {
++        if (started) return
++        started = true
++        stressTracker.isCompensationRunning = { state == State.RUNNING }
++        stressTracker.onTelemetryUpdated = { publishTelemetry() }
++        dumpManager.registerNormalDumpable("OledBurnInCare", this)
++        config.addListener(configListener)
++        wakefulnessLifecycle.addObserver(wakeObserver)
++        publishTelemetry()
++    }
++
++    fun onDozeStateChanged(
++        oldState: DozeMachine.State,
++        newState: DozeMachine.State,
++        dozeService: DozeMachine.Service,
++    ) {
++        activeDozeService = dozeService
++        val wasPaused = inDozePaused
++        inDozePaused = (newState == DozeMachine.State.DOZE_AOD_PAUSED)
++
++        if (newState == DozeMachine.State.DOZE_AOD_PAUSED) {
++            tryArm()
++        } else if (wasPaused || oldState == DozeMachine.State.DOZE_AOD_PAUSED) {
++            if (state == State.ARMED || state == State.RUNNING) {
++                stopImmediate("doze_exit_${newState.name.lowercase(Locale.US)}", restoreScreenOff = false)
++            }
++        }
++    }
++
++    fun onDozeDestroyed() {
++        inDozePaused = false
++        if (state == State.ARMED || state == State.RUNNING) {
++            stopImmediate("doze_destroyed", restoreScreenOff = false)
++        }
++        activeDozeService = null
++    }
++
++    private fun tryArm() {
++        val snap = config.snapshot
++        if (!snap.enabled) return
++        if (state != State.IDLE) return
++
++        val precheckFail = checkPreStartSafety(snap)
++        if (precheckFail != null) {
++            lastStopReason = precheckFail
++            publishTelemetry()
++            return
++        }
++
++        state = State.ARMED
++        stillStartMs = 0L
++        hasLastAccel = false
++        proxNear = true
++        acquireWakeLock(ARM_WAKELOCK_TIMEOUT_MS)
++        registerSensors(forRunning = false)
++        mainHandler.removeCallbacks(armTimeoutRunnable)
++        mainHandler.postDelayed(armTimeoutRunnable, ARM_MAX_WAIT_MS)
++        publishTelemetry()
++    }
++
++    private fun handleArmedAccel(ax: Float, ay: Float, az: Float) {
++        val now = SystemClock.elapsedRealtime()
++        if (az > FACE_DOWN_AZ_ARM_ABORT) {
++            stopImmediate("not_face_down", restoreScreenOff = false)
++            return
++        }
++        val isFaceDown = az <= FACE_DOWN_AZ_ARM_THRESHOLD
++        val isStill = if (!hasLastAccel) {
++            true
++        } else {
++            abs(ax - lastAx) <= STILLNESS_DELTA_MAX &&
++                abs(ay - lastAy) <= STILLNESS_DELTA_MAX &&
++                abs(az - lastAz) <= STILLNESS_DELTA_MAX
++        }
++        lastAx = ax
++        lastAy = ay
++        lastAz = az
++        hasLastAccel = true
++
++        if (isFaceDown && isStill && proxNear) {
++            if (stillStartMs == 0L) {
++                stillStartMs = now
++            } else if (now - stillStartMs >= ARM_STILLNESS_MS) {
++                startRunning()
++            }
++        } else {
++            stillStartMs = 0L
++        }
++    }
++
++    private fun handleRunningAccel(ax: Float, ay: Float, az: Float) {
++        if (az > FACE_DOWN_AZ_RUN_ABORT) {
++            stopImmediate("tilt_abort", restoreScreenOff = false)
++            return
++        }
++        if (hasLastAccel) {
++            val maxDelta = max(
++                abs(ax - lastAx),
++                max(abs(ay - lastAy), abs(az - lastAz)),
++            )
++            if (maxDelta >= RUNNING_JERK_ABORT) {
++                stopImmediate("motion_abort", restoreScreenOff = false)
++                return
++            }
++        }
++        lastAx = ax
++        lastAy = ay
++        lastAz = az
++        hasLastAccel = true
++    }
++
++    private fun startRunning() {
++        if (state != State.ARMED) return
++        mainHandler.removeCallbacks(armTimeoutRunnable)
++
++        val snap = config.snapshot
++        val dozeService = activeDozeService
++        if (!snap.enabled || !inDozePaused || dozeService == null) {
++            stopImmediate("state_changed", restoreScreenOff = false)
++            return
++        }
++
++        val failReason = checkPreStartSafety(snap)
++        if (failReason != null) {
++            stopImmediate(failReason, restoreScreenOff = false)
++            return
++        }
++
++        val dailyLimitSec = snap.maxDailyMinutes * 60
++        val remainingDailySec = dailyLimitSec - store.getTodayRunSeconds()
++        if (remainingDailySec < MIN_REMAINING_QUOTA_SEC) {
++            stopImmediate("daily_quota_reached", restoreScreenOff = false)
++            return
++        }
++        val allowedSessionSec = min(snap.maxSessionMinutes * 60, remainingDailySec)
++
++        var compArgb: IntArray? = null
++        if (snap.mode == OledBurnInCareConfig.MODE_ADAPTIVE_INVERSE) {
++            compArgb = store.buildCompensationArgb()
++            if (compArgb == null) {
++                stopImmediate("already_uniform", restoreScreenOff = false)
++                return
++            }
++        }
++
++        val brightness = (snap.maxBrightnessPercent / 100f).coerceIn(0.20f, 0.60f)
++        state = State.RUNNING
++        runStartMs = SystemClock.elapsedRealtime()
++        activeCompArgb = compArgb
++        activeBrightness = brightness
++
++        acquireWakeLock((allowedSessionSec + 30L) * 1000L)
++        registerSensors(forRunning = true)
++        registerBatteryReceiver()
++
++        try {
++            overlay.show(
++                mode = snap.mode,
++                compArgb = compArgb,
++                brightnessFloat = brightness,
++                onTouchInterrupt = { stopImmediate("touch", restoreScreenOff = true) },
++            )
++            dozeService.setDozeScreenBrightness(brightness)
++            dozeService.setDozeScreenState(Display.STATE_ON)
++        } catch (t: Throwable) {
++            Log.w(TAG, "Failed starting compensation overlay", t)
++            stopImmediate("overlay_error", restoreScreenOff = true)
++            return
++        }
++
++        mainHandler.removeCallbacks(sessionTimeoutRunnable)
++        mainHandler.postDelayed(sessionTimeoutRunnable, allowedSessionSec * 1000L)
++        mainHandler.removeCallbacks(safetyTickRunnable)
++        mainHandler.postDelayed(safetyTickRunnable, SAFETY_TICK_MS)
++        publishTelemetry()
++    }
++
++    private fun stopImmediate(reason: String, restoreScreenOff: Boolean) {
++        if (Looper.myLooper() != Looper.getMainLooper()) {
++            mainHandler.postAtFrontOfQueue { stopImmediate(reason, restoreScreenOff) }
++            return
++        }
++        if (state == State.IDLE || state == State.STOPPING) return
++
++        val wasRunning = (state == State.RUNNING)
++        state = State.STOPPING
++
++        // Step 1: Instantly dismiss the overlay (<50ms target).
++        overlay.hideImmediate()
++
++        // Step 2: Restore screen off ONLY when still inside DOZE_AOD_PAUSED.
++        if (wasRunning && restoreScreenOff && inDozePaused) {
++            try {
++                activeDozeService?.setDozeScreenState(Display.STATE_OFF)
++            } catch (t: Throwable) {
++                Log.w(TAG, "Failed restoring STATE_OFF", t)
++            }
++        }
++
++        // Step 3: Cancel timers, sensors, and broadcast receivers.
++        mainHandler.removeCallbacks(armTimeoutRunnable)
++        mainHandler.removeCallbacks(sessionTimeoutRunnable)
++        mainHandler.removeCallbacks(safetyTickRunnable)
++        unregisterSensors()
++        unregisterBatteryReceiver()
++
++        // Step 4: Closed-loop optical dose feedback & quota accounting.
++        val compToFeedback = activeCompArgb
++        val brightnessUsed = activeBrightness
++        activeCompArgb = null
++        if (wasRunning && runStartMs > 0L) {
++            val runSec = (SystemClock.elapsedRealtime() - runStartMs) / 1000f
++            runStartMs = 0L
++            if (runSec >= 1f) {
++                store.recordCompensationRun(compToFeedback, brightnessUsed, runSec)
++            }
++        }
++
++        lastStopReason = reason
++        releaseWakeLock()
++        state = State.IDLE
++        publishTelemetry()
++    }
++
++    private fun checkPreStartSafety(snap: OledBurnInCareConfig.Snapshot): String? {
++        if (!sensorsAvailable) return "no_sensors"
++        if (isAudioCallOrAlarmActive()) return "call_active"
++        if (powerManager.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE) {
++            return "thermal_throttling"
++        }
++        val batteryIntent = context.registerReceiver(
++            null,
++            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
++        )
++        val batteryReason = checkBatteryIntent(batteryIntent, isStarting = true)
++        if (batteryReason != null) return batteryReason
++
++        val dailyLimitSec = snap.maxDailyMinutes * 60
++        if (store.getTodayRunSeconds() >= dailyLimitSec) return "daily_quota_reached"
++        return null
++    }
++
++    private fun checkRunningSafety(): String? {
++        if (!config.snapshot.enabled) return "disabled"
++        if (!inDozePaused) return "doze_exit"
++        if (isAudioCallOrAlarmActive()) return "call_active"
++        if (powerManager.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE) {
++            return "thermal_throttling"
++        }
++        val batteryIntent = context.registerReceiver(
++            null,
++            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
++        )
++        return checkBatteryIntent(batteryIntent, isStarting = false)
++    }
++
++    private fun checkBatteryIntent(intent: Intent?, isStarting: Boolean): String? {
++        if (intent == null) return "battery_unknown"
++        val snap = config.snapshot
++
++        val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
++        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
++        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
++        val pct = if (level >= 0) (level * 100) / scale else 0
++        val tempTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
++
++        val tempLimit = if (isStarting) TEMP_START_MAX_TENTHS_C else TEMP_RUN_ABORT_TENTHS_C
++        if (tempTenths >= tempLimit) return "temp_high_${tempTenths / 10}c"
++
++        if (snap.requireCharging) {
++            if (!plugged) return "not_charging"
++        } else if (!plugged && pct < snap.minBatteryPercent) {
++            return "low_battery_${pct}pct"
++        }
++        return null
++    }
++
++    private fun isAudioCallOrAlarmActive(): Boolean {
++        val mode = audioManager.mode
++        return mode == AudioManager.MODE_RINGTONE ||
++            mode == AudioManager.MODE_IN_CALL ||
++            mode == AudioManager.MODE_IN_COMMUNICATION
++    }
++
++    private fun registerSensors(forRunning: Boolean) {
++        if (!sensorsRegistered) {
++            accelSensor?.let {
++                sensorManager.registerListener(
++                    accelListener,
++                    it,
++                    SensorManager.SENSOR_DELAY_UI,
++                    mainHandler,
++                )
++            }
++            proxSensor?.let {
++                sensorManager.registerListener(
++                    proxListener,
++                    it,
++                    SensorManager.SENSOR_DELAY_NORMAL,
++                    mainHandler,
++                )
++            }
++            sensorsRegistered = true
++        }
++        if (forRunning) {
++            if (!pickupTriggerArmed && pickupSensor != null) {
++                pickupTriggerArmed = sensorManager.requestTriggerSensor(
++                    pickupTriggerListener,
++                    pickupSensor,
++                )
++            }
++            if (!sigMotionTriggerArmed && sigMotionSensor != null) {
++                sigMotionTriggerArmed = sensorManager.requestTriggerSensor(
++                    sigMotionTriggerListener,
++                    sigMotionSensor,
++                )
++            }
++        }
++    }
++
++    private fun unregisterSensors() {
++        if (sensorsRegistered) {
++            sensorManager.unregisterListener(accelListener)
++            sensorManager.unregisterListener(proxListener)
++            sensorsRegistered = false
++        }
++        if (pickupTriggerArmed && pickupSensor != null) {
++            sensorManager.cancelTriggerSensor(pickupTriggerListener, pickupSensor)
++            pickupTriggerArmed = false
++        }
++        if (sigMotionTriggerArmed && sigMotionSensor != null) {
++            sensorManager.cancelTriggerSensor(sigMotionTriggerListener, sigMotionSensor)
++            sigMotionTriggerArmed = false
++        }
++    }
++
++    private fun registerBatteryReceiver() {
++        if (batteryReceiverRegistered) return
++        context.registerReceiver(
++            batteryReceiver,
++            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
++            Context.RECEIVER_EXPORTED,
++        )
++        batteryReceiverRegistered = true
++    }
++
++    private fun unregisterBatteryReceiver() {
++        if (!batteryReceiverRegistered) return
++        try {
++            context.unregisterReceiver(batteryReceiver)
++        } catch (_: Throwable) {
++        }
++        batteryReceiverRegistered = false
++    }
++
++    private fun acquireWakeLock(timeoutMs: Long) {
++        try {
++            wakeLock.acquire(timeoutMs)
++        } catch (t: Throwable) {
++            Log.w(TAG, "Failed acquiring wakelock", t)
++        }
++    }
++
++    private fun releaseWakeLock() {
++        try {
++            if (wakeLock.isHeld) {
++                wakeLock.release()
++            }
++        } catch (t: Throwable) {
++            Log.w(TAG, "Failed releasing wakelock", t)
++        }
++    }
++
++    private fun publishTelemetry() {
++        val summary = store.getSnapshotSummary()
++        val stats = summary.stats
++        val maxP95 = max(stats.p95R, max(stats.p95G, stats.p95B))
++        val maxVal = max(stats.maxR, max(stats.maxG, stats.maxB))
++        val json = JSONObject().apply {
++            put("state", state.name)
++            put("todaySec", summary.todayRunSec)
++            put("samples", summary.totalSamples)
++            put("lastStop", lastStopReason)
++            put("spread", String.format(Locale.US, "%.3f", stats.maxSpread).toDouble())
++            put("p95Stress", String.format(Locale.US, "%.2f", maxP95).toDouble())
++            put("maxStress", String.format(Locale.US, "%.2f", maxVal).toDouble())
++            put("sensorOk", sensorsAvailable)
++        }.toString()
++        config.writeStatusJson(json)
++        config.writePreviewBase64(store.encodePreviewBase64())
++    }
++
++    override fun dump(pw: PrintWriter, args: Array<out String>) {
++        val snap = config.snapshot
++        val summary = store.getSnapshotSummary()
++        pw.println("OledBurnInCare:")
++        pw.println("  state=$state inDozePaused=$inDozePaused sensorsAvailable=$sensorsAvailable")
++        pw.println("  lastStopReason=$lastStopReason")
++        pw.println(
++            "  config: enabled=${snap.enabled} mode=${snap.mode} " +
++                "requireCharging=${snap.requireCharging} minBattery=${snap.minBatteryPercent}% " +
++                "maxDaily=${snap.maxDailyMinutes}m maxSession=${snap.maxSessionMinutes}m " +
++                "maxBrightness=${snap.maxBrightnessPercent}%",
++        )
++        pw.println(
++            "  store: todayRunSec=${summary.todayRunSec} totalSamples=${summary.totalSamples} " +
++                "skippedSecure=${stressTracker.skippedSecureCount} " +
++                "spread=${String.format(Locale.US, "%.3f", summary.stats.maxSpread)} " +
++                "p95=(${String.format(Locale.US, "%.1f", summary.stats.p95R)}," +
++                "${String.format(Locale.US, "%.1f", summary.stats.p95G)}," +
++                "${String.format(Locale.US, "%.1f", summary.stats.p95B)})",
++        )
++    }
++
++    companion object {
++        private const val TAG = "OledBurnInCareController"
++
++        private const val FACE_DOWN_AZ_ARM_THRESHOLD = -8.5f
++        private const val FACE_DOWN_AZ_ARM_ABORT = -5.0f
++        private const val FACE_DOWN_AZ_RUN_ABORT = -7.5f
++        private const val STILLNESS_DELTA_MAX = 0.35f
++        private const val RUNNING_JERK_ABORT = 1.5f
++
++        private const val ARM_STILLNESS_MS = 10_000L
++        private const val ARM_MAX_WAIT_MS = 20_000L
++        private const val ARM_WAKELOCK_TIMEOUT_MS = 25_000L
++        private const val SAFETY_TICK_MS = 30_000L
++        private const val MIN_REMAINING_QUOTA_SEC = 10
++
++        private const val TEMP_START_MAX_TENTHS_C = 380
++        private const val TEMP_RUN_ABORT_TENTHS_C = 400
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledBurnInCareCoreStartable.kt b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledBurnInCareCoreStartable.kt
+new file mode 100644
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledBurnInCareCoreStartable.kt
+@@ -0,0 +1,36 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.aurora.burnincare
++
++import com.android.systemui.CoreStartable
++import com.android.systemui.dagger.SysUISingleton
++import javax.inject.Inject
++
++/** Starts OLED Burn-In Care configuration observer, stress sampler, and state controller. */
++@SysUISingleton
++class OledBurnInCareCoreStartable @Inject constructor(
++    private val config: OledBurnInCareConfig,
++    private val controller: OledBurnInCareController,
++    private val tracker: OledStressTracker,
++) : CoreStartable {
++
++    override fun start() {
++        config.start()
++        controller.start()
++        tracker.start()
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledBurnInCareDozePart.kt b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledBurnInCareDozePart.kt
+new file mode 100644
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledBurnInCareDozePart.kt
+@@ -0,0 +1,38 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.aurora.burnincare
++
++import com.android.systemui.doze.DozeMachine
++import com.android.systemui.doze.dagger.DozeScope
++import com.android.systemui.doze.dagger.WrappedService
++import javax.inject.Inject
++
++/** Bridges DozeMachine state transitions into the singleton [OledBurnInCareController]. */
++@DozeScope
++class OledBurnInCareDozePart @Inject constructor(
++    @WrappedService private val dozeService: DozeMachine.Service,
++    private val controller: OledBurnInCareController,
++) : DozeMachine.Part {
++
++    override fun transitionTo(oldState: DozeMachine.State, newState: DozeMachine.State) {
++        controller.onDozeStateChanged(oldState, newState, dozeService)
++    }
++
++    override fun destroy() {
++        controller.onDozeDestroyed()
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledCompensationOverlay.kt b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledCompensationOverlay.kt
+new file mode 100644
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledCompensationOverlay.kt
+@@ -0,0 +1,234 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.aurora.burnincare
++
++import android.content.Context
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.Paint
++import android.graphics.PixelFormat
++import android.graphics.RectF
++import android.os.Handler
++import android.view.MotionEvent
++import android.view.View
++import android.view.WindowManager
++import java.util.Random
++
++/**
++ * Full-screen Doze compensation overlay capable of <50ms instant dismissal on pickup or touch.
++ */
++class OledCompensationOverlay(
++    private val context: Context,
++    private val windowManager: WindowManager,
++    private val mainHandler: Handler,
++) {
++    private var overlayView: CompensationView? = null
++    private var attached = false
++
++    fun show(
++        mode: Int,
++        compArgb: IntArray?,
++        brightnessFloat: Float,
++        onTouchInterrupt: () -> Unit,
++    ) {
++        hideImmediate()
++
++        val view = CompensationView(context, mode, compArgb, onTouchInterrupt)
++        val lp = WindowManager.LayoutParams().apply {
++            width = WindowManager.LayoutParams.MATCH_PARENT
++            height = WindowManager.LayoutParams.MATCH_PARENT
++            type = WindowManager.LayoutParams.TYPE_DISPLAY_OVERLAY
++            format = PixelFormat.OPAQUE
++            title = "AuroraOledBurnInCare"
++            layoutInDisplayCutoutMode =
++                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
++            fitInsetsTypes = 0
++            flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
++                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
++                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
++                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
++            screenBrightness = brightnessFloat.coerceIn(0.05f, 0.70f)
++            setTrustedOverlay()
++            packageName = context.opPackageName
++        }
++
++        overlayView = view
++        try {
++            windowManager.addView(view, lp)
++            attached = true
++            view.startLoop(mainHandler)
++        } catch (t: Throwable) {
++            attached = false
++            view.release()
++            overlayView = null
++            throw t
++        }
++    }
++
++    fun hideImmediate() {
++        val view = overlayView ?: return
++        overlayView = null
++        view.visibility = View.GONE
++        view.stopLoop(mainHandler)
++        if (attached) {
++            attached = false
++            try {
++                windowManager.removeViewImmediate(view)
++            } catch (_: Throwable) {
++                // Window might already be detached during display teardown.
++            }
++        }
++        view.release()
++    }
++
++    private class CompensationView(
++        context: Context,
++        private val mode: Int,
++        compArgb: IntArray?,
++        private val onTouchInterrupt: () -> Unit,
++    ) : View(context) {
++        private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
++        private val dstRect = RectF()
++        private var compBitmap: Bitmap? = null
++
++        private var shiftIndex = 0
++        private var phaseStep = 0
++        private val random = Random(0xA020A5L)
++
++        private val loopRunnable = object : Runnable {
++            override fun run() {
++                if (visibility != VISIBLE) return
++                if (mode == OledBurnInCareConfig.MODE_ADAPTIVE_INVERSE) {
++                    shiftIndex = (shiftIndex + 1) % ORBIT_OFFSETS.size
++                    invalidate()
++                    handlerRef?.postDelayed(this, ORBIT_STEP_MS)
++                } else {
++                    phaseStep++
++                    invalidate()
++                    handlerRef?.postDelayed(this, REFRESH_STEP_MS)
++                }
++            }
++        }
++
++        private var handlerRef: Handler? = null
++
++        init {
++            if (mode == OledBurnInCareConfig.MODE_ADAPTIVE_INVERSE &&
++                compArgb != null &&
++                compArgb.size == OledStressMath.CELL_COUNT
++            ) {
++                compBitmap = Bitmap.createBitmap(
++                    compArgb,
++                    OledStressMath.GRID_W,
++                    OledStressMath.GRID_H,
++                    Bitmap.Config.ARGB_8888,
++                )
++            }
++        }
++
++        fun startLoop(handler: Handler) {
++            handlerRef = handler
++            val delay = if (mode == OledBurnInCareConfig.MODE_ADAPTIVE_INVERSE) {
++                ORBIT_STEP_MS
++            } else {
++                REFRESH_STEP_MS
++            }
++            handler.postDelayed(loopRunnable, delay)
++        }
++
++        fun stopLoop(handler: Handler) {
++            handler.removeCallbacks(loopRunnable)
++            handlerRef = null
++        }
++
++        fun release() {
++            compBitmap?.recycle()
++            compBitmap = null
++        }
++
++        override fun onTouchEvent(event: MotionEvent?): Boolean {
++            onTouchInterrupt()
++            return true
++        }
++
++        override fun onDraw(canvas: Canvas) {
++            val w = width.toFloat()
++            val h = height.toFloat()
++            if (w <= 0f || h <= 0f) return
++
++            val bmp = compBitmap
++            if (mode == OledBurnInCareConfig.MODE_ADAPTIVE_INVERSE && bmp != null) {
++                canvas.drawColor(Color.BLACK)
++                val off = ORBIT_OFFSETS[shiftIndex]
++                dstRect.set(off[0], off[1], w + off[0], h + off[1])
++                canvas.drawBitmap(bmp, null, dstRect, paint)
++            } else {
++                drawTransientRefreshFrame(canvas, w, h)
++            }
++        }
++
++        private fun drawTransientRefreshFrame(canvas: Canvas, w: Float, h: Float) {
++            // Gentle low-contrast alternating color/grayscale sweep + subtle spatial dither
++            // to relax transient TFT threshold drift without harsh full-white peak current.
++            val stage = phaseStep % 12
++            val baseColor = when (stage) {
++                0 -> Color.rgb(160, 48, 48)
++                1 -> Color.rgb(48, 160, 48)
++                2 -> Color.rgb(48, 48, 160)
++                3 -> Color.rgb(140, 140, 140)
++                4 -> Color.rgb(110, 145, 145)
++                5 -> Color.rgb(145, 110, 145)
++                6 -> Color.rgb(145, 145, 110)
++                7 -> Color.rgb(96, 96, 96)
++                8 -> Color.rgb(180, 180, 180)
++                9 -> Color.rgb(120, 64, 64)
++                10 -> Color.rgb(64, 120, 64)
++                else -> Color.rgb(64, 64, 120)
++            }
++            canvas.drawColor(baseColor)
++
++            // Subtle micro-noise bands across rows to break static line-driver bias.
++            val bands = 16
++            val bandH = h / bands
++            for (i in 0 until bands) {
++                val delta = random.nextInt(25) - 12
++                val r = (Color.red(baseColor) + delta).coerceIn(0, 255)
++                val g = (Color.green(baseColor) + delta).coerceIn(0, 255)
++                val b = (Color.blue(baseColor) + delta).coerceIn(0, 255)
++                paint.color = Color.rgb(r, g, b)
++                canvas.drawRect(0f, i * bandH, w, (i + 1) * bandH, paint)
++            }
++        }
++
++        companion object {
++            private const val ORBIT_STEP_MS = 10_000L
++            private const val REFRESH_STEP_MS = 500L
++            private val ORBIT_OFFSETS = arrayOf(
++                floatArrayOf(0f, 0f),
++                floatArrayOf(2f, 0f),
++                floatArrayOf(2f, 2f),
++                floatArrayOf(0f, 2f),
++                floatArrayOf(-2f, 2f),
++                floatArrayOf(-2f, 0f),
++                floatArrayOf(-2f, -2f),
++                floatArrayOf(0f, -2f),
++                floatArrayOf(2f, -2f),
++            )
++        }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledStressMath.kt b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledStressMath.kt
+new file mode 100644
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledStressMath.kt
+@@ -0,0 +1,435 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.aurora.burnincare
++
++import java.io.ByteArrayInputStream
++import java.io.ByteArrayOutputStream
++import java.io.DataInputStream
++import java.io.DataOutputStream
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import java.util.zip.CRC32
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.pow
++import kotlin.math.roundToInt
++
++/**
++ * Pure-math OLED cumulative subpixel stress model and inverse compensation generator.
++ *
++ * Models differential OLED aging via a low-resolution RGB cumulative optical-dose grid
++ * (72x160x3), weighting the blue sub-pixel higher due to its wider bandgap and faster
++ * coulombic efficiency decay. Intentionally free of Android framework dependencies so it
++ * can be verified directly by host unit tests.
++ */
++object OledStressMath {
++    const val GRID_W = 72
++    const val GRID_H = 160
++    const val CHANNELS = 3
++    const val CELL_COUNT = GRID_W * GRID_H
++    const val ARRAY_SIZE = CELL_COUNT * CHANNELS
++
++    const val PREVIEW_W = 18
++    const val PREVIEW_H = 40
++    const val PREVIEW_BLOCK = 4
++    const val PREVIEW_BYTES = PREVIEW_W * PREVIEW_H * CHANNELS
++
++    const val WEIGHT_R = 1.0f
++    const val WEIGHT_G = 1.0f
++    const val WEIGHT_B = 1.5f
++
++    private const val MAGIC_0: Byte = 'A'.code.toByte()
++    private const val MAGIC_1: Byte = 'U'.code.toByte()
++    private const val MAGIC_2: Byte = 'R'.code.toByte()
++    private const val MAGIC_3: Byte = 'B'.code.toByte()
++    private const val FORMAT_VERSION = 1
++
++    private const val RESCALE_THRESHOLD = 5_000_000f
++    private const val INV_GAMMA = 1f / 2.2f
++
++    private val SRGB_TO_LINEAR = FloatArray(256) { i ->
++        (i / 255.0).pow(2.2).toFloat()
++    }
++
++    private val BLUR_KERNEL = floatArrayOf(1f / 16f, 4f / 16f, 6f / 16f, 4f / 16f, 1f / 16f)
++
++    data class StressStats(
++        val p50R: Float,
++        val p95R: Float,
++        val maxR: Float,
++        val p50G: Float,
++        val p95G: Float,
++        val maxG: Float,
++        val p50B: Float,
++        val p95B: Float,
++        val maxB: Float,
++        val maxSpread: Float,
++    )
++
++    data class StoreData(
++        val stress: FloatArray,
++        val dayKey: Long,
++        val todayRunSec: Int,
++        val totalSamples: Long,
++    )
++
++    /**
++     * Accumulates a sampled ARGB frame into the cumulative RGB stress matrix.
++     *
++     * @param stress mutable 72*160*3 stress buffer in natural portrait coordinates
++     * @param argbPixels ARGB_8888 pixel array of dimensions [srcW] x [srcH]
++     * @param srcW sampled buffer width in pixels
++     * @param srcH sampled buffer height in pixels
++     * @param brightnessNorm normalized display brightness in (0, 1]
++     * @param deltaSec elapsed sampling interval in seconds
++     */
++    fun accumulateFrame(
++        stress: FloatArray,
++        argbPixels: IntArray,
++        srcW: Int,
++        srcH: Int,
++        brightnessNorm: Float,
++        deltaSec: Float,
++    ) {
++        require(stress.size == ARRAY_SIZE) { "stress size ${stress.size} != $ARRAY_SIZE" }
++        if (srcW <= 0 || srcH <= 0 || argbPixels.size < srcW * srcH) return
++        if (!brightnessNorm.isFinite() || brightnessNorm <= 0f) return
++        if (!deltaSec.isFinite() || deltaSec <= 0f) return
++
++        val doseR = WEIGHT_R * brightnessNorm * deltaSec
++        val doseG = WEIGHT_G * brightnessNorm * deltaSec
++        val doseB = WEIGHT_B * brightnessNorm * deltaSec
++
++        var maxSeen = 0f
++        for (gy in 0 until GRID_H) {
++            val yStart = (gy * srcH) / GRID_H
++            val yEnd = max(yStart + 1, ((gy + 1) * srcH) / GRID_H).coerceAtMost(srcH)
++            for (gx in 0 until GRID_W) {
++                val xStart = (gx * srcW) / GRID_W
++                val xEnd = max(xStart + 1, ((gx + 1) * srcW) / GRID_W).coerceAtMost(srcW)
++
++                var sumR = 0f
++                var sumG = 0f
++                var sumB = 0f
++                var count = 0
++                for (sy in yStart until yEnd) {
++                    val rowOff = sy * srcW
++                    for (sx in xStart until xEnd) {
++                        val px = argbPixels[rowOff + sx]
++                        sumR += SRGB_TO_LINEAR[(px ushr 16) and 0xFF]
++                        sumG += SRGB_TO_LINEAR[(px ushr 8) and 0xFF]
++                        sumB += SRGB_TO_LINEAR[px and 0xFF]
++                        count++
++                    }
++                }
++                val invCount = 1f / count
++                val base = (gy * GRID_W + gx) * CHANNELS
++                val nr = stress[base] + (sumR * invCount) * doseR
++                val ng = stress[base + 1] + (sumG * invCount) * doseG
++                val nb = stress[base + 2] + (sumB * invCount) * doseB
++                stress[base] = nr
++                stress[base + 1] = ng
++                stress[base + 2] = nb
++                val localMax = max(nr, max(ng, nb))
++                if (localMax > maxSeen) maxSeen = localMax
++            }
++        }
++
++        if (maxSeen >= RESCALE_THRESHOLD) {
++            for (i in stress.indices) {
++                stress[i] *= 0.5f
++            }
++        }
++    }
++
++    /** Computes per-channel P50, P95, max, and normalized spread across the grid. */
++    fun computeStats(stress: FloatArray): StressStats {
++        require(stress.size == ARRAY_SIZE) { "stress size ${stress.size} != $ARRAY_SIZE" }
++        val rVals = FloatArray(CELL_COUNT)
++        val gVals = FloatArray(CELL_COUNT)
++        val bVals = FloatArray(CELL_COUNT)
++        for (i in 0 until CELL_COUNT) {
++            val base = i * CHANNELS
++            rVals[i] = stress[base]
++            gVals[i] = stress[base + 1]
++            bVals[i] = stress[base + 2]
++        }
++        rVals.sort()
++        gVals.sort()
++        bVals.sort()
++
++        val p50Idx = (CELL_COUNT - 1) / 2
++        val p95Idx = ((CELL_COUNT - 1) * 95) / 100
++        val lastIdx = CELL_COUNT - 1
++
++        val p50R = rVals[p50Idx]
++        val p95R = rVals[p95Idx]
++        val maxR = rVals[lastIdx]
++        val p50G = gVals[p50Idx]
++        val p95G = gVals[p95Idx]
++        val maxG = gVals[lastIdx]
++        val p50B = bVals[p50Idx]
++        val p95B = bVals[p95Idx]
++        val maxB = bVals[lastIdx]
++
++        val spreadR = (p95R - p50R) / max(p95R, 1e-3f)
++        val spreadG = (p95G - p50G) / max(p95G, 1e-3f)
++        val spreadB = (p95B - p50B) / max(p95B, 1e-3f)
++        val maxSpread = max(spreadR, max(spreadG, spreadB)).coerceAtLeast(0f)
++
++        return StressStats(
++            p50R = p50R, p95R = p95R, maxR = maxR,
++            p50G = p50G, p95G = p95G, maxG = maxG,
++            p50B = p50B, p95B = p95B, maxB = maxB,
++            maxSpread = maxSpread,
++        )
++    }
++
++    /**
++     * Generates a Gaussian-smoothed inverse-wear compensation ARGB texture (72x160).
++     * Returns null when cumulative wear is too small or already sufficiently uniform.
++     */
++    fun generateCompensationArgb(
++        stress: FloatArray,
++        minSpread: Float = 0.06f,
++        minP95: Float = 5.0f,
++    ): IntArray? {
++        val stats = computeStats(stress)
++        val maxP95 = max(stats.p95R, max(stats.p95G, stats.p95B))
++        if (maxP95 < minP95 || stats.maxSpread < minSpread) {
++            return null
++        }
++
++        val refs = floatArrayOf(stats.p95R, stats.p95G, stats.p95B)
++        val normDeficit = FloatArray(ARRAY_SIZE)
++        val maxDeficit = FloatArray(CHANNELS)
++        for (i in 0 until CELL_COUNT) {
++            val base = i * CHANNELS
++            for (c in 0 until CHANNELS) {
++                val d = max(0f, refs[c] - stress[base + c])
++                normDeficit[base + c] = d
++                if (d > maxDeficit[c]) maxDeficit[c] = d
++            }
++        }
++        for (i in 0 until CELL_COUNT) {
++            val base = i * CHANNELS
++            for (c in 0 until CHANNELS) {
++                val denom = max(maxDeficit[c], max(refs[c], 1e-4f))
++                normDeficit[base + c] = (normDeficit[base + c] / denom).coerceIn(0f, 1f)
++            }
++        }
++
++        // 2-pass separable 5-tap Gaussian blur to prevent hard grid boundaries.
++        val horiz = FloatArray(ARRAY_SIZE)
++        for (y in 0 until GRID_H) {
++            val rowOff = y * GRID_W
++            for (x in 0 until GRID_W) {
++                var ar = 0f
++                var ag = 0f
++                var ab = 0f
++                for (k in -2..2) {
++                    val sx = (x + k).coerceIn(0, GRID_W - 1)
++                    val w = BLUR_KERNEL[k + 2]
++                    val sBase = (rowOff + sx) * CHANNELS
++                    ar += normDeficit[sBase] * w
++                    ag += normDeficit[sBase + 1] * w
++                    ab += normDeficit[sBase + 2] * w
++                }
++                val dstBase = (rowOff + x) * CHANNELS
++                horiz[dstBase] = ar
++                horiz[dstBase + 1] = ag
++                horiz[dstBase + 2] = ab
++            }
++        }
++
++        val blurred = FloatArray(ARRAY_SIZE)
++        for (y in 0 until GRID_H) {
++            for (x in 0 until GRID_W) {
++                var ar = 0f
++                var ag = 0f
++                var ab = 0f
++                for (k in -2..2) {
++                    val sy = (y + k).coerceIn(0, GRID_H - 1)
++                    val w = BLUR_KERNEL[k + 2]
++                    val sBase = (sy * GRID_W + x) * CHANNELS
++                    ar += horiz[sBase] * w
++                    ag += horiz[sBase + 1] * w
++                    ab += horiz[sBase + 2] * w
++                }
++                val dstBase = (y * GRID_W + x) * CHANNELS
++                blurred[dstBase] = ar.coerceIn(0f, 1f)
++                blurred[dstBase + 1] = ag.coerceIn(0f, 1f)
++                blurred[dstBase + 2] = ab.coerceIn(0f, 1f)
++            }
++        }
++
++        val argb = IntArray(CELL_COUNT)
++        for (i in 0 until CELL_COUNT) {
++            val base = i * CHANNELS
++            val r = (blurred[base].pow(INV_GAMMA) * 255f).roundToInt().coerceIn(0, 255)
++            val g = (blurred[base + 1].pow(INV_GAMMA) * 255f).roundToInt().coerceIn(0, 255)
++            val b = (blurred[base + 2].pow(INV_GAMMA) * 255f).roundToInt().coerceIn(0, 255)
++            argb[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
++        }
++        return argb
++    }
++
++    /**
++     * Closed-loop feedback: records the optical wear emitted during a compensation run
++     * back into [stress] so less-worn pixels catch up without overshooting.
++     */
++    fun applyCompensationFeedback(
++        stress: FloatArray,
++        compArgb: IntArray,
++        brightnessNorm: Float,
++        runSeconds: Float,
++    ) {
++        require(stress.size == ARRAY_SIZE) { "stress size ${stress.size} != $ARRAY_SIZE" }
++        if (compArgb.size != CELL_COUNT) return
++        if (!brightnessNorm.isFinite() || brightnessNorm <= 0f) return
++        if (!runSeconds.isFinite() || runSeconds <= 0f) return
++
++        val doseR = WEIGHT_R * brightnessNorm * runSeconds
++        val doseG = WEIGHT_G * brightnessNorm * runSeconds
++        val doseB = WEIGHT_B * brightnessNorm * runSeconds
++
++        for (i in 0 until CELL_COUNT) {
++            val px = compArgb[i]
++            val base = i * CHANNELS
++            stress[base] += SRGB_TO_LINEAR[(px ushr 16) and 0xFF] * doseR
++            stress[base + 1] += SRGB_TO_LINEAR[(px ushr 8) and 0xFF] * doseG
++            stress[base + 2] += SRGB_TO_LINEAR[px and 0xFF] * doseB
++        }
++    }
++
++    /**
++     * Downsamples the 72x160 stress grid by 4x4 block averaging into an 18x40x3 byte grid
++     * normalized to [0, 255] for abstract heatmap preview in Settings.
++     */
++    fun encodePreviewGrid(stress: FloatArray): ByteArray {
++        require(stress.size == ARRAY_SIZE) { "stress size ${stress.size} != $ARRAY_SIZE" }
++        val raw = FloatArray(PREVIEW_BYTES)
++        var maxVal = 0f
++        for (py in 0 until PREVIEW_H) {
++            for (px in 0 until PREVIEW_W) {
++                var sr = 0f
++                var sg = 0f
++                var sb = 0f
++                val gy0 = py * PREVIEW_BLOCK
++                val gx0 = px * PREVIEW_BLOCK
++                for (dy in 0 until PREVIEW_BLOCK) {
++                    val rowOff = (gy0 + dy) * GRID_W
++                    for (dx in 0 until PREVIEW_BLOCK) {
++                        val base = (rowOff + gx0 + dx) * CHANNELS
++                        sr += stress[base]
++                        sg += stress[base + 1]
++                        sb += stress[base + 2]
++                    }
++                }
++                val inv = 1f / (PREVIEW_BLOCK * PREVIEW_BLOCK)
++                val outBase = (py * PREVIEW_W + px) * CHANNELS
++                val r = sr * inv
++                val g = sg * inv
++                val b = sb * inv
++                raw[outBase] = r
++                raw[outBase + 1] = g
++                raw[outBase + 2] = b
++                val m = max(r, max(g, b))
++                if (m > maxVal) maxVal = m
++            }
++        }
++
++        val out = ByteArray(PREVIEW_BYTES)
++        if (maxVal <= 1e-6f) return out
++        val scale = 255f / maxVal
++        for (i in raw.indices) {
++            out[i] = min(255, max(0, (raw[i] * scale).roundToInt())).toByte()
++        }
++        return out
++    }
++
++    /** Serializes the stress state with header metadata and trailing CRC32 checksum. */
++    fun serialize(
++        stress: FloatArray,
++        dayKey: Long,
++        todayRunSec: Int,
++        totalSamples: Long,
++    ): ByteArray {
++        require(stress.size == ARRAY_SIZE) { "stress size ${stress.size} != $ARRAY_SIZE" }
++        val payloadBytes = 4 + 4 + 4 + 4 + 8 + 4 + 8 + ARRAY_SIZE * 4
++        val baos = ByteArrayOutputStream(payloadBytes + 8)
++        val dos = DataOutputStream(baos)
++        dos.writeByte(MAGIC_0.toInt())
++        dos.writeByte(MAGIC_1.toInt())
++        dos.writeByte(MAGIC_2.toInt())
++        dos.writeByte(MAGIC_3.toInt())
++        dos.writeInt(FORMAT_VERSION)
++        dos.writeInt(GRID_W)
++        dos.writeInt(GRID_H)
++        dos.writeLong(dayKey)
++        dos.writeInt(todayRunSec)
++        dos.writeLong(totalSamples)
++        for (v in stress) {
++            dos.writeFloat(v)
++        }
++        dos.flush()
++        val payload = baos.toByteArray()
++        val crc = CRC32().apply { update(payload) }.value
++
++        val full = ByteArray(payload.size + 8)
++        System.arraycopy(payload, 0, full, 0, payload.size)
++        ByteBuffer.wrap(full, payload.size, 8).order(ByteOrder.BIG_ENDIAN).putLong(crc)
++        return full
++    }
++
++    /** Deserializes and validates CRC32 checksum; returns null on any corruption or mismatch. */
++    fun deserialize(bytes: ByteArray): StoreData? {
++        val expectedBytes = 4 + 4 + 4 + 4 + 8 + 4 + 8 + ARRAY_SIZE * 4 + 8
++        if (bytes.size != expectedBytes) return null
++
++        val payloadLen = bytes.size - 8
++        val expectedCrc = ByteBuffer.wrap(bytes, payloadLen, 8).order(ByteOrder.BIG_ENDIAN).long
++        val actualCrc = CRC32().apply { update(bytes, 0, payloadLen) }.value
++        if (expectedCrc != actualCrc) return null
++
++        val dis = DataInputStream(ByteArrayInputStream(bytes, 0, payloadLen))
++        if (dis.readByte() != MAGIC_0 ||
++            dis.readByte() != MAGIC_1 ||
++            dis.readByte() != MAGIC_2 ||
++            dis.readByte() != MAGIC_3
++        ) {
++            return null
++        }
++        if (dis.readInt() != FORMAT_VERSION) return null
++        if (dis.readInt() != GRID_W || dis.readInt() != GRID_H) return null
++
++        val dayKey = dis.readLong()
++        val todayRunSec = dis.readInt().coerceAtLeast(0)
++        val totalSamples = dis.readLong().coerceAtLeast(0L)
++        val stress = FloatArray(ARRAY_SIZE)
++        for (i in stress.indices) {
++            val v = dis.readFloat()
++            stress[i] = if (v.isFinite() && v >= 0f) v else 0f
++        }
++        return StoreData(
++            stress = stress,
++            dayKey = dayKey,
++            todayRunSec = todayRunSec,
++            totalSamples = totalSamples,
++        )
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledStressStore.kt b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledStressStore.kt
+new file mode 100644
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledStressStore.kt
+@@ -0,0 +1,257 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.aurora.burnincare
++
++import android.content.Context
++import android.util.Base64
++import android.util.Log
++import com.android.systemui.dagger.SysUISingleton
++import com.android.systemui.dagger.qualifiers.Background
++import java.io.File
++import java.io.FileOutputStream
++import java.time.LocalDate
++import java.util.concurrent.Executor
++import javax.inject.Inject
++
++/**
++ * Thread-safe persistent store for the OLED cumulative stress matrix and daily runtime quota.
++ *
++ * Stores only an abstract 72x160x3 float matrix (never raw screenshots) in device-protected
++ * SystemUI private storage with atomic temp-file replacement and CRC32 integrity verification.
++ */
++@SysUISingleton
++class OledStressStore @Inject constructor(
++    context: Context,
++    @Background private val bgExecutor: Executor,
++) {
++    data class SnapshotSummary(
++        val todayRunSec: Int,
++        val totalSamples: Long,
++        val stats: OledStressMath.StressStats,
++    )
++
++    private val lock = Any()
++    private val storeDir: File = File(
++        context.createDeviceProtectedStorageContext().filesDir,
++        DIR_NAME,
++    )
++    private val storeFile: File = File(storeDir, FILE_NAME)
++
++    private var loaded = false
++    private var dirty = false
++    private val stress = FloatArray(OledStressMath.ARRAY_SIZE)
++    private var dayKey: Long = currentDayKey()
++    private var todayRunSec: Int = 0
++    private var totalSamples: Long = 0L
++
++    fun loadAsync() {
++        bgExecutor.execute {
++            synchronized(lock) {
++                ensureLoadedLocked()
++            }
++        }
++    }
++
++    fun recordSample(
++        argbPixels: IntArray,
++        srcW: Int,
++        srcH: Int,
++        brightnessNorm: Float,
++        deltaSec: Float,
++    ): Long {
++        val sampleCount: Long
++        var shouldFlush = false
++        synchronized(lock) {
++            ensureLoadedLocked()
++            rolloverDayIfNeededLocked()
++            OledStressMath.accumulateFrame(
++                stress = stress,
++                argbPixels = argbPixels,
++                srcW = srcW,
++                srcH = srcH,
++                brightnessNorm = brightnessNorm,
++                deltaSec = deltaSec,
++            )
++            totalSamples++
++            sampleCount = totalSamples
++            dirty = true
++            if (totalSamples % FLUSH_EVERY_N_SAMPLES == 0L) {
++                shouldFlush = true
++            }
++        }
++        if (shouldFlush) {
++            flushAsync()
++        }
++        return sampleCount
++    }
++
++    fun buildCompensationArgb(): IntArray? {
++        synchronized(lock) {
++            ensureLoadedLocked()
++            return OledStressMath.generateCompensationArgb(stress)
++        }
++    }
++
++    fun recordCompensationRun(
++        compArgb: IntArray?,
++        brightnessNorm: Float,
++        runSeconds: Float,
++    ) {
++        if (!runSeconds.isFinite() || runSeconds <= 0f) return
++        synchronized(lock) {
++            ensureLoadedLocked()
++            rolloverDayIfNeededLocked()
++            val addedSec = runSeconds.toInt().coerceAtLeast(1)
++            todayRunSec += addedSec
++            if (compArgb != null) {
++                OledStressMath.applyCompensationFeedback(
++                    stress = stress,
++                    compArgb = compArgb,
++                    brightnessNorm = brightnessNorm,
++                    runSeconds = runSeconds,
++                )
++            }
++            dirty = true
++        }
++        flushAsync()
++    }
++
++    fun getTodayRunSeconds(): Int {
++        synchronized(lock) {
++            ensureLoadedLocked()
++            rolloverDayIfNeededLocked()
++            return todayRunSec
++        }
++    }
++
++    fun getSnapshotSummary(): SnapshotSummary {
++        synchronized(lock) {
++            ensureLoadedLocked()
++            rolloverDayIfNeededLocked()
++            return SnapshotSummary(
++                todayRunSec = todayRunSec,
++                totalSamples = totalSamples,
++                stats = OledStressMath.computeStats(stress),
++            )
++        }
++    }
++
++    fun encodePreviewBase64(): String {
++        val grid = synchronized(lock) {
++            ensureLoadedLocked()
++            OledStressMath.encodePreviewGrid(stress)
++        }
++        return Base64.encodeToString(grid, Base64.NO_WRAP)
++    }
++
++    fun resetAll() {
++        synchronized(lock) {
++            loaded = true
++            stress.fill(0f)
++            dayKey = currentDayKey()
++            todayRunSec = 0
++            totalSamples = 0L
++            dirty = true
++        }
++        flushAsync()
++    }
++
++    fun flushAsync() {
++        bgExecutor.execute {
++            val payload: ByteArray?
++            synchronized(lock) {
++                if (!loaded || !dirty) return@execute
++                payload = OledStressMath.serialize(
++                    stress = stress,
++                    dayKey = dayKey,
++                    todayRunSec = todayRunSec,
++                    totalSamples = totalSamples,
++                )
++                dirty = false
++            }
++            if (payload != null) {
++                writeAtomic(payload)
++            }
++        }
++    }
++
++    private fun ensureLoadedLocked() {
++        if (loaded) return
++        loaded = true
++        if (!storeFile.isFile) {
++            dayKey = currentDayKey()
++            return
++        }
++        try {
++            val bytes = storeFile.readBytes()
++            val parsed = OledStressMath.deserialize(bytes)
++            if (parsed != null) {
++                System.arraycopy(parsed.stress, 0, stress, 0, OledStressMath.ARRAY_SIZE)
++                dayKey = parsed.dayKey
++                todayRunSec = parsed.todayRunSec
++                totalSamples = parsed.totalSamples
++                rolloverDayIfNeededLocked()
++            } else {
++                Log.w(TAG, "Corrupt or incompatible stress store file; resetting cleanly")
++                stress.fill(0f)
++                dayKey = currentDayKey()
++                todayRunSec = 0
++                totalSamples = 0L
++            }
++        } catch (t: Throwable) {
++            Log.w(TAG, "Failed reading stress store", t)
++        }
++    }
++
++    private fun rolloverDayIfNeededLocked() {
++        val nowDay = currentDayKey()
++        if (nowDay != dayKey) {
++            dayKey = nowDay
++            todayRunSec = 0
++            dirty = true
++        }
++    }
++
++    private fun writeAtomic(payload: ByteArray) {
++        try {
++            if (!storeDir.exists() && !storeDir.mkdirs()) {
++                Log.w(TAG, "Unable to create store directory: $storeDir")
++                return
++            }
++            val tmpFile = File(storeDir, "$FILE_NAME.tmp")
++            FileOutputStream(tmpFile).use { fos ->
++                fos.write(payload)
++                fos.flush()
++                fos.fd.sync()
++            }
++            if (!tmpFile.renameTo(storeFile)) {
++                Log.w(TAG, "Atomic rename failed for $storeFile")
++            }
++        } catch (t: Throwable) {
++            Log.w(TAG, "Failed writing stress store", t)
++        }
++    }
++
++    private fun currentDayKey(): Long = LocalDate.now().toEpochDay()
++
++    companion object {
++        private const val TAG = "OledStressStore"
++        private const val DIR_NAME = "aurora_oled_burnin_care"
++        private const val FILE_NAME = "stress_v1.bin"
++        private const val FLUSH_EVERY_N_SAMPLES = 10L
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledStressTracker.kt b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledStressTracker.kt
+new file mode 100644
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/aurora/burnincare/OledStressTracker.kt
+@@ -0,0 +1,254 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.aurora.burnincare
++
++import android.content.Context
++import android.graphics.Bitmap
++import android.hardware.display.DisplayManager
++import android.os.Handler
++import android.os.SystemClock
++import android.provider.Settings
++import android.util.Log
++import android.view.Display
++import android.view.DisplayInfo
++import android.view.IWindowManager
++import android.window.ScreenCapture
++import android.window.ScreenCaptureInternal
++import com.android.systemui.dagger.SysUISingleton
++import com.android.systemui.dagger.qualifiers.Background
++import com.android.systemui.dagger.qualifiers.Main
++import com.android.systemui.keyguard.WakefulnessLifecycle
++import com.android.systemui.statusbar.policy.KeyguardStateController
++import java.util.concurrent.Executor
++import java.util.concurrent.atomic.AtomicBoolean
++import javax.inject.Inject
++import kotlin.math.min
++
++/**
++ * Periodically samples the active display at ultra-low resolution (~72x160) while awake and
++ * unlocked, accumulating physical OLED subpixel optical dose into [OledStressStore].
++ *
++ * Zero screenshots are retained or persisted; FLAG_SECURE / protected windows are skipped.
++ */
++@SysUISingleton
++class OledStressTracker @Inject constructor(
++    private val context: Context,
++    private val windowManager: IWindowManager,
++    private val displayManager: DisplayManager,
++    private val wakefulnessLifecycle: WakefulnessLifecycle,
++    private val keyguardStateController: KeyguardStateController,
++    @Main private val mainHandler: Handler,
++    @Background private val bgExecutor: Executor,
++    private val config: OledBurnInCareConfig,
++    private val store: OledStressStore,
++) {
++    var isCompensationRunning: () -> Boolean = { false }
++    var onTelemetryUpdated: (() -> Unit)? = null
++
++    @Volatile
++    var skippedSecureCount: Long = 0L
++        private set
++
++    @Volatile
++    var lastSampleElapsedMs: Long = 0L
++        private set
++
++    private val captureInFlight = AtomicBoolean(false)
++    private var started = false
++    private var scheduled = false
++
++    private val sampleTick = object : Runnable {
++        override fun run() {
++            scheduled = false
++            if (!shouldTrack()) return
++            triggerSampleAsync()
++            scheduleNext()
++        }
++    }
++
++    private val wakeObserver = object : WakefulnessLifecycle.Observer {
++        override fun onFinishedWakingUp() {
++            updateSchedule()
++        }
++
++        override fun onStartedGoingToSleep() {
++            stopSchedule()
++            store.flushAsync()
++        }
++    }
++
++    private val keyguardCallback = object : KeyguardStateController.Callback {
++        override fun onKeyguardShowingChanged() {
++            updateSchedule()
++        }
++    }
++
++    private val configListener = object : OledBurnInCareConfig.Listener {
++        override fun onConfigChanged(snapshot: OledBurnInCareConfig.Snapshot) {
++            updateSchedule()
++        }
++    }
++
++    fun start() {
++        if (started) return
++        started = true
++        store.loadAsync()
++        config.addListener(configListener)
++        wakefulnessLifecycle.addObserver(wakeObserver)
++        keyguardStateController.addCallback(keyguardCallback)
++        updateSchedule()
++    }
++
++    private fun shouldTrack(): Boolean {
++        val snap = config.snapshot
++        if (!snap.enabled) return false
++        if (wakefulnessLifecycle.wakefulness != WakefulnessLifecycle.WAKEFULNESS_AWAKE) return false
++        if (keyguardStateController.isShowing) return false
++        if (isCompensationRunning()) return false
++        return true
++    }
++
++    private fun updateSchedule() {
++        if (shouldTrack()) {
++            if (!scheduled) {
++                scheduleNext()
++            }
++        } else {
++            stopSchedule()
++        }
++    }
++
++    private fun scheduleNext() {
++        if (scheduled || !shouldTrack()) return
++        scheduled = true
++        mainHandler.postDelayed(sampleTick, SAMPLE_INTERVAL_MS)
++    }
++
++    private fun stopSchedule() {
++        if (!scheduled) return
++        scheduled = false
++        mainHandler.removeCallbacks(sampleTick)
++    }
++
++    private fun triggerSampleAsync() {
++        if (!captureInFlight.compareAndSet(false, true)) return
++        bgExecutor.execute {
++            try {
++                performSample()
++            } finally {
++                captureInFlight.set(false)
++            }
++        }
++    }
++
++    private fun performSample() {
++        if (!shouldTrack()) return
++
++        val display = displayManager.getDisplay(Display.DEFAULT_DISPLAY) ?: return
++        val displayInfo = DisplayInfo()
++        if (!display.getDisplayInfo(displayInfo)) return
++
++        val shortEdge = min(displayInfo.naturalWidth, displayInfo.naturalHeight).coerceAtLeast(1)
++        val frameScale = (OledStressMath.GRID_W.toFloat() / shortEdge).coerceIn(0.04f, 0.25f)
++
++        val captureArgs = ScreenCaptureInternal.CaptureArgs.Builder()
++            .setFrameScale(frameScale)
++            .setUseDisplayInstallationOrientation(true)
++            .setIncludeSystemOverlays(true)
++            .setSecureContentPolicy(
++                ScreenCapture.ScreenCaptureParams.SECURE_CONTENT_POLICY_THROW_EXCEPTION
++            )
++            .setProtectedContentPolicy(
++                ScreenCapture.ScreenCaptureParams.PROTECTED_CONTENT_POLICY_THROW_EXCEPTION
++            )
++            .build()
++
++        val syncListener = ScreenCaptureInternal.createSyncCaptureListener()
++        try {
++            windowManager.captureDisplay(Display.DEFAULT_DISPLAY, captureArgs, syncListener)
++        } catch (t: Throwable) {
++            Log.d(TAG, "captureDisplay failed", t)
++            return
++        }
++
++        val shb = syncListener.buffer
++        if (shb == null) {
++            // SurfaceFlinger returns null/error when FLAG_SECURE or protected content is active.
++            skippedSecureCount++
++            return
++        }
++
++        val hwBuffer = shb.hardwareBuffer
++        if (hwBuffer == null || shb.containsSecureLayers()) {
++            skippedSecureCount++
++            hwBuffer?.close()
++            return
++        }
++
++        var hwBitmap: Bitmap? = null
++        var swBitmap: Bitmap? = null
++        try {
++            hwBitmap = shb.asBitmap() ?: return
++            swBitmap = hwBitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return
++            val w = swBitmap.width
++            val h = swBitmap.height
++            if (w <= 0 || h <= 0) return
++
++            val pixels = IntArray(w * h)
++            swBitmap.getPixels(pixels, 0, w, 0, 0, w, h)
++
++            val brightness = resolveDisplayBrightness(display)
++            val totalSamples = store.recordSample(
++                argbPixels = pixels,
++                srcW = w,
++                srcH = h,
++                brightnessNorm = brightness,
++                deltaSec = SAMPLE_INTERVAL_MS / 1000f,
++            )
++            lastSampleElapsedMs = SystemClock.elapsedRealtime()
++
++            if (totalSamples == 1L || totalSamples % TELEMETRY_EVERY_N_SAMPLES == 0L) {
++                mainHandler.post { onTelemetryUpdated?.invoke() }
++            }
++        } catch (t: Throwable) {
++            Log.w(TAG, "Failed processing low-res sample", t)
++        } finally {
++            swBitmap?.recycle()
++            hwBitmap?.recycle()
++            hwBuffer.close()
++        }
++    }
++
++    private fun resolveDisplayBrightness(display: Display): Float {
++        val infoBrightness = display.brightnessInfo?.brightness
++        if (infoBrightness != null && infoBrightness.isFinite() && infoBrightness > 0f) {
++            return infoBrightness.coerceIn(0.05f, 1.0f)
++        }
++        val sys = Settings.System.getInt(
++            context.contentResolver,
++            Settings.System.SCREEN_BRIGHTNESS,
++            100,
++        )
++        return (sys / 255f).coerceIn(0.05f, 1.0f)
++    }
++
++    companion object {
++        private const val TAG = "OledStressTracker"
++        const val SAMPLE_INTERVAL_MS = 30_000L
++        private const val TELEMETRY_EVERY_N_SAMPLES = 10L
++    }
++}

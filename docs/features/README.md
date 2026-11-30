@@ -55,6 +55,7 @@
 | [20261004-plasma-asset-generator.md](20261004-plasma-asset-generator.md) | 已接入 | 无（主机工具） | Shadertoy XtGGRt 极光 → logo + `bootanimation.zip` |
 | [20261008-aurora-bootanim-z60u.md](20261008-aurora-bootanim-z60u.md) | 已接入 | `AURORA_BOOTANIMATION` | 默认开机动画换为 `AuroraAOSP-bootanim/phone-z60u`（1116×2480） |
 | [20260929-systemui-restart-fix.md](20260929-systemui-restart-fix.md) | 已接入（待刷机验证） | `AURORA_PERSONALIZATIONS` / `AURORA_ALPHADROID_PERSONALIZATIONS` | 重启 SystemUI 按钮/对话框无响应：修 restart-process 死命令 + STATUS_BAR 权限 + kill 回退 |
+| [20261129-oled-burnin-care.md](20261129-oled-burnin-care.md) | 已实现 / 编译通过（待真机验收） | `AURORA_OLED_BURNIN_CARE`（默认关） | OLED 扣放自适应防烧屏与均衡维护（低分辨率 RGB 累计应力热力图 + Doze 安全护栏 + Settings 预览） |
 | [../qs-panel-expansion-squish-animation.md](../qs-panel-expansion-squish-animation.md) | 需求已确认 | `QS_PIXEL_SHADE_ANIMATION` | QS 下拉 squish；历史文档尚未迁入本目录 |
 | [../infinityx-lunaris-auroraos-layers.md](../infinityx-lunaris-auroraos-layers.md) | 分层说明 | `AURORA_SYSTEM` / `RESTORE_LUNARIS_SYSTEMUI` / `QS_INFINITY` | 不是单功能，但是接入前必读 |
 | [../PATCH-ONLY-REINSTALL.md](../PATCH-ONLY-REINSTALL.md) | 换机指南 | apply 全链 | 纯补丁重装 |
