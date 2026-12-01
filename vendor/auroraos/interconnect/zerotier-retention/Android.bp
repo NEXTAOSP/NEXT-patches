@@ -1,0 +1,28 @@
+aidl_interface {
+    name: "org.auroraaosp.hardware.ztretention",
+    vendor_available: true,
+    local_include_dir: "aidl",
+    srcs: ["aidl/org/auroraaosp/hardware/ztretention/*.aidl"],
+    stability: "vintf",
+    frozen: true,
+    versions_with_info: [{ version: "1", imports: [] }],
+    backend: {
+        cpp: { enabled: false },
+        java: { enabled: true, sdk_version: "module_current" },
+        ndk: { enabled: true },
+        rust: { enabled: false },
+    },
+}
+
+cc_binary {
+    name: "aurora_zt_retention",
+    vendor: true,
+    init_rc: ["aurora_zt_retention.rc"],
+    vintf_fragments: ["aurora_zt_retention.xml"],
+    srcs: ["main.cpp", "store.cpp"],
+    shared_libs: [
+        "libbinder_ndk",
+        "org.auroraaosp.hardware.ztretention-V1-ndk",
+    ],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}

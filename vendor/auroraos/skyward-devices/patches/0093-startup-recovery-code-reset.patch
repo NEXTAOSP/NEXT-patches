@@ -1,0 +1,224 @@
+diff --git a/crates/skyward-ui/src/app/mod.rs b/crates/skyward-ui/src/app/mod.rs
+--- a/crates/skyward-ui/src/app/mod.rs
++++ b/crates/skyward-ui/src/app/mod.rs
+@@ -280,6 +280,7 @@
+     RecoveryLockEdit(Option<Keys>),
+     RecoveryCodeEnroll,
+     RecoveryCodeDone,
++    UseRecoveryCode,
+     Open(Screen),
+     /// Leave the decrypt page for the page it was opened from; the page
+     /// the recovery started on, for the home page without keeping it
+@@ -546,6 +547,7 @@
+     Unlock { user: u32, code: String },
+     ReadRecoveryLock,
+     IssueRecoveryCode(String),
++    UseRecoveryCode,
+     ReadRootModules,
+     InstallModuleZip { manager: ModuleManager, path: String },
+     ChangeRootModule { id: String, change: ModuleChange },
+diff --git a/crates/skyward-ui/src/app/decrypt.rs b/crates/skyward-ui/src/app/decrypt.rs
+--- a/crates/skyward-ui/src/app/decrypt.rs
++++ b/crates/skyward-ui/src/app/decrypt.rs
+@@ -67,6 +67,16 @@
+     Error(String),
+ }
+ 
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub enum RecoveryPrompt {
++    #[default]
++    Primary,
++    OfferCode,
++    Code,
++    NewCredential,
++    ConfirmCredential,
++}
++
+ impl App {
+     pub fn recovery_lock_loaded(&mut self, status: Result<Option<Keys>, String>) {
+         self.state.recovery_lock_code.clear();
+diff --git a/crates/skyward-ui/src/app/state.rs b/crates/skyward-ui/src/app/state.rs
+--- a/crates/skyward-ui/src/app/state.rs
++++ b/crates/skyward-ui/src/app/state.rs
+@@ -123,6 +123,7 @@
+     pub recovery_lock_code: String,
+     pub data: Data,
+     pub recovery_credential: bool,
++    pub recovery_prompt: RecoveryPrompt,
+     pub root_modules: Option<Result<Vec<RootModule>, String>>,
+     pub root_module: Option<String>,
+     pub module_manager: Option<ModuleManager>,
+@@ -276,6 +277,7 @@
+             recovery_lock_code: String::new(),
+             data: Data::Closed,
+             recovery_credential: false,
++            recovery_prompt: RecoveryPrompt::default(),
+             root_modules: None,
+             root_module: None,
+             module_manager: None,
+diff --git a/crates/skyward-ui/src/app/act.rs b/crates/skyward-ui/src/app/act.rs
+--- a/crates/skyward-ui/src/app/act.rs
++++ b/crates/skyward-ui/src/app/act.rs
+@@ -24,6 +24,11 @@
+                     self.open(s);
+                 }
+                 return self.arrive_at(s);
++            }
++            Action::UseRecoveryCode => {
++                if self.state.recovery_credential && self.state.recovery_prompt == RecoveryPrompt::OfferCode {
++                    return vec![Effect::UseRecoveryCode];
++                }
+             }
+             Action::RecoveryCodeEnroll => {
+                 if let RecoveryLock::Menu(Some(keys)) = self.state.recovery_lock {
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -1084,7 +1084,17 @@
+         (false, user) => texts::decrypt::enter_lock_of(l, user),
+     }};
+     let note = if s.recovery_credential && !checking {
+-        if l == Lang::Hans { "输入 Recovery 密码或 PIN" } else { "Enter the recovery password or PIN" }
++        use crate::app::RecoveryPrompt;
++        match (s.recovery_prompt, l == Lang::Hans) {
++            (RecoveryPrompt::Code, true) => "输入恢复码",
++            (RecoveryPrompt::Code, false) => "Enter the recovery code",
++            (RecoveryPrompt::NewCredential, true) => "输入新的密码或 PIN",
++            (RecoveryPrompt::NewCredential, false) => "Enter a new password or PIN",
++            (RecoveryPrompt::ConfirmCredential, true) => "再次输入新凭据",
++            (RecoveryPrompt::ConfirmCredential, false) => "Repeat the new credential",
++            (_, true) => "输入 Recovery 密码或 PIN",
++            (_, false) => "Enter the recovery password or PIN",
++        }
+     } else {
+         l.pick(if checking { texts::decrypt::CHECKING } else { texts::decrypt::TO_SEE_FILES })
+     };
+@@ -1125,7 +1135,12 @@
+     if keys != Keys::Pattern {
+         widgets::code_dots(&mut c, t, x, bottom - m.dp(92.0), s.code.chars().count());
+     }
+-    if !s.recovery_credential {
++    if s.recovery_credential && s.recovery_prompt == crate::app::RecoveryPrompt::OfferCode && !checking {
++        let y = bottom - m.dp(34.0);
++        let label = if l == Lang::Hans { "使用恢复码" } else { "Use recovery code" };
++        c.text_center(&f.heading, label, x, y, m.row_title_px, t.pal.accent);
++        out.push(Hit { rect: Rect::new(x - m.dp(100.0), y - m.dp(24.0), m.dp(200.0), m.dp(48.0)), action: Action::UseRecoveryCode });
++    } else if !s.recovery_credential {
+         let skip_cy = bottom - m.dp(34.0);
+         c.text_center(&f.heading, l.pick(texts::decrypt::NOT_NOW), x, skip_cy, m.row_title_px, t.pal.accent);
+         out.push(Hit { rect: Rect::new(x - m.dp(80.0), skip_cy - m.dp(24.0), m.dp(160.0), m.dp(48.0)), action: Action::Skip });
+diff --git a/crates/skyward/src/recovery_lock.rs b/crates/skyward/src/recovery_lock.rs
+--- a/crates/skyward/src/recovery_lock.rs
++++ b/crates/skyward/src/recovery_lock.rs
+@@ -63,6 +63,17 @@
+     #[cfg(target_os = "android")]
+     pub fn attempt_recovery_code(&mut self, code: &[u8]) -> Result<Attempt> {
+         self.check_with(code, |lock| lock.recovery.as_ref(), |lock| lock.write())
++    }
++
++    #[cfg(target_os = "android")]
++    pub fn reset_with_recovery_code(&mut self, code: &[u8], replacement: &[u8]) -> Result<Attempt> {
++        let attempt = self.attempt_recovery_code(code)?;
++        if matches!(attempt, Attempt::Unlocked) {
++            let next = Self::new(self.kind(), replacement)?;
++            next.write()?;
++            *self = next;
++        }
++        Ok(attempt)
+     }
+ 
+     /// Generate a new rescue code only after verifying the current credential.
+diff --git a/crates/skyward/src/ui.rs b/crates/skyward/src/ui.rs
+--- a/crates/skyward/src/ui.rs
++++ b/crates/skyward/src/ui.rs
+@@ -1170,7 +1170,7 @@
+ /// Ask for the recovery credential before running any normal page effects.
+ pub fn authenticate_recovery(cfg: &DeviceConfig, font: &Path, mono: &Path, lock: &mut crate::recovery_lock::Lock) -> Result<()> {
+     use crate::recovery_lock::Attempt;
+-    use skyward_crypto::recovery::Kind;
++    use skyward_ui::app::RecoveryPrompt;
+ 
+     let fonts = Fonts::load(font, 0, mono)?;
+     let mut surface = KmsSurface::open("/dev/dri/card0")?;
+@@ -1188,7 +1188,13 @@
+     app.take_settings(kept.settings(), lang);
+     app.state.recovery_credential = true;
+     app.set_screen_corners(cfg.display.corner_radius as f32);
+-    app.data_waiting(Some((0, match lock.kind() { Kind::Pin => Keys::Digits, Kind::Password => Keys::Letters })));
++    let primary_keys = recovery_keys(lock);
++    if lock.has_recovery_code() {
++        app.state.recovery_prompt = RecoveryPrompt::OfferCode;
++    }
++    app.data_waiting(Some((0, primary_keys)));
++    let mut recovery_code: Option<String> = None;
++    let mut replacement: Option<String> = None;
+     loop {
+         let now = monotonic_ms();
+         if app.take_dirty() {
+@@ -1202,8 +1208,57 @@
+             // Only touchscreen credential entry is offered on this screen.
+             let Event::Touch(touch, at) = event else { continue };
+             for effect in app.touch(touch, &fonts, at) {
++                if effect == Effect::UseRecoveryCode {
++                    app.state.recovery_prompt = RecoveryPrompt::Code;
++                    app.data_waiting(Some((0, Keys::Letters)));
++                    continue;
++                }
+                 if let Effect::Unlock { code, .. } = effect {
+-                    let why = match lock.attempt(code.as_bytes())? {
++                    let zh = app.state.lang == Lang::Hans;
++                    let result = match app.state.recovery_prompt {
++                        RecoveryPrompt::Primary | RecoveryPrompt::OfferCode => lock.attempt(code.as_bytes()),
++                        RecoveryPrompt::Code => match lock.attempt_recovery_code(code.as_bytes())? {
++                            Attempt::Unlocked => {
++                                recovery_code = Some(code);
++                                app.state.recovery_prompt = RecoveryPrompt::NewCredential;
++                                app.data_waiting(Some((0, primary_keys)));
++                                continue;
++                            }
++                            rejected => Ok(rejected),
++                        },
++                        RecoveryPrompt::NewCredential => {
++                            replacement = Some(code);
++                            app.state.recovery_prompt = RecoveryPrompt::ConfirmCredential;
++                            app.data_waiting(Some((0, primary_keys)));
++                            continue;
++                        }
++                        RecoveryPrompt::ConfirmCredential => {
++                            if replacement.take().as_deref() != Some(code.as_str()) {
++                                app.state.recovery_prompt = RecoveryPrompt::NewCredential;
++                                app.data_waiting(Some((0, primary_keys)));
++                                let message = if zh { "两次输入不同，请重试" } else { "Entries did not match. Try again." };
++                                app.report(message, monotonic_ms());
++                                continue;
++                            }
++                            let saved = recovery_code.as_ref().context("missing verified recovery code")?;
++                            match lock.reset_with_recovery_code(saved.as_bytes(), code.as_bytes()) {
++                                Ok(Attempt::Unlocked) => return Ok(()),
++                                Ok(rejected) => {
++                                    recovery_code = None;
++                                    app.state.recovery_prompt = RecoveryPrompt::Code;
++                                    app.data_waiting(Some((0, Keys::Letters)));
++                                    Ok(rejected)
++                                }
++                                Err(error) => {
++                                    app.state.recovery_prompt = RecoveryPrompt::NewCredential;
++                                    app.data_waiting(Some((0, primary_keys)));
++                                    app.report(&format!("{error:#}"), monotonic_ms());
++                                    continue;
++                                }
++                            }
++                        }
++                    };
++                    let why = match result? {
+                         Attempt::Unlocked => return Ok(()),
+                         Attempt::Wrong if app.state.lang == Lang::Hans => "Recovery 凭据错误".to_string(),
+                         Attempt::Wrong => "Incorrect recovery credential".to_string(),
+@@ -2904,6 +2959,7 @@
+                     }
+                 }
+             }
++            Effect::UseRecoveryCode => {}
+             Effect::IssueRecoveryCode(credential) => {
+                 use crate::recovery_lock::Attempt;
+                 let lock = self.recovery_lock.as_mut().context("no recovery credential is configured")?;

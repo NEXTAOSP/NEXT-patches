@@ -51,7 +51,7 @@ flowchart LR
 
 | 目标 | 建议开关 |
 |------|----------|
-| 仅测纯净 Lunaris | 全部 `=0`，或 `SKIP_APPLY=1` 编译 |
+| 仅测纯净 Lunaris | 全部 `=0` 后再 apply / 编译 |
 | Infinity QS + Lunaris 省电 | `QS_INFINITY=1`，`RESTORE_LUNARIS_SYSTEMUI=1` |
 | 完整 AuroraOS cerro | 保持 [aurora-patch-toggles.md](aurora-patch-toggles.md) 默认 `1` |
 | 只要 Avium，不要 Infinity 动画 | `AURORA_INFINITY_ANIMATIONS=0`，`QS_INFINITY=0`，`QS_SHADE_VISIBILITY=1` |

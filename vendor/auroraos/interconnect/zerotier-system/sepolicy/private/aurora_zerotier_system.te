@@ -1,0 +1,32 @@
+type aurora_zerotier_system, domain, coredomain;
+type aurora_zerotier_system_exec, file_type, exec_type, system_file_type;
+type aurora_zerotier_system_data_file, file_type, data_file_type, core_data_file_type;
+type aurora_zerotier_system_service, service_manager_type;
+
+init_daemon_domain(aurora_zerotier_system)
+binder_use(aurora_zerotier_system)
+net_domain(aurora_zerotier_system)
+
+add_service(aurora_zerotier_system, aurora_zerotier_system_service)
+allow aurora_interconnect_app aurora_zerotier_system_service:service_manager find;
+binder_call(aurora_interconnect_app, aurora_zerotier_system)
+
+allow aurora_zerotier_system self:global_capability_class_set net_admin;
+allow aurora_zerotier_system tun_device:chr_file rw_file_perms;
+allow aurora_zerotier_system self:tun_socket create;
+allowxperm aurora_zerotier_system tun_device:chr_file ioctl { TUNSETIFF };
+allow aurora_zerotier_system self:udp_socket ioctl;
+allowxperm aurora_zerotier_system self:udp_socket ioctl {
+    SIOCGIFFLAGS SIOCSIFFLAGS SIOCGIFHWADDR SIOCSIFHWADDR SIOCGIFMTU SIOCSIFMTU
+};
+allow aurora_zerotier_system aurora_zerotier_system_data_file:dir rw_dir_perms;
+allow aurora_zerotier_system aurora_zerotier_system_data_file:file create_file_perms;
+
+type aurora_zerotier_routes_service, service_manager_type;
+add_service(system_server, aurora_zerotier_routes_service)
+allow aurora_zerotier_system aurora_zerotier_routes_service:service_manager find;
+binder_call(aurora_zerotier_system, system_server)
+
+system_internal_prop(aurora_zerotier_enabled_prop)
+get_prop(system_server, aurora_zerotier_enabled_prop)
+get_prop(aurora_interconnect_app, aurora_zerotier_enabled_prop)

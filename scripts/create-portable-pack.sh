@@ -35,7 +35,7 @@ source-lunaris/   （可选）Lunaris 参考树，非主线
 5. 可选: 设置 INFINITYX_SRC 指向 InfinityX 源码（QS 同步用）
 6. 放入 AGC APK: devices/nubia/cerro/prebuilts/apps/AGC/
 7. bash scripts/apply-all.sh
-8. bash scripts/build-cerro.sh va
+8. bash scripts/build-cerro.sh
 
 === 外部依赖（不在本仓库）===
 ~/uwuaosp/                    uwuAOSP fork（clone-uwuaosp.sh）

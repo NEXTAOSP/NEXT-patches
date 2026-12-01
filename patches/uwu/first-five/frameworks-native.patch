@@ -1,0 +1,124 @@
+diff --git a/libs/renderengine/skia/SkiaRenderEngine.cpp b/libs/renderengine/skia/SkiaRenderEngine.cpp
+index c4b5c1f..32a9de1 100644
+--- a/libs/renderengine/skia/SkiaRenderEngine.cpp
++++ b/libs/renderengine/skia/SkiaRenderEngine.cpp
+@@ -1045,7 +1045,10 @@ void SkiaRenderEngine::drawLayersInternal(
+             // even if the blurred image does not cover the screen (for example, during
+             // a rotation animation, or if blur regions are used), the entire screen is
+             // initialized.
+-            if (layer.blurRegions.size() || FlagManager::getInstance().restore_blur_step()) {
++            if (layer.blurRegions.size() ||
++                (layer.postProcessEffect &&
++                 layer.postProcessTarget == LayerSettings::SampleTarget::Behind) ||
++                FlagManager::getInstance().restore_blur_step()) {
+                 SkPaint paint;
+                 paint.setBlendMode(SkBlendMode::kSrc);
+                 if (CC_UNLIKELY(mCapture->isCaptureRunning())) {
+@@ -1127,7 +1130,9 @@ void SkiaRenderEngine::drawLayersInternal(
+                             requiresCrossFadeWithBlurInput = true;
+                         }
+                     }
+-                    if (requiresCrossFadeWithBlurInput) {
++                    if (requiresCrossFadeWithBlurInput ||
++                        (layer.postProcessEffect &&
++                         layer.postProcessTarget == LayerSettings::SampleTarget::Behind)) {
+                         // If we require cross fading with the blur input, we need to make sure we
+                         // make a copy of the surface to the image since we will be writing to the
+                         // surface while sampling the blurInput.
+diff --git a/services/surfaceflinger/FrontEnd/LayerSnapshot.cpp b/services/surfaceflinger/FrontEnd/LayerSnapshot.cpp
+index 8fceaa0..025f07b 100644
+--- a/services/surfaceflinger/FrontEnd/LayerSnapshot.cpp
++++ b/services/surfaceflinger/FrontEnd/LayerSnapshot.cpp
+@@ -570,17 +570,6 @@ void LayerSnapshot::merge(const RequestedLayerState& requested, bool forceUpdate
+         color.rgb = requested.getColor().rgb;
+     }
+ 
+-    if (forceUpdate ||
+-        requested.what &
+-                (layer_state_t::eBufferChanged | layer_state_t::eDataspaceChanged |
+-                 layer_state_t::eApiChanged | layer_state_t::eShadowRadiusChanged |
+-                 layer_state_t::eBlurRegionsChanged | layer_state_t::eStretchChanged |
+-                 layer_state_t::eEdgeExtensionChanged | layer_state_t::eBorderSettingsChanged)) {
+-        forceClientComposition = shadowSettings.length > 0 || stretchEffect.hasEffect() ||
+-                edgeExtensionEffect.hasEffect() || borderSettings.strokeWidth > 0 ||
+-                !boxShadowSettings.boxShadows.empty() || hasSmpte2094_50;
+-    }
+-
+     if (forceUpdate ||
+         requested.what &
+                 (layer_state_t::eColorChanged | layer_state_t::eShadowRadiusChanged |
+@@ -618,9 +607,6 @@ void LayerSnapshot::merge(const RequestedLayerState& requested, bool forceUpdate
+         postProcessTarget = requested.postProcessTarget;
+         if (shaderRegistry && postProcessShader) {
+             postProcessEffect = shaderRegistry->getShader(postProcessShader);
+-            if (postProcessEffect) {
+-                forceClientComposition = true;
+-            }
+         } else {
+             postProcessEffect = nullptr;
+         }
+@@ -628,9 +614,10 @@ void LayerSnapshot::merge(const RequestedLayerState& requested, bool forceUpdate
+                 postProcessEffect && postProcessTarget == layer_state_t::SampleTarget::Behind;
+     }
+ 
+-    if (renderCommandBuffer != nullptr) {
+-        forceClientComposition = true;
+-    }
++    forceClientComposition = shadowSettings.length > 0 || stretchEffect.hasEffect() ||
++            edgeExtensionEffect.hasEffect() || borderSettings.strokeWidth > 0 ||
++            !boxShadowSettings.boxShadows.empty() || hasSmpte2094_50 ||
++            postProcessEffect != nullptr || renderCommandBuffer != nullptr;
+ }
+ 
+ char LayerSnapshot::classifyCompositionForDebug(
+diff --git a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
+index 35d258f..1f9aa0d 100644
+--- a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
++++ b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
+@@ -884,11 +884,14 @@ void LayerSnapshotBuilder::updateSnapshot(LayerSnapshot& snapshot, const Args& a
+     if (forceUpdate || snapshot.clientChanges & layer_state_t::ePostProcessChanged) {
+         snapshot.postProcessShader = requested.postProcessShader;
+         snapshot.postProcessUniforms = requested.postProcessUniforms;
++        snapshot.postProcessTarget = requested.postProcessTarget;
+         if (args.shaderRegistry && snapshot.postProcessShader) {
+             snapshot.postProcessEffect = args.shaderRegistry->getShader(snapshot.postProcessShader);
+         } else {
+             snapshot.postProcessEffect = nullptr;
+         }
++        snapshot.isTextureSamplingBehind = snapshot.postProcessEffect &&
++                snapshot.postProcessTarget == layer_state_t::SampleTarget::Behind;
+     }
+ 
+     if (forceUpdate ||
+@@ -1114,7 +1117,8 @@ void LayerSnapshotBuilder::updateSnapshot(LayerSnapshot& snapshot, const Args& a
+             snapshot.stretchEffect.hasEffect() || snapshot.edgeExtensionEffect.hasEffect() ||
+             snapshot.borderSettings.strokeWidth > 0 ||
+             !snapshot.boxShadowSettings.boxShadows.empty() ||
+-            snapshot.renderCommandBuffer != nullptr || hasSmpte2094_50;
++            snapshot.renderCommandBuffer != nullptr || snapshot.postProcessEffect != nullptr ||
++            hasSmpte2094_50;
+ 
+     snapshot.contentOpaque = snapshot.isContentOpaque();
+     snapshot.isOpaque = snapshot.contentOpaque &&
+diff --git a/services/surfaceflinger/LayerFE.cpp b/services/surfaceflinger/LayerFE.cpp
+index 32c3f38..7789b5e 100644
+--- a/services/surfaceflinger/LayerFE.cpp
++++ b/services/surfaceflinger/LayerFE.cpp
+@@ -114,10 +114,13 @@ std::optional<compositionengine::LayerFE::LayerSettings> LayerFE::prepareClientC
+ 
+     layerSettings->borderSettings = mSnapshot->borderSettings;
+     layerSettings->boxShadowSettings = mSnapshot->boxShadowSettings;
+-    layerSettings->postProcessEffect = mSnapshot->postProcessEffect;
+-    layerSettings->postProcessUniforms = mSnapshot->postProcessUniforms;
+-    layerSettings->postProcessTarget =
+-            static_cast<renderengine::LayerSettings::SampleTarget>(mSnapshot->postProcessTarget);
++    if (!mSnapshot->isTextureSamplingBehind ||
++        targetSettings.blurSetting == ClientCompositionTargetSettings::BlurSetting::Enabled) {
++        layerSettings->postProcessEffect = mSnapshot->postProcessEffect;
++        layerSettings->postProcessUniforms = mSnapshot->postProcessUniforms;
++        layerSettings->postProcessTarget =
++                static_cast<renderengine::LayerSettings::SampleTarget>(mSnapshot->postProcessTarget);
++    }
+ 
+     return layerSettings;
+ }

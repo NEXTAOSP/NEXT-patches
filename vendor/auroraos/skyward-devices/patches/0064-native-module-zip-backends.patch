@@ -1,0 +1,78 @@
+diff --git a/crates/skyward/src/maintenance.rs b/crates/skyward/src/maintenance.rs
+--- a/crates/skyward/src/maintenance.rs
++++ b/crates/skyward/src/maintenance.rs
+@@ -131,6 +131,8 @@
+ #[derive(clap::Subcommand)]
+ pub enum ModuleAction {
+     List,
++    /// Install a module ZIP through the selected installed manager.
++    Install { #[arg(value_enum)] manager: RootManager, zip: PathBuf },
+     /// Show the installed module metadata and its current boot flags.
+     Info { id: String },
+     Enable { id: String },
+@@ -142,8 +144,12 @@
+ pub fn modules(action: ModuleAction) -> Result<()> {
+     let root = Path::new("/data/adb/modules");
+     ensure!(skyward_block::mount::is_mount_point(Path::new("/data"))?, "open /data first");
++    if let ModuleAction::Install { manager, zip } = action {
++        return install_module(manager, &zip);
++    }
+     ensure!(root.symlink_metadata()?.is_dir(), "module directory is unavailable");
+     let (id, flag, set) = match action {
++        ModuleAction::Install { .. } => unreachable!("install handled before opening module directory"),
+         ModuleAction::Info { id } => return module_info(root, &id),
+         ModuleAction::List => {
+             let mut installed = Vec::new();
+@@ -257,3 +263,52 @@
+     }
+     Ok(properties)
+ }
++
++
++#[derive(Clone, Copy, Debug, clap::ValueEnum)]
++pub enum RootManager {
++    Magisk,
++    KernelSu,
++    APatch,
++}
++
++impl RootManager {
++    fn program(self) -> &'static str {
++        match self {
++            Self::Magisk => "/data/adb/magisk/magisk",
++            Self::KernelSu => "/data/adb/ksud",
++            Self::APatch => "/data/adb/apd",
++        }
++    }
++
++    fn arguments(self) -> &'static [&'static str] {
++        match self {
++            Self::Magisk => &["--install-module"],
++            Self::KernelSu | Self::APatch => &["module", "install"],
++        }
++    }
++}
++
++fn install_module(manager: RootManager, archive: &Path) -> Result<()> {
++    let archive = archive.canonicalize().context("resolve module ZIP")?;
++    ensure!(archive.is_file(), "select a module ZIP file");
++    let mut zip = zip::ZipArchive::new(File::open(&archive)?).context("open module ZIP")?;
++    let prop = zip.by_name("module.prop").context("ZIP does not contain a root-level module.prop")?;
++    ensure!(prop.is_file() && prop.size() <= 65536, "invalid module.prop in ZIP");
++    let mut properties = String::new();
++    prop.take(65537).read_to_string(&mut properties)?;
++    ensure!(properties.len() <= 65536, "module metadata exceeds 64 KiB");
++    let mut ids = properties.lines().filter_map(|line| line.split_once('=')).filter(|(key, _)| key.trim() == "id");
++    let (_, id) = ids.next().context("module.prop has no ID")?;
++    ensure!(valid_name(id.trim()) && ids.next().is_none(), "invalid or duplicate module ID");
++
++    let program = manager.program();
++    ensure!(Path::new(program).is_file(), "{manager:?} installer is unavailable ({program})");
++    let status = std::process::Command::new(program)
++        .args(manager.arguments())
++        .arg(&archive)
++        .status()
++        .with_context(|| format!("start {manager:?} module installer"))?;
++    ensure!(status.success(), "{manager:?} module installer exited with {status}");
++    Ok(())
++}

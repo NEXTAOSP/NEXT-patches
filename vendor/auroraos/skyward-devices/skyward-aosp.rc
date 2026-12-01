@@ -1,0 +1,6 @@
+# Keep Skyward's writable state on tmpfs so the recovery domain can write
+# it under AOSP's enforcing policy. Install scripts may clear /tmp.
+on init
+    mkdir /skyward/persist 0755 root root
+    mkdir /skyward/run 0755 root root
+    mount tmpfs tmpfs /skyward/run mode=0755,uid=0,gid=0

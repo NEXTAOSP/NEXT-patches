@@ -1,0 +1,338 @@
+diff --git a/crates/skyward-ui/src/zt.rs b/crates/skyward-ui/src/zt.rs
+--- a/crates/skyward-ui/src/zt.rs
++++ b/crates/skyward-ui/src/zt.rs
+@@ -3,6 +3,8 @@
+ 
+ use serde::Deserialize;
+ use std::fs;
++use std::io::Write;
++use std::os::unix::fs::OpenOptionsExt;
+ use std::path::Path;
+ use std::process::{Child, Command};
+ use std::sync::atomic::{AtomicU64, Ordering};
+@@ -11,6 +13,8 @@
+ pub const BINARY: &str = "/system/bin/aurora_zt";
+ pub const STATUS: &str = "/skyward/run/zerotier.status";
+ pub const STATE_DIR: &str = "/skyward/run/zerotier";
++const SHARE_PREFIX: &str = "AURORAZT1:";
++const IDENTITY_LEN: usize = 270;
+ 
+ #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+ pub struct Status {
+@@ -26,6 +30,12 @@
+     pub error: String,
+ }
+ 
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct JoinSpec {
++    pub network: String,
++    pub identity: Option<String>,
++}
++
+ /// Sixteen hex digits, as ZeroTier network IDs are written.
+ pub fn parse_network(text: &str) -> Option<String> {
+     let text = text.trim();
+@@ -35,6 +45,82 @@
+     Some(text.to_ascii_lowercase())
+ }
+ 
++fn identity_ok(text: &str) -> bool {
++    let b = text.as_bytes();
++    b.len() == IDENTITY_LEN
++        && b[10] == b':'
++        && b[11] == b'0'
++        && b[12] == b':'
++        && b[141] == b':'
++        && b.iter().enumerate().all(|(i, c)| {
++            matches!(i, 10 | 12 | 141) || c.is_ascii_hexdigit()
++        })
++}
++
++fn crc32(data: &[u8]) -> u32 {
++    let mut crc = 0xffff_ffffu32;
++    for &byte in data {
++        crc ^= byte as u32;
++        for _ in 0..8 {
++            crc = if crc & 1 != 0 {
++                (crc >> 1) ^ 0xedb8_8320
++            } else {
++                crc >> 1
++            };
++        }
++    }
++    !crc
++}
++
++/// A 16-digit network ID, or an Interconnect share string that also carries
++/// the authorized node identity.
++pub fn parse_join(text: &str) -> Result<JoinSpec, String> {
++    let text = text.trim();
++    if let Some(network) = parse_network(text) {
++        return Ok(JoinSpec { network, identity: None });
++    }
++    let upper = text.to_ascii_uppercase();
++    if !upper.starts_with(SHARE_PREFIX) {
++        return Err("need a 16-digit network ID or an Aurora ZeroTier share".into());
++    }
++    let rest = &text[SHARE_PREFIX.len()..];
++    let Some((network_raw, rest)) = rest.split_once(':') else {
++        return Err("share is truncated".into());
++    };
++    let network = parse_network(network_raw).ok_or_else(|| "share network ID is invalid".to_string())?;
++    // identity contains colons; checksum is the last colon field.
++    let Some((identity_raw, crc_raw)) = rest.rsplit_once(':') else {
++        return Err("share is truncated".into());
++    };
++    let identity = identity_raw.to_ascii_lowercase();
++    if !identity_ok(&identity) {
++        return Err("share identity is invalid".into());
++    }
++    if crc_raw.len() != 8 || !crc_raw.bytes().all(|b| b.is_ascii_hexdigit()) {
++        return Err("share checksum is invalid".into());
++    }
++    let body = format!("{network}:{identity}");
++    let got = u32::from_str_radix(&crc_raw.to_ascii_lowercase(), 16).unwrap_or(0);
++    if got != crc32(body.as_bytes()) {
++        return Err("share checksum mismatch".into());
++    }
++    Ok(JoinSpec { network, identity: Some(identity) })
++}
++
++fn write_identity(secret: &str) -> Result<(), String> {
++    fs::create_dir_all(STATE_DIR).map_err(|e| e.to_string())?;
++    let path = Path::new(STATE_DIR).join("identity.secret");
++    let mut file = fs::OpenOptions::new()
++        .write(true)
++        .create(true)
++        .truncate(true)
++        .mode(0o600)
++        .open(&path)
++        .map_err(|e| e.to_string())?;
++    file.write_all(secret.as_bytes()).map_err(|e| e.to_string())?;
++    file.sync_all().map_err(|e| e.to_string())
++}
++
+ pub fn read_status(path: &Path) -> Status {
+     let Ok(text) = fs::read_to_string(path) else {
+         return Status::default();
+@@ -54,14 +140,17 @@
+ }
+ 
+ impl Link {
+-    pub fn start(network: &str) -> Result<Arc<Self>, String> {
+-        let network = parse_network(network).ok_or_else(|| "need a 16-digit network ID".to_string())?;
++    pub fn start(text: &str) -> Result<Arc<Self>, String> {
++        let spec = parse_join(text)?;
+         if !present() {
+             return Err("this recovery was built without ZeroTier".into());
+         }
+         let _ = fs::create_dir_all(STATE_DIR);
++        if let Some(identity) = spec.identity.as_deref() {
++            write_identity(identity)?;
++        }
+         let child = Command::new(BINARY)
+-            .args(["join", &network, "--dir", STATE_DIR, "--status", STATUS])
++            .args(["join", &spec.network, "--dir", STATE_DIR, "--status", STATUS])
+             .spawn()
+             .map_err(|e| e.to_string())?;
+         Ok(Arc::new(Link {
+@@ -69,7 +158,7 @@
+             seq: AtomicU64::new(1),
+             last: Mutex::new(Status {
+                 state: "connecting".into(),
+-                network,
++                network: spec.network,
+                 ..Status::default()
+             }),
+         }))
+@@ -135,6 +224,21 @@
+     }
+ 
+     #[test]
++    fn share_string_round_trips_the_authorized_node() {
++        let identity = format!("fedcba9876:0:{}:{}", "ab".repeat(64), "cd".repeat(64));
++        let token = format!(
++            "AURORAZT1:8056c2e21c000001:{identity}:b3da4c70"
++        );
++        let spec = parse_join(&token).unwrap();
++        assert_eq!(spec.network, "8056c2e21c000001");
++        assert_eq!(spec.identity.as_deref(), Some(identity.as_str()));
++        assert!(parse_join(&token.to_ascii_lowercase()).is_ok());
++        let mut bad = token;
++        bad.replace_range(bad.len() - 1.., "1");
++        assert!(parse_join(&bad).unwrap_err().contains("checksum"));
++    }
++
++    #[test]
+     fn status_json_round_trips() {
+         let status: Status = serde_json::from_str(
+             r#"{"state":"online","node":"0123456789","network":"8056c2e21c000001","addresses":["10.147.17.1/24"],"error":""}"#,
+diff --git a/crates/skyward-ui/src/app/act.rs b/crates/skyward-ui/src/app/act.rs
+--- a/crates/skyward-ui/src/app/act.rs
++++ b/crates/skyward-ui/src/app/act.rs
+@@ -855,10 +855,11 @@
+                 {
+                     return Vec::new();
+                 }
+-                if self.screen() == Screen::ZeroTier
+-                    && (!ch.is_ascii_hexdigit() || self.state.zt_network.len() >= 16)
+-                {
+-                    return Vec::new();
++                if self.screen() == Screen::ZeroTier {
++                    let allowed = ch.is_ascii_alphanumeric() || ch == ':';
++                    if !allowed || self.state.zt_network.len() >= 384 {
++                        return Vec::new();
++                    }
+                 }
+                 let shifted = self.state.layer == Layer::Shifted;
+                 self.typing().push(if shifted { ch.to_ascii_uppercase() } else { ch });
+diff --git a/crates/skyward-ui/locales/de.toml b/crates/skyward-ui/locales/de.toml
+--- a/crates/skyward-ui/locales/de.toml
++++ b/crates/skyward-ui/locales/de.toml
+@@ -1460,5 +1460,5 @@
+ network = "Network ID"
+ join = "Join"
+ leave = "Leave"
+-note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity."
++note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity. You can also paste an Aurora ZeroTier share string from Interconnect."
+ missing = "This recovery was built without ZeroTier."
+diff --git a/crates/skyward-ui/locales/en.toml b/crates/skyward-ui/locales/en.toml
+--- a/crates/skyward-ui/locales/en.toml
++++ b/crates/skyward-ui/locales/en.toml
+@@ -1626,5 +1626,5 @@
+ network = "Network ID"
+ join = "Join"
+ leave = "Leave"
+-note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity."
++note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity. You can also paste an Aurora ZeroTier share string from Interconnect."
+ missing = "This recovery was built without ZeroTier."
+diff --git a/crates/skyward-ui/locales/es.toml b/crates/skyward-ui/locales/es.toml
+--- a/crates/skyward-ui/locales/es.toml
++++ b/crates/skyward-ui/locales/es.toml
+@@ -1467,5 +1467,5 @@
+ network = "Network ID"
+ join = "Join"
+ leave = "Leave"
+-note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity."
++note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity. You can also paste an Aurora ZeroTier share string from Interconnect."
+ missing = "This recovery was built without ZeroTier."
+diff --git a/crates/skyward-ui/locales/fr.toml b/crates/skyward-ui/locales/fr.toml
+--- a/crates/skyward-ui/locales/fr.toml
++++ b/crates/skyward-ui/locales/fr.toml
+@@ -1467,5 +1467,5 @@
+ network = "Network ID"
+ join = "Join"
+ leave = "Leave"
+-note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity."
++note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity. You can also paste an Aurora ZeroTier share string from Interconnect."
+ missing = "This recovery was built without ZeroTier."
+diff --git a/crates/skyward-ui/locales/id.toml b/crates/skyward-ui/locales/id.toml
+--- a/crates/skyward-ui/locales/id.toml
++++ b/crates/skyward-ui/locales/id.toml
+@@ -1453,5 +1453,5 @@
+ network = "Network ID"
+ join = "Join"
+ leave = "Leave"
+-note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity."
++note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity. You can also paste an Aurora ZeroTier share string from Interconnect."
+ missing = "This recovery was built without ZeroTier."
+diff --git a/crates/skyward-ui/locales/it.toml b/crates/skyward-ui/locales/it.toml
+--- a/crates/skyward-ui/locales/it.toml
++++ b/crates/skyward-ui/locales/it.toml
+@@ -1467,5 +1467,5 @@
+ network = "Network ID"
+ join = "Join"
+ leave = "Leave"
+-note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity."
++note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity. You can also paste an Aurora ZeroTier share string from Interconnect."
+ missing = "This recovery was built without ZeroTier."
+diff --git a/crates/skyward-ui/locales/ja.toml b/crates/skyward-ui/locales/ja.toml
+--- a/crates/skyward-ui/locales/ja.toml
++++ b/crates/skyward-ui/locales/ja.toml
+@@ -1453,5 +1453,5 @@
+ network = "Network ID"
+ join = "Join"
+ leave = "Leave"
+-note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity."
++note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity. You can also paste an Aurora ZeroTier share string from Interconnect."
+ missing = "This recovery was built without ZeroTier."
+diff --git a/crates/skyward-ui/locales/pl.toml b/crates/skyward-ui/locales/pl.toml
+--- a/crates/skyward-ui/locales/pl.toml
++++ b/crates/skyward-ui/locales/pl.toml
+@@ -1474,5 +1474,5 @@
+ network = "Network ID"
+ join = "Join"
+ leave = "Leave"
+-note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity."
++note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity. You can also paste an Aurora ZeroTier share string from Interconnect."
+ missing = "This recovery was built without ZeroTier."
+diff --git a/crates/skyward-ui/locales/pt-BR.toml b/crates/skyward-ui/locales/pt-BR.toml
+--- a/crates/skyward-ui/locales/pt-BR.toml
++++ b/crates/skyward-ui/locales/pt-BR.toml
+@@ -1467,5 +1467,5 @@
+ network = "Network ID"
+ join = "Join"
+ leave = "Leave"
+-note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity."
++note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity. You can also paste an Aurora ZeroTier share string from Interconnect."
+ missing = "This recovery was built without ZeroTier."
+diff --git a/crates/skyward-ui/locales/ru.toml b/crates/skyward-ui/locales/ru.toml
+--- a/crates/skyward-ui/locales/ru.toml
++++ b/crates/skyward-ui/locales/ru.toml
+@@ -1474,5 +1474,5 @@
+ network = "Network ID"
+ join = "Join"
+ leave = "Leave"
+-note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity."
++note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity. You can also paste an Aurora ZeroTier share string from Interconnect."
+ missing = "This recovery was built without ZeroTier."
+diff --git a/crates/skyward-ui/locales/tr.toml b/crates/skyward-ui/locales/tr.toml
+--- a/crates/skyward-ui/locales/tr.toml
++++ b/crates/skyward-ui/locales/tr.toml
+@@ -1460,5 +1460,5 @@
+ network = "Network ID"
+ join = "Join"
+ leave = "Leave"
+-note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity."
++note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity. You can also paste an Aurora ZeroTier share string from Interconnect."
+ missing = "This recovery was built without ZeroTier."
+diff --git a/crates/skyward-ui/locales/uk.toml b/crates/skyward-ui/locales/uk.toml
+--- a/crates/skyward-ui/locales/uk.toml
++++ b/crates/skyward-ui/locales/uk.toml
+@@ -1474,5 +1474,5 @@
+ network = "Network ID"
+ join = "Join"
+ leave = "Leave"
+-note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity."
++note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity. You can also paste an Aurora ZeroTier share string from Interconnect."
+ missing = "This recovery was built without ZeroTier."
+diff --git a/crates/skyward-ui/locales/vi.toml b/crates/skyward-ui/locales/vi.toml
+--- a/crates/skyward-ui/locales/vi.toml
++++ b/crates/skyward-ui/locales/vi.toml
+@@ -1460,5 +1460,5 @@
+ network = "Network ID"
+ join = "Join"
+ leave = "Leave"
+-note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity."
++note = "Same Aurora Interconnect network. Connect Wi-Fi first. If /data is unlocked, this recovery reuses the system node identity. You can also paste an Aurora ZeroTier share string from Interconnect."
+ missing = "This recovery was built without ZeroTier."
+diff --git a/crates/skyward-ui/locales/zh-Hans.toml b/crates/skyward-ui/locales/zh-Hans.toml
+--- a/crates/skyward-ui/locales/zh-Hans.toml
++++ b/crates/skyward-ui/locales/zh-Hans.toml
+@@ -1453,5 +1453,5 @@
+ network = "网络 ID"
+ join = "加入"
+ leave = "离开"
+-note = "与 Aurora 互联同一张网。请先连 WLAN。若已解锁 /data，会复用系统里的节点身份。"
++note = "与 Aurora 互联同一张网。请先连 WLAN。若已解锁 /data，会复用系统里的节点身份。也可以粘贴 Aurora 互联生成的 ZeroTier 分享串。"
+ missing = "这份 recovery 没有编进 ZeroTier。"
+diff --git a/crates/skyward-ui/locales/zh-Hant.toml b/crates/skyward-ui/locales/zh-Hant.toml
+--- a/crates/skyward-ui/locales/zh-Hant.toml
++++ b/crates/skyward-ui/locales/zh-Hant.toml
+@@ -1453,5 +1453,5 @@
+ network = "網路 ID"
+ join = "加入"
+ leave = "離開"
+-note = "與 Aurora 互聯同一張網。請先連 WLAN。若已解鎖 /data，會沿用系統節點身分。"
++note = "與 Aurora 互聯同一張網。請先連 WLAN。若已解鎖 /data，會沿用系統節點身分。也可以貼上 Aurora 互聯產生的 ZeroTier 分享字串。"
+ missing = "這份 recovery 沒有編進 ZeroTier。"

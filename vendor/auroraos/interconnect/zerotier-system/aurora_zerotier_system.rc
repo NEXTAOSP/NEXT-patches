@@ -1,0 +1,10 @@
+on post-fs-data
+    mkdir /data/misc/aurora_zerotier 0700 system system
+    restorecon_recursive /data/misc/aurora_zerotier
+
+service aurora_zerotier_system /system_ext/bin/aurora_zerotier_system
+    class late_start
+    user system
+    group system inet
+    capabilities NET_ADMIN
+    interface aidl aurora_zerotier

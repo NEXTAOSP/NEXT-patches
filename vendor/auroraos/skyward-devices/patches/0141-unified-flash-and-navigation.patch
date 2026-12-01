@@ -1,0 +1,2228 @@
+diff --git a/crates/skyward/src/maintenance.rs b/crates/skyward/src/maintenance.rs
+--- a/crates/skyward/src/maintenance.rs
++++ b/crates/skyward/src/maintenance.rs
+@@ -158,7 +158,7 @@
+     let root = Path::new("/data/adb/modules");
+     ensure!(skyward_block::mount::is_mount_point(Path::new("/data"))?, "open /data first");
+     if let ModuleAction::Install { manager, zip } = action {
+-        return install_module(manager, &zip);
++        return install_module(manager, &zip, |_| {});
+     }
+     let (id, flag, set) = match action {
+         ModuleAction::Install { .. } => unreachable!("install handled before opening module directory"),
+@@ -343,7 +343,7 @@
+     }
+ }
+ 
+-fn install_module(manager: RootManager, archive: &Path) -> Result<()> {
++pub fn install_module(manager: RootManager, archive: &Path, report: impl FnMut(String)) -> Result<()> {
+     let archive = archive.canonicalize().context("resolve module ZIP")?;
+     ensure!(archive.is_file(), "select a module ZIP file");
+     let mut zip = zip::ZipArchive::new(File::open(&archive)?).context("open module ZIP")?;
+@@ -414,7 +414,7 @@
+         .stderr(stderr)
+         .spawn()
+         .with_context(|| format!("start {manager:?} module installer"))?;
+-    let (status, output) = installer_output(&mut reader, &mut child)
++    let (status, output) = installer_output(&mut reader, &mut child, report)
+         .with_context(|| format!("collect {manager:?} module installer result"))?;
+     if !output.is_empty() {
+         println!("{output}");
+@@ -517,8 +517,18 @@
+ fn installer_output(
+     mut reader: impl Read,
+     child: &mut std::process::Child,
++    mut report: impl FnMut(String),
+ ) -> io::Result<(std::process::ExitStatus, String)> {
+     const LIMIT: usize = 4096;
++    let mut line = Vec::with_capacity(LIMIT);
++    let mut report_line = |line: &mut Vec<u8>| {
++        let text: String = String::from_utf8_lossy(line).chars().filter(|ch| !ch.is_control() || *ch == '\t').collect();
++        let text = text.strip_prefix("ui_print ").unwrap_or(&text);
++        if !text.is_empty() && text != "ui_print" {
++            report(text.to_owned());
++        }
++        line.clear();
++    };
+     let mut tail = Vec::with_capacity(LIMIT * 2);
+     let mut buffer = [0; LIMIT];
+     let mut after_exit = 16;
+@@ -527,6 +537,13 @@
+         match reader.read(&mut buffer) {
+             Ok(0) => break child.wait()?,
+             Ok(count) => {
++                for &byte in &buffer[..count] {
++                    if byte == b'\n' || byte == b'\r' {
++                        report_line(&mut line);
++                    } else if line.len() < LIMIT {
++                        line.push(byte);
++                    }
++                }
+                 tail.extend_from_slice(&buffer[..count]);
+                 if tail.len() > LIMIT {
+                     tail.drain(..tail.len() - LIMIT);
+@@ -550,6 +567,7 @@
+             Err(error) => return Err(error),
+         }
+     };
++    report_line(&mut line);
+     let text = String::from_utf8_lossy(&tail).chars()
+         .filter(|ch| !ch.is_control() || *ch == '\n' || *ch == '\t')
+         .collect::<String>().trim().to_string();
+diff --git a/crates/skyward/src/ui.rs b/crates/skyward/src/ui.rs
+--- a/crates/skyward/src/ui.rs
++++ b/crates/skyward/src/ui.rs
+@@ -1290,6 +1290,11 @@
+             }
+         }
+     }
++}
++
++enum ModuleInstallReport {
++    Log(String),
++    End(Result<(), String>),
+ }
+ 
+ /// The pages, and all the loop that runs them holds from one turn to the
+@@ -1381,7 +1386,7 @@
+     /// Copying, moving or deleting under way.
+     worker: Option<filework::Worker>,
+     extractor: Option<skyward_sys::worker::Worker<Result<(), String>>>,
+-    module_installer: Option<skyward_sys::worker::Worker<Result<(), String>>>,
++    module_installer: Option<skyward_sys::worker::Worker<ModuleInstallReport>>,
+     wallpaper_import: Option<skyward_sys::worker::Worker<Result<skyward_ui::wallpaper::Wallpaper, String>>>,
+     /// Giving the data partition's files their SELinux labels under way.
+     relabeler: Option<filework::Worker>,
+@@ -1795,11 +1800,19 @@
+         }
+         self.tick(now)?;
+         self.take_readings(now)?;
+-        if let Some(result) = self.module_installer.as_ref().and_then(|worker| worker.events().into_iter().next()) {
+-            self.module_installer = None;
+-            self.app.state.module_zip_busy = false;
+-            self.app.state.module_zip_result = Some(result);
+-            self.app.state.root_modules = Some(crate::maintenance::module_catalog().map_err(|error| format!("{error:#}")));
++        let reports = self.module_installer.as_ref().map(|worker| worker.events()).unwrap_or_default();
++        if !reports.is_empty() {
++            for report in reports {
++                match report {
++                    ModuleInstallReport::Log(line) => self.app.module_install_log(line),
++                    ModuleInstallReport::End(result) => {
++                        self.module_installer = None;
++                        self.app.state.module_zip_busy = false;
++                        self.app.state.module_zip_result = Some(result);
++                        self.app.state.root_modules = Some(crate::maintenance::module_catalog().map_err(|error| format!("{error:#}")));
++                    }
++                }
++            }
+             self.app.refresh();
+         }
+         if let Some(result) = self.extractor.as_ref().and_then(|worker| worker.events().into_iter().next()) {
+@@ -2956,7 +2969,7 @@
+                 self.app.refresh();
+             }
+             Effect::InstallModuleZip { manager, path } => {
+-                use crate::maintenance::{ModuleAction, RootManager};
++                use crate::maintenance::RootManager;
+                 use skyward_ui::app::ModuleManager;
+                 let manager = match manager {
+                     ModuleManager::Magisk => RootManager::Magisk,
+@@ -2964,8 +2977,10 @@
+                     ModuleManager::APatch => RootManager::APatch,
+                 };
+                 let result = skyward_sys::worker::Worker::start("module install", move |tell| {
+-                    let action = ModuleAction::Install { manager, zip: PathBuf::from(path) };
+-                    tell.tell(crate::maintenance::modules(action).map_err(|error| format!("{error:#}")));
++                    let result = crate::maintenance::install_module(manager, Path::new(&path), |line| {
++                        tell.tell(ModuleInstallReport::Log(line));
++                    });
++                    tell.tell(ModuleInstallReport::End(result.map_err(|error| format!("{error:#}"))));
+                 });
+                 match result {
+                     Ok(worker) => self.module_installer = Some(worker),
+diff --git a/crates/skyward-install/src/image.rs b/crates/skyward-install/src/image.rs
+--- a/crates/skyward-install/src/image.rs
++++ b/crates/skyward-install/src/image.rs
+@@ -106,7 +106,7 @@
+     /// to, the likeliest first. A recovery that brings its own kernel can
+     /// also be the boot image of a phone whose recovery lives in boot;
+     /// without one it needs boot's.
+-    fn partitions(self) -> &'static [&'static str] {
++    pub fn partitions(self) -> &'static [&'static str] {
+         match self {
+             ImageKind::Boot { kernel: true, ramdisk: Ramdisk::Recovery } => &["recovery", "boot"],
+             ImageKind::Boot { kernel: false, ramdisk: Ramdisk::Recovery } => &["recovery"],
+@@ -493,6 +493,47 @@
+     Ok(found)
+ }
+ 
++/// Append explicit destinations after type and filename suggestions.
++pub fn add_manual_targets(dir: &Path, logical: &[String], found: &mut Vec<Target>) -> Result<()> {
++    use std::collections::BTreeSet;
++    use std::os::unix::fs::FileTypeExt;
++
++    let mut physical = BTreeSet::new();
++    for entry in std::fs::read_dir(dir).with_context(|| format!("list {}", dir.display()))? {
++        let entry = entry?;
++        if entry.path().metadata().is_ok_and(|metadata| metadata.file_type().is_block_device())
++            && let Ok(name) = entry.file_name().into_string()
++        {
++            physical.insert(name);
++        }
++    }
++    let mut extra = Vec::new();
++    for name in &physical {
++        if name == SUPER {
++            continue;
++        }
++        let place = if let Some(base) = name.strip_suffix("_a") {
++            if physical.contains(&format!("{base}_b")) {
++                extra.push(Target { name: base.into(), place: Place::Slotted });
++            }
++            continue;
++        } else if name.ends_with("_b") {
++            continue;
++        } else {
++            Place::Single
++        };
++        extra.push(Target { name: name.clone(), place });
++    }
++    extra.extend(logical.iter().map(|name| Target { name: name.clone(), place: Place::Logical }));
++    extra.sort_by(|a, b| a.name.cmp(&b.name));
++    for target in extra {
++        if !found.iter().any(|entry| entry.name == target.name) {
++            found.push(target);
++        }
++    }
++    Ok(())
++}
++
+ /// Offer an exact filename match for a device-configured physical partition.
+ pub fn configured_unslotted(dir: &Path, file_name: &str, allowed: &[String]) -> Result<Option<Target>> {
+     let Some((named, extension)) = file_name.rsplit_once('.') else { return Ok(None) };
+diff --git a/crates/skyward-install/src/package.rs b/crates/skyward-install/src/package.rs
+--- a/crates/skyward-install/src/package.rs
++++ b/crates/skyward-install/src/package.rs
+@@ -83,12 +83,17 @@
+ pub fn identify<R: Read + Seek>(mut file: R) -> Result<Package> {
+     let mut head = Vec::with_capacity(ZIP_MAGIC.len());
+     (&mut file).take(ZIP_MAGIC.len() as u64).read_to_end(&mut head).context("read the package's first bytes")?;
+-    if head != ZIP_MAGIC {
+-        let len = file.seek(SeekFrom::End(0)).context("find the package's size")?;
+-        return image::open(&mut file, len).map(Package::Image);
+-    }
++    let zip_header = [ZIP_MAGIC, b"PK\x05\x06", b"PK\x07\x08"].contains(&head.as_slice());
+     file.seek(SeekFrom::Start(0)).context("rewind the package")?;
+-    let mut zip = ZipArchive::new(file).context("read the zip directory")?;
++    let mut zip = match ZipArchive::new(&mut file) {
++        Ok(zip) => zip,
++        Err(err) if zip_header => return Err(err).context("read the zip directory"),
++        Err(zip::result::ZipError::InvalidArchive(_)) => {
++            let len = file.seek(SeekFrom::End(0)).context("find the package's size")?;
++            return image::open(&mut file, len).map(Package::Image);
++        }
++        Err(err) => return Err(err).context("identify the package"),
++    };
+     if zip.index_for_name(PAYLOAD).is_some() {
+         return update(&mut zip).map(Package::Update);
+     }
+@@ -323,7 +328,11 @@
+         ]);
+         assert!(identify(Cursor::new(squeezed)).is_err());
+         let other = zip_with(&[("readme.txt", b"hello", CompressionMethod::Stored)]);
+-        assert_eq!(identify(Cursor::new(other)).unwrap(), Package::Unknown);
++        assert_eq!(identify(Cursor::new(other.clone())).unwrap(), Package::Unknown);
++        let mut prefixed = b"not image data".to_vec();
++        prefixed.extend(other);
++        assert_eq!(identify(Cursor::new(prefixed)).unwrap(), Package::Unknown);
++        assert_eq!(identify(Cursor::new(zip_with(&[]))).unwrap(), Package::Unknown);
+         let text = Image { kind: image::ImageKind::Other, layout: image::Layout::whole(14) };
+         assert_eq!(identify(Cursor::new(b"just some text".to_vec())).unwrap(), Package::Image(text), "no zip, and nothing an image is known by");
+         assert_eq!(identify(Cursor::new(Vec::new())).unwrap(), Package::Image(Image { kind: image::ImageKind::Other, layout: image::Layout::whole(0) }));
+diff --git a/crates/skyward-install/src/run.rs b/crates/skyward-install/src/run.rs
+--- a/crates/skyward-install/src/run.rs
++++ b/crates/skyward-install/src/run.rs
+@@ -432,7 +432,9 @@
+ fn install<S>(ctx: &mut Context, mount: &Mount<S>, size: u64, file_name: Option<&str>) -> Result<Done> {
+     let file = File::open(fuse::PACKAGE).context("open the package")?;
+     let package = package::identify(BufReader::with_capacity(1 << 16, file))?;
+-    let _ = kmsg(&format!("install: {}", describe(&package)));
++    let description = describe(&package);
++    let _ = kmsg(&format!("install: {description}"));
++    ctx.send(Event::Print(description));
+     match package {
+         Package::Update(update) => update_system(ctx, mount, &update),
+         // The system asks for packages that install themselves, as Android's
+@@ -442,6 +444,8 @@
+             ImageKind::Other => Refusal::Unknown,
+             _ => Refusal::Image,
+         }))),
++        Package::Image(_) if file_name.is_some_and(|name| Path::new(name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))) =>
++            Ok(Done::Decided(Outcome::Refused(Refusal::Unknown))),
+         Package::Image(image) => flash_image(ctx, &image, file_name),
+         Package::Script => run_script(ctx, size),
+         Package::System(contents) => install_system(ctx, &contents),
+@@ -683,6 +687,7 @@
+ 
+ /// A line update_engine wrote that matters here.
+ enum Line {
++    Output(String),
+     Status(Status),
+     Log(Log),
+ }
+@@ -731,6 +736,7 @@
+             if let Some(l) = ota::log(line) {
+                 let _ = tx.send(Line::Log(l));
+             }
++            let _ = tx.send(Line::Output(line.chars().take(2048).collect()));
+             writeln!(log, "{line}")
+         })
+     });
+@@ -742,6 +748,7 @@
+     let (mut partitions, mut verifying, mut finishing, mut error) = (0, None, false, None);
+     loop {
+         match rx.recv_timeout(PROGRESS_EVERY) {
++            Ok(Line::Output(line)) => ctx.send(Event::Print(line)),
+             Ok(Line::Status(Status::Step(step))) => finishing = step == 2,
+             Ok(Line::Status(Status::Error(code))) => error = Some(code),
+             Ok(Line::Log(Log::Partition(_))) => partitions += 1,
+@@ -814,6 +821,11 @@
+     {
+         all.insert(0, target);
+     }
++    if image.kind != ImageKind::Other || file_name.is_some_and(|name| {
++        Path::new(name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("img"))
++    }) {
++        image::add_manual_targets(dir, &logical, &mut all)?;
++    }
+     let state = skyward_vab::snapshot_state()?;
+     let partitions: Vec<Target> = all.iter().filter(|t| state == SnapshotState::None || t.place == Place::Slotted).cloned().collect();
+     if partitions.is_empty() {
+@@ -832,6 +844,7 @@
+         Ok(other) => bail!("an image waiting for its partition was told {other:?}"),
+     };
+     let target = partitions.iter().find(|t| t.name == partition).with_context(|| format!("{partition} is not among {partitions:?}"))?;
++    ctx.send(Event::Print(format!("Flash {partition} {slots:?} ({} bytes)", layout.size)));
+     let mut file = BufReader::with_capacity(1 << 20, File::open(fuse::PACKAGE).context("open the package")?);
+     match target.place {
+         Place::Slotted => {
+@@ -845,7 +858,7 @@
+         Place::Single => {
+             ensure!(slots.is_empty(), "{partition} is in no slot, and was sent to {slots:?}");
+             let device = dir.join(&partition);
+-            if image.kind == ImageKind::Super {
++            if partition == "super" {
+                 image::check_super(&mut image::Expanded::new(&mut file, layout), skyward_block::size_bytes(&device)?)?;
+                 detach_once(ctx)?;
+                 write_image(ctx, &mut file, layout, &[device], false)?;
+@@ -857,6 +870,7 @@
+             ensure!(slots == [slot], "{partition} is a logical partition of slot {slot:?}, and was sent to {slots:?}");
+             skyward_vab::can_remake(slot, &partition, layout.size)?;
+             detach_once(ctx)?;
++            ctx.send(Event::Print(format!("Resize logical partition {partition}")));
+             ctx.send(Event::Progress(Stage::Resizing));
+             let remade = skyward_vab::remake(slot, &partition, layout.size)?;
+             let written = write_image(ctx, &mut file, layout, std::slice::from_ref(&remade.device), false);
+@@ -871,13 +885,18 @@
+ /// Write the image `file` holds to `devices` as `layout` lays it out and
+ /// read it back, telling the screen how far it is.
+ fn write_image<R: Read + io::Seek>(ctx: &Context, file: &mut R, layout: &Layout, devices: &[PathBuf], footer: bool) -> Result<()> {
++    for device in devices {
++        ctx.send(Event::Print(format!("Write and verify {}", device.display())));
++    }
+     let mut told: Option<Instant> = None;
+     image::write(file, layout, devices, footer, &mut |done, total| {
+         if done == total || told.is_none_or(|t| t.elapsed() >= PROGRESS_EVERY) {
+             ctx.send(Event::Progress(Stage::Flashing { done, total }));
+             told = Some(Instant::now());
+         }
+-    })
++    })?;
++    ctx.send(Event::Print("Image verification finished".into()));
++    Ok(())
+ }
+ 
+ /// Write the image to partitions the phone has in each slot. One of them
+@@ -956,6 +975,15 @@
+     let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
+     extract_script()?;
+     shell_at_sbin()?;
++    // Some legacy packages invoke the absolute TWRP applet path.
++    let getevent = Path::new("/system/bin/getevent");
++    if getevent.exists() {
++        match symlink(getevent, "/sbin/getevent") {
++            Ok(()) => {}
++            Err(err) if err.kind() == ErrorKind::AlreadyExists => {}
++            Err(err) => return Err(err).context("make /sbin/getevent available to the installer"),
++        }
++    }
+     let kept = hold(ctx, slot)?;
+     installed_boot_set()?;
+     detach_once(ctx)?;
+@@ -1128,11 +1156,15 @@
+                 writeln!(log, "[asked for the cache partition to be erased after]").context("write the log")?;
+                 wipe_cache = true;
+             }
+-            Ok(Said::Request(Request::Log(text))) => writeln!(log, "{text}").context("write the log")?,
+             Ok(Said::Request(Request::Other(what))) => writeln!(log, "[asked for {what}]").context("write the log")?,
++            Ok(Said::Unknown(line)) => writeln!(log, "[unknown request] {line}").context("write the log")?,
++            Ok(Said::Output(line)) | Ok(Said::Request(Request::Log(line))) => {
++                writeln!(log, "{line}").context("write the log")?;
++                if !line.is_empty() {
++                    ctx.send(Event::Print(line.chars().take(2048).collect()));
++                }
++            }
+             Ok(Said::Request(moving)) => bar.hear(&moving, started.elapsed()),
+-            Ok(Said::Unknown(line)) => writeln!(log, "[unknown request] {line}").context("write the log")?,
+-            Ok(Said::Output(line)) => writeln!(log, "{line}").context("write the log")?,
+             Err(RecvTimeoutError::Timeout) => {}
+             // Every output has closed: the script, and all it ran, are done.
+             Err(RecvTimeoutError::Disconnected) => break,
+diff --git a/crates/skyward-ui/locales/de.toml b/crates/skyward-ui/locales/de.toml
+--- a/crates/skyward-ui/locales/de.toml
++++ b/crates/skyward-ui/locales/de.toml
+@@ -743,7 +743,7 @@
+ reflashed_one = "AuroraLynx ist zurück in der recovery-Partition von Slot {slot}."
+ reflashed_two = "AuroraLynx ist zurück in den recovery-Partitionen der Slots {a} und {b}."
+ reflash_failed = "AuroraLynx konnte nicht zurück in die recovery-Partitionen geflasht werden."
+-script_output = "Ausgabe des Installationsskripts"
++script_output = "Flash-Protokoll"
+ switching_usb = "USB-Modus wird gewechselt"
+ to_sideload = "Von adb-Debugging zu sideload"
+ to_rescue = "Von adb-Debugging zum Rettungsmodus"
+@@ -1421,14 +1421,13 @@
+ remove_wallpaper = "Hintergrund entfernen"
+ 
+ [material_ui]
+-flash_ota = "OTA-Paket flashen"
++flash_ota = "Flashen"
+ install_sources = "Interner Speicher, USB oder ADB"
+ updates = "Updates"
+ backup_restore = "Sichern und wiederherstellen"
+ simple_backup = "Einfache Sicherung"
+ device_actions = "Geräteaktionen"
+ partitions = "Partitionen"
+-flash_partitions = "Partitionsabbild flashen"
+ management = "Verwaltung"
+ modules = "Module verwalten"
+ maintenance = "Wartungswerkzeuge"
+diff --git a/crates/skyward-ui/locales/en.toml b/crates/skyward-ui/locales/en.toml
+--- a/crates/skyward-ui/locales/en.toml
++++ b/crates/skyward-ui/locales/en.toml
+@@ -838,7 +838,7 @@
+ reflashed_one = "AuroraLynx went back into slot {slot}'s recovery partition."
+ reflashed_two = "AuroraLynx went back into the recovery partitions of slots {a} and {b}."
+ reflash_failed = "Couldn't flash AuroraLynx back into the recovery partitions."
+-script_output = "Install script output"
++script_output = "Flash log"
+ switching_usb = "Switching USB mode"
+ to_sideload = "From adb debugging to sideload"
+ to_rescue = "From adb debugging to rescue mode"
+@@ -1587,14 +1587,13 @@
+ remove_wallpaper = "Remove wallpaper"
+ 
+ [material_ui]
+-flash_ota = "Flash OTA package"
++flash_ota = "Flash"
+ install_sources = "Internal storage, USB or ADB"
+ updates = "Updates"
+ backup_restore = "Backup and restore"
+ simple_backup = "Simple backup"
+ device_actions = "Device actions"
+ partitions = "Partitions"
+-flash_partitions = "Flash partition image"
+ management = "Management"
+ modules = "Manage modules"
+ maintenance = "Maintenance tools"
+diff --git a/crates/skyward-ui/locales/es.toml b/crates/skyward-ui/locales/es.toml
+--- a/crates/skyward-ui/locales/es.toml
++++ b/crates/skyward-ui/locales/es.toml
+@@ -748,7 +748,7 @@
+ reflashed_one = "AuroraLynx volvió a la partición recovery de la ranura {slot}."
+ reflashed_two = "AuroraLynx volvió a las particiones recovery de las ranuras {a} y {b}."
+ reflash_failed = "No se pudo volver a flashear AuroraLynx en las particiones recovery."
+-script_output = "Salida del script de instalación"
++script_output = "Registro de flasheo"
+ switching_usb = "Cambiando el modo USB"
+ to_sideload = "De depuración adb a sideload"
+ to_rescue = "De depuración adb a modo de rescate"
+@@ -1428,14 +1428,13 @@
+ remove_wallpaper = "Quitar fondo"
+ 
+ [material_ui]
+-flash_ota = "Flashear paquete OTA"
++flash_ota = "Flashear"
+ install_sources = "Almacenamiento interno, USB o ADB"
+ updates = "Actualizaciones"
+ backup_restore = "Copia y restauración"
+ simple_backup = "Copia sencilla"
+ device_actions = "Acciones del dispositivo"
+ partitions = "Particiones"
+-flash_partitions = "Flashear imagen de partición"
+ management = "Administración"
+ modules = "Gestionar módulos"
+ maintenance = "Herramientas de mantenimiento"
+diff --git a/crates/skyward-ui/locales/fr.toml b/crates/skyward-ui/locales/fr.toml
+--- a/crates/skyward-ui/locales/fr.toml
++++ b/crates/skyward-ui/locales/fr.toml
+@@ -748,7 +748,7 @@
+ reflashed_one = "AuroraLynx a été reflashé dans la partition recovery du slot {slot}."
+ reflashed_two = "AuroraLynx a été reflashé dans les partitions recovery des slots {a} et {b}."
+ reflash_failed = "Impossible de reflasher AuroraLynx dans les partitions recovery."
+-script_output = "Sortie du script d’installation"
++script_output = "Journal du flashage"
+ switching_usb = "Changement du mode USB"
+ to_sideload = "Du débogage adb vers sideload"
+ to_rescue = "Du débogage adb vers le mode de secours"
+@@ -1428,14 +1428,13 @@
+ remove_wallpaper = "Supprimer le fond d’écran"
+ 
+ [material_ui]
+-flash_ota = "Flasher un paquet OTA"
++flash_ota = "Flasher"
+ install_sources = "Stockage interne, USB ou ADB"
+ updates = "Mises à jour"
+ backup_restore = "Sauvegarde et restauration"
+ simple_backup = "Sauvegarde simple"
+ device_actions = "Actions de l’appareil"
+ partitions = "Partitions"
+-flash_partitions = "Flasher une image de partition"
+ management = "Gestion"
+ modules = "Gérer les modules"
+ maintenance = "Outils de maintenance"
+diff --git a/crates/skyward-ui/locales/id.toml b/crates/skyward-ui/locales/id.toml
+--- a/crates/skyward-ui/locales/id.toml
++++ b/crates/skyward-ui/locales/id.toml
+@@ -738,7 +738,7 @@
+ reflashed_one = "AuroraLynx di-flash kembali ke partisi recovery slot {slot}."
+ reflashed_two = "AuroraLynx di-flash kembali ke partisi recovery slot {a} dan {b}."
+ reflash_failed = "Tidak dapat mem-flash AuroraLynx kembali ke partisi recovery."
+-script_output = "Output skrip instalasi"
++script_output = "Log flash"
+ switching_usb = "Mengalihkan mode USB"
+ to_sideload = "Dari proses debug adb ke sideload"
+ to_rescue = "Dari proses debug adb ke mode rescue"
+@@ -1414,14 +1414,13 @@
+ remove_wallpaper = "Hapus wallpaper"
+ 
+ [material_ui]
+-flash_ota = "Flash paket OTA"
++flash_ota = "Flash"
+ install_sources = "Penyimpanan internal, USB, atau ADB"
+ updates = "Pembaruan"
+ backup_restore = "Cadangan dan pemulihan"
+ simple_backup = "Cadangan sederhana"
+ device_actions = "Tindakan perangkat"
+ partitions = "Partisi"
+-flash_partitions = "Flash citra partisi"
+ management = "Pengelolaan"
+ modules = "Kelola modul"
+ maintenance = "Alat pemeliharaan"
+diff --git a/crates/skyward-ui/locales/it.toml b/crates/skyward-ui/locales/it.toml
+--- a/crates/skyward-ui/locales/it.toml
++++ b/crates/skyward-ui/locales/it.toml
+@@ -748,7 +748,7 @@
+ reflashed_one = "AuroraLynx è stato flashato di nuovo nella partizione recovery dello slot {slot}."
+ reflashed_two = "AuroraLynx è stato flashato di nuovo nelle partizioni recovery degli slot {a} e {b}."
+ reflash_failed = "Impossibile flashare di nuovo AuroraLynx nelle partizioni recovery."
+-script_output = "Output dello script di installazione"
++script_output = "Registro di installazione"
+ switching_usb = "Cambio della modalità USB"
+ to_sideload = "Da debug adb a sideload"
+ to_rescue = "Da debug adb a modalità di soccorso"
+@@ -1428,14 +1428,13 @@
+ remove_wallpaper = "Rimuovi lo sfondo"
+ 
+ [material_ui]
+-flash_ota = "Installa pacchetto OTA"
++flash_ota = "Installa"
+ install_sources = "Memoria interna, USB o ADB"
+ updates = "Aggiornamenti"
+ backup_restore = "Backup e ripristino"
+ simple_backup = "Backup semplice"
+ device_actions = "Azioni del dispositivo"
+ partitions = "Partizioni"
+-flash_partitions = "Scrivi immagine di partizione"
+ management = "Gestione"
+ modules = "Gestisci moduli"
+ maintenance = "Strumenti di manutenzione"
+diff --git a/crates/skyward-ui/locales/ja.toml b/crates/skyward-ui/locales/ja.toml
+--- a/crates/skyward-ui/locales/ja.toml
++++ b/crates/skyward-ui/locales/ja.toml
+@@ -738,7 +738,7 @@
+ reflashed_one = "AuroraLynx をスロット {slot} の recovery パーティションに再フラッシュしました。"
+ reflashed_two = "AuroraLynx をスロット {a} と {b} の recovery パーティションに再フラッシュしました。"
+ reflash_failed = "AuroraLynx を recovery パーティションに再フラッシュできませんでした。"
+-script_output = "インストールスクリプトの出力"
++script_output = "書き込みログ"
+ switching_usb = "USB モードを切り替え中"
+ to_sideload = "adb デバッグから sideload へ"
+ to_rescue = "adb デバッグからレスキューモードへ"
+@@ -1414,14 +1414,13 @@
+ remove_wallpaper = "壁紙を削除"
+ 
+ [material_ui]
+-flash_ota = "OTA パッケージを書き込む"
++flash_ota = "書き込む"
+ install_sources = "内部ストレージ、USB または ADB"
+ updates = "アップデート"
+ backup_restore = "バックアップと復元"
+ simple_backup = "簡易バックアップ"
+ device_actions = "デバイス操作"
+ partitions = "パーティション"
+-flash_partitions = "パーティションを書き込む"
+ management = "管理"
+ modules = "モジュールの管理"
+ maintenance = "メンテナンスツール"
+diff --git a/crates/skyward-ui/locales/pl.toml b/crates/skyward-ui/locales/pl.toml
+--- a/crates/skyward-ui/locales/pl.toml
++++ b/crates/skyward-ui/locales/pl.toml
+@@ -753,7 +753,7 @@
+ reflashed_one = "AuroraLynx wrócił na partycję recovery slotu {slot}."
+ reflashed_two = "AuroraLynx wrócił na partycje recovery slotów {a} i {b}."
+ reflash_failed = "Nie udało się ponownie sflashować AuroraLynx na partycje recovery."
+-script_output = "Wyjście skryptu"
++script_output = "Dziennik wgrywania"
+ switching_usb = "Przełączanie trybu USB"
+ to_sideload = "Z debugowania adb na sideload"
+ to_rescue = "Z debugowania adb na tryb ratunkowy"
+@@ -1435,14 +1435,13 @@
+ remove_wallpaper = "Usuń tapetę"
+ 
+ [material_ui]
+-flash_ota = "Wgraj pakiet OTA"
++flash_ota = "Wgraj"
+ install_sources = "Pamięć wewnętrzna, USB lub ADB"
+ updates = "Aktualizacje"
+ backup_restore = "Kopie i przywracanie"
+ simple_backup = "Prosta kopia"
+ device_actions = "Akcje urządzenia"
+ partitions = "Partycje"
+-flash_partitions = "Wgraj obraz partycji"
+ management = "Zarządzanie"
+ modules = "Zarządzaj modułami"
+ maintenance = "Narzędzia konserwacji"
+diff --git a/crates/skyward-ui/locales/pt-BR.toml b/crates/skyward-ui/locales/pt-BR.toml
+--- a/crates/skyward-ui/locales/pt-BR.toml
++++ b/crates/skyward-ui/locales/pt-BR.toml
+@@ -748,7 +748,7 @@
+ reflashed_one = "O AuroraLynx voltou para a partição recovery do slot {slot}."
+ reflashed_two = "O AuroraLynx voltou para as partições recovery dos slots {a} e {b}."
+ reflash_failed = "Não foi possível flashar o AuroraLynx de volta nas partições recovery."
+-script_output = "Saída do script de instalação"
++script_output = "Registro de gravação"
+ switching_usb = "Trocando o modo USB"
+ to_sideload = "Da depuração adb para o sideload"
+ to_rescue = "Da depuração adb para o modo de resgate"
+@@ -1428,14 +1428,13 @@
+ remove_wallpaper = "Remover papel de parede"
+ 
+ [material_ui]
+-flash_ota = "Gravar pacote OTA"
++flash_ota = "Gravar"
+ install_sources = "Armazenamento interno, USB ou ADB"
+ updates = "Atualizações"
+ backup_restore = "Backup e restauração"
+ simple_backup = "Backup simples"
+ device_actions = "Ações do dispositivo"
+ partitions = "Partições"
+-flash_partitions = "Gravar imagem de partição"
+ management = "Gerenciamento"
+ modules = "Gerenciar módulos"
+ maintenance = "Ferramentas de manutenção"
+diff --git a/crates/skyward-ui/locales/ru.toml b/crates/skyward-ui/locales/ru.toml
+--- a/crates/skyward-ui/locales/ru.toml
++++ b/crates/skyward-ui/locales/ru.toml
+@@ -753,7 +753,7 @@
+ reflashed_one = "AuroraLynx снова записан в раздел recovery слота {slot}."
+ reflashed_two = "AuroraLynx снова записан в разделы recovery слотов {a} и {b}."
+ reflash_failed = "Не удалось заново прошить AuroraLynx в разделы recovery."
+-script_output = "Вывод скрипта установки"
++script_output = "Журнал прошивки"
+ switching_usb = "Переключение режима USB"
+ to_sideload = "С отладки по adb на sideload"
+ to_rescue = "С отладки по adb на режим спасения"
+@@ -1435,14 +1435,13 @@
+ remove_wallpaper = "Удалить обои"
+ 
+ [material_ui]
+-flash_ota = "Прошить пакет OTA"
++flash_ota = "Прошить"
+ install_sources = "Внутренняя память, USB или ADB"
+ updates = "Обновления"
+ backup_restore = "Копирование и восстановление"
+ simple_backup = "Простая копия"
+ device_actions = "Действия с устройством"
+ partitions = "Разделы"
+-flash_partitions = "Прошить образ раздела"
+ management = "Управление"
+ modules = "Управление модулями"
+ maintenance = "Инструменты обслуживания"
+diff --git a/crates/skyward-ui/locales/tr.toml b/crates/skyward-ui/locales/tr.toml
+--- a/crates/skyward-ui/locales/tr.toml
++++ b/crates/skyward-ui/locales/tr.toml
+@@ -743,7 +743,7 @@
+ reflashed_one = "AuroraLynx, {slot} slotunun recovery bölümüne yeniden flashlandı."
+ reflashed_two = "AuroraLynx, {a} ve {b} slotlarının recovery bölümlerine yeniden flashlandı."
+ reflash_failed = "AuroraLynx recovery bölümlerine yeniden flashlanamadı."
+-script_output = "Yükleme betiği çıktısı"
++script_output = "Yazma günlüğü"
+ switching_usb = "USB modu değiştiriliyor"
+ to_sideload = "adb hata ayıklamasından sideload moduna"
+ to_rescue = "adb hata ayıklamasından rescue moduna"
+@@ -1421,14 +1421,13 @@
+ remove_wallpaper = "Duvar kâğıdını kaldır"
+ 
+ [material_ui]
+-flash_ota = "OTA paketi yaz"
++flash_ota = "Yaz"
+ install_sources = "Dahili depolama, USB veya ADB"
+ updates = "Güncellemeler"
+ backup_restore = "Yedekleme ve geri yükleme"
+ simple_backup = "Basit yedekleme"
+ device_actions = "Cihaz işlemleri"
+ partitions = "Bölümler"
+-flash_partitions = "Bölüm imajını yaz"
+ management = "Yönetim"
+ modules = "Modülleri yönet"
+ maintenance = "Bakım araçları"
+diff --git a/crates/skyward-ui/locales/uk.toml b/crates/skyward-ui/locales/uk.toml
+--- a/crates/skyward-ui/locales/uk.toml
++++ b/crates/skyward-ui/locales/uk.toml
+@@ -753,7 +753,7 @@
+ reflashed_one = "AuroraLynx повернуто в розділ recovery слота {slot}."
+ reflashed_two = "AuroraLynx повернуто в розділи recovery слотів {a} та {b}."
+ reflash_failed = "Не вдалося знову прошити AuroraLynx у розділи recovery."
+-script_output = "Вивід скрипта встановлення"
++script_output = "Журнал прошивання"
+ switching_usb = "Перемикання режиму USB"
+ to_sideload = "З налагодження adb на sideload"
+ to_rescue = "З налагодження adb на режим порятунку"
+@@ -1435,14 +1435,13 @@
+ remove_wallpaper = "Видалити шпалери"
+ 
+ [material_ui]
+-flash_ota = "Прошити пакет OTA"
++flash_ota = "Прошити"
+ install_sources = "Внутрішнє сховище, USB або ADB"
+ updates = "Оновлення"
+ backup_restore = "Копіювання й відновлення"
+ simple_backup = "Проста копія"
+ device_actions = "Дії з пристроєм"
+ partitions = "Розділи"
+-flash_partitions = "Прошити образ розділу"
+ management = "Управління"
+ modules = "Керування модулями"
+ maintenance = "Засоби обслуговування"
+diff --git a/crates/skyward-ui/locales/vi.toml b/crates/skyward-ui/locales/vi.toml
+--- a/crates/skyward-ui/locales/vi.toml
++++ b/crates/skyward-ui/locales/vi.toml
+@@ -743,7 +743,7 @@
+ reflashed_one = "AuroraLynx đã được ghi lại vào phân vùng recovery của khe {slot}."
+ reflashed_two = "AuroraLynx đã được ghi lại vào phân vùng recovery của khe {a} và khe {b}."
+ reflash_failed = "Không flash lại được AuroraLynx vào các phân vùng recovery."
+-script_output = "Đầu ra của tập lệnh cài"
++script_output = "Nhật ký flash"
+ switching_usb = "Đang chuyển chế độ USB"
+ to_sideload = "Từ gỡ lỗi adb sang sideload"
+ to_rescue = "Từ gỡ lỗi adb sang chế độ cứu hộ"
+@@ -1421,14 +1421,13 @@
+ remove_wallpaper = "Xóa hình nền"
+ 
+ [material_ui]
+-flash_ota = "Cài gói OTA"
++flash_ota = "Flash"
+ install_sources = "Bộ nhớ trong, USB hoặc ADB"
+ updates = "Cập nhật"
+ backup_restore = "Sao lưu và khôi phục"
+ simple_backup = "Sao lưu đơn giản"
+ device_actions = "Thao tác thiết bị"
+ partitions = "Phân vùng"
+-flash_partitions = "Ghi ảnh phân vùng"
+ management = "Quản lý"
+ modules = "Quản lý mô-đun"
+ maintenance = "Công cụ bảo trì"
+diff --git a/crates/skyward-ui/locales/zh-Hans.toml b/crates/skyward-ui/locales/zh-Hans.toml
+--- a/crates/skyward-ui/locales/zh-Hans.toml
++++ b/crates/skyward-ui/locales/zh-Hans.toml
+@@ -738,7 +738,7 @@
+ reflashed_one = "已将 AuroraLynx 重新刷入槽位 {slot} 的 recovery 分区。"
+ reflashed_two = "已将 AuroraLynx 重新刷入槽位 {a} 和 {b} 的 recovery 分区。"
+ reflash_failed = "未能将 AuroraLynx 重新刷入 recovery 分区。"
+-script_output = "安装脚本输出"
++script_output = "刷入日志"
+ switching_usb = "正在切换 USB 模式"
+ to_sideload = "从 adb 调试切换到 sideload 模式"
+ to_rescue = "从 adb 调试切换到救援模式"
+@@ -1414,14 +1414,13 @@
+ remove_wallpaper = "移除壁纸"
+ 
+ [material_ui]
+-flash_ota = "刷入 OTA 包"
++flash_ota = "刷入"
+ install_sources = "本机存储、USB 或 ADB"
+ updates = "更新"
+ backup_restore = "备份与恢复"
+ simple_backup = "简单备份"
+ device_actions = "设备操作"
+ partitions = "分区"
+-flash_partitions = "刷入分区"
+ management = "管理"
+ modules = "管理模块"
+ maintenance = "维护工具"
+diff --git a/crates/skyward-ui/locales/zh-Hant.toml b/crates/skyward-ui/locales/zh-Hant.toml
+--- a/crates/skyward-ui/locales/zh-Hant.toml
++++ b/crates/skyward-ui/locales/zh-Hant.toml
+@@ -738,7 +738,7 @@
+ reflashed_one = "已將 AuroraLynx 重新刷入槽位 {slot} 的 recovery 分割區。"
+ reflashed_two = "已將 AuroraLynx 重新刷入槽位 {a} 和 {b} 的 recovery 分割區。"
+ reflash_failed = "無法將 AuroraLynx 重新刷入 recovery 分割區。"
+-script_output = "安裝指令碼輸出"
++script_output = "刷入日誌"
+ switching_usb = "正在切換 USB 模式"
+ to_sideload = "從 adb 偵錯切換到 sideload 模式"
+ to_rescue = "從 adb 偵錯切換到救援模式"
+@@ -1414,14 +1414,13 @@
+ remove_wallpaper = "移除桌布"
+ 
+ [material_ui]
+-flash_ota = "刷入 OTA 套件"
++flash_ota = "刷入"
+ install_sources = "內部儲存空間、USB 或 ADB"
+ updates = "更新"
+ backup_restore = "備份與還原"
+ simple_backup = "簡易備份"
+ device_actions = "裝置操作"
+ partitions = "分割區"
+-flash_partitions = "刷入分割區"
+ management = "管理"
+ modules = "管理模組"
+ maintenance = "維護工具"
+diff --git a/crates/skyward-ui/src/app/act.rs b/crates/skyward-ui/src/app/act.rs
+--- a/crates/skyward-ui/src/app/act.rs
++++ b/crates/skyward-ui/src/app/act.rs
+@@ -226,7 +226,11 @@
+             },
+             Action::FlashPartition(k) => {
+                 if let Install::Choosing(choice) = &mut self.state.install {
+-                    choice.partition = k;
++                    if k >= choice.partitions.len() {
++                        return Vec::new();
++                    }
++                    choice.partition = Some(k);
++                    choice.pick = Pick::Current;
+                     self.refresh();
+                 }
+             }
+@@ -943,6 +947,7 @@
+                     if path.starts_with('/') && let Some(manager) = self.state.module_manager {
+                         self.state.module_zip_busy = true;
+                         self.state.module_zip_result = None;
++                        self.state.module_zip_output.clear();
+                         self.refresh();
+                         return vec![Effect::InstallModuleZip { manager, path }];
+                     }
+@@ -1157,7 +1162,10 @@
+             }
+             Confirm::Flash => {
+                 if let Install::Choosing(choice) = &self.state.install {
+-                    let FlashTarget { name, place } = choice.partitions[choice.partition].clone();
++                    let Some(target) = choice.partition.and_then(|index| choice.partitions.get(index)) else {
++                        return fx;
++                    };
++                    let FlashTarget { name, place } = target.clone();
+                     fx.push(Effect::Flash { partition: name.clone(), place, pick: choice.pick });
+                     self.state.install = Install::Flashing { partition: name, stage: None };
+                     self.refresh();
+diff --git a/crates/skyward-ui/src/app/draw.rs b/crates/skyward-ui/src/app/draw.rs
+--- a/crates/skyward-ui/src/app/draw.rs
++++ b/crates/skyward-ui/src/app/draw.rs
+@@ -267,6 +267,9 @@
+             let (art, x, y) = widgets::button_chip(&t);
+             self.button_chip = Some((t.dark, art, x, y));
+         }
++        if self.swipe.as_ref().is_some_and(|swipe| swipe.progress(now, self.w as f32).1) {
++            self.finish_swipe();
++        }
+         let slide = self.slid(now);
+         if self.frame.as_ref().is_some_and(|fr| fr.hero.is_none()) {
+             // What of the page is on screen, drawn if it has not been yet.
+@@ -311,43 +314,45 @@
+         if tab_progress.is_some_and(|progress| progress >= 1.0) {
+             self.finish_tab_motion();
+         }
+-        match slide {
+-            Some((at, shift, dim)) => {
+-                // The page shown is drawn on its own canvas, once for as
+-                // long as it shows the same, and slid from there with the
+-                // page left.
+-                // A page opened shows nothing of itself until its edge comes
+-                // in from the right: the page left alone shows.
+-                let back = self.turn.as_ref().expect("sliding").back;
+-                if !back && at >= self.w as i32 {
+-                    let left = &self.turn.as_ref().expect("sliding").left;
+-                    out.slide(left, left, at, shift, dim, self.corners);
+-                } else {
+-                    let still = self.frame.as_ref().is_some_and(|fr| fr.hero.is_none());
+-                    let page = match self.layer.take() {
+-                        Some((shown, c)) if still && shown == view => c,
+-                        kept => {
+-                            let mut c = kept.map(|(_, c)| c).unwrap_or_else(|| Canvas::new(out.w, out.h));
+-                            self.paint_page(&mut c, &t, Some((f, info)), &view);
+-                            c
+-                        }
+-                    };
+-                    let turn = self.turn.as_ref().expect("sliding");
+-                    let (front, behind) = if back { (&turn.left, &page) } else { (&page, &turn.left) };
+-                    out.slide(front, behind, at, shift, dim, self.corners);
+-                    self.layer = Some((view, page));
+-                }
+-            }
+-            None => {
+-                if self.tab_motion.is_some() {
+-                    let mut page = self.layer.take().map(|(_, page)| page).unwrap_or_else(|| Canvas::new(out.w, out.h));
+-                    self.paint_page(&mut page, &t, Some((f, info)), &view);
+-                    let motion = self.tab_motion.as_ref().expect("tab motion is present");
+-                    motion.paint(out, &page, now);
+-                    self.layer = Some((view, page));
+-                } else {
+-                    self.layer = None;
+-                    self.paint_page(out, &t, Some((f, info)), &view);
++        if !self.paint_swipe(out, &t, now) {
++            match slide {
++                Some((at, shift, dim)) => {
++                    // The page shown is drawn on its own canvas, once for as
++                    // long as it shows the same, and slid from there with the
++                    // page left.
++                    // A page opened shows nothing of itself until its edge comes
++                    // in from the right: the page left alone shows.
++                    let back = self.turn.as_ref().expect("sliding").back;
++                    if !back && at >= self.w as i32 {
++                        let left = &self.turn.as_ref().expect("sliding").left;
++                        out.slide(left, left, at, shift, dim, self.corners);
++                    } else {
++                        let still = self.frame.as_ref().is_some_and(|fr| fr.hero.is_none());
++                        let page = match self.layer.take() {
++                            Some((shown, c)) if still && shown == view => c,
++                            kept => {
++                                let mut c = kept.map(|(_, c)| c).unwrap_or_else(|| Canvas::new(out.w, out.h));
++                                self.paint_page(&mut c, &t, Some((f, info)), &view);
++                                c
++                            }
++                        };
++                        let turn = self.turn.as_ref().expect("sliding");
++                        let (front, behind) = if back { (&turn.left, &page) } else { (&page, &turn.left) };
++                        out.slide(front, behind, at, shift, dim, self.corners);
++                        self.layer = Some((view, page));
++                    }
++                }
++                None => {
++                    if self.tab_motion.is_some() {
++                        let mut page = self.layer.take().map(|(_, page)| page).unwrap_or_else(|| Canvas::new(out.w, out.h));
++                        self.paint_page(&mut page, &t, Some((f, info)), &view);
++                        let motion = self.tab_motion.as_ref().expect("tab motion is present");
++                        motion.paint(out, &page, now);
++                        self.layer = Some((view, page));
++                    } else {
++                        self.layer = None;
++                        self.paint_page(out, &t, Some((f, info)), &view);
++                    }
+                 }
+             }
+         }
+@@ -358,7 +363,7 @@
+             self.frame.as_mut().expect("rendered above").dock = Some(dock);
+             self.spots = None;
+         }
+-        if let Some(dock) = self.frame.as_ref().and_then(|frame| frame.dock.as_ref()).filter(|_| self.turn.is_none()) {
++        if let Some(dock) = self.frame.as_ref().and_then(|frame| frame.dock.as_ref()) {
+             out.lay(&dock.canvas, 0, (out.h - dock.canvas.h) as i32, 1.0);
+             if let Some((Group::Dock, r, radius, tint)) = view.light {
+                 out.fill_round_rect(r.x, r.y, r.w, r.h, radius, tint);
+@@ -370,14 +375,16 @@
+         if let Some((text, _)) = &self.toast {
+             widgets::toast(out, &t, f, text);
+         }
+-        match self.drag {
+-            Drag::Edge { start, from_left, armed, x, cy } => {
+-                let travel = if from_left { x - start } else { start - x };
+-                widgets::back_cue(out, &t, from_left, cy, widgets::back_cue_depth(&t, travel), armed);
+-            }
+-            _ => {
+-                if let Some((from_left, cy, s)) = self.cue {
+-                    widgets::back_cue(out, &t, from_left, cy, s.at(now).0.max(0.0), false);
++        if self.swipe.is_none() {
++            match self.drag {
++                Drag::Edge { start, from_left, armed, x, cy } => {
++                    let travel = if from_left { x - start } else { start - x };
++                    widgets::back_cue(out, &t, from_left, cy, widgets::back_cue_depth(&t, travel), armed);
++                }
++                _ => {
++                    if let Some((from_left, cy, s)) = self.cue {
++                        widgets::back_cue(out, &t, from_left, cy, s.at(now).0.max(0.0), false);
++                    }
+                 }
+             }
+         }
+@@ -564,12 +571,6 @@
+             }
+             shine(out, Group::Strip);
+         }
+-        if let Some(d) = &frame.dock
+-            && !(self.state.style == UiStyle::MaterialExpressive && tabs::TABS.contains(&screen))
+-        {
+-            out.put(&d.canvas, (out.h - d.canvas.h) as i32);
+-            shine(out, Group::Dock);
+-        }
+         let chip_opacity = if t.style == UiStyle::MaterialExpressive { 1.0 } else { bar };
+         if frame.back {
+             let (_, chip, x, y) = self.chip.as_ref().expect("a page's `<` is drawn with it");
+@@ -619,7 +620,7 @@
+         });
+         let (x, done) = spring.at(now);
+         if done {
+-            self.backdrop = self.turn.take().map(|t| t.left);
++            self.end_turn();
+             return None;
+         }
+         // Where the page in front stands, in screen widths from the left
+@@ -696,6 +697,9 @@
+         let blur = (1.0 - shown) * m.dp(MORPH_CANCEL_BLUR_DP);
+         draw_faded(out, disc, 0.0, 0.0, t.pal.search, shown, blur);
+         draw_faded(out, cross, 0.0, 0.0, t.pal.text, shown, blur);
++        if let Some(dock) = &frame.dock {
++            out.lay(&dock.canvas, 0, (out.h - dock.canvas.h) as i32, 1.0);
++        }
+         self.morph = Some(morph);
+         widgets::status_bar(out, &t, f, &self.bar(clock, info), t.pal.status);
+         if let Some((text, _)) = &self.toast {
+diff --git a/crates/skyward-ui/src/app/input.rs b/crates/skyward-ui/src/app/input.rs
+--- a/crates/skyward-ui/src/app/input.rs
++++ b/crates/skyward-ui/src/app/input.rs
+@@ -35,6 +35,7 @@
+                 self.dirty = true;
+             }
+             self.drop_button();
++            self.finish_swipe();
+             self.end_turn();
+         }
+         self.stir(now);
+@@ -173,6 +174,9 @@
+                     } else {
+                     self.drag = match at_edge {
+                         Some(from_left) if dx.abs() > slop && dx.abs() > dy.abs() => {
++                            if self.begin_swipe(from_left) {
++                                self.swipe_moved(if from_left { dx } else { -dx }, dy);
++                            }
+                             self.dirty = true;
+                             Drag::Edge { start: x0, from_left, armed: false, x, cy: y0 - m.dp(CUE_LIFT_DP) }
+                         }
+@@ -208,6 +212,7 @@
+                 }
+                 Drag::Edge { start, from_left, armed, cy, .. } => {
+                     let travel = if from_left { x - start } else { start - x };
++                    self.swipe_moved(travel, y - cy - m.dp(CUE_LIFT_DP));
+                     let ready = travel > m.dp(BACK_SWIPE_DP);
+                     // A tap of the motor as the `<` appears, as the system
+                     // gives.
+@@ -281,7 +286,15 @@
+                         _ => self.settle_fold(now),
+                     }
+                 }
+-                Drag::Edge { armed: true, .. } => fx.extend(self.back(now)),
++                Drag::Edge { armed, .. } if self.swipe.is_some() => fx.extend(self.end_swipe(now, armed)),
++                Drag::Edge { armed: true, start, from_left, x, cy } => {
++                    fx.extend(self.back(now));
++                    if !self.state.appearance.reduce_motion {
++                        let travel = if from_left { x - start } else { start - x };
++                        self.cue = Some((from_left, cy, Spring::new(now, widgets::back_cue_depth(&t, travel), 0.0, 0.15)));
++                        self.dirty = true;
++                    }
++                }
+                 Drag::Edge { start, from_left, x, cy, .. } => {
+                     // Short of going back, the cue sinks back into the edge.
+                     let travel = if from_left { x - start } else { start - x };
+@@ -394,6 +407,10 @@
+     /// goes down first waits [`CHORD_MS`] for the other, or until it is let
+     /// go, and then does what it does alone, as pressed when it went down.
+     pub fn key(&mut self, key: Key, now: u64) -> Vec<Effect> {
++        if self.script_has_keys() && matches!(key, Key::VolumeUp | Key::VolumeDown | Key::Power) {
++            self.stir(now);
++            return Vec::new();
++        }
+         // Any button stops a gliding page, and brings a sliding one to rest.
+         self.fling = None;
+         self.end_turn();
+@@ -505,6 +522,10 @@
+     /// partner in a screenshot came, the key waiting for it first does what
+     /// it does alone.
+     pub fn key_up(&mut self, key: Key, now: u64) -> Vec<Effect> {
++        if self.script_has_keys() && matches!(key, Key::VolumeUp | Key::VolumeDown | Key::Power) {
++            self.stir(now);
++            return Vec::new();
++        }
+         let mut fx = match self.chord {
+             Some((first, _)) if first == key => self.let_chord_go(now),
+             _ => Vec::new(),
+diff --git a/crates/skyward-ui/src/app/install.rs b/crates/skyward-ui/src/app/install.rs
+--- a/crates/skyward-ui/src/app/install.rs
++++ b/crates/skyward-ui/src/app/install.rs
+@@ -130,11 +130,19 @@
+     /// The partitions it can go to, the likeliest first.
+     pub partitions: Vec<FlashTarget>,
+     /// Which of them is chosen.
+-    pub partition: usize,
++    pub partition: Option<usize>,
+     pub pick: Pick,
+ }
+ 
+ impl App {
++    pub(super) fn script_has_keys(&self) -> bool {
++        self.state.module_zip_busy || matches!(self.state.install, Install::Scripting { running: true, .. })
++    }
++
++    pub fn module_install_log(&mut self, line: String) {
++        record_log(&mut self.state.module_zip_output, line);
++    }
++
+     /// The system asked for the package at `name` to be installed before
+     /// the recovery started: the installing page opens over the home page,
+     /// looking for it. `security` for a security update.
+@@ -241,20 +249,29 @@
+                 }
+             }
+             Event::Image { kind, size, partitions } => {
+-                *install = Install::Choosing(Choice { kind, size, partitions, partition: 0, pick: Pick::Current })
++                let named = self.state.package_name.as_deref().map(skyward_install::image::named);
++                let partition = partitions.first().filter(|first| match kind {
++                    ImageKind::Other => named == Some(first.name.as_str()),
++                    ImageKind::Filesystem(_) => named == Some(first.name.as_str()) || first.place == FlashPlace::Logical,
++                    ImageKind::Super => first.name == "super",
++                    _ => kind.partitions().contains(&first.name.as_str()),
++                }).map(|_| 0);
++                *install = Install::Choosing(Choice { kind, size, partitions, partition, pick: Pick::Current })
+             }
+             Event::Script => *install = Install::ConfirmingScript,
+             Event::System { name, version, sizes } => *install = Install::SystemChoosing(SystemChoice { name, version, sizes, size: 0 }),
+             Event::Running => {
+                 *install = Install::Scripting { stage: None, running: true };
+-                self.state.script_output.clear();
++                self.drop_button();
++                self.chord = None;
++                if self.display_on {
++                    self.stir(now);
++                } else {
++                    self.wake(now);
++                }
+             }
+             Event::Print(line) => {
+-                let shown = &mut self.state.script_output;
+-                if shown.len() == SCRIPT_LINES {
+-                    shown.remove(0);
+-                }
+-                shown.push(line);
++                record_log(&mut self.state.script_output, line);
+             }
+             Event::Progress(stage) => match install {
+                 Install::Checking { stage: shown, .. }
+@@ -319,6 +336,13 @@
+     }
+ }
+ 
++fn record_log(log: &mut Vec<String>, line: String) {
++    if log.len() == SCRIPT_LINES {
++        log.remove(0);
++    }
++    log.push(line.chars().take(2048).collect());
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -425,6 +449,7 @@
+         let mut partitions = slotted(&["modem"]);
+         partitions.extend([logical("odm"), logical("vendor")]);
+         let kind = ImageKind::Filesystem(skyward_install::Filesystem::Erofs);
++        app.state.package_name = Some("modem.img".into());
+         app.install(Event::Image { kind, size: 1 << 30, partitions }, 0);
+         // The partition its file is named for comes first, and the phone
+         // has it in both slots, which are there to pick.
+@@ -433,7 +458,7 @@
+         tap_at(&mut app, &f, &i, Action::FlashSlots(Pick::Both), 1000);
+         tap_at(&mut app, &f, &i, Action::FlashPartition(2), 1000);
+         assert_eq!(picks(&mut app), 0, "a logical partition is the running slot's, with nothing to pick");
+-        assert_eq!(swipe_to_flash(&mut app, &f, &i), vec![Effect::Flash { partition: "vendor".into(), place: FlashPlace::Logical, pick: Pick::Both }]);
++        assert_eq!(swipe_to_flash(&mut app, &f, &i), vec![Effect::Flash { partition: "vendor".into(), place: FlashPlace::Logical, pick: Pick::Current }]);
+         assert_eq!(Pick::Both.slots(FlashPlace::Logical, Slot::B), [Slot::B], "whatever was picked for another partition");
+         assert_eq!(Pick::Other.slots(FlashPlace::Slotted, Slot::B), [Slot::A]);
+         assert!(Pick::Current.slots(FlashPlace::Single, Slot::A).is_empty(), "super is in no slot");
+@@ -514,6 +539,11 @@
+         assert_eq!(app.touch(Touch::Up, &f, 1000), vec![Effect::Install]);
+         assert_eq!(app.state.install, Install::Scripting { stage: None, running: false });
+         app.install(Event::Running, 1000);
++        for key in [Key::VolumeUp, Key::VolumeDown, Key::Power] {
++            assert!(app.key(key, 1000).is_empty());
++            assert!(app.key_up(key, 1000).is_empty());
++        }
++        assert!(app.display_on, "the installer's power key does not blank the screen");
+         for line in ["- Flashing boot", " ", "- Done"] {
+             app.install(Event::Print(line.into()), 1000);
+         }
+diff --git a/crates/skyward-ui/src/app/manager.rs b/crates/skyward-ui/src/app/manager.rs
+--- a/crates/skyward-ui/src/app/manager.rs
++++ b/crates/skyward-ui/src/app/manager.rs
+@@ -294,9 +294,7 @@
+     pub fn set_place(&mut self, place: Place, folder: String, files: Result<Vec<FileRow>, String>, listed: i64) {
+         let parent = self.stack.iter().rev().nth(1).map(|page| page.0);
+         let file_extension = match parent {
+-            Some(Screen::PartitionFlash) => Some("img"),
+             Some(Screen::ModuleZip) => Some("zip"),
+-            Some(Screen::Install) if self.stack.first().is_some_and(|p| p.0 == Screen::Regular) => Some("zip"),
+             _ => None,
+         };
+         let files = files.map(|entries| entries.into_iter().filter(|entry| {
+@@ -426,16 +424,16 @@
+     }
+ 
+     #[test]
+-    fn advanced_partition_flashing_offers_images_without_ota_packages() {
+-        let (f, i) = (fonts(), info());
+-        let mut app = App::new(Screen::Advanced, W, H, PPD);
++    fn unified_install_picker_offers_images_and_ota_packages() {
++        let (f, i) = (fonts(), info());
++        let mut app = App::new(Screen::Regular, W, H, PPD);
+         app.data_waiting(None);
+-        tap(&mut app, &f, &i, Action::Open(Screen::PartitionFlash));
++        tap(&mut app, &f, &i, Action::Open(Screen::Install));
+         assert_eq!(tap(&mut app, &f, &i, Action::Open(Screen::Choose(Place::Storage))),
+             vec![Effect::ReadPlace(Place::Storage, String::new())]);
+         app.set_place(Place::Storage, String::new(),
+             Ok(vec![entry("odm.img", FileKind::File), entry("rom.zip", FileKind::File)]), LISTED);
+-        assert_eq!(app.state.storage.entries.as_ref().unwrap().len(), 1);
++        assert_eq!(app.state.storage.entries.as_ref().unwrap().len(), 2);
+         assert_eq!(tap(&mut app, &f, &i, Action::ChooseEntry(0)),
+             vec![Effect::InstallFile(Place::Storage, "odm.img".into())]);
+         assert_eq!(app.screen(), Screen::Installing);
+@@ -498,7 +496,7 @@
+         ];
+         app.set_place(Place::Storage, String::new(), Ok(listed), LISTED);
+         let shown: Vec<&str> = app.state.storage.entries.as_ref().expect("listed").iter().map(|e| e.name.as_str()).collect();
+-        assert_eq!(shown, ["Download", "OTA.ZIP"], "folders and zip packages; images are chosen from partition flash");
++        assert_eq!(shown, ["Download", "OTA.ZIP", "boot.img"], "folders, packages and images share the same picker");
+         assert_eq!(tap(&mut app, &f, &i, Action::ChooseEntry(0)), vec![Effect::ReadPlace(Place::Storage, "Download".into())]);
+         app.set_place(Place::Storage, "Download".into(), Ok(vec![entry("ota.zip", FileKind::File)]), LISTED);
+         assert_eq!(tap(&mut app, &f, &i, Action::ChooseEntry(0)), vec![Effect::InstallFile(Place::Storage, "Download/ota.zip".into())]);
+diff --git a/crates/skyward-ui/src/app/mod.rs b/crates/skyward-ui/src/app/mod.rs
+--- a/crates/skyward-ui/src/app/mod.rs
++++ b/crates/skyward-ui/src/app/mod.rs
+@@ -52,6 +52,7 @@
+ mod mount;
+ mod nav;
+ mod power;
++mod predictive;
+ mod prefs;
+ mod reboot;
+ mod relabel;
+@@ -129,7 +130,6 @@
+     ManualColor,
+     DisplayPreferences,
+     LocalePreferences,
+-    PartitionFlash,
+     Reboot,
+     Wipe,
+     /// Mounting and unmounting the slot's partitions.
+@@ -1205,6 +1205,7 @@
+ /// page gone back to, which comes back from the left and brightens. The
+ /// page in front has its left corners rounded as the screen's are.
+ struct Turn {
++    depth: usize,
+     /// Going back: the page in front is the page left; else the page
+     /// opened.
+     back: bool,
+@@ -1388,6 +1389,8 @@
+     cols: u32,
+     /// The canvas the last page left was drawn on, to draw the next on.
+     backdrop: Option<Canvas>,
++    unders: std::collections::BTreeMap<usize, Canvas>,
++    swipe: Option<predictive::BackSwipe>,
+     /// How round the screen's corners are, in pixels.
+     corners: f32,
+     dirty: bool,
+@@ -1467,6 +1470,8 @@
+             stale: Vec::new(),
+             cols: 0,
+             backdrop: None,
++            unders: std::collections::BTreeMap::new(),
++            swipe: None,
+             corners: 0.0,
+             dirty: true,
+             w,
+@@ -1573,6 +1578,7 @@
+                 || self.bar.moving(now)
+                 || self.morph.is_some()
+                 || self.turn.is_some()
++                || self.swipe.is_some()
+                 || self.tab_motion.is_some()
+                 || self.row_press.is_some_and(|p| p.changing(now) || p.gone(now))
+                 || self.expressive.content_live(now)
+@@ -1612,7 +1618,7 @@
+     /// it is dimming, when it goes off.
+     fn idle_due(&self) -> Option<u64> {
+         let (active, after) = (self.active?, SCREEN_OFF[self.state.screen_off]?);
+-        if !self.display_on {
++        if !self.display_on || self.script_has_keys() {
+             return None;
+         }
+         Some(if self.bright.on { active + after - dim_span(after) } else { active + after })
+@@ -1644,6 +1650,9 @@
+             self.button = Some((key, Press::Spent));
+             fx.extend(self.held_entry(i));
+         }
++        if self.script_has_keys() {
++            self.active = Some(now);
++        }
+         let active = *self.active.get_or_insert(now);
+         if let (true, Some(after)) = (self.display_on, SCREEN_OFF[self.state.screen_off]) {
+             let idle = now.saturating_sub(active);
+@@ -1682,6 +1691,7 @@
+         if self.blink_at(now).is_some_and(|(on, _)| on != self.caret_shown)
+             || self.morph.is_some()
+             || self.turn.is_some()
++            || self.swipe.is_some()
+             || self.tab_motion.is_some()
+         {
+             self.dirty = true;
+diff --git a/crates/skyward-ui/src/app/nav.rs b/crates/skyward-ui/src/app/nav.rs
+--- a/crates/skyward-ui/src/app/nav.rs
++++ b/crates/skyward-ui/src/app/nav.rs
+@@ -30,6 +30,10 @@
+             return;
+         }
+         self.end_turn();
++        if self.state.appearance.reduce_motion {
++            self.shown = None;
++            return;
++        }
+         let Some(view) = self.shown.take() else { return };
+         let mut left = self.backdrop.take().unwrap_or_else(|| Canvas::new(self.w, self.h));
+         // The `<` comes up with the finger, before its page goes, and a
+@@ -42,7 +46,7 @@
+         if let Some(fr) = self.frame.as_ref().filter(|_| self.cols < self.w) {
+             left.fill_rect(self.cols as f32, 0.0, (self.w - self.cols) as f32, self.h as f32, fr.bg);
+         }
+-        self.turn = Some(Turn { back, left, spring: None });
++        self.turn = Some(Turn { depth: self.stack.len() - 1, back, left, spring: None });
+         self.dirty = true;
+     }
+ 
+@@ -414,9 +418,15 @@
+         assert!(app.turn.is_none(), "come to rest, the page left is let go");
+         assert_ne!(app.deadline(3000), Some(0));
+         let mount = shot(&c);
+-        for y in [H / 3, H / 2, H - 200] {
++        for y in [H / 3, H / 2] {
+             check_slide(&first, &mount, &home, y, (W, 0, 256));
+             check_slide(&mid, &mount, &home, y, slid(false, 50));
++        }
++        let dock_y = H - app.theme().m.dp(92.0).round() as u32 + app.theme().m.dp(34.0).round() as u32;
++        let dock_pixel = ((dock_y * W + W / 2) * 4) as usize;
++        for shot in [&first, &mid, &mount] {
++            assert_eq!(&shot.data[dock_pixel..dock_pixel + 4], &home.data[dock_pixel..dock_pixel + 4],
++                "the foreground dock stays in place when the page opens");
+         }
+         let (front, _, _) = slid(false, 50);
+         assert!((front as f32 / W as f32 - 0.728).abs() < 0.01, "about three quarters of the way in after 50 ms: {front}");
+@@ -430,9 +440,33 @@
+         app.compose(&mut c, &f, &i, "12:00", 6000);
+         assert!(app.turn.is_none());
+         let home = shot(&c);
+-        for y in [H / 3, H / 2, H - 200] {
++        for y in [H / 3, H / 2] {
+             check_slide(&first, &mount, &home, y, (0, W / 4, ((1.0 - BEHIND_DIM) * 256.0).round() as u32));
+             check_slide(&mid, &mount, &home, y, slid(true, 60));
++        }
++    }
++
++    #[test]
++    fn expressive_edge_swipe_previews_then_cancels_or_commits() {
++        let (f, i) = (fonts(), info());
++        let mut app = App::new(Screen::Advanced, W, H, PPD);
++        app.state.style = UiStyle::MaterialExpressive;
++        let mut c = Canvas::new(W, H);
++        app.compose(&mut c, &f, &i, "12:00", 0);
++        tap_at(&mut app, &f, &i, Action::Open(Screen::Mount), 1000);
++        app.compose(&mut c, &f, &i, "12:00", 1000);
++        app.compose(&mut c, &f, &i, "12:00", 2000);
++        for (start, travel, screen) in [(2200, 80.0, Screen::Mount), (3400, 450.0, Screen::Advanced)] {
++            let y = H as f32 / 2.0;
++            app.touch(Touch::Down(10.0, y), &f, start);
++            app.touch(Touch::Move(45.0, y), &f, start + 8);
++            app.touch(Touch::Move(travel, y), &f, start + 16);
++            assert!(app.swipe.is_some(), "a preview is active during the gesture");
++            app.compose(&mut c, &f, &i, "12:00", start + 16);
++            app.touch(Touch::Up, &f, start + 24);
++            assert_eq!(app.screen(), screen);
++            app.compose(&mut c, &f, &i, "12:00", start + 1000);
++            assert!(app.swipe.is_none());
+         }
+     }
+ 
+@@ -452,7 +486,7 @@
+         let mount = shot(&c);
+         let (front, behind, keep) = slid(false, 50);
+         let at = |c: &Canvas, x: u32, y: u32| c.data[((y * W + x) * 4) as usize] as u32;
+-        let y = H - 3;
++        let y = 3;
+         assert_eq!(at(&mid, front + 5, y), (at(&home, front + 5 + behind, y) * keep) >> 8, "the corner's tip shows the page behind");
+         assert_eq!(at(&mid, front + 140, y), at(&mount, 140, y), "past the corner's curve the page in front is whole");
+         assert_eq!(at(&mid, front + 5, H / 2), at(&mount, 5, H / 2), "between the corners its edge is straight");
+diff --git a/crates/skyward-ui/src/app/power.rs b/crates/skyward-ui/src/app/power.rs
+--- a/crates/skyward-ui/src/app/power.rs
++++ b/crates/skyward-ui/src/app/power.rs
+@@ -127,7 +127,7 @@
+     /// A page sliding over another comes to rest at once.
+     pub(super) fn end_turn(&mut self) {
+         if let Some(turn) = self.turn.take() {
+-            self.backdrop = Some(turn.left);
++            self.keep_turn(turn);
+             self.dirty = true;
+         }
+     }
+diff --git a/crates/skyward-ui/src/app/predictive.rs b/crates/skyward-ui/src/app/predictive.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/skyward-ui/src/app/predictive.rs
+@@ -0,0 +1,173 @@
++//! The Material Expressive edge swipe previews the previous page.
++
++use super::*;
++use crate::canvas::BackShot;
++
++const BACK_COMMIT_MS: u64 = 300;
++
++/// A finger's swipe in from a screen edge, with the pages Android 17's
++/// predictive back has it show: the page under the finger shrinking away
++/// over the page it goes back to, cornered and darkened as the system draws
++/// them. Both pages are kept as they showed.
++pub(super) struct BackSwipe {
++    from_left: bool,
++    /// The finger's travel across the screen, and its drift along it.
++    travel: f32,
++    drift: f32,
++    /// Once the finger lifts: from what progress, when, and whether the
++    /// swipe is taken.
++    release: Option<(u64, f32, bool)>,
++    front: Canvas,
++    behind: Canvas,
++    bg: Rgba,
++    /// The corners the page leaves with.
++    radius: f32,
++}
++
++impl BackSwipe {
++    /// How far the swipe has come at `now`, from 0 at rest to 1 with the
++    /// page gone, and whether it has stopped moving.
++    pub(super) fn progress(&self, now: u64, width: f32) -> (f32, bool) {
++        let Some((at, from, taken)) = self.release else {
++            return ((self.travel / width).clamp(0.0, 1.0), false);
++        };
++        if taken {
++            let t = (now.saturating_sub(at) as f32 / BACK_COMMIT_MS as f32).clamp(0.0, 1.0);
++            (from + (1.0 - from) * motion::emphasized(t), t >= 1.0)
++        } else {
++            // Let go short of going back, it returns on a critical spring.
++            let (x, done) = motion::compose_with(now.saturating_sub(at), from, 0.0, 1500.0, 1.0);
++            (x.clamp(0.0, 1.0), done)
++        }
++    }
++}
++
++
++impl App {
++    pub(super) fn keep_turn(&mut self, turn: Turn) {
++        if turn.back || self.state.style != UiStyle::MaterialExpressive {
++            self.backdrop = Some(turn.left);
++        } else {
++            self.unders.retain(|depth, _| *depth < turn.depth && turn.depth - *depth < 3);
++            self.unders.insert(turn.depth, turn.left);
++        }
++    }
++
++    /// Begin a swipe in from a screen edge: keep the page as it showed and
++    /// the page under it, for drawing them as the finger has them. Nothing
++    /// starts without both.
++    pub(super) fn begin_swipe(&mut self, from_left: bool) -> bool {
++        if self.state.style != UiStyle::MaterialExpressive || self.state.appearance.reduce_motion || self.swipe.is_some() {
++            return false;
++        }
++        let Some(view) = self.shown else { return false };
++        let depth = self.stack.len().saturating_sub(1);
++        let Some(behind) = (depth > 0).then(|| self.unders.remove(&(depth - 1))).flatten() else { return false };
++        let t = self.theme();
++        let view = View { pressing: None, ripple: None, row: 0.0, ..view };
++        let mut front = Canvas::new(self.w, self.h);
++        self.paint_page(&mut front, &t, None, &view);
++        let radius = if self.corners > 0.0 { self.corners } else { t.m.dp(40.0) };
++        self.swipe = Some(BackSwipe { from_left, travel: 0.0, drift: 0.0, release: None, front, behind, bg: t.pal.bg, radius });
++        self.dirty = true;
++        true
++    }
++
++    /// The finger has come `travel` pixels in from the edge it started at,
++    /// and drifted `drift` along the screen.
++    pub(super) fn swipe_moved(&mut self, travel: f32, drift: f32) {
++        if let Some(swipe) = self.swipe.as_mut() {
++            swipe.travel = travel.max(0.0);
++            swipe.drift = drift;
++            self.dirty = true;
++        }
++    }
++
++    /// The finger lifted: past the threshold the swipe goes back a page,
++    /// and short of it the pages spring back as they were.
++    pub(super) fn end_swipe(&mut self, now: u64, armed: bool) -> Vec<Effect> {
++        let Some(swipe) = self.swipe.as_mut() else { return Vec::new() };
++        let progress = (swipe.travel / self.w as f32).clamp(0.0, 1.0);
++        swipe.release = Some((now, progress, false));
++        self.dirty = true;
++        if !armed {
++            return Vec::new();
++        }
++        let before = self.stack.len();
++        let fx = self.back(now);
++        self.end_turn();
++        if self.stack.len() < before {
++            if let Some(swipe) = self.swipe.as_mut() {
++                swipe.release = Some((now, progress, true));
++            }
++        }
++        fx
++    }
++
++    /// Stop a swipe still moving after the finger lifted, taking its pages
++    /// away whether it was taken or let go of.
++    pub(super) fn finish_swipe(&mut self) {
++        let Some(swipe) = self.swipe.take() else { return };
++        let top = self.stack.len().saturating_sub(1);
++        if swipe.release.is_some_and(|(_, _, taken)| taken) {
++            // Pages deeper than the one gone back to are stale now.
++            self.unders.retain(|depth, _| *depth <= top);
++        } else {
++            self.unders.insert(top.saturating_sub(1), swipe.behind);
++        }
++        self.dirty = true;
++    }
++
++    pub(super) fn paint_swipe(&self, out: &mut Canvas, t: &Theme, now: u64) -> bool {
++        let Some(swipe) = &self.swipe else { return false };
++        let Some((front, behind, scrim)) = self.swipe_shots(now, &t.m, t.dark) else { return false };
++        out.back(&swipe.front, &swipe.behind, front, behind, scrim, swipe.bg);
++        true
++    }
++
++    /// The two pages a swipe shows at `now`, as Android 17's predictive back
++    /// has them: the page under the finger scaled back over the page it goes
++    /// back to, rounded and darkened, and both taking the finger's drift.
++    pub(super) fn swipe_shots(&self, now: u64, m: &crate::theme::Metrics, dark: bool) -> Option<(BackShot, BackShot, f32)> {
++        let swipe = self.swipe.as_ref()?;
++        let (width, height) = (self.w as f32, self.h as f32);
++        let (raw, _) = swipe.progress(now, width);
++        let p = motion::back_gesture(raw);
++        let dir = if swipe.from_left { 1.0 } else { -1.0 };
++        let drift = (swipe.drift / (height / 2.0)).clamp(-1.0, 1.0);
++        let eased = 1.0 - (1.0 - drift.abs()).powi(3);
++        let ty = eased * (height / 20.0 - m.dp(8.0)) * drift.signum();
++        let mut front = BackShot {
++            scale: 1.0 - 0.15 * p,
++            dx: dir * p * ((1.0 - 0.85) * 0.5 * width - m.dp(8.0)),
++            dy: ty,
++            radius: swipe.radius,
++            alpha: 1.0,
++        };
++        let mut behind = BackShot {
++            scale: 0.95 - 0.10 * p,
++            dx: -dir * (1.0 - p) * m.dp(96.0),
++            dy: ty,
++            radius: 0.0,
++            alpha: 1.0,
++        };
++        let mut scrim = (if dark { 0.8 } else { 0.2 }) * p;
++        if let Some((at, from, true)) = swipe.release {
++            // Taken, the page swells back as it slides off and fades within
++            // the first fifth, while the page behind comes to fill the screen.
++            let t = (now.saturating_sub(at) as f32 / BACK_COMMIT_MS as f32).clamp(0.0, 1.0);
++            let c = motion::emphasized(t);
++            let p0 = motion::back_gesture(from);
++            let s0 = 1.0 - 0.15 * p0;
++            let dx0 = dir * p0 * ((1.0 - 0.85) * 0.5 * width - m.dp(8.0));
++            front.scale = s0 + (1.0 - s0) * c;
++            front.dx = dx0 + (dir * (width * 0.5 + m.dp(96.0)) - dx0) * c;
++            front.alpha = (1.0 - 5.0 * t).max(0.0);
++            let behind0 = 0.95 - 0.10 * p0;
++            behind.scale = behind0 + (1.0 - behind0) * c;
++            behind.dx = (-dir * (1.0 - p0) * m.dp(96.0)) * (1.0 - c);
++            scrim = (if dark { 0.8 } else { 0.2 }) * p0 * (1.0 - t);
++        }
++        Some((front, behind, scrim))
++    }
++}
+diff --git a/crates/skyward-ui/src/app/state.rs b/crates/skyward-ui/src/app/state.rs
+--- a/crates/skyward-ui/src/app/state.rs
++++ b/crates/skyward-ui/src/app/state.rs
+@@ -131,6 +131,7 @@
+     pub module_zip: String,
+     pub module_zip_busy: bool,
+     pub module_zip_result: Option<Result<(), String>>,
++    pub module_zip_output: Vec<String>,
+     pub extract_rows: Vec<(String, u64, bool)>,
+     pub extract_destination: String,
+     pub extract_busy: bool,
+@@ -303,6 +304,7 @@
+             module_zip: String::new(),
+             module_zip_busy: false,
+             module_zip_result: None,
++            module_zip_output: Vec::new(),
+             extract_rows: Vec::new(),
+             extract_destination: String::new(),
+             extract_busy: false,
+diff --git a/crates/skyward-ui/src/app/tabs.rs b/crates/skyward-ui/src/app/tabs.rs
+--- a/crates/skyward-ui/src/app/tabs.rs
++++ b/crates/skyward-ui/src/app/tabs.rs
+@@ -69,7 +69,7 @@
+ 
+ pub(super) fn dock(t: &Theme, f: &Fonts, lang: Lang, selected: Screen, poses: Option<[f32; 4]>) -> Dock {
+     if t.style == UiStyle::Miuix {
+-        return miuix_dock(t, f, lang, selected);
++        return miuix_dock(t, f, lang, selected, poses);
+     }
+     let m = t.m;
+     let w = m.w as f32;
+@@ -126,7 +126,7 @@
+ /// The dock the Miuix style shows, after SukiSU Ultra: a floating capsule
+ /// 64 dp tall with 4 dp inside, every destination showing its icon and
+ /// label, and a 15% accent pill sliding under the chosen one.
+-fn miuix_dock(t: &Theme, f: &Fonts, lang: Lang, selected: Screen) -> Dock {
++fn miuix_dock(t: &Theme, f: &Fonts, lang: Lang, selected: Screen, poses: Option<[f32; 4]>) -> Dock {
+     let m = t.m;
+     let w = m.w as f32;
+     let height = m.dp(64.0);
+@@ -143,12 +143,15 @@
+     c.fill_round_rect(x, y, outer, height, height / 2.0, t.pal.card);
+     let cw = (outer - inset * 2.0) / 4.0;
+     let mut hits = Vec::with_capacity(TABS.len());
++    let selected_index = TABS.iter().position(|&tab| tab == selected).unwrap_or(0);
++    let index = poses.map_or(selected_index as f32, |weights| {
++        weights.iter().enumerate().map(|(i, weight)| i as f32 * weight).sum()
++    });
++    c.fill_round_rect(x + inset + cw * index, y + inset, cw, height - inset * 2.0,
++        (height - inset * 2.0) / 2.0, t.pal.accent.with_alpha(38));
+     for (index, screen) in TABS.into_iter().enumerate() {
+         let cx = x + inset + cw * (index as f32 + 0.5);
+         let pill = Rect::new(cx - cw / 2.0, y + inset, cw, height - inset * 2.0);
+-        if screen == selected {
+-            c.fill_round_rect(pill.x, pill.y, pill.w, pill.h, pill.h / 2.0, t.pal.accent.with_alpha(38));
+-        }
+         let ink = if screen == selected { t.pal.accent } else { t.pal.subtitle.with_alpha(102) };
+         let icon = match screen {
+             Screen::Home => Icon::Dashboard,
+diff --git a/crates/skyward-ui/src/app/testing.rs b/crates/skyward-ui/src/app/testing.rs
+--- a/crates/skyward-ui/src/app/testing.rs
++++ b/crates/skyward-ui/src/app/testing.rs
+@@ -152,7 +152,6 @@
+         | Screen::Relabel
+         | Screen::Logs
+         | Screen::ExtractPartitions
+-        | Screen::PartitionFlash
+         | Screen::RootModules
+         | Screen::RootModule
+         | Screen::Slot
+diff --git a/crates/skyward-ui/src/canvas.rs b/crates/skyward-ui/src/canvas.rs
+--- a/crates/skyward-ui/src/canvas.rs
++++ b/crates/skyward-ui/src/canvas.rs
+@@ -600,6 +600,95 @@
+     /// (black laid over it, 0 to 1), and black past its right edge. Both
+     /// pages are as big as this canvas, and each of its pixels is written
+     /// once.
++    pub fn back(&mut self, front: &Canvas, behind: &Canvas, front_at: BackShot, behind_at: BackShot, scrim: f32, bg: Rgba) {
++        assert!((front.w, front.h) == (self.w, self.h) && (behind.w, behind.h) == (self.w, self.h), "the pages are one size");
++        assert!(self.whole() && front.whole() && behind.whole(), "pages go back whole");
++        let (w, h) = (self.w as i32, self.h as i32);
++        let wu = w as usize;
++        let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
++        let keep = ((1.0 - scrim.clamp(0.0, 1.0)) * 256.0).round() as u32;
++        let bg_px = u32::from_le_bytes([bg.r, bg.g, bg.b, 255]);
++        let (bs, bdx, bdy) = (behind_at.scale.max(0.02), behind_at.dx, behind_at.dy);
++        let (fs, fdx, fdy) = (front_at.scale.max(0.02), front_at.dx, front_at.dy);
++        let alpha = front_at.alpha.clamp(0.0, 1.0);
++        let a8 = (alpha * 256.0).round() as u32;
++        // Where the front reaches: nothing outside it is sampled.
++        let (fw, fh) = (w as f32 * fs, h as f32 * fs);
++        let (fcx, fcy) = (cx + fdx, cy + fdy);
++        let (fx0, fx1) = ((fcx - fw / 2.0).floor().max(0.0) as i32, (fcx + fw / 2.0).ceil().min(w as f32) as i32);
++        let (fy0, fy1) = ((fcy - fh / 2.0).floor().max(0.0) as i32, (fcy + fh / 2.0).ceil().min(h as f32) as i32);
++        let corners = [front_at.radius * fs; 4];
++        let (left, top) = (fcx - fw / 2.0, fcy - fh / 2.0);
++        // Each surface maps a screen pixel to `pixel / scale + base`: walked
++        // a pixel at a time, no division in the loop. The front's columns
++        // and rows are read between, in 256ths, once.
++        let (sb, sf) = (1.0 / bs, 1.0 / fs);
++        let behind_base_x = cx - cx / bs - bdx;
++        let behind_base_y = cy - cy / bs - bdy;
++        let front_base_x = cx - cx / fs - fdx;
++        let front_base_y = cy - cy / fs - fdy;
++        let mut cols = Vec::with_capacity(wu);
++        for x in 0..wu {
++            let fx = ((x as f32 + 0.5) * sf + front_base_x).clamp(0.0, (w - 1) as f32);
++            let x0 = fx.floor() as usize;
++            cols.push((x0, (x0 + 1).min(wu - 1), ((fx - x0 as f32) * 256.0).round() as u32));
++        }
++        let front_px = front.data.as_chunks::<4>().0;
++        let behind_px = behind.data.as_chunks::<4>().0;
++        let row = wu * 4;
++        for y in 0..h {
++            let py = y as f32 + 0.5;
++            let sy = py * sb + behind_base_y;
++            let fy = py * sf + front_base_y;
++            let rows_front = a8 > 0 && y >= fy0 && y < fy1;
++            let behind_row = sy >= 0.0 && sy < h as f32;
++            let iy = (sy as usize).min(h as usize - 1) * wu;
++            let (fy0i, fy1i, ty) = if rows_front {
++                let at = fy.clamp(0.0, (h - 1) as f32);
++                let y0 = at.floor() as usize;
++                (y0, (y0 + 1).min(h as usize - 1), ((at - y0 as f32) * 256.0).round() as u32)
++            } else {
++                (0, 0, 0)
++            };
++            let (r0, r1) = (fy0i * wu, fy1i * wu);
++            let mut sx = 0.5 * sb + behind_base_x;
++            for x in 0..wu {
++                let mut cover = 0.0;
++                if rows_front && x as i32 >= fx0 && (x as i32) < fx1 {
++                    cover = back_cover(x as f32 + 0.5, py, left, top, fw, fh, corners[0]);
++                }
++                let pixel = if cover * alpha >= 0.998 {
++                    // The front hides the page behind here, scrim and all.
++                    let (x0, x1, tx) = cols[x];
++                    let top = lerp_px(u32::from_le_bytes(front_px[r0 + x0]), u32::from_le_bytes(front_px[r0 + x1]), tx);
++                    let bottom = lerp_px(u32::from_le_bytes(front_px[r1 + x0]), u32::from_le_bytes(front_px[r1 + x1]), tx);
++                    lerp_px(top, bottom, ty)
++                } else {
++                    let mut pixel = if behind_row && sx >= 0.0 && sx < w as f32 {
++                        u32::from_le_bytes(behind_px[(iy + sx as usize).min(behind_px.len() - 1)])
++                    } else {
++                        bg_px
++                    };
++                    if keep < 256 {
++                        pixel = darken_px(pixel, keep);
++                    }
++                    if cover > 0.002 {
++                        let (x0, x1, tx) = cols[x];
++                        let top = lerp_px(u32::from_le_bytes(front_px[r0 + x0]), u32::from_le_bytes(front_px[r0 + x1]), tx);
++                        let bottom = lerp_px(u32::from_le_bytes(front_px[r1 + x0]), u32::from_le_bytes(front_px[r1 + x1]), tx);
++                        pixel = lerp_px(pixel, lerp_px(top, bottom, ty), (a8 as f32 * cover).round() as u32);
++                    }
++                    pixel
++                };
++                let i = y as usize * row + x * 4;
++                self.data[i..i + 4].copy_from_slice(&pixel.to_le_bytes());
++                sx += sb;
++            }
++        }
++    }
++
++
++    /// Slide the front page over the one underneath.
+     pub fn slide(&mut self, front: &Canvas, behind: &Canvas, at: i32, shift: i32, dim: f32, radius: f32) {
+         assert!((front.w, front.h) == (self.w, self.h) && (behind.w, behind.h) == (self.w, self.h), "the pages are one size");
+         assert!(self.whole() && front.whole() && behind.whole(), "pages slide whole");
+@@ -821,12 +910,14 @@
+     pub(crate) fn fill_round_rect_ends(
+         &mut self, x: f32, y: f32, w: f32, h: f32, radii: (f32, f32), grade: &dyn Fn(f32) -> Rgba,
+     ) {
++        self.fill_round_rect_corners(x, y, w, h, [radii.0, radii.1, radii.1, radii.0], grade);
++    }
++
++    pub(crate) fn fill_round_rect_corners(
++        &mut self, x: f32, y: f32, w: f32, h: f32, corners: [f32; 4], grade: &dyn Fn(f32) -> Rgba,
++    ) {
+         let (x0, x1) = self.columns((x - 1.0).floor() as i32, (x + w + 1.0).ceil() as i32);
+         let (y0, y1) = self.rows((y - 1.0).floor() as i32, (y + h + 1.0).ceil() as i32);
+-        if x0 >= x1 {
+-            return;
+-        }
+-        let corners = [radii.0, radii.1, radii.1, radii.0];
+         for py in y0..y1 {
+             let fy = py as f32 + 0.5;
+             let color = grade(fy);
+@@ -1374,6 +1465,46 @@
+ 
+ /// How much of the pixel (`px`, `py`) a rectangle at (`x`, `y`) `w` × `h`,
+ /// its corners rounded by `corners`, covers, from 0 to 1.
++/// How much of the pixel (`px`, `py`) the front surface of a back gesture
++/// covers, its corners rounded by `r`: whole away from its corners, and
++/// read off the corners' curve near them.
++#[inline]
++fn back_cover(px: f32, py: f32, left: f32, top: f32, w: f32, h: f32, r: f32) -> f32 {
++    let r = r.min(w / 2.0).min(h / 2.0).max(0.0);
++    if px >= left + r && px <= left + w - r {
++        return ((py - top).min(top + h - py) + 0.5).clamp(0.0, 1.0);
++    }
++    if py >= top + r && py <= top + h - r {
++        return ((px - left).min(left + w - px) + 0.5).clamp(0.0, 1.0);
++    }
++    let cx = left + w / 2.0;
++    let cy = top + h / 2.0;
++    let qx = (px - cx).abs() - (w / 2.0 - r);
++    let qy = (py - cy).abs() - (h / 2.0 - r);
++    let d = if qx > 0.0 && qy > 0.0 { qx.hypot(qy) - r } else { qx.max(qy) - r };
++    (0.5 - d).clamp(0.0, 1.0)
++}
++
++/// The opaque pixel `b` mixed into `a` by `t` 256ths: their red and blue
++/// taken in one multiply, then their green.
++#[inline]
++fn lerp_px(a: u32, b: u32, t: u32) -> u32 {
++    let t = t.min(256);
++    let rb = (((b & 0x00ff_00ff) * t + (a & 0x00ff_00ff) * (256 - t) + 0x0080_0080) >> 8) & 0x00ff_00ff;
++    let g = (((((b >> 8) & 0xff) * t + ((a >> 8) & 0xff) * (256 - t)) >> 8) + 0) & 0xff;
++    rb | (g << 8) | 0xff00_0000
++}
++
++/// The packed pixel `p` keeping `keep` 256ths of its light.
++#[inline]
++fn darken_px(p: u32, keep: u32) -> u32 {
++    let rb = (((p & 0x00ff_00ff) * keep) >> 8) & 0x00ff_00ff;
++    let g = (((p >> 8) & 0xff) * keep >> 8) & 0xff;
++    rb | (g << 8) | 0xff00_0000
++}
++
++
++/// Coverage of a rounded rectangle with four independent corners.
+ fn round_rect_cover(px: f32, py: f32, x: f32, y: f32, w: f32, h: f32, corners: [f32; 4]) -> f32 {
+     let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+     let r = if px < cx {
+diff --git a/crates/skyward-ui/src/icons.rs b/crates/skyward-ui/src/icons.rs
+--- a/crates/skyward-ui/src/icons.rs
++++ b/crates/skyward-ui/src/icons.rs
+@@ -412,6 +412,19 @@
+         let ink = if icon == Icon::Wipe { t.pal.danger } else { t.pal.text };
+         glyph(c, icon, cx, cy, t.m.dp(21.0), ink);
+     } else {
++        let color = if color == t.pal.accent {
++            use crate::pages::{BLUE, GREEN, ORANGE, PURPLE, RED, SLATE};
++            match icon {
++                Icon::Install | Icon::Restore => GREEN,
++                Icon::Backup | Icon::Layers | Icon::UsbDrive => PURPLE,
++                Icon::Power | Icon::Log | Icon::Clock => ORANGE,
++                Icon::Wipe => RED,
++                Icon::Gear | Icon::Terminal | Icon::Mount => SLATE,
++                _ => BLUE,
++            }
++        } else {
++            color
++        };
+         draw(c, Art::Tile, cx, cy, s, color);
+         glyph(c, icon, cx, cy, s, Rgba::rgb(255, 255, 255));
+     }
+@@ -457,6 +470,14 @@
+     }
+     let cover = coverage(art, size);
+     for y in y0..y1 {
++        let ink = if art == Art::Tile {
++            let height = ((y - top) as f32 / size).clamp(0.0, 1.0);
++            let light = crate::color::mix(ink, Rgba::rgb(255, 255, 255), 0.19);
++            let shade = crate::color::mix(ink, Rgba::rgb(0, 0, 0), 0.14);
++            crate::color::mix(light, shade, height)
++        } else {
++            ink
++        };
+         for x in x0..x1 {
+             let a = cover.alpha[((y - top) as u32 * cover.side + (x - left) as u32) as usize];
+             if a > 0 {
+@@ -623,6 +644,7 @@
+         assert_eq!(px(1.0, 1.0), [0, 0, 0, 255], "its corners are clear");
+         assert_eq!(px(1.0 + s / 2.0, 2.0)[2], 255, "the middle of its edge is the tile's");
+         assert_eq!(px(1.0 + s / 2.0, 1.0 + s * 8.0 / BOX), [255, 255, 255, 255], "the glyph is white over it");
+-        assert_eq!(px(1.0 + s / 2.0, 1.0 + s / 2.0)[2], 255, "and the tile shows through what is cut out of the glyph");
+-    }
+-}
++        let [r, g, b, _] = px(1.0 + s / 2.0, 1.0 + s / 2.0);
++        assert!(b > 200 && b > r && b > g, "the shaded tile shows through the glyph's cutout");
++    }
++}
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -29,12 +29,12 @@
+ 
+ // The colours the stock Settings fills its icons' tiles with, the same in
+ // light and dark mode.
+-const BLUE: Rgba = Rgba::rgb(0x34, 0x82, 0xff);
+-const GREEN: Rgba = Rgba::rgb(0x1d, 0xcd, 0x3a);
+-const PURPLE: Rgba = Rgba::rgb(0x77, 0x67, 0xf9);
+-const SLATE: Rgba = Rgba::rgb(0x8c, 0x9d, 0xb0);
+-const ORANGE: Rgba = Rgba::rgb(0xff, 0x69, 0x00);
+-const RED: Rgba = Rgba::rgb(0xfa, 0x38, 0x2e);
++pub(crate) const BLUE: Rgba = Rgba::rgb(0x34, 0x82, 0xff);
++pub(crate) const GREEN: Rgba = Rgba::rgb(0x1d, 0xcd, 0x3a);
++pub(crate) const PURPLE: Rgba = Rgba::rgb(0x77, 0x67, 0xf9);
++pub(crate) const SLATE: Rgba = Rgba::rgb(0x8c, 0x9d, 0xb0);
++pub(crate) const ORANGE: Rgba = Rgba::rgb(0xff, 0x69, 0x00);
++pub(crate) const RED: Rgba = Rgba::rgb(0xfa, 0x38, 0x2e);
+ 
+ /// What every page draws from: style, typefaces, the device readings, and
+ /// what the pages hold, from the choices made on them to where the data
+@@ -75,7 +75,6 @@
+         Screen::Settings => material_settings(cx),
+         Screen::DisplayPreferences => display_preferences(cx),
+         Screen::LocalePreferences => locale_preferences(cx),
+-        Screen::PartitionFlash => partition_flash(cx),
+         Screen::Appearance => appearance(cx),
+         Screen::ManualColor => manual_color(cx),
+         Screen::Reboot => reboot(cx),
+@@ -481,21 +480,11 @@
+     let m = t.m;
+     let mut out = Vec::new();
+     let y = widgets::section_first(&mut c, t, f, top, l.pick(texts::material_ui::PARTITIONS));
+-    let h = m.dp(101.0);
+-    let gap = m.dp(8.0);
+-    let w = (m.w as f32 - 2.0 * m.margin - gap) / 2.0;
+-    let surface = t.pal.track.with_alpha(t.pal.card.a);
+-    for (index, (label, screen, icon)) in [
+-        (texts::page::EXTRACT_PARTITIONS, Screen::ExtractPartitions, Icon::Folder),
+-        (texts::material_ui::FLASH_PARTITIONS, Screen::PartitionFlash, Icon::Install),
+-    ].into_iter().enumerate() {
+-        let x = m.margin + index as f32 * (w + gap);
+-        c.fill_round_rect(x, y, w, h, m.dp(24.0), surface);
+-        crate::icons::glyph(&mut c, icon, x + m.dp(31.0), y + m.dp(33.0), m.dp(23.0), t.pal.text);
+-        c.text_vc(&f.heading, l.pick(label), x + m.dp(15.0), y + m.dp(76.0), m.dp(16.0), t.pal.text, Some(w - m.dp(30.0)));
+-        out.push(Hit { rect: Rect::new(x, y, w, h), action: Action::Open(screen) });
+-    }
+-    let mut y = widgets::section(&mut c, t, f, y + h, l.pick(texts::material_ui::MANAGEMENT));
++    let mut y = y;
++    tool_group(cx, &mut c, &mut out, &mut y, &[
++        (Row::new(l.pick(texts::page::EXTRACT_PARTITIONS)).icon(BLUE, Icon::Folder), Screen::ExtractPartitions),
++    ]);
++    y = widgets::section(&mut c, t, f, y - m.card_gap, l.pick(texts::material_ui::MANAGEMENT));
+     let mut tools = vec![
+         (Row::new(l.pick(texts::page::MOUNT)).icon(t.pal.accent, Icon::Mount), Screen::Mount),
+         (Row::new(l.pick(texts::material_ui::MODULES)).icon(t.pal.accent, Icon::Layers), Screen::RootModules),
+@@ -516,29 +505,6 @@
+         (Row::new(l.pick(texts::page::LOGS)).icon(t.pal.accent, Icon::Log), Screen::Logs),
+     ]);
+     Frame::new(t, fit(c, t, y), out, crate::app::tabs::title(Screen::Advanced, l), top)
+-}
+-
+-fn partition_flash(cx: &Ctx) -> Frame {
+-    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+-    let mut c = long_page(cx);
+-    let top = t.m.content_top;
+-    let title = l.pick(texts::material_ui::FLASH_PARTITIONS);
+-    let y = widgets::section_first(&mut c, t, f, top, l.pick(texts::install::WAYS));
+-    let mut out = Vec::new();
+-    let storage = if s.data.storage_open() { Screen::Choose(Place::Storage) } else { Screen::Decrypt };
+-    let usb = match &s.usb_drive {
+-        Some(UsbDrive::Shown) => l.pick(texts::install::CHOOSE_ON_USB_DRIVE),
+-        Some(UsbDrive::Unreadable(_)) => l.pick(texts::usb_drive::UNREADABLE),
+-        None => l.pick(texts::usb_drive::WANTED),
+-    };
+-    let rows = [
+-        Row::new(l.pick(texts::place::STORAGE)).icon(t.pal.accent, Icon::Phone).subtitle(
+-            l.pick(if s.data.storage_open() { texts::install::CHOOSE_IN_STORAGE } else { texts::decrypt::NEEDED })),
+-        Row::new(l.pick(texts::place::USB_DRIVE)).icon(t.pal.accent, Icon::UsbDrive).subtitle(usb),
+-    ];
+-    let group = widgets::list(&mut c, t, f, y, &rows);
+-    out.extend(hits(&group.rows, &[Action::Open(storage), Action::Open(Screen::Choose(Place::UsbDrive))]));
+-    Frame::new(t, fit(c, t, group.bottom), out, title, top)
+ }
+ 
+ /// What the home page says beside its entry to the systems: the one that
+@@ -1465,10 +1431,9 @@
+     }
+ }
+ 
+-/// What the install script showed, where there is any: its heading, and
++/// What the installer logged, where there is any: its heading, and
+ /// under it the lines as the page's long list, the last thing on the page.
+-fn script_output(c: &mut Canvas, cx: &Ctx, y: f32, rows: &mut Option<Rows>) -> f32 {
+-    let lines = &cx.state.script_output;
++fn install_log(c: &mut Canvas, cx: &Ctx, y: f32, lines: &[String], rows: &mut Option<Rows>) -> f32 {
+     if lines.is_empty() {
+         return y;
+     }
+@@ -1493,7 +1458,10 @@
+ /// with `adb sideload`, or reading the file chosen, then installing it.
+ pub fn installing(cx: &Ctx) -> Frame {
+     let (t, f, s, i, l) = (cx.t, cx.f, cx.state, cx.info, cx.state.lang);
+-    let mut c = long_page(cx);
++    let mut c = match &s.install {
++        Install::Choosing(choice) => sheet(cx, t.m.h * 3 + (choice.partitions.len() as f32 * t.m.dp(104.0)).ceil() as u32, t.pal.bg),
++        _ => long_page(cx),
++    };
+     let (mut out, mut rows) = (Vec::new(), None);
+     let top = t.m.content_top;
+     let computer = s.source == Source::Computer;
+@@ -1570,7 +1538,7 @@
+                 .partitions
+                 .iter()
+                 .enumerate()
+-                .map(|(k, p)| Row::new(&p.name).subtitle(fmt::partition_role(l, p)).trail(Trail::Check(k == choice.partition)))
++                .map(|(k, p)| Row::new(&p.name).subtitle(fmt::partition_role(l, p)).trail(Trail::Check(Some(k) == choice.partition)))
+                 .collect();
+             let parts = widgets::list(&mut c, t, f, y, &rows);
+             let choose: Vec<Action> = (0..choice.partitions.len()).map(Action::FlashPartition).collect();
+@@ -1578,32 +1546,36 @@
+             // A partition the phone has in each slot goes to the slots
+             // picked, and a logical one to the slot the phone runs from,
+             // which is shown with nothing to pick; super is in no slot.
+-            let bottom = match choice.partitions[choice.partition].place {
+-                FlashPlace::Slotted => {
+-                    let y = widgets::section(&mut c, t, f, parts.bottom, l.pick(texts::slot::TITLE));
+-                    let titles = Pick::ALL.map(|p| pick_title(l, p, i.slot));
+-                    let rows: Vec<Row> =
+-                        Pick::ALL.iter().zip(&titles).map(|(p, title)| Row::new(title).trail(Trail::Check(*p == choice.pick))).collect();
+-                    let picks = widgets::list(&mut c, t, f, y, &rows);
+-                    out.extend(hits(&picks.rows, &Pick::ALL.map(Action::FlashSlots)));
+-                    picks.bottom
+-                }
+-                FlashPlace::Logical => {
+-                    let y = widgets::section(&mut c, t, f, parts.bottom, l.pick(texts::slot::TITLE));
+-                    let title = pick_title(l, Pick::Current, i.slot);
+-                    widgets::list(&mut c, t, f, y, &[Row::new(&title).trail(Trail::Check(true))]).bottom
+-                }
+-                FlashPlace::Single => parts.bottom,
+-            };
+-            let (label, danger) = confirm_label(Confirm::Flash, cx.state);
+-            let track = widgets::confirm(&mut c, t, f, bottom + t.m.dp(28.0), label, danger, s.confirm);
+-            out.push(Hit { rect: track, action: Action::Confirm(Confirm::Flash) });
+-            let note = l.pick(match s.source {
+-                Source::Computer => texts::flash::OVERWRITES_ENDS_SIDELOAD,
+-                Source::Rescue => texts::flash::OVERWRITES_LEAVES_RESCUE,
+-                Source::File(_) | Source::Opened { .. } | Source::Asked { .. } => texts::flash::OVERWRITES,
+-            });
+-            widgets::footnote(&mut c, t, f, track.y + track.h, note)
++            if let Some(partition) = choice.partition {
++                let bottom = match choice.partitions[partition].place {
++                    FlashPlace::Slotted => {
++                        let y = widgets::section(&mut c, t, f, parts.bottom, l.pick(texts::slot::TITLE));
++                        let titles = Pick::ALL.map(|p| pick_title(l, p, i.slot));
++                        let rows: Vec<Row> =
++                            Pick::ALL.iter().zip(&titles).map(|(p, title)| Row::new(title).trail(Trail::Check(*p == choice.pick))).collect();
++                        let picks = widgets::list(&mut c, t, f, y, &rows);
++                        out.extend(hits(&picks.rows, &Pick::ALL.map(Action::FlashSlots)));
++                        picks.bottom
++                    }
++                    FlashPlace::Logical => {
++                        let y = widgets::section(&mut c, t, f, parts.bottom, l.pick(texts::slot::TITLE));
++                        let title = pick_title(l, Pick::Current, i.slot);
++                        widgets::list(&mut c, t, f, y, &[Row::new(&title).trail(Trail::Check(true))]).bottom
++                    }
++                    FlashPlace::Single => parts.bottom,
++                };
++                let (label, danger) = confirm_label(Confirm::Flash, cx.state);
++                let track = widgets::confirm(&mut c, t, f, bottom + t.m.dp(28.0), label, danger, s.confirm);
++                out.push(Hit { rect: track, action: Action::Confirm(Confirm::Flash) });
++                let note = l.pick(match s.source {
++                    Source::Computer => texts::flash::OVERWRITES_ENDS_SIDELOAD,
++                    Source::Rescue => texts::flash::OVERWRITES_LEAVES_RESCUE,
++                    Source::File(_) | Source::Opened { .. } | Source::Asked { .. } => texts::flash::OVERWRITES,
++                });
++                widgets::footnote(&mut c, t, f, track.y + track.h, note)
++            } else {
++                parts.bottom
++            }
+         }
+         Install::Confirming { version, wipe } => {
+             use texts::installing::confirm;
+@@ -1715,7 +1687,7 @@
+             let (detail, done) = script_stage(l, stage.as_ref(), &s.script_output);
+             let y = widgets::progress_card(&mut c, t, f, top, l.pick(texts::installing::SCRIPT), detail, done);
+             let y = widgets::footnote(&mut c, t, f, y, until_installed(l, s.source));
+-            script_output(&mut c, cx, y, &mut rows)
++            y
+         }
+         Install::Wiping => {
+             let y = widgets::progress_card(&mut c, t, f, top, l.pick(texts::wipe::WIPING), factory_reset(s), None);
+@@ -1734,13 +1706,14 @@
+             }
+             widgets::footnote(&mut c, t, f, y, l.pick(texts::installing::MORE_COMMANDS))
+         }
+-        Install::Finished { outcome, damage } => finished(&mut c, cx, top, outcome, damage.as_ref(), &mut out, &mut rows),
++        Install::Finished { outcome, damage } => finished(&mut c, cx, top, outcome, damage.as_ref(), &mut out),
+     };
+     // What the system asked for says why, where it said.
+     let bottom = match (s.source, &s.asked.reason) {
+         (Source::Asked { .. }, Some(reason)) => widgets::info_card(&mut c, t, f, bottom + t.m.dp(12.0), &[(l.pick(texts::installing::REASON), reason.clone())]),
+         _ => bottom,
+     };
++    let bottom = install_log(&mut c, cx, bottom, &s.script_output, &mut rows);
+     Frame { rows, ..Frame::new(t, fit(c, t, bottom), out, install_title(l, s.source), top) }
+ }
+ 
+@@ -1768,7 +1741,6 @@
+     outcome: &Outcome,
+     damage: Option<&Damage>,
+     out: &mut Vec<Hit>,
+-    rows: &mut Option<Rows>,
+ ) -> f32 {
+     let (t, f, source, l) = (cx.t, cx.f, cx.state.source, cx.state.lang);
+     let gap = t.m.card_gap;
+@@ -1818,8 +1790,7 @@
+             let next = widgets::list(c, t, f, y + gap, &[restart, again]);
+             out.extend(hits(&next.rows, &[Action::RebootTo(Target::System), another]));
+             let y = reflashed(c, cx, next.bottom);
+-            let y = afterwards_of(c, cx, y, true);
+-            script_output(c, cx, y, rows)
++            afterwards_of(c, cx, y, true)
+         }
+         Outcome::SystemInstalled { name } => {
+             let detail = installed::second_system(l, name);
+@@ -1870,7 +1841,7 @@
+             }
+             let y = reflashed(c, cx, y);
+             let y = afterwards_of(c, cx, y, false);
+-            script_output(c, cx, y, rows)
++            y
+         }
+     }
+ }
+@@ -2571,15 +2542,28 @@
+     };
+     let mut c = page(cx);
+     let top = t.m.content_top;
+-    if s.module_zip_busy || matches!(s.module_zip_result, Some(Ok(()))) {
++    if s.module_zip_busy || s.module_zip_result.is_some() {
+         let label = match (s.module_zip_busy, zh) {
+             (true, true) => "正在安装模块",
+             (true, false) => "Installing module",
+             (false, true) => "安装命令已成功完成",
+             (false, false) => "Module installer finished",
+         };
+-        widgets::paragraph(&mut c, t, f, top, label);
+-        return Frame::new(t, c, Vec::new(), title, top);
++        let label = match &s.module_zip_result {
++            Some(Err(error)) => error.lines().next().unwrap_or("Module installation failed"),
++            _ => label,
++        };
++        let mut y = widgets::paragraph(&mut c, t, f, top, label);
++        let mut out = Vec::new();
++        if matches!(s.module_zip_result, Some(Err(_))) {
++            let retry = if zh { "重试" } else { "Retry" };
++            let list = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(retry)]);
++            y = list.bottom;
++            out.extend(hits(&list.rows, &[Action::Type(widgets::Cap::Enter)]));
++        }
++        let mut rows = None;
++        let bottom = install_log(&mut c, cx, y, &s.module_zip_output, &mut rows);
++        return Frame { rows, ..Frame::new(t, fit(c, t, bottom), out, title, top) };
+     }
+     let places: Vec<_> = [Place::Storage, Place::UsbDrive].into_iter().filter(|place| s.place_open(*place)).collect();
+     let mut out = Vec::new();
+@@ -2594,10 +2578,7 @@
+     let label = if zh { "选择 ZIP 或输入绝对路径，确认后运行安装脚本" }
+         else { "Choose a ZIP or enter its absolute path to run its installer" };
+     let y = widgets::paragraph(&mut c, t, f, y, label);
+-    let (y, caret) = widgets::text_field(&mut c, t, f, y, &s.module_zip);
+-    if let Some(Err(error)) = &s.module_zip_result {
+-        widgets::footnote(&mut c, t, f, y, error);
+-    }
++    let (_, caret) = widgets::text_field(&mut c, t, f, y, &s.module_zip);
+     keyboard_hits(&mut c, t, f, s, if zh { "安装" } else { "Install" }, &mut out);
+     Frame { caret: Some(caret), ..Frame::new(t, c, out, title, top) }
+ }
+@@ -2702,7 +2683,6 @@
+         Row::new(l.pick(texts::page::ZEROTIER)).icon(BLUE, Icon::Globe),
+         Row::new(l.pick(texts::page::VNC)).icon(BLUE, Icon::Globe),
+         Row::new(if l == Lang::Hans { "Recovery 密码" } else { "Recovery credential" }).icon(PURPLE, Icon::Lock),
+-        Row::new(l.pick(texts::material_ui::FLASH_PARTITIONS)).icon(RED, Icon::Install),
+         Row::new(if l == Lang::Hans { "提取分区" } else { "Extract partitions" }).icon(BLUE, Icon::Folder),
+         Row::new(if l == Lang::Hans { "Root 模块" } else { "Root modules" }).icon(PURPLE, Icon::Layers),
+         Row::new(l.pick(texts::page::RELABEL)).icon(PURPLE, Icon::Shield),
+@@ -2717,7 +2697,6 @@
+         Action::Open(Screen::ZeroTier),
+         Action::Open(Screen::Vnc),
+         Action::Open(Screen::RecoveryLock),
+-        Action::Open(Screen::PartitionFlash),
+         Action::Open(Screen::ExtractPartitions),
+         Action::Open(Screen::RootModules),
+         Action::Open(Screen::Relabel),
+@@ -3595,6 +3574,7 @@
+             let entries = folder.entries.as_ref().expect("a folder listed draws its rows");
+             files::row(c, cx.t, cx.f, cx.state.lang, &entries[i], folder.listed, cx.state.zone());
+         }
++        Screen::ModuleZip => widgets::output_row(c, cx.t, cx.f, &cx.state.module_zip_output, i),
+         Screen::Installing => widgets::output_row(c, cx.t, cx.f, &cx.state.script_output, i),
+         Screen::PartWork => {
+             let work = cx.state.part_work.as_ref().expect("the page of partition work shows work");
+diff --git a/crates/skyward-ui/src/widgets.rs b/crates/skyward-ui/src/widgets.rs
+--- a/crates/skyward-ui/src/widgets.rs
++++ b/crates/skyward-ui/src/widgets.rs
+@@ -775,6 +775,10 @@
+ /// light blue, holding a white `<` once lifting there would go back. The
+ /// `<` points back on either edge.
+ pub fn back_cue(c: &mut Canvas, t: &Theme, from_left: bool, cy: f32, depth: f32, arrow: bool) {
++    if t.style == UiStyle::Miuix {
++        miuix_back_cue(c, t, from_left, cy, depth, arrow);
++        return;
++    }
+     if depth <= 0.0 { return; }
+     let m = &t.m;
+     let radius = m.dp(20.0);
+@@ -787,6 +791,48 @@
+         let ink = t.pal.text;
+         c.line(cx + half / 2.0, cy - half, cx - half / 2.0, cy, m.dp(2.0), ink);
+         c.line(cx - half / 2.0, cy, cx + half / 2.0, cy + half, m.dp(2.0), ink);
++    }
++}
++
++fn miuix_back_cue(c: &mut Canvas, t: &Theme, from_left: bool, cy: f32, depth: f32, arrow: bool) {
++    const FILL: Rgba = Rgba::rgb(48, 48, 48);
++    const RIM: Rgba = Rgba::rgb(117, 170, 246);
++    let m = &t.m;
++    if depth <= 0.0 {
++        return;
++    }
++    // A Gaussian bell narrowed to nothing past 93 dp from its crest; the
++    // rim hugs it and runs on along the edge as a thin line a little
++    // further.
++    let sigma = m.dp(60.7);
++    let rim = m.dp(0.77);
++    let taper = |dy: f32, from: f32| {
++        let k = ((dy.abs() - from) / m.dp(24.0)).clamp(0.0, 1.0);
++        1.0 - k * k * (3.0 - 2.0 * k)
++    };
++    let (fill_from, rim_from) = (m.dp(93.0), m.dp(111.0));
++    let reach = rim_from + m.dp(24.0);
++    let span = |c: &mut Canvas, y: i32, w: f32, color: Rgba| {
++        let full = w.floor() as i32;
++        for i in 0..=full {
++            let cov = if i < full { 1.0 } else { w - full as f32 };
++            let x = if from_left { i } else { m.w as i32 - 1 - i };
++            c.blend(x, y, color, cov);
++        }
++    };
++    for y in (cy - reach).floor() as i32..(cy + reach).ceil() as i32 {
++        let dy = y as f32 + 0.5 - cy;
++        let fill = depth * (-(dy / sigma).powi(2)).exp() * taper(dy, fill_from);
++        span(c, y, fill + rim * taper(dy, rim_from), RIM);
++        span(c, y, fill, FILL);
++    }
++    if arrow {
++        let (w, h, sw) = (m.dp(6.0), m.dp(12.7), m.dp(2.1));
++        let cx = if from_left { 0.53 * depth } else { m.w as f32 - 0.53 * depth };
++        let (tip, end) = (cx - w / 2.0 + sw / 2.0, cx + w / 2.0 - sw / 2.0);
++        let white = Rgba::rgb(255, 255, 255);
++        c.line(tip, cy, end, cy - h / 2.0 + sw / 2.0, sw, white);
++        c.line(tip, cy, end, cy + h / 2.0 - sw / 2.0, sw, white);
+     }
+ }
+ 
+@@ -1858,7 +1904,7 @@
+                 if index == 0 { m.card_radius } else { r2 },
+                 if index + 1 == rows.len() { m.card_radius } else { r2 },
+             );
+-            c.fill_round_rect_ends(m.margin, y, w, l.h, ends, &|_| tone.card);
++            c.fill_round_rect_corners(m.margin, y, w, l.h, [ends.0, ends.0, ends.1, ends.1], &|_| tone.card);
+         }
+         draw_row(c, t, f, r, l, y, tone);
+         rects.push(Rect::new(m.margin, y, w, l.h));

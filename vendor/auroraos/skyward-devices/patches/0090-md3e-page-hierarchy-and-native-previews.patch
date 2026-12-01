@@ -1,0 +1,941 @@
+diff --git a/crates/skyward-preview/src/main.rs b/crates/skyward-preview/src/main.rs
+index 143606f..23c4c87 100644
+--- a/crates/skyward-preview/src/main.rs
++++ b/crates/skyward-preview/src/main.rs
+@@ -168,11 +168,24 @@ fn main() -> Result<()> {
+ 
+     let info = nezha(&cfg);
+     if args.iter().any(|argument| argument == "--style-matrix") {
++        use skyward_ui::material_color::ColorSource;
++        use skyward_ui::wallpaper::Wallpaper;
++        let wallpaper = args.iter().position(|arg| arg == "--wallpaper").map(|i| -> Result<Wallpaper> {
++            let path = args.get(i + 1).ok_or_else(|| anyhow!("--wallpaper needs an image"))?;
++            Wallpaper::read(std::io::BufReader::new(File::open(path)?))
++        }).transpose()?;
++        let wallpaper_seed = wallpaper.as_ref().map(|wallpaper| wallpaper.seed(w, h));
++        if let Some(seed) = wallpaper_seed {
++            println!("wallpaper seed #{seed:06X}");
++        }
+         for (style, flavor) in [(UiStyle::Miuix, "miuix"), (UiStyle::MaterialExpressive, "md3e")] {
+             for (dark, mode) in [(false, "light"), (true, "dark")] {
+                 let mut screens = vec![(Screen::Home, "home"), (Screen::Settings, "settings")];
+                 if style == UiStyle::MaterialExpressive {
+-                    screens.extend([(Screen::Regular, "regular"), (Screen::Advanced, "advanced")]);
++                    screens.extend([
++                        (Screen::Regular, "regular"), (Screen::Advanced, "advanced"), (Screen::Appearance, "appearance"),
++                        (Screen::DisplayPreferences, "display"), (Screen::PartitionFlash, "partition-flash"),
++                    ]);
+                 }
+                 for (screen, name) in screens {
+                     let mut app = App::new(screen, w, h, ppd);
+@@ -180,12 +193,45 @@ fn main() -> Result<()> {
+                     app.state.dark = dark;
+                     app.state.style = style;
+                     app.state.data = Data::Open;
++                    app.state.wlan = Some(Wlan::default());
++                    app.state.recovery_partitions = true;
++                    app.state.dual_boot = true;
++                    let mut viewport = Canvas::new(w, h);
++                    app.compose(&mut viewport, &fonts, &info, CLOCK, 1000);
+                     let path = out.join(format!("{flavor}-{mode}-{name}.png"));
+-                    write_png(&path, &whole_page(&mut app, &fonts, &info))?;
++                    write_png(&path, &viewport)?;
+                     println!("wrote {}", path.display());
++                    if style == UiStyle::MaterialExpressive && let Some(picture) = &wallpaper {
++                        app.state.appearance.color_source = ColorSource::Wallpaper;
++                        app.state.appearance.wallpaper_rgb = wallpaper_seed;
++                        app.state.appearance.transparency = 28;
++                        app.set_wallpaper(Some(picture.canvas(w, h)));
++                        app.compose(&mut viewport, &fonts, &info, CLOCK, 2000);
++                        let path = out.join(format!("{flavor}-{mode}-{name}-wallpaper.png"));
++                        write_png(&path, &viewport)?;
++                        println!("wrote {}", path.display());
++                    }
+                 }
+             }
+         }
++        let mut app = opened(Screen::Home, w, h, ppd);
++        app.state.style = UiStyle::MaterialExpressive;
++        app.state.dark = true;
++        let mut viewport = Canvas::new(w, h);
++        app.compose(&mut viewport, &fonts, &info, CLOCK, 1000);
++        let dock = app.frame(&fonts, &info).dock.as_ref().expect("Material overview has a dock");
++        let target = dock.hits.iter().find(|hit| hit.action == Action::SelectTab(Screen::Advanced))
++            .expect("Material dock offers the advanced tab").rect;
++        let y = h as f32 - dock.canvas.h as f32 + target.y + target.h / 2.0;
++        app.touch(Touch::Down(target.x + target.w / 2.0, y), &fonts, 1500);
++        app.touch(Touch::Up, &fonts, 1530);
++        anyhow::ensure!(app.screen() == Screen::Advanced, "the native touch reached the advanced tab");
++        for offset in [0, 40, 80, 120, 180, 260, 420, 700] {
++            let at = 1530 + offset;
++            app.tick(at);
++            app.compose(&mut viewport, &fonts, &info, CLOCK, at);
++            write_png(&out.join(format!("md3e-tab-{offset:03}.png")), &viewport)?;
++        }
+         return Ok(());
+     }
+     let pending = DeviceInfo { snapshot: SnapshotState::Snapshotted, ..info.clone() };
+diff --git a/crates/skyward-ui/locales/de.toml b/crates/skyward-ui/locales/de.toml
+index 4707b5b..3a1d17c 100644
+--- a/crates/skyward-ui/locales/de.toml
++++ b/crates/skyward-ui/locales/de.toml
+@@ -1401,3 +1401,21 @@ hex_hint = "Sechs Hexadezimalziffern eingeben, zum Beispiel 547AD1."
+ imported = "Hintergrundbild importiert"
+ transparency_keys = "Transparenz mit den Lautstärketasten einstellen."
+ remove_wallpaper = "Hintergrund entfernen"
++
++[material_ui]
++flash_ota = "OTA-Paket flashen"
++install_sources = "Interner Speicher, USB oder ADB"
++updates = "Updates"
++backup_restore = "Sichern und wiederherstellen"
++simple_backup = "Einfache Sicherung"
++device_actions = "Geräteaktionen"
++partitions = "Partitionen"
++flash_partitions = "Partitionsabbild flashen"
++management = "Verwaltung"
++modules = "Module verwalten"
++maintenance = "Wartungswerkzeuge"
++network = "Netzwerk"
++display = "Anzeige und Vibration"
++locale = "Sprache und Zeitzone"
++system_state = "Systemstatus"
++merge_status = "OTA-Zusammenführungsstatus"
+diff --git a/crates/skyward-ui/locales/en.toml b/crates/skyward-ui/locales/en.toml
+index 5b46be1..613e477 100644
+--- a/crates/skyward-ui/locales/en.toml
++++ b/crates/skyward-ui/locales/en.toml
+@@ -1567,3 +1567,21 @@ hex_hint = "Enter six hexadecimal digits, for example 547AD1."
+ imported = "Wallpaper imported"
+ transparency_keys = "Use the volume keys to adjust transparency."
+ remove_wallpaper = "Remove wallpaper"
++
++[material_ui]
++flash_ota = "Flash OTA package"
++install_sources = "Internal storage, USB or ADB"
++updates = "Updates"
++backup_restore = "Backup and restore"
++simple_backup = "Simple backup"
++device_actions = "Device actions"
++partitions = "Partitions"
++flash_partitions = "Flash partition image"
++management = "Management"
++modules = "Manage modules"
++maintenance = "Maintenance tools"
++network = "Network"
++display = "Display and vibration"
++locale = "Language and time zone"
++system_state = "System status"
++merge_status = "OTA merge status"
+diff --git a/crates/skyward-ui/locales/es.toml b/crates/skyward-ui/locales/es.toml
+index 1e86dfa..416c2b0 100644
+--- a/crates/skyward-ui/locales/es.toml
++++ b/crates/skyward-ui/locales/es.toml
+@@ -1408,3 +1408,21 @@ hex_hint = "Introduce seis dígitos hexadecimales, por ejemplo 547AD1."
+ imported = "Fondo importado"
+ transparency_keys = "Ajusta la transparencia con las teclas de volumen."
+ remove_wallpaper = "Quitar fondo"
++
++[material_ui]
++flash_ota = "Flashear paquete OTA"
++install_sources = "Almacenamiento interno, USB o ADB"
++updates = "Actualizaciones"
++backup_restore = "Copia y restauración"
++simple_backup = "Copia sencilla"
++device_actions = "Acciones del dispositivo"
++partitions = "Particiones"
++flash_partitions = "Flashear imagen de partición"
++management = "Administración"
++modules = "Gestionar módulos"
++maintenance = "Herramientas de mantenimiento"
++network = "Red"
++display = "Pantalla y vibración"
++locale = "Idioma y zona horaria"
++system_state = "Estado del sistema"
++merge_status = "Estado de fusión OTA"
+diff --git a/crates/skyward-ui/locales/fr.toml b/crates/skyward-ui/locales/fr.toml
+index 633efa1..569eaf3 100644
+--- a/crates/skyward-ui/locales/fr.toml
++++ b/crates/skyward-ui/locales/fr.toml
+@@ -1408,3 +1408,21 @@ hex_hint = "Saisissez six chiffres hexadécimaux, par exemple 547AD1."
+ imported = "Fond d’écran importé"
+ transparency_keys = "Réglez la transparence avec les touches de volume."
+ remove_wallpaper = "Supprimer le fond d’écran"
++
++[material_ui]
++flash_ota = "Flasher un paquet OTA"
++install_sources = "Stockage interne, USB ou ADB"
++updates = "Mises à jour"
++backup_restore = "Sauvegarde et restauration"
++simple_backup = "Sauvegarde simple"
++device_actions = "Actions de l’appareil"
++partitions = "Partitions"
++flash_partitions = "Flasher une image de partition"
++management = "Gestion"
++modules = "Gérer les modules"
++maintenance = "Outils de maintenance"
++network = "Réseau"
++display = "Affichage et vibration"
++locale = "Langue et fuseau horaire"
++system_state = "État du système"
++merge_status = "État de la fusion OTA"
+diff --git a/crates/skyward-ui/locales/id.toml b/crates/skyward-ui/locales/id.toml
+index 68d6a9b..9ffbb22 100644
+--- a/crates/skyward-ui/locales/id.toml
++++ b/crates/skyward-ui/locales/id.toml
+@@ -1394,3 +1394,21 @@ hex_hint = "Masukkan enam digit heksadesimal, misalnya 547AD1."
+ imported = "Wallpaper diimpor"
+ transparency_keys = "Gunakan tombol volume untuk mengatur transparansi."
+ remove_wallpaper = "Hapus wallpaper"
++
++[material_ui]
++flash_ota = "Flash paket OTA"
++install_sources = "Penyimpanan internal, USB, atau ADB"
++updates = "Pembaruan"
++backup_restore = "Cadangan dan pemulihan"
++simple_backup = "Cadangan sederhana"
++device_actions = "Tindakan perangkat"
++partitions = "Partisi"
++flash_partitions = "Flash citra partisi"
++management = "Pengelolaan"
++modules = "Kelola modul"
++maintenance = "Alat pemeliharaan"
++network = "Jaringan"
++display = "Tampilan dan getaran"
++locale = "Bahasa dan zona waktu"
++system_state = "Status sistem"
++merge_status = "Status penggabungan OTA"
+diff --git a/crates/skyward-ui/locales/it.toml b/crates/skyward-ui/locales/it.toml
+index e9d2fbb..22764d1 100644
+--- a/crates/skyward-ui/locales/it.toml
++++ b/crates/skyward-ui/locales/it.toml
+@@ -1408,3 +1408,21 @@ hex_hint = "Inserisci sei cifre esadecimali, ad esempio 547AD1."
+ imported = "Sfondo importato"
+ transparency_keys = "Usa i tasti del volume per regolare la trasparenza."
+ remove_wallpaper = "Rimuovi lo sfondo"
++
++[material_ui]
++flash_ota = "Installa pacchetto OTA"
++install_sources = "Memoria interna, USB o ADB"
++updates = "Aggiornamenti"
++backup_restore = "Backup e ripristino"
++simple_backup = "Backup semplice"
++device_actions = "Azioni del dispositivo"
++partitions = "Partizioni"
++flash_partitions = "Scrivi immagine di partizione"
++management = "Gestione"
++modules = "Gestisci moduli"
++maintenance = "Strumenti di manutenzione"
++network = "Rete"
++display = "Schermo e vibrazione"
++locale = "Lingua e fuso orario"
++system_state = "Stato del sistema"
++merge_status = "Stato di unione OTA"
+diff --git a/crates/skyward-ui/locales/ja.toml b/crates/skyward-ui/locales/ja.toml
+index a2aa289..76c3c1b 100644
+--- a/crates/skyward-ui/locales/ja.toml
++++ b/crates/skyward-ui/locales/ja.toml
+@@ -1394,3 +1394,21 @@ hex_hint = "547AD1 のような 6 桁の 16 進数を入力してください。
+ imported = "壁紙を読み込みました"
+ transparency_keys = "音量キーで透明度を調整します。"
+ remove_wallpaper = "壁紙を削除"
++
++[material_ui]
++flash_ota = "OTA パッケージを書き込む"
++install_sources = "内部ストレージ、USB または ADB"
++updates = "アップデート"
++backup_restore = "バックアップと復元"
++simple_backup = "簡易バックアップ"
++device_actions = "デバイス操作"
++partitions = "パーティション"
++flash_partitions = "パーティションを書き込む"
++management = "管理"
++modules = "モジュールの管理"
++maintenance = "メンテナンスツール"
++network = "ネットワーク"
++display = "表示とバイブレーション"
++locale = "言語とタイムゾーン"
++system_state = "システムの状態"
++merge_status = "OTA のマージ状態"
+diff --git a/crates/skyward-ui/locales/pl.toml b/crates/skyward-ui/locales/pl.toml
+index 2595992..ec7baf5 100644
+--- a/crates/skyward-ui/locales/pl.toml
++++ b/crates/skyward-ui/locales/pl.toml
+@@ -1415,3 +1415,21 @@ hex_hint = "Wpisz sześć cyfr szesnastkowych, na przykład 547AD1."
+ imported = "Zaimportowano tapetę"
+ transparency_keys = "Ustaw przezroczystość klawiszami głośności."
+ remove_wallpaper = "Usuń tapetę"
++
++[material_ui]
++flash_ota = "Wgraj pakiet OTA"
++install_sources = "Pamięć wewnętrzna, USB lub ADB"
++updates = "Aktualizacje"
++backup_restore = "Kopie i przywracanie"
++simple_backup = "Prosta kopia"
++device_actions = "Akcje urządzenia"
++partitions = "Partycje"
++flash_partitions = "Wgraj obraz partycji"
++management = "Zarządzanie"
++modules = "Zarządzaj modułami"
++maintenance = "Narzędzia konserwacji"
++network = "Sieć"
++display = "Ekran i wibracje"
++locale = "Język i strefa czasowa"
++system_state = "Stan systemu"
++merge_status = "Stan scalania OTA"
+diff --git a/crates/skyward-ui/locales/pt-BR.toml b/crates/skyward-ui/locales/pt-BR.toml
+index 581e790..6bcd8ef 100644
+--- a/crates/skyward-ui/locales/pt-BR.toml
++++ b/crates/skyward-ui/locales/pt-BR.toml
+@@ -1408,3 +1408,21 @@ hex_hint = "Digite seis dígitos hexadecimais, por exemplo 547AD1."
+ imported = "Papel de parede importado"
+ transparency_keys = "Use as teclas de volume para ajustar a transparência."
+ remove_wallpaper = "Remover papel de parede"
++
++[material_ui]
++flash_ota = "Gravar pacote OTA"
++install_sources = "Armazenamento interno, USB ou ADB"
++updates = "Atualizações"
++backup_restore = "Backup e restauração"
++simple_backup = "Backup simples"
++device_actions = "Ações do dispositivo"
++partitions = "Partições"
++flash_partitions = "Gravar imagem de partição"
++management = "Gerenciamento"
++modules = "Gerenciar módulos"
++maintenance = "Ferramentas de manutenção"
++network = "Rede"
++display = "Tela e vibração"
++locale = "Idioma e fuso horário"
++system_state = "Estado do sistema"
++merge_status = "Estado da mesclagem OTA"
+diff --git a/crates/skyward-ui/locales/ru.toml b/crates/skyward-ui/locales/ru.toml
+index 5882172..6ac8dd6 100644
+--- a/crates/skyward-ui/locales/ru.toml
++++ b/crates/skyward-ui/locales/ru.toml
+@@ -1415,3 +1415,21 @@ hex_hint = "Введите шесть шестнадцатеричных циф
+ imported = "Обои импортированы"
+ transparency_keys = "Настройте прозрачность клавишами громкости."
+ remove_wallpaper = "Удалить обои"
++
++[material_ui]
++flash_ota = "Прошить пакет OTA"
++install_sources = "Внутренняя память, USB или ADB"
++updates = "Обновления"
++backup_restore = "Копирование и восстановление"
++simple_backup = "Простая копия"
++device_actions = "Действия с устройством"
++partitions = "Разделы"
++flash_partitions = "Прошить образ раздела"
++management = "Управление"
++modules = "Управление модулями"
++maintenance = "Инструменты обслуживания"
++network = "Сеть"
++display = "Экран и вибрация"
++locale = "Язык и часовой пояс"
++system_state = "Состояние системы"
++merge_status = "Состояние слияния OTA"
+diff --git a/crates/skyward-ui/locales/tr.toml b/crates/skyward-ui/locales/tr.toml
+index c1c4af4..a166ad2 100644
+--- a/crates/skyward-ui/locales/tr.toml
++++ b/crates/skyward-ui/locales/tr.toml
+@@ -1401,3 +1401,21 @@ hex_hint = "547AD1 gibi altı onaltılık basamak girin."
+ imported = "Duvar kâğıdı içe aktarıldı"
+ transparency_keys = "Saydamlığı ses tuşlarıyla ayarlayın."
+ remove_wallpaper = "Duvar kâğıdını kaldır"
++
++[material_ui]
++flash_ota = "OTA paketi yaz"
++install_sources = "Dahili depolama, USB veya ADB"
++updates = "Güncellemeler"
++backup_restore = "Yedekleme ve geri yükleme"
++simple_backup = "Basit yedekleme"
++device_actions = "Cihaz işlemleri"
++partitions = "Bölümler"
++flash_partitions = "Bölüm imajını yaz"
++management = "Yönetim"
++modules = "Modülleri yönet"
++maintenance = "Bakım araçları"
++network = "Ağ"
++display = "Ekran ve titreşim"
++locale = "Dil ve saat dilimi"
++system_state = "Sistem durumu"
++merge_status = "OTA birleştirme durumu"
+diff --git a/crates/skyward-ui/locales/uk.toml b/crates/skyward-ui/locales/uk.toml
+index 2c49647..7052090 100644
+--- a/crates/skyward-ui/locales/uk.toml
++++ b/crates/skyward-ui/locales/uk.toml
+@@ -1415,3 +1415,21 @@ hex_hint = "Введіть шість шістнадцяткових цифр, 
+ imported = "Шпалери імпортовано"
+ transparency_keys = "Налаштуйте прозорість клавішами гучності."
+ remove_wallpaper = "Видалити шпалери"
++
++[material_ui]
++flash_ota = "Прошити пакет OTA"
++install_sources = "Внутрішнє сховище, USB або ADB"
++updates = "Оновлення"
++backup_restore = "Копіювання й відновлення"
++simple_backup = "Проста копія"
++device_actions = "Дії з пристроєм"
++partitions = "Розділи"
++flash_partitions = "Прошити образ розділу"
++management = "Управління"
++modules = "Керування модулями"
++maintenance = "Засоби обслуговування"
++network = "Мережа"
++display = "Екран і вібрація"
++locale = "Мова й часовий пояс"
++system_state = "Стан системи"
++merge_status = "Стан злиття OTA"
+diff --git a/crates/skyward-ui/locales/vi.toml b/crates/skyward-ui/locales/vi.toml
+index 2e71805..9955053 100644
+--- a/crates/skyward-ui/locales/vi.toml
++++ b/crates/skyward-ui/locales/vi.toml
+@@ -1401,3 +1401,21 @@ hex_hint = "Nhập sáu chữ số thập lục phân, ví dụ 547AD1."
+ imported = "Đã nhập hình nền"
+ transparency_keys = "Dùng phím âm lượng để chỉnh độ trong suốt."
+ remove_wallpaper = "Xóa hình nền"
++
++[material_ui]
++flash_ota = "Cài gói OTA"
++install_sources = "Bộ nhớ trong, USB hoặc ADB"
++updates = "Cập nhật"
++backup_restore = "Sao lưu và khôi phục"
++simple_backup = "Sao lưu đơn giản"
++device_actions = "Thao tác thiết bị"
++partitions = "Phân vùng"
++flash_partitions = "Ghi ảnh phân vùng"
++management = "Quản lý"
++modules = "Quản lý mô-đun"
++maintenance = "Công cụ bảo trì"
++network = "Mạng"
++display = "Màn hình và rung"
++locale = "Ngôn ngữ và múi giờ"
++system_state = "Trạng thái hệ thống"
++merge_status = "Trạng thái hợp nhất OTA"
+diff --git a/crates/skyward-ui/locales/zh-Hans.toml b/crates/skyward-ui/locales/zh-Hans.toml
+index 2ef74aa..92d3cae 100644
+--- a/crates/skyward-ui/locales/zh-Hans.toml
++++ b/crates/skyward-ui/locales/zh-Hans.toml
+@@ -1394,3 +1394,21 @@ hex_hint = "输入六位十六进制颜色，例如 547AD1。"
+ imported = "壁纸已导入"
+ transparency_keys = "使用音量键调节透明度。"
+ remove_wallpaper = "移除壁纸"
++
++[material_ui]
++flash_ota = "刷入 OTA 包"
++install_sources = "本机存储、USB 或 ADB"
++updates = "更新"
++backup_restore = "备份与恢复"
++simple_backup = "简单备份"
++device_actions = "设备操作"
++partitions = "分区"
++flash_partitions = "刷入分区"
++management = "管理"
++modules = "管理模块"
++maintenance = "维护工具"
++network = "网络"
++display = "显示与振动"
++locale = "语言与时区"
++system_state = "系统状态"
++merge_status = "OTA 合并状态"
+diff --git a/crates/skyward-ui/locales/zh-Hant.toml b/crates/skyward-ui/locales/zh-Hant.toml
+index fee4730..ec72089 100644
+--- a/crates/skyward-ui/locales/zh-Hant.toml
++++ b/crates/skyward-ui/locales/zh-Hant.toml
+@@ -1394,3 +1394,21 @@ hex_hint = "輸入六位十六進位色碼，例如 547AD1。"
+ imported = "桌布已匯入"
+ transparency_keys = "使用音量鍵調整透明度。"
+ remove_wallpaper = "移除桌布"
++
++[material_ui]
++flash_ota = "刷入 OTA 套件"
++install_sources = "內部儲存空間、USB 或 ADB"
++updates = "更新"
++backup_restore = "備份與還原"
++simple_backup = "簡易備份"
++device_actions = "裝置操作"
++partitions = "分割區"
++flash_partitions = "刷入分割區"
++management = "管理"
++modules = "管理模組"
++maintenance = "維護工具"
++network = "網路"
++display = "顯示與震動"
++locale = "語言與時區"
++system_state = "系統狀態"
++merge_status = "OTA 合併狀態"
+diff --git a/crates/skyward-ui/src/app/manager.rs b/crates/skyward-ui/src/app/manager.rs
+index f1aa57d..f74bab7 100644
+--- a/crates/skyward-ui/src/app/manager.rs
++++ b/crates/skyward-ui/src/app/manager.rs
+@@ -292,6 +292,12 @@ impl App {
+     /// the place's top, or could not: it becomes the folder shown to choose
+     /// a file to install in, with what it holds that may be installed.
+     pub fn set_place(&mut self, place: Place, folder: String, files: Result<Vec<FileRow>, String>, listed: i64) {
++        let parent = self.stack.iter().rev().nth(1).map(|page| page.0);
++        let file_extension = match parent {
++            Some(Screen::PartitionFlash) => Some("img"),
++            Some(Screen::Install) if self.stack.first().is_some_and(|p| p.0 == Screen::Regular) => Some("zip"),
++            _ => None,
++        };
+         let files = files.map(|entries| entries.into_iter().filter(|entry| {
+             if self.state.wallpaper_browsing {
+                 return !entry.name.starts_with('.') && match entry.kind {
+@@ -301,8 +307,10 @@ impl App {
+                     _ => false,
+                 };
+             }
+-            installable(entry) && (!self.state.extract_browsing
+-                || matches!(entry.kind, FileKind::Folder { .. } | FileKind::Link { folder: true, .. }))
++            let directory = matches!(entry.kind, FileKind::Folder { .. } | FileKind::Link { folder: true, .. });
++            installable(entry)
++                && (directory || (!self.state.extract_browsing && file_extension.is_none_or(|kind|
++                    std::path::Path::new(&entry.name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case(kind)))))
+         }).collect());
+         self.show_folder(Screen::Choose(place), folder, files, listed);
+     }
+diff --git a/crates/skyward-ui/src/app/mod.rs b/crates/skyward-ui/src/app/mod.rs
+index 422e1a5..77e3f91 100644
+--- a/crates/skyward-ui/src/app/mod.rs
++++ b/crates/skyward-ui/src/app/mod.rs
+@@ -113,6 +113,9 @@ pub enum Screen {
+     Settings,
+     Appearance,
+     ManualColor,
++    DisplayPreferences,
++    LocalePreferences,
++    PartitionFlash,
+     Reboot,
+     Wipe,
+     /// Mounting and unmounting the slot's partitions.
+@@ -1354,7 +1357,8 @@ impl App {
+         }
+         theme.wallpaper = style == UiStyle::MaterialExpressive
+             && self.wallpaper.is_some()
+-            && (tabs::TABS.contains(&self.screen()) || self.screen() == Screen::Appearance);
++            && (tabs::TABS.contains(&self.screen()) || matches!(self.screen(),
++                Screen::Appearance | Screen::DisplayPreferences | Screen::LocalePreferences | Screen::Search));
+         if theme.wallpaper {
+             let alpha = 255 - (u16::from(self.state.appearance.transparency) * 255 / 100) as u8;
+             theme.pal.card = theme.pal.card.with_alpha(alpha);
+diff --git a/crates/skyward-ui/src/app/prefs.rs b/crates/skyward-ui/src/app/prefs.rs
+index c06f3d2..e05c254 100644
+--- a/crates/skyward-ui/src/app/prefs.rs
++++ b/crates/skyward-ui/src/app/prefs.rs
+@@ -450,6 +450,7 @@ mod tests {
+         assert_eq!(app.theme().style, UiStyle::MaterialExpressive);
+         assert!(app.theme().dark);
+         assert_eq!(app.settings().style, UiStyle::MaterialExpressive);
++        tap_at(&mut app, &f, &i, Action::Open(Screen::Appearance), 500);
+         let choice = app.frame(&f, &i).hits.iter()
+             .find(|hit| hit.action == Action::Style(UiStyle::Miuix)).unwrap().rect;
+         if choice.y + choice.h > H as f32 {
+diff --git a/crates/skyward-ui/src/app/tabs.rs b/crates/skyward-ui/src/app/tabs.rs
+index 5cb3bb5..9fbbd02 100644
+--- a/crates/skyward-ui/src/app/tabs.rs
++++ b/crates/skyward-ui/src/app/tabs.rs
+@@ -61,7 +61,7 @@ pub(super) fn dock(t: &Theme, f: &Fonts, lang: Lang, selected: Screen, transitio
+     let mut left = x + inset;
+     let cy = y + height / 2.0;
+     let mut hits = Vec::with_capacity(TABS.len());
+-    for ((screen, label, width, change), icon) in tabs.into_iter().zip([Icon::Phone, Icon::Install, Icon::More, Icon::Gear]) {
++    for ((screen, label, width, change), icon) in tabs.into_iter().zip([Icon::Dashboard, Icon::PhoneDownload, Icon::Wrench, Icon::Gear]) {
+         let r = Rect::new(left, cy - minimum / 2.0, width, minimum);
+         let ink = crate::color::mix(t.pal.subtitle, t.pal.on_accent, change);
+         if change > 0.0 {
+@@ -73,6 +73,7 @@ pub(super) fn dock(t: &Theme, f: &Fonts, lang: Lang, selected: Screen, transitio
+         } else {
+             compact_center
+         };
++        let icon = if icon == Icon::Dashboard && change >= 0.5 { Icon::DashboardFilled } else { icon };
+         icons::glyph(&mut c, icon, glyph_x, cy, m.dp(23.0).min(minimum), ink);
+         if width >= m.dp(66.0) {
+             let text_left = left + m.dp(45.0);
+@@ -133,7 +134,7 @@ impl App {
+         self.tab_positions.fill((0.0, Focus::Unset));
+         // Choosing a style keeps Settings in view. Material Settings becomes
+         // a primary destination; the Miuix version returns to Home on Back.
+-        if self.screen() == Screen::Settings {
++        if matches!(self.screen(), Screen::Settings | Screen::Appearance) {
+             self.stack.clear();
+             if style == UiStyle::Miuix {
+                 self.stack.push((Screen::Home, 0.0, Focus::Unset));
+diff --git a/crates/skyward-ui/src/icons.rs b/crates/skyward-ui/src/icons.rs
+index 22360f9..c4f372c 100644
+--- a/crates/skyward-ui/src/icons.rs
++++ b/crates/skyward-ui/src/icons.rs
+@@ -65,6 +65,10 @@ pub enum Icon {
+     Battery,
+     /// Two phones, the one behind showing round the one in front.
+     Systems,
++    Dashboard,
++    DashboardFilled,
++    PhoneDownload,
++    Wrench,
+ }
+ 
+ /// The stock icons' box: every outline here is laid out in it.
+@@ -346,6 +350,20 @@ const SYSTEMS: &[Part] = &[
+     cut(Shape::Line("M14.4,20.2H18", 1.3)),
+ ];
+ 
++const DASHBOARD: &[Part] = &[add(Shape::EvenOdd(
++    "M3,3H13V11H3Z M5,5V9H11V5Z M15,3H25V17H15Z M17,5V15H23V5Z M3,13H13V25H3Z M5,15V23H11V15Z M15,19H25V25H15Z M17,21V23H23V21Z",
++))];
++const DASHBOARD_FILLED: &[Part] = &[add(Shape::Fill(
++    "M3,3H13V11H3Z M15,3H25V17H15Z M3,13H13V25H3Z M15,19H25V25H15Z",
++))];
++const PHONE_DOWNLOAD: &[Part] = &[
++    add(Shape::EvenOdd("M8,1H20Q22,1 22,3V25Q22,27 20,27H8Q6,27 6,25V3Q6,1 8,1Z M8,5V23H20V5Z")),
++    add(Shape::Line("M14,8V18 M11,15L14,18L17,15", 2.1)),
++];
++const WRENCH: &[Part] = &[add(Shape::Line(
++    "M10.6,16.5C6.4,17.6 2.8,14.4 2.8,10.3C2.8,8.9 3.3,7.7 3.8,6.8L8.1,11.1L11,8.2L6.8,3.9C11.5,1.5 17,4.7 17,9.8C17,10.9 16.8,11.9 16.4,12.8L25.2,21.7Q26.9,23.5 25,25.3Q23.4,27 21.7,25.4Z", 2.1,
++))];
++
+ /// What `icon`'s glyph is drawn from, and at what share of its size.
+ fn outline(icon: Icon) -> (&'static [Part], f32) {
+     match icon {
+@@ -371,6 +389,10 @@ fn outline(icon: Icon) -> (&'static [Part], f32) {
+         Icon::Wlan => (WLAN, 1.0),
+         Icon::Battery => (BATTERY, 1.0),
+         Icon::Systems => (SYSTEMS, 1.0),
++        Icon::Dashboard => (DASHBOARD, 1.0),
++        Icon::DashboardFilled => (DASHBOARD_FILLED, 1.0),
++        Icon::PhoneDownload => (PHONE_DOWNLOAD, 1.0),
++        Icon::Wrench => (WRENCH, 1.0),
+     }
+ }
+ 
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+index 8577a8d..e60bfa3 100644
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -70,7 +70,11 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
+         Screen::Home if cx.t.style == UiStyle::MaterialExpressive => material_home(cx),
+         Screen::Home => home(cx),
+         Screen::Regular => regular(cx),
++        Screen::Settings if cx.t.style == UiStyle::MaterialExpressive => material_settings(cx),
+         Screen::Settings => settings(cx),
++        Screen::DisplayPreferences => display_preferences(cx),
++        Screen::LocalePreferences => locale_preferences(cx),
++        Screen::PartitionFlash => partition_flash(cx),
+         Screen::Appearance => appearance(cx),
+         Screen::ManualColor => manual_color(cx),
+         Screen::Reboot => reboot(cx),
+@@ -321,7 +325,7 @@ fn material_home(cx: &Ctx) -> Frame {
+     let pad = t.m.dp(22.0);
+     let hero_h = t.m.dp(188.0);
+     let ink = t.pal.on_accent;
+-    c.fill_round_rect(margin, top, w, hero_h, t.m.dp(28.0), t.pal.accent);
++    c.fill_round_rect(margin, top, w, hero_h, t.m.dp(28.0), t.pal.accent.with_alpha(t.pal.card.a));
+     if w >= t.m.dp(200.0) {
+         let ring_x = margin + w - t.m.dp(65.0);
+         let ring_y = top + t.m.dp(64.0);
+@@ -329,12 +333,16 @@ fn material_home(cx: &Ctx) -> Frame {
+             c.stroke_circle(ring_x, ring_y, t.m.dp(radius), t.m.dp(1.5), ink.with_alpha(44));
+         }
+     }
+-    c.text_vc(&f.label, &i.model, margin + pad, top + t.m.dp(35.0), t.m.dp(15.0), ink, Some(w - pad * 2.0));
+-    c.text_vc(&f.display, fmt::data(l, &s.data), margin + pad, top + t.m.dp(121.0), t.m.dp(35.0), ink, Some(w - pad * 2.0));
+-    c.text_vc(&f.body, &i.codename, margin + pad, top + t.m.dp(151.0), t.m.dp(15.0), ink, Some(w - pad * 2.0));
+-
+     let slot = i.slot.map(|slot| texts::slot::named(l, slot.letter()));
+     let current = slot.as_deref().unwrap_or_else(|| l.pick(texts::common::UNREADABLE));
++    let badge_width = (c.text_width(&f.strong, &i.codename, t.m.dp(13.0)) + t.m.dp(20.0)).min(w - pad * 2.0);
++    c.fill_round_rect(margin + pad, top + t.m.dp(22.0), badge_width, t.m.dp(26.0), t.m.dp(13.0), ink);
++    c.text_center_in(&f.strong, &i.codename, margin + pad + badge_width / 2.0, top + t.m.dp(35.0),
++        t.m.dp(13.0), t.pal.accent, badge_width - t.m.dp(10.0));
++    crate::icons::glyph(&mut c, Icon::Phone, margin + w - t.m.dp(34.0), top + t.m.dp(35.0), t.m.dp(29.0), ink);
++    c.text_vc(&f.display, fmt::data(l, &s.data), margin + pad, top + t.m.dp(121.0), t.m.dp(35.0), ink, Some(w - pad * 2.0));
++    let detail = slot.as_deref().unwrap_or(&i.model);
++    c.text_vc(&f.body, detail, margin + pad, top + t.m.dp(154.0), t.m.dp(15.0), ink, Some(w - pad * 2.0));
+     let level = i.battery.as_ref().map(|battery| format!("{}%", battery.level));
+     let level = level.as_deref().unwrap_or_else(|| l.pick(texts::common::UNREADABLE));
+     let gap = t.m.dp(8.0);
+@@ -355,7 +363,12 @@ fn material_home(cx: &Ctx) -> Frame {
+         ]);
+         y = alert.bottom + t.m.card_gap;
+     }
+-    let mut tools = vec![(Row::new(l.pick(texts::page::UPDATE)).trail(Trail::Value(update_value(cx))), Screen::Update)];
++    y = widgets::section(&mut c, t, f, y - t.m.card_gap, l.pick(texts::material_ui::SYSTEM_STATE));
++    let mut tools = vec![
++        (Row::new(l.pick(texts::material_ui::MERGE_STATUS)).icon(t.pal.accent, Icon::Restore).trail(Trail::Value(update_value(cx))), Screen::Update),
++        (Row::new(l.pick(texts::install::CURRENT_SYSTEM)).icon(t.pal.accent, Icon::Phone)
++            .trail(Trail::Value(i.os_version.as_deref().unwrap_or(l.pick(texts::common::UNREADABLE)))), Screen::About),
++    ];
+     if let (Some(now), Some(Ok(slots))) = (i.slot, &s.boot_slots)
+         && slots.active != now
+     {
+@@ -394,7 +407,14 @@ fn regular(cx: &Ctx) -> Frame {
+     let (t, f, l, s) = (cx.t, cx.f, cx.state.lang, cx.state);
+     let mut c = long_page(cx);
+     let top = t.m.content_top;
+-    let primary = widgets::button(&mut c, t, f, top, l.pick(texts::page::INSTALL));
++    let m = t.m;
++    let primary = Rect::new(m.margin, top, m.w as f32 - m.margin * 2.0, m.dp(126.0));
++    c.fill_round_rect(primary.x, primary.y, primary.w, primary.h, m.dp(28.0), t.pal.accent);
++    crate::icons::glyph(&mut c, Icon::Install, primary.x + m.dp(34.0), top + m.dp(62.0), m.dp(27.0), t.pal.on_accent);
++    let left = primary.x + m.dp(65.0);
++    let width = primary.w - m.dp(82.0);
++    c.text_vc(&f.heading, l.pick(texts::material_ui::FLASH_OTA), left, top + m.dp(46.0), m.dp(25.0), t.pal.on_accent, Some(width));
++    c.text_vc(&f.body, l.pick(texts::material_ui::INSTALL_SOURCES), left, top + m.dp(82.0), m.dp(13.0), t.pal.on_accent, Some(width));
+     let mut out = vec![Hit { rect: primary, action: Action::Open(Screen::Install) }];
+     let mut y = primary.y + primary.h + t.m.card_gap;
+     let mut updates = vec![(Row::new(l.pick(texts::page::UPDATE)).icon(t.pal.accent, Icon::Layers).trail(Trail::Value(update_value(cx))), Screen::Update)];
+@@ -404,11 +424,14 @@ fn regular(cx: &Ctx) -> Frame {
+     if let Some(wlan) = &s.wlan {
+         updates.push((Row::new(l.pick(texts::page::WLAN)).icon(t.pal.accent, Icon::Wlan).trail(Trail::Value(fmt::wlan_value(l, wlan))), Screen::Wlan));
+     }
++    y = widgets::section(&mut c, t, f, y - t.m.card_gap, l.pick(texts::material_ui::UPDATES));
+     tool_group(cx, &mut c, &mut out, &mut y, &updates);
++    y = widgets::section(&mut c, t, f, y - t.m.card_gap, l.pick(texts::material_ui::BACKUP_RESTORE));
+     tool_group(cx, &mut c, &mut out, &mut y, &[
+-        (Row::new(l.pick(texts::page::BACKUP)).icon(t.pal.accent, Icon::Backup), Screen::Backup),
++        (Row::new(l.pick(texts::material_ui::SIMPLE_BACKUP)).icon(t.pal.accent, Icon::Backup), Screen::Backup),
+         (Row::new(l.pick(texts::page::RESTORE)).icon(t.pal.accent, Icon::Restore), Screen::Restore),
+     ]);
++    y = widgets::section(&mut c, t, f, y - t.m.card_gap, l.pick(texts::material_ui::DEVICE_ACTIONS));
+     let mut tools = vec![
+         (Row::new(l.pick(texts::page::DECRYPT)).icon(t.pal.accent, Icon::Lock), Screen::Decrypt),
+         (Row::new(l.pick(texts::page::REBOOT)).icon(t.pal.accent, Icon::Power), Screen::Reboot),
+@@ -425,19 +448,36 @@ fn material_advanced(cx: &Ctx) -> Frame {
+     let (t, l) = (cx.t, cx.state.lang);
+     let mut c = long_page(cx);
+     let top = t.m.content_top;
+-    let mut y = top;
++    let f = cx.f;
++    let m = t.m;
+     let mut out = Vec::new();
++    let y = widgets::section_first(&mut c, t, f, top, l.pick(texts::material_ui::PARTITIONS));
++    let h = m.dp(101.0);
++    let gap = m.dp(8.0);
++    let w = (m.w as f32 - 2.0 * m.margin - gap) / 2.0;
++    let surface = t.pal.track.with_alpha(t.pal.card.a);
++    for (index, (label, screen, icon)) in [
++        (texts::page::EXTRACT_PARTITIONS, Screen::ExtractPartitions, Icon::Folder),
++        (texts::material_ui::FLASH_PARTITIONS, Screen::PartitionFlash, Icon::Install),
++    ].into_iter().enumerate() {
++        let x = m.margin + index as f32 * (w + gap);
++        c.fill_round_rect(x, y, w, h, m.dp(24.0), surface);
++        crate::icons::glyph(&mut c, icon, x + m.dp(31.0), y + m.dp(33.0), m.dp(23.0), t.pal.text);
++        c.text_vc(&f.heading, l.pick(label), x + m.dp(15.0), y + m.dp(76.0), m.dp(16.0), t.pal.text, Some(w - m.dp(30.0)));
++        out.push(Hit { rect: Rect::new(x, y, w, h), action: Action::Open(screen) });
++    }
++    let mut y = widgets::section(&mut c, t, f, y + h, l.pick(texts::material_ui::MANAGEMENT));
+     let mut tools = vec![
+-        (Row::new(l.pick(texts::page::EXTRACT_PARTITIONS)).icon(t.pal.accent, Icon::Folder), Screen::ExtractPartitions),
+         (Row::new(l.pick(texts::page::MOUNT)).icon(t.pal.accent, Icon::Mount), Screen::Mount),
++        (Row::new(l.pick(texts::material_ui::MODULES)).icon(t.pal.accent, Icon::Layers), Screen::RootModules),
+     ];
+     if cx.info.slot.is_some() {
+         tools.push((Row::new(l.pick(texts::slot::TITLE)).icon(t.pal.accent, Icon::Layers), Screen::Slot));
+     }
+     tool_group(cx, &mut c, &mut out, &mut y, &tools);
++    y = widgets::section(&mut c, t, f, y - t.m.card_gap, l.pick(texts::material_ui::MAINTENANCE));
+     tool_group(cx, &mut c, &mut out, &mut y, &[
+         (Row::new(l.pick(texts::page::FILES)).icon(t.pal.accent, Icon::Folder), Screen::Files),
+-        (Row::new(l.pick(texts::page::RECOVERY_CREDENTIAL)).icon(t.pal.accent, Icon::Lock), Screen::RecoveryLock),
+         (Row::new(l.pick(texts::page::TERMINAL)).icon(t.pal.accent, Icon::Terminal), Screen::Terminal),
+         (Row::new(l.pick(texts::page::RELABEL)).icon(t.pal.accent, Icon::Shield), Screen::Relabel),
+         (Row::new(l.pick(texts::page::FILESYSTEMS)).icon(t.pal.danger, Icon::Mount), Screen::Filesystems),
+@@ -446,6 +486,29 @@ fn material_advanced(cx: &Ctx) -> Frame {
+     Frame::new(t, fit(c, t, y), out, crate::app::tabs::title(Screen::Advanced, l), top)
+ }
+ 
++fn partition_flash(cx: &Ctx) -> Frame {
++    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
++    let mut c = long_page(cx);
++    let top = t.m.content_top;
++    let title = l.pick(texts::material_ui::FLASH_PARTITIONS);
++    let y = widgets::section_first(&mut c, t, f, top, l.pick(texts::install::WAYS));
++    let mut out = Vec::new();
++    let storage = if s.data.storage_open() { Screen::Choose(Place::Storage) } else { Screen::Decrypt };
++    let usb = match &s.usb_drive {
++        Some(UsbDrive::Shown) => l.pick(texts::install::CHOOSE_ON_USB_DRIVE),
++        Some(UsbDrive::Unreadable(_)) => l.pick(texts::usb_drive::UNREADABLE),
++        None => l.pick(texts::usb_drive::WANTED),
++    };
++    let rows = [
++        Row::new(l.pick(texts::place::STORAGE)).icon(t.pal.accent, Icon::Phone).subtitle(
++            l.pick(if s.data.storage_open() { texts::install::CHOOSE_IN_STORAGE } else { texts::decrypt::NEEDED })),
++        Row::new(l.pick(texts::place::USB_DRIVE)).icon(t.pal.accent, Icon::UsbDrive).subtitle(usb),
++    ];
++    let group = widgets::list(&mut c, t, f, y, &rows);
++    out.extend(hits(&group.rows, &[Action::Open(storage), Action::Open(Screen::Choose(Place::UsbDrive))]));
++    Frame::new(t, fit(c, t, group.bottom), out, title, top)
++}
++
+ /// What the home page says beside its entry to the systems: the one that
+ /// starts, where a second system is installed, once they are read.
+ fn systems_value(cx: &Ctx) -> Option<String> {
+@@ -474,44 +537,100 @@ fn update_value(cx: &Ctx) -> &'static str {
+     fmt::update_value(l, &s.update)
+ }
+ 
+-/// Preferences, opening with the stock「显示与亮度」theme previews.
+-pub fn settings(cx: &Ctx) -> Frame {
++fn material_settings(cx: &Ctx) -> Frame {
+     let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+     let mut c = long_page(cx);
+-    let mut out = Vec::new();
+     let top = t.m.content_top;
+-    let picks_at = if t.style == UiStyle::MaterialExpressive {
+-        let after_network = material_wlan(cx, &mut c, &mut out, top);
+-        let y = style_choices(cx, &mut c, &mut out, after_network, after_network == top) + t.m.card_gap;
+-        let entry = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::appearance::TITLE))]);
+-        out.extend(hits(&entry.rows, &[Action::Open(Screen::Appearance)]));
+-        entry.bottom + t.m.card_gap
++    let mut out = Vec::new();
++    let y = if s.wlan.is_some() {
++        let y = widgets::section_first(&mut c, t, f, top, l.pick(texts::material_ui::NETWORK));
++        let end = material_wlan(cx, &mut c, &mut out, y);
++        widgets::section(&mut c, t, f, end - t.m.card_gap, l.pick(texts::settings::GENERAL))
+     } else {
+-        top + t.m.dp(8.9)
++        widgets::section_first(&mut c, t, f, top, l.pick(texts::settings::GENERAL))
+     };
+-    let themes = widgets::theme_picker(&mut c, t, f, l, picks_at);
++    let preferences = widgets::list(&mut c, t, f, y, &[
++        Row::new(l.pick(texts::appearance::TITLE)).icon(t.pal.accent, Icon::Gear),
++        Row::new(l.pick(texts::material_ui::DISPLAY)).icon(t.pal.accent, Icon::Phone),
++        Row::new(l.pick(texts::material_ui::LOCALE)).icon(t.pal.accent, Icon::Globe),
++        Row::new(l.pick(texts::settings::FILE_TRANSFER)).icon(t.pal.accent, Icon::Usb).trail(Trail::Switch(s.file_transfer)),
++    ]);
++    out.extend(hits(&preferences.rows, &[
++        Action::Open(Screen::Appearance), Action::Open(Screen::DisplayPreferences),
++        Action::Open(Screen::LocalePreferences), Action::Toggle(Switch::FileTransfer),
++    ]));
++    let mut y = widgets::section(&mut c, t, f, preferences.bottom, l.pick(texts::settings::ABOUT));
++    let mut about = vec![(Row::new(l.pick(texts::page::ABOUT)).icon(t.pal.accent, Icon::Phone).trail(Trail::Value(VERSION)), Screen::About)];
++    if s.offers(Screen::SkywardUpdate) {
++        let entry = Row::new(l.pick(texts::page::SKYWARD_UPDATE)).icon(t.pal.accent, Icon::Install);
++        about.push((if let Some(value) = skyward_value(cx) { entry.trail(Trail::Value(value)) } else { entry }, Screen::SkywardUpdate));
++    }
++    about.push((Row::new(l.pick(texts::page::LICENSE)).icon(t.pal.accent, Icon::Log), Screen::License));
++    tool_group(cx, &mut c, &mut out, &mut y, &about);
++    y = widgets::section(&mut c, t, f, y - t.m.card_gap, l.pick(texts::settings::DEBUGGING));
++    tool_group(cx, &mut c, &mut out, &mut y, &[
++        (Row::new(l.pick(texts::page::RECOVERY_CREDENTIAL)).icon(t.pal.accent, Icon::Lock), Screen::RecoveryLock),
++    ]);
++    Frame::new(t, fit(c, t, y), out, l.pick(texts::page::SETTINGS), top)
++}
++
++fn display_preferences(cx: &Ctx) -> Frame {
++    let (t, l) = (cx.t, cx.state.lang);
++    let mut c = long_page(cx);
++    let mut out = Vec::new();
++    let top = t.m.content_top;
++    let bottom = brightness_and_vibration(cx, &mut c, &mut out, top);
++    Frame::new(t, fit(c, t, bottom), out, l.pick(texts::material_ui::DISPLAY), top)
++}
++
++fn locale_preferences(cx: &Ctx) -> Frame {
++    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
++    let mut c = long_page(cx);
++    let top = t.m.content_top;
++    let group = widgets::list(&mut c, t, f, top, &[
++        Row::new(l.pick(texts::page::LANGUAGE)).icon(BLUE, Icon::Globe).trail(Trail::Value(l.name())),
++        Row::new(l.pick(texts::page::TIME_ZONE)).icon(ORANGE, Icon::Clock).trail(Trail::Value(s.zone_name())),
++    ]);
++    let out = hits(&group.rows, &[Action::Open(Screen::Language), Action::Open(Screen::TimeZone)]);
++    Frame::new(t, fit(c, t, group.bottom), out, l.pick(texts::material_ui::LOCALE), top)
++}
++
++fn display_controls(cx: &Ctx, c: &mut Canvas, out: &mut Vec<Hit>, y: f32) -> f32 {
++    let (t, f, l) = (cx.t, cx.f, cx.state.lang);
++    let themes = widgets::theme_picker(c, t, f, l, y);
+     out.extend(hits(&themes.rows, &[Action::Theme { dark: false }, Action::Theme { dark: true }]));
+-    let mut y = widgets::section(&mut c, t, f, themes.bottom, l.pick(texts::settings::BRIGHTNESS));
++    brightness_and_vibration(cx, c, out, themes.bottom)
++}
++
++fn brightness_and_vibration(cx: &Ctx, c: &mut Canvas, out: &mut Vec<Hit>, top: f32) -> f32 {
++    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
++    let y = widgets::section(c, t, f, top, l.pick(texts::settings::BRIGHTNESS));
+     let off = fmt::screen_off(l, SCREEN_OFF[s.screen_off]);
+     let below = Row::new(l.pick(texts::page::SCREEN_TIMEOUT)).trail(Trail::Value(&off));
+-    let slider = widgets::slider_card(&mut c, t, f, y, Caption::Sun, l.pick(texts::settings::SCREEN_BRIGHTNESS), s.brightness, Some(below));
++    let slider = widgets::slider_card(c, t, f, y, Caption::Sun, l.pick(texts::settings::SCREEN_BRIGHTNESS), s.brightness, Some(below));
+     out.push(Hit { rect: slider.track, action: Action::Slider(Slider::Brightness) });
+     if let Some(r) = slider.below {
+         out.push(Hit { rect: r, action: Action::Open(Screen::ScreenOff) });
+     }
+-    y = widgets::section(&mut c, t, f, slider.bottom, l.pick(texts::settings::VIBRATION));
++    let y = widgets::section(c, t, f, slider.bottom, l.pick(texts::settings::VIBRATION));
+     let below = Row::new(l.pick(texts::settings::TOUCH_VIBRATION)).trail(Trail::Switch(s.vibrate));
+-    let vibration = widgets::slider_card(&mut c, t, f, y, Caption::Vibrate, l.pick(texts::settings::VIBRATION_INTENSITY), s.vibration, Some(below));
++    let vibration = widgets::slider_card(c, t, f, y, Caption::Vibrate, l.pick(texts::settings::VIBRATION_INTENSITY), s.vibration, Some(below));
+     out.push(Hit { rect: vibration.track, action: Action::Slider(Slider::Vibration) });
+     if let Some(r) = vibration.below {
+         out.push(Hit { rect: r, action: Action::Toggle(Switch::Vibrate) });
+     }
+-    let bottom = if t.style == UiStyle::Miuix {
+-        style_choices(cx, &mut c, &mut out, vibration.bottom, false)
+-    } else {
+-        vibration.bottom
+-    };
+-    y = widgets::section(&mut c, t, f, bottom, l.pick(texts::settings::GENERAL));
++    vibration.bottom
++}
++
++/// Preferences, opening with the stock theme previews.
++pub fn settings(cx: &Ctx) -> Frame {
++    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
++    let mut c = long_page(cx);
++    let mut out = Vec::new();
++    let top = t.m.content_top;
++    let display = display_controls(cx, &mut c, &mut out, top + t.m.dp(8.9));
++    let bottom = style_choices(cx, &mut c, &mut out, display, false);
++    let mut y = widgets::section(&mut c, t, f, bottom, l.pick(texts::settings::GENERAL));
+     let general = widgets::list(&mut c, t, f, y, &[
+         Row::new(l.pick(texts::page::LANGUAGE)).icon(BLUE, Icon::Globe).trail(Trail::Value(l.name())),
+         Row::new(l.pick(texts::page::TIME_ZONE)).icon(ORANGE, Icon::Clock).trail(Trail::Value(s.zone_name())),
+@@ -546,7 +665,14 @@ fn appearance(cx: &Ctx) -> Frame {
+     let mut c = long_page(cx);
+     let mut out = Vec::new();
+     let top = t.m.content_top;
+-    let mut y = widgets::section_first(&mut c, t, f, top, l.pick(texts::appearance::COLOR_SOURCE));
++    let y = appearance_choices(cx, &mut c, &mut out, top, l.pick(texts::settings::INTERFACE_STYLE), &[
++        ("Material 3 Expressive", s.style == UiStyle::MaterialExpressive, Action::Style(UiStyle::MaterialExpressive)),
++        ("Miuix", s.style == UiStyle::Miuix, Action::Style(UiStyle::Miuix)),
++    ]);
++    let y = appearance_choices(cx, &mut c, &mut out, y + t.m.card_gap, l.pick(texts::material_ui::DISPLAY),
++        &[(l.pick(texts::settings::LIGHT_MODE), !s.dark, Action::Theme { dark: false }),
++          (l.pick(texts::settings::DARK_MODE), s.dark, Action::Theme { dark: true })]);
++    let mut y = widgets::section(&mut c, t, f, y, l.pick(texts::appearance::COLOR_SOURCE));
+     let seed = format!("#{:06X}", s.appearance.manual_rgb);
+     let source = s.appearance.color_source;
+     let mut items = vec![
+@@ -597,6 +723,30 @@ fn appearance(cx: &Ctx) -> Frame {
+     Frame::new(t, fit(c, t, tools.bottom), out, l.pick(texts::appearance::TITLE), top)
+ }
+ 
++fn appearance_choices(cx: &Ctx, c: &mut Canvas, out: &mut Vec<Hit>, top: f32, title: &str, choices: &[(&str, bool, Action)]) -> f32 {
++    let (t, f) = (cx.t, cx.f);
++    let m = t.m;
++    let w = m.w as f32 - 2.0 * m.margin;
++    let h = m.dp(96.0);
++    c.fill_round_rect(m.margin, top, w, h, m.dp(24.0), t.pal.card);
++    c.text_vc(&f.strong, title, m.margin + m.dp(16.0), top + m.dp(20.0), m.dp(14.0), t.pal.text, Some(w - m.dp(32.0)));
++    let left = m.margin + m.dp(16.0);
++    let gap = m.dp(2.0);
++    let inner = w - m.dp(32.0);
++    let preferred = choices.iter().map(|(label, _, _)| c.text_width(&f.label, label, m.dp(14.0))).sum::<f32>();
++    let mut x = left;
++    for (label, selected, action) in choices.iter().copied() {
++        let proportion = (c.text_width(&f.label, label, m.dp(14.0)) + m.dp(50.0)) / (preferred + m.dp(50.0) * choices.len() as f32);
++        let button = Rect::new(x, top + m.dp(39.0), (inner - gap * (choices.len() - 1) as f32) * proportion, m.dp(48.0));
++        let (fill, ink) = if selected { (t.pal.accent, t.pal.on_accent) } else { (t.pal.track, t.pal.text) };
++        c.fill_round_rect(button.x, button.y, button.w, button.h, if selected { button.h / 2.0 } else { m.dp(14.0) }, fill);
++        c.text_center_in(&f.label, label, button.x + button.w / 2.0, button.y + button.h / 2.0, m.dp(14.0), ink, button.w - m.dp(12.0));
++        out.push(Hit { rect: button, action });
++        x += button.w + gap;
++    }
++    top + h
++}
++
+ fn manual_color(cx: &Ctx) -> Frame {
+     let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+     let mut c = page(cx);

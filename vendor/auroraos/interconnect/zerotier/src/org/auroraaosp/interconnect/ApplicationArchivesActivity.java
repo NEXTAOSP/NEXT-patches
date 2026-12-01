@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.auroraaosp.interconnect;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.appbackup.AppDataBackupRestoreManager;
 import android.app.appbackup.BackupRecord;
@@ -16,7 +15,6 @@ import android.text.InputType;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.Closeable;
 import java.io.File;
@@ -33,7 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Local Shinkai archive workflows, independent of ZeroTier or a personal cloud pairing. */
-public final class ApplicationArchivesActivity extends Activity {
+public final class ApplicationArchivesActivity extends InterconnectActivity {
     private static final int IMPORT = 1;
     private static final int EXPORT = 2;
     private final ExecutorService mWorker = Executors.newSingleThreadExecutor();
@@ -52,25 +50,23 @@ public final class ApplicationArchivesActivity extends Activity {
         super.onCreate(state);
         setTitle(R.string.local_archives);
         if (state != null) mExportId = state.getString("export_id");
-        final LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        final int pad = (int) (20 * getResources().getDisplayMetrics().density);
-        content.setPadding(pad, pad, pad, pad);
-        action(content, R.string.cloud_backup_apps, this::chooseApps);
-        action(content, R.string.local_browse, this::browse);
-        action(content, R.string.local_import, () -> startActivityForResult(
+        final LinearLayout content = column();
+        final LinearLayout actions = section(content, R.string.ui_archive_actions);
+        action(actions, R.string.cloud_backup_apps, this::chooseApps);
+        action(actions, R.string.local_browse, this::browse);
+        action(actions, R.string.local_import, () -> startActivityForResult(
                 new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("*/*"), IMPORT));
         mCancel = new Button(this);
+        styleButton(mCancel);
         mCancel.setText(android.R.string.cancel);
         mCancel.setEnabled(false);
         mCancel.setOnClickListener(v -> cancel());
-        content.addView(mCancel);
+        actions.addView(mCancel);
         mStatus = new TextView(this);
+        statusText(mStatus);
         content.addView(mStatus);
-        final ScrollView scroll = new ScrollView(this);
-        scroll.addView(content);
-        setContentView(scroll);
+        showPage(content);
         mManager = getSystemService(AppDataBackupRestoreManager.class);
         if (mManager == null || checkSelfPermission("android.permission.APP_DATA_BACKUP")
                 != PackageManager.PERMISSION_GRANTED
@@ -83,6 +79,7 @@ public final class ApplicationArchivesActivity extends Activity {
 
     private void action(LinearLayout content, int title, Runnable listener) {
         final Button button = new Button(this);
+        styleButton(button);
         button.setText(title);
         button.setOnClickListener(v -> listener.run());
         content.addView(button);

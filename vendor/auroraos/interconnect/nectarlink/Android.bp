@@ -1,0 +1,37 @@
+package {
+    default_applicable_licenses: ["aurora_nectarlink_license"],
+}
+
+license {
+    name: "aurora_nectarlink_license",
+    visibility: [":__subpackages__"],
+    license_kinds: [
+        "SPDX-license-identifier-GPL-3.0",
+        "SPDX-license-identifier-MPL-2.0",
+        "SPDX-license-identifier-Apache-2.0",
+    ],
+    license_text: ["LICENSE"],
+}
+
+android_app_import {
+    name: "AuroraInterconnect",
+    apk: "AuroraInterconnect.apk",
+    certificate: "platform",
+    privileged: true,
+    system_ext_specific: true,
+    // The AndroidX window libraries the APK merges in declare these as
+    // not required; the build system checks the lists against the manifest.
+    optional_uses_libs: [
+        "androidx.window.extensions",
+        "androidx.window.sidecar",
+    ],
+    required: ["aurora-nectarlink-privapp-permissions"],
+}
+
+prebuilt_etc {
+    name: "aurora-nectarlink-privapp-permissions",
+    src: "privapp-permissions-aurora-nectarlink.xml",
+    sub_dir: "permissions",
+    filename_from_src: true,
+    system_ext_specific: true,
+}

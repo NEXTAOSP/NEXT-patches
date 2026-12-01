@@ -1,0 +1,228 @@
+diff --git a/crates/skyward-ui/src/app/mod.rs b/crates/skyward-ui/src/app/mod.rs
+--- a/crates/skyward-ui/src/app/mod.rs
++++ b/crates/skyward-ui/src/app/mod.rs
+@@ -286,6 +286,8 @@
+     /// Tick or untick a part of the backup, by its place in
+     /// [`BACKUP_PARTS`].
+     BackupPart(usize),
++    BackupIndividual,
++    BackupItem(usize),
+     /// Send the backup to this place.
+     BackupTo(Place),
+     /// Open a backup found, by its place in the list, to restore it.
+@@ -570,7 +572,8 @@
+     /// a folder of their own in `place`, telling how it goes with
+     /// [`App::backup_started`], [`App::backup_plan`], [`App::backup_at`]
+     /// and [`App::backup_ended`].
+-    Backup { parts: [bool; 5], place: Place, compress: bool, verify: bool },
++    ReadBackupItems,
++    Backup { partitions: Vec<String>, parts: [bool; 5], place: Place, compress: bool, verify: bool },
+     /// Restore the parts ticked of the backup in the folder `name` of
+     /// `place`, telling how it goes as a backup does.
+     Restore { place: Place, name: String, parts: [bool; 5], partitions: Vec<String> },
+diff --git a/crates/skyward-ui/src/app/state.rs b/crates/skyward-ui/src/app/state.rs
+--- a/crates/skyward-ui/src/app/state.rs
++++ b/crates/skyward-ui/src/app/state.rs
+@@ -74,6 +74,7 @@
+     pub mount_failure: Option<MountFailure>,
+     /// Which of [`BACKUP_PARTS`] a backup takes.
+     pub backup: [bool; 5],
++    pub backup_items: Option<Result<Vec<(String, u64, bool)>, String>>,
+     /// Where a backup goes.
+     pub backup_to: Place,
+     pub compress: bool,
+@@ -240,6 +241,7 @@
+             mounts: Ok(Vec::new()),
+             mount_failure: None,
+             backup: [true, true, false, false, true],
++            backup_items: None,
+             backup_to: Place::Storage,
+             compress: false,
+             verify: true,
+diff --git a/crates/skyward-ui/src/app/act.rs b/crates/skyward-ui/src/app/act.rs
+--- a/crates/skyward-ui/src/app/act.rs
++++ b/crates/skyward-ui/src/app/act.rs
+@@ -278,6 +278,20 @@
+                 self.state.lang = l;
+                 self.state.language_chosen = true;
+                 self.refresh();
++            }
++            Action::BackupIndividual => {
++                if self.state.backup_items.take().is_none() {
++                    return vec![Effect::ReadBackupItems];
++                }
++                self.refresh();
++            }
++            Action::BackupItem(index) => {
++                if let Some(Ok(items)) = &mut self.state.backup_items
++                    && let Some((_, _, selected)) = items.get_mut(index)
++                {
++                    *selected = !*selected;
++                    self.refresh();
++                }
+             }
+             Action::BackupPart(k) => {
+                 self.state.backup[k].toggle();
+@@ -809,9 +823,18 @@
+             }
+             Confirm::Backup => {
+                 let s = &self.state;
+-                let refused = if !s.backup.contains(&true) {
++                let (parts, partitions) = match &s.backup_items {
++                    None => (s.backup, Vec::new()),
++                    Some(Ok(items)) => {
++                        let names: Vec<_> = items.iter().filter(|(_, _, selected)| *selected)
++                            .map(|(name, _, _)| name.clone()).collect();
++                        ([!names.is_empty(), !names.is_empty(), false, false, !names.is_empty()], names)
++                    }
++                    Some(Err(_)) => ([false; 5], Vec::new()),
++                };
++                let refused = if !parts.contains(&true) {
+                     Some(texts::toast::CHOOSE_BACKUP)
+-                } else if (s.backup[DATA_PART] || s.backup[MEDIA_PART]) && s.data != Data::Open {
++                } else if (parts[DATA_PART] || parts[MEDIA_PART]) && s.data != Data::Open {
+                     Some(texts::toast::DECRYPT_TO_BACK_UP)
+                 } else if s.place_open(s.backup_to) {
+                     None
+@@ -823,7 +846,7 @@
+                         (Place::UsbDrive, _) => USB_DRIVE_WANTED,
+                     })
+                 };
+-                let backup = Effect::Backup { parts: s.backup, place: s.backup_to, compress: s.compress, verify: s.verify };
++                let backup = Effect::Backup { partitions, parts, place: s.backup_to, compress: s.compress, verify: s.verify };
+                 match refused {
+                     Some(why) => self.say(l.pick(why), now),
+                     None => fx.push(backup),
+diff --git a/crates/skyward-ui/src/app/backup.rs b/crates/skyward-ui/src/app/backup.rs
+--- a/crates/skyward-ui/src/app/backup.rs
++++ b/crates/skyward-ui/src/app/backup.rs
+@@ -199,7 +199,7 @@
+         assert_eq!(app.deadline(0), Some(TOAST_MS), "and says so");
+         // The owner's files open first; another user's still wait.
+         app.data_waiting(Some((10, Keys::Digits)));
+-        let first = Effect::Backup { parts: [true, true, false, false, true], place: Place::Storage, compress: false, verify: true };
++        let first = Effect::Backup { partitions: Vec::new(), parts: [true, true, false, false, true], place: Place::Storage, compress: false, verify: true };
+         assert_eq!(swipe(&mut app, &f, &i, Confirm::Backup), vec![first]);
+         tap(&mut app, &f, &i, Action::BackupPart(MEDIA_PART));
+         assert!(swipe(&mut app, &f, &i, Confirm::Backup).is_empty(), "the users' own files are backed up only with every user's files open");
+@@ -215,7 +215,7 @@
+         assert!(swipe(&mut app, &f, &i, Confirm::Backup).is_empty(), "no drive is plugged in");
+         app.set_usb_drive(Some(UsbDrive::Shown));
+         tap(&mut app, &f, &i, Action::BackupPart(MEDIA_PART));
+-        let second = Effect::Backup { parts: [false, true, true, true, true], place: Place::UsbDrive, compress: true, verify: false };
++        let second = Effect::Backup { partitions: Vec::new(), parts: [false, true, true, true, true], place: Place::UsbDrive, compress: true, verify: false };
+         assert_eq!(swipe(&mut app, &f, &i, Confirm::Backup), vec![second]);
+         for k in 1..5 {
+             tap(&mut app, &f, &i, Action::BackupPart(k));
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -1683,9 +1683,28 @@
+         .enumerate()
+         .map(|(k, (name, sub))| Row::new(l.pick(*name)).subtitle(sub).trail(Trail::Check(s.backup[k])))
+         .collect();
+-    let parts = widgets::list(&mut c, t, f, y, &rows);
+-    out.extend(hits(&parts.rows, &[0, 1, 2, 3, 4].map(Action::BackupPart)));
+-    let y = widgets::section(&mut c, t, f, parts.bottom, l.pick(texts::backup::SAVE_TO));
++    let individual = if l == Lang::Hans { "逐分区备份" } else { "Select individual partitions" };
++    let mode = widgets::list(&mut c, t, f, y, &[Row::new(individual).trail(Trail::Switch(s.backup_items.is_some()))]);
++    out.extend(hits(&mode.rows, &[Action::BackupIndividual]));
++    let y = mode.bottom + t.m.card_gap;
++    let bottom = match &s.backup_items {
++        None => {
++            let parts = widgets::list(&mut c, t, f, y, &rows);
++            out.extend(hits(&parts.rows, &[0, 1, 2, 3, 4].map(Action::BackupPart)));
++            parts.bottom
++        }
++        Some(Err(error)) => widgets::paragraph(&mut c, t, f, y, error),
++        Some(Ok(items)) => {
++            let sizes: Vec<_> = items.iter().map(|(_, bytes, _)| fmt::bytes(*bytes)).collect();
++            let rows: Vec<_> = items.iter().zip(&sizes).map(|((name, _, checked), size)| {
++                Row::new(name).subtitle(size).trail(Trail::Check(*checked))
++            }).collect();
++            let list = widgets::list(&mut c, t, f, y, &rows);
++            out.extend(list.rows.iter().enumerate().map(|(index, &rect)| Hit { rect, action: Action::BackupItem(index) }));
++            list.bottom
++        }
++    };
++    let y = widgets::section(&mut c, t, f, bottom, l.pick(texts::backup::SAVE_TO));
+     let storage = match (s.data.storage_open(), i.storage.free.map(fmt::gb)) {
+         (true, Some(free)) => texts::backup::free(l, free),
+         (true, None) => l.pick(texts::backup::FREE_UNKNOWN).to_string(),
+diff --git a/crates/skyward/src/backup.rs b/crates/skyward/src/backup.rs
+--- a/crates/skyward/src/backup.rs
++++ b/crates/skyward/src/backup.rs
+@@ -368,6 +368,27 @@
+     Ok(())
+ }
+ 
++pub fn backup_catalog(efs: &[String]) -> Result<Vec<(String, u64)>> {
++    let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
++    let mut items = std::collections::BTreeMap::new();
++    for name in BOOT {
++        let device = partition(&format!("{name}{}", slot.suffix()));
++        if device.exists() {
++            items.insert(name.to_string(), skyward_block::size_bytes(&device)?);
++        }
++    }
++    if let Ok(logical) = skyward_vab::slot_sizes(slot) {
++        items.extend(logical);
++    }
++    for name in efs {
++        let device = partition(name);
++        if device.exists() {
++            items.insert(name.clone(), skyward_block::size_bytes(&device)?);
++        }
++    }
++    Ok(items.into_iter().filter(|(_, bytes)| *bytes != 0).collect())
++}
++
+ pub fn backup_selected(output: PathBuf, partitions: Vec<String>, compress: bool) -> Result<PathBuf> {
+     ensure!(output.is_dir(), "choose an existing output directory");
+     ensure!(!partitions.is_empty(), "choose at least one partition");
+@@ -415,7 +436,8 @@
+             }
+         }
+     }
+-    if system {
++    let physical = |name: &str| BOOT.contains(&name) || t.efs.iter().any(|entry| entry == name);
++    if system && (t.partitions.is_empty() || t.partitions.iter().any(|name| !physical(name))) {
+         // A partition of the slot that holds nothing has nothing to keep.
+         for (base, size) in skyward_vab::slot_sizes(slot)?.into_iter().filter(|(base, size)| *size > 0 && selected(base)) {
+             plan.push((Part::System, base.clone(), Source::Logical(base), size));
+diff --git a/crates/skyward/src/ui.rs b/crates/skyward/src/ui.rs
+--- a/crates/skyward/src/ui.rs
++++ b/crates/skyward/src/ui.rs
+@@ -2800,7 +2800,13 @@
+             // Partitions that cannot be read are the page's to say.
+             Effect::ReadFilesystems => self.app.set_filesystems(read_filesystems().map_err(|e| format!("{e:#}"))),
+             Effect::Filesystem { name, action } => self.filesystem(&name, action, now)?,
+-            Effect::Backup { parts, place, compress, verify } => self.back_up(parts, place, compress, verify, now)?,
++            Effect::ReadBackupItems => {
++                self.app.state.backup_items = Some(backup::backup_catalog(&self.cfg.backup.efs)
++                    .map(|items| items.into_iter().map(|(name, size)| (name, size, false)).collect())
++                    .map_err(|error| format!("{error:#}")));
++                self.app.refresh();
++            }
++            Effect::Backup { partitions, parts, place, compress, verify } => self.back_up(partitions, parts, place, compress, verify, now)?,
+             Effect::Restore { place, name, parts, partitions } => self.restore(place, &name, parts, partitions, now)?,
+             Effect::FindBackups { storage, usb } => find_backups(&mut self.app, storage, usb, now),
+             Effect::DeleteBackup { place, name } => {
+@@ -3106,7 +3112,7 @@
+ 
+     /// Back the parts chosen up into `place`. An install still stopping may
+     /// yet write; a backup waits for it.
+-    fn back_up(&mut self, parts: [bool; 5], place: Place, compress: bool, verify: bool, now: u64) -> Result<()> {
++    fn back_up(&mut self, partitions: Vec<String>, parts: [bool; 5], place: Place, compress: bool, verify: bool, now: u64) -> Result<()> {
+         ensure!(self.backuper.is_none(), "a backup or restore is under way already");
+         if self.installer.is_some() {
+             self.app.report(self.app.state.lang.pick(INSTALL_UNFINISHED), now);
+@@ -3123,7 +3129,7 @@
+         };
+         let made = unix_now()?;
+         let task = backup::BackupTask {
+-            partitions: Vec::new(),
++            partitions,
+             parts,
+             stamp: skyward_ui::fmt::stamp(made, self.app.state.zone()),
+             into,

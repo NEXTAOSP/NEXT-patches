@@ -81,7 +81,7 @@ export GOGC="${GOGC:-40}"
 export GOMEMLIMIT="${GOMEMLIMIT:-12GiB}"
 echo "START $(date -Iseconds) JOBS=$JOBS GOGC=$GOGC GOMEMLIMIT=$GOMEMLIMIT" | tee -a "$LOG"
 set +e
-bash scripts/build-cerro.sh va >>"$LOG" 2>&1
+bash scripts/build-cerro.sh >>"$LOG" 2>&1
 ec=$?
 set -e
 echo "END $(date -Iseconds) exit=$ec" | tee -a "$LOG"

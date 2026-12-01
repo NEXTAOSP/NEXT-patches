@@ -1,0 +1,17 @@
+# Device-local owner of the sealed identity record.
+type aurora_zt_retention, domain;
+type aurora_zt_retention_exec, exec_type, vendor_file_type, file_type;
+type aurora_zt_retention_data_file, file_type;
+
+init_daemon_domain(aurora_zt_retention)
+allow aurora_zt_retention aurora_zt_retention_data_file:dir rw_dir_perms;
+allow aurora_zt_retention aurora_zt_retention_data_file:file create_file_perms;
+allow vendor_init aurora_zt_retention_data_file:dir { create getattr setattr search };
+
+allow aurora_zt_retention mnt_vendor_file:dir search;
+
+type hal_aurora_zt_retention_service, service_manager_type, hal_service_type;
+hal_attribute_service(hal_aurora_zt_retention, hal_aurora_zt_retention_service)
+binder_call(hal_aurora_zt_retention_client, hal_aurora_zt_retention_server)
+hal_server_domain(aurora_zt_retention, hal_aurora_zt_retention)
+binder_use(aurora_zt_retention)

@@ -1,0 +1,1941 @@
+diff --git a/crates/skyward-ui/locales/ru.toml b/crates/skyward-ui/locales/ru.toml
+--- a/crates/skyward-ui/locales/ru.toml
++++ b/crates/skyward-ui/locales/ru.toml
+@@ -401,7 +401,7 @@
+ changed_read = "Файл изменился во время чтения. Выберите его снова."
+ 
+ [wlan]
+-turn_on_note = "Если включено, обновления системы и новые версии Skyward можно скачивать по Wi-Fi."
++turn_on_note = "Если включено, обновления системы и новые версии AuroraLynx можно скачивать по Wi-Fi."
+ cant_turn_on = "Не удалось включить Wi-Fi: {why}"
+ turning_on_wlan = "Включение Wi-Fi"
+ nearby = "Выберите сеть поблизости"
+@@ -429,7 +429,7 @@
+ turning_on = "Включение"
+ connecting = "Подключение"
+ not_connected = "Не подключено"
+-needs_login = "Для доступа в интернет в этой сети нужно войти через браузер, а в Skyward браузера нет. Используйте сеть, не требующую входа, например точку доступа на другом телефоне."
++needs_login = "Для доступа в интернет в этой сети нужно войти через браузер, а в AuroraLynx браузера нет. Используйте сеть, не требующую входа, например точку доступа на другом телефоне."
+ offline = "В этой сети нет доступа в интернет: {why}"
+ 
+ [wlan.signal]
+@@ -453,7 +453,7 @@
+ no_address = "Не удалось получить IP-адрес"
+ 
+ [update.unanswered]
+-login = "Не удалось проверить обновления. Для доступа в интернет в подключённой сети Wi-Fi нужно войти через браузер, а в Skyward браузера нет. Используйте сеть, не требующую входа, например точку доступа на другом телефоне."
++login = "Не удалось проверить обновления. Для доступа в интернет в подключённой сети Wi-Fi нужно войти через браузер, а в AuroraLynx браузера нет. Используйте сеть, не требующую входа, например точку доступа на другом телефоне."
+ offline = "Не удалось проверить обновления. В подключённой сети Wi-Fi нет доступа в интернет: {why}"
+ failed = "Не удалось проверить обновления: {why}"
+ 
+@@ -586,7 +586,7 @@
+ logs = "Экспорт журналов"
+ screen_timeout = "Отключение экрана"
+ update = "Обновление системы"
+-skyward_update = "Обновление Skyward"
++skyward_update = "Обновление AuroraLynx"
+ files = "Проводник"
+ terminal = "Терминал"
+ language = "Язык"
+@@ -615,15 +615,15 @@
+ writing = "Запись разделов recovery"
+ keep_power = "Не выключайте телефон до завершения записи."
+ succeeded = "Обновлено"
+-in_one = "Skyward {version} записан в раздел recovery слота {slot}."
+-in_two = "Skyward {version} записан в разделы recovery слотов {a} и {b}."
++in_one = "AuroraLynx {version} записан в раздел recovery слота {slot}."
++in_two = "AuroraLynx {version} записан в разделы recovery слотов {a} и {b}."
+ stopped = "Скачивание остановлено."
+ not_written = "Не удалось обновить. Ничего не записано."
+-partly_one = "Раздел recovery слота {slot} записан лишь частично, поэтому при перезагрузке в рекавери Skyward может не запуститься. Запустите обновление заново и перезагрузитесь после его завершения."
+-partly_two = "Разделы recovery слотов {a} и {b} записаны лишь частично, поэтому при перезагрузке в рекавери Skyward может не запуститься. Запустите обновление заново и перезагрузитесь после его завершения."
++partly_one = "Раздел recovery слота {slot} записан лишь частично, поэтому при перезагрузке в рекавери AuroraLynx может не запуститься. Запустите обновление заново и перезагрузитесь после его завершения."
++partly_two = "Разделы recovery слотов {a} и {b} записаны лишь частично, поэтому при перезагрузке в рекавери AuroraLynx может не запуститься. Запустите обновление заново и перезагрузитесь после его завершения."
+ download_and_update = "Скачать и обновить"
+ from_github = "Новая версия скачивается с GitHub и записывается в разделы recovery после проверки SHA-256. Система и данные пользователя не затрагиваются."
+-both_slots = "Новая версия записывается в раздел recovery слота, который загрузится следующим, а также в раздел recovery другого слота, если в нём установлен Skyward."
++both_slots = "Новая версия записывается в раздел recovery слота, который загрузится следующим, а также в раздел recovery другого слота, если в нём установлен AuroraLynx."
+ reboot_to_use = "После обновления перезагрузитесь в рекавери, чтобы использовать новую версию."
+ 
+ [settings]
+@@ -709,8 +709,8 @@
+ what = "Устанавливает полные пакеты OTA для A/B и прошиваемые zip со скриптом установки, а также прошивает образы разделов, в том числе в формате sparse: boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super и логических разделов в super, а любой другой образ — если его файл назван по имени раздела, например modem.img. Обновление системы устанавливается в другой слот, с которого телефон запускается после перезагрузки. При выборе файла показаны только папки и файлы .zip и .img."
+ verify_signatures = "Проверять подписи zip"
+ verify_signatures_note = "Если включено, устанавливаются только zip, подписанные официальными ключами этого телефона."
+-flash_skyward_again = "Прошивать Skyward заново"
+-flash_skyward_again_note = "Если включено, Skyward заново записывается в разделы recovery, которые перезаписало обновление системы или прошиваемый zip."
++flash_skyward_again = "Прошивать AuroraLynx заново"
++flash_skyward_again_note = "Если включено, AuroraLynx заново записывается в разделы recovery, которые перезаписало обновление системы или прошиваемый zip."
+ 
+ [install.title]
+ from_computer = "Установка с компьютера"
+@@ -733,12 +733,12 @@
+ system_writing = "Шаг 2 из 3: запись системы {p}%"
+ system_verifying = "Шаг 2 из 3: проверка системы {p}%"
+ system_storing = "Шаг 3 из 3: сохранение её загрузочных образов"
+-reflashing = "Повторная прошивка Skyward"
++reflashing = "Повторная прошивка AuroraLynx"
+ getting_ready = "Подготовка"
+ running_script = "Выполнение скрипта установки"
+-reflashed_one = "Skyward снова записан в раздел recovery слота {slot}."
+-reflashed_two = "Skyward снова записан в разделы recovery слотов {a} и {b}."
+-reflash_failed = "Не удалось заново прошить Skyward в разделы recovery."
++reflashed_one = "AuroraLynx снова записан в раздел recovery слота {slot}."
++reflashed_two = "AuroraLynx снова записан в разделы recovery слотов {a} и {b}."
++reflash_failed = "Не удалось заново прошить AuroraLynx в разделы recovery."
+ script_output = "Вывод скрипта установки"
+ switching_usb = "Переключение режима USB"
+ to_sideload = "С отладки по adb на sideload"
+@@ -1323,7 +1323,7 @@
+ [license]
+ terms_title = "Лицензия"
+ terms = "Стандартная общественная лицензия GNU, версия 3 или более поздняя (GPL-3.0-or-later)"
+-notice = "Skyward является свободным программным обеспечением: вы можете распространять его и/или изменять на условиях Стандартной общественной лицензии GNU в том виде, в каком она была опубликована Фондом свободного программного обеспечения; либо версии 3 лицензии, либо (по вашему выбору) любой более поздней версии.\n\nSkyward распространяется в надежде, что он будет полезным, но БЕЗ ВСЯКИХ ГАРАНТИЙ; даже без неявной гарантии ТОВАРНОГО ВИДА или ПРИГОДНОСТИ ДЛЯ ОПРЕДЕЛЁННЫХ ЦЕЛЕЙ. Подробнее см. в Стандартной общественной лицензии GNU."
++notice = "AuroraLynx является свободным программным обеспечением: вы можете распространять его и/или изменять на условиях Стандартной общественной лицензии GNU в том виде, в каком она была опубликована Фондом свободного программного обеспечения; либо версии 3 лицензии, либо (по вашему выбору) любой более поздней версии.\n\nSkyward распространяется в надежде, что он будет полезным, но БЕЗ ВСЯКИХ ГАРАНТИЙ; даже без неявной гарантии ТОВАРНОГО ВИДА или ПРИГОДНОСТИ ДЛЯ ОПРЕДЕЛЁННЫХ ЦЕЛЕЙ. Подробнее см. в Стандартной общественной лицензии GNU."
+ original = "Оригинал"
+ original_alone = false
+ 
+@@ -1332,7 +1332,7 @@
+ version = "Версия"
+ copyright = "Авторские права"
+ interface_text = "Текст интерфейса"
+-misans = "Текст интерфейса набран шрифтом MiSans компании Xiaomi, который используется бесплатно по Лицензионному соглашению об интеллектуальной собственности на шрифт MiSans. Файлы шрифта не изменены и поставляются только вместе со Skyward, отдельно они не распространяются.\n\nПолный текст соглашения размещён на сайте MiSans."
++misans = "Текст интерфейса набран шрифтом MiSans компании Xiaomi, который используется бесплатно по Лицензионному соглашению об интеллектуальной собственности на шрифт MiSans. Файлы шрифта не изменены и поставляются только вместе со AuroraLynx, отдельно они не распространяются.\n\nПолный текст соглашения размещён на сайте MiSans."
+ terminal_text = "Текст терминала"
+ ofl = "Открытая шрифтовая лицензия SIL, версия 1.1 (OFL-1.1)"
+ mono = "Текст терминала набран моноширинным шрифтом Kirk Mono. Его лицензия разрешает свободно использовать, изменять и распространять шрифт, но запрещает продавать его отдельно.\n\nПолный текст лицензии находится в /skyward/KirkMono-OFL.txt и на сайте openfontlicense.org."
+@@ -1351,8 +1351,8 @@
+ install = "Установить систему"
+ choose_package = "Выберите пакет второй системы"
+ what = "Нажмите карточку, чтобы выбрать систему. При переключении перезаписываются только разделы boot и init_boot слота, который загрузится следующим, а остальные разделы основной системы остаются как есть. Файлы второй системы хранятся в разделе data."
+-rewritten = "После того как Skyward записал в загрузочные разделы загрузочные образы второй системы, эти разделы перезаписало что-то другое. Если выбрать основную систему и подтвердить свайпом, сохранённые загрузочные образы основной системы будут записаны поверх нынешнего содержимого; до тех пор установка, очистка и резервное копирование не выполняются."
+-unrecorded = "В загрузочных разделах находятся загрузочные образы второй системы, а сведения о них, сохранённые Skyward, пропали, поэтому вернуть образы основной системы он не может. Прошейте образы boot и init_boot основной системы заново."
++rewritten = "После того как AuroraLynx записал в загрузочные разделы загрузочные образы второй системы, эти разделы перезаписало что-то другое. Если выбрать основную систему и подтвердить свайпом, сохранённые загрузочные образы основной системы будут записаны поверх нынешнего содержимого; до тех пор установка, очистка и резервное копирование не выполняются."
++unrecorded = "В загрузочных разделах находятся загрузочные образы второй системы, а сведения о них, сохранённые AuroraLynx, пропали, поэтому вернуть образы основной системы он не может. Прошейте образы boot и init_boot основной системы заново."
+ changed = "После установки второй системы раздел vendor_boot или dtbo основной системы изменился, поэтому вторая система может не запуститься нормально."
+ space_used = "Занято места"
+ remove = "Удалить вторую систему"
+@@ -1391,7 +1391,7 @@
+ [unhandled]
+ title = "Не удаётся обработать запрос"
+ request = "Запрос"
+-note = "Skyward не поддерживает этот запрос и ничего не изменил на этом телефоне."
++note = "AuroraLynx не поддерживает этот запрос и ничего не изменил на этом телефоне."
+ 
+ [choose]
+ title = "Выберите файл"
+diff --git a/crates/skyward-ui/locales/id.toml b/crates/skyward-ui/locales/id.toml
+--- a/crates/skyward-ui/locales/id.toml
++++ b/crates/skyward-ui/locales/id.toml
+@@ -392,7 +392,7 @@
+ changed_read = "File berubah saat dibaca. Pilih lagi."
+ 
+ [wlan]
+-turn_on_note = "Jika aktif, update sistem dan versi baru Skyward dapat didownload melalui Wi-Fi."
++turn_on_note = "Jika aktif, update sistem dan versi baru AuroraLynx dapat didownload melalui Wi-Fi."
+ cant_turn_on = "Tidak dapat mengaktifkan Wi-Fi: {why}"
+ turning_on_wlan = "Mengaktifkan Wi-Fi"
+ nearby = "Pilih jaringan di sekitar"
+@@ -420,7 +420,7 @@
+ turning_on = "Mengaktifkan"
+ connecting = "Menghubungkan"
+ not_connected = "Tidak terhubung"
+-needs_login = "Jaringan ini memerlukan login di browser sebelum dapat mengakses internet, dan Skyward tidak memiliki browser untuk login. Gunakan jaringan yang tidak memerlukan login, misalnya hotspot ponsel."
++needs_login = "Jaringan ini memerlukan login di browser sebelum dapat mengakses internet, dan AuroraLynx tidak memiliki browser untuk login. Gunakan jaringan yang tidak memerlukan login, misalnya hotspot ponsel."
+ offline = "Jaringan ini tidak dapat mengakses internet: {why}"
+ 
+ [wlan.signal]
+@@ -444,7 +444,7 @@
+ no_address = "Tidak mendapat alamat IP"
+ 
+ [update.unanswered]
+-login = "Tidak dapat memeriksa update. Jaringan Wi-Fi yang terhubung memerlukan login di browser sebelum dapat mengakses internet, dan Skyward tidak memiliki browser untuk login. Gunakan jaringan yang tidak memerlukan login, misalnya hotspot ponsel."
++login = "Tidak dapat memeriksa update. Jaringan Wi-Fi yang terhubung memerlukan login di browser sebelum dapat mengakses internet, dan AuroraLynx tidak memiliki browser untuk login. Gunakan jaringan yang tidak memerlukan login, misalnya hotspot ponsel."
+ offline = "Tidak dapat memeriksa update. Jaringan Wi-Fi yang terhubung tidak dapat mengakses internet: {why}"
+ failed = "Tidak dapat memeriksa update: {why}"
+ 
+@@ -571,7 +571,7 @@
+ logs = "Ekspor log"
+ screen_timeout = "Waktu tunggu layar"
+ update = "Update sistem"
+-skyward_update = "Update Skyward"
++skyward_update = "Update AuroraLynx"
+ files = "Pengelola file"
+ terminal = "Terminal"
+ language = "Bahasa"
+@@ -600,15 +600,15 @@
+ writing = "Menulis partisi recovery"
+ keep_power = "Jangan matikan ponsel sampai selesai ditulis."
+ succeeded = "Update berhasil"
+-in_one = "Skyward {version} ada di partisi recovery slot {slot}."
+-in_two = "Skyward {version} ada di partisi recovery slot {a} dan {b}."
++in_one = "AuroraLynx {version} ada di partisi recovery slot {slot}."
++in_two = "AuroraLynx {version} ada di partisi recovery slot {a} dan {b}."
+ stopped = "Download dihentikan."
+ not_written = "Tidak dapat mengupdate. Tidak ada yang ditulis."
+-partly_one = "Partisi recovery slot {slot} baru ditulis sebagian, jadi mulai ulang ke recovery mungkin tidak menjalankan Skyward. Update lagi, lalu mulai ulang setelah selesai."
+-partly_two = "Partisi recovery slot {a} dan {b} baru ditulis sebagian, jadi mulai ulang ke recovery mungkin tidak menjalankan Skyward. Update lagi, lalu mulai ulang setelah selesai."
++partly_one = "Partisi recovery slot {slot} baru ditulis sebagian, jadi mulai ulang ke recovery mungkin tidak menjalankan AuroraLynx. Update lagi, lalu mulai ulang setelah selesai."
++partly_two = "Partisi recovery slot {a} dan {b} baru ditulis sebagian, jadi mulai ulang ke recovery mungkin tidak menjalankan AuroraLynx. Update lagi, lalu mulai ulang setelah selesai."
+ download_and_update = "Download dan update"
+ from_github = "Versi baru didownload dari GitHub dan ditulis ke partisi recovery setelah SHA-256-nya cocok. Sistem dan data pengguna tidak diubah."
+-both_slots = "Versi baru ditulis ke partisi recovery slot yang digunakan pada booting berikutnya, dan ke partisi recovery slot lainnya jika slot itu berisi Skyward."
++both_slots = "Versi baru ditulis ke partisi recovery slot yang digunakan pada booting berikutnya, dan ke partisi recovery slot lainnya jika slot itu berisi AuroraLynx."
+ reboot_to_use = "Setelah diupdate, mulai ulang ke recovery untuk menggunakan versi baru."
+ 
+ [settings]
+@@ -694,8 +694,8 @@
+ what = "Menginstal paket OTA lengkap A/B dan zip flashable yang berisi skrip instalasi, serta mem-flash image partisi, termasuk yang berformat sparse: image boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super, dan partisi logis di super, serta image lain yang filenya dinamai sesuai partisinya, misalnya modem.img. Update sistem diinstal ke slot lainnya, yang booting setelah mulai ulang. Saat memilih file, hanya folder serta file .zip dan .img yang ditampilkan."
+ verify_signatures = "Verifikasi tanda tangan zip"
+ verify_signatures_note = "Jika aktif, hanya zip yang ditandatangani dengan kunci resmi ponsel ini yang diinstal."
+-flash_skyward_again = "Flash ulang Skyward"
+-flash_skyward_again_note = "Jika aktif, Skyward di-flash kembali ke partisi recovery yang ditimpa oleh update sistem atau zip flashable."
++flash_skyward_again = "Flash ulang AuroraLynx"
++flash_skyward_again_note = "Jika aktif, AuroraLynx di-flash kembali ke partisi recovery yang ditimpa oleh update sistem atau zip flashable."
+ 
+ [install.title]
+ from_computer = "Instal dari komputer"
+@@ -718,12 +718,12 @@
+ system_writing = "Langkah 2 dari 3: menulis sistem {p}%"
+ system_verifying = "Langkah 2 dari 3: memverifikasi sistem {p}%"
+ system_storing = "Langkah 3 dari 3: menyimpan image boot-nya"
+-reflashing = "Mem-flash ulang Skyward"
++reflashing = "Mem-flash ulang AuroraLynx"
+ getting_ready = "Menyiapkan"
+ running_script = "Menjalankan skrip instalasi"
+-reflashed_one = "Skyward di-flash kembali ke partisi recovery slot {slot}."
+-reflashed_two = "Skyward di-flash kembali ke partisi recovery slot {a} dan {b}."
+-reflash_failed = "Tidak dapat mem-flash Skyward kembali ke partisi recovery."
++reflashed_one = "AuroraLynx di-flash kembali ke partisi recovery slot {slot}."
++reflashed_two = "AuroraLynx di-flash kembali ke partisi recovery slot {a} dan {b}."
++reflash_failed = "Tidak dapat mem-flash AuroraLynx kembali ke partisi recovery."
+ script_output = "Output skrip instalasi"
+ switching_usb = "Mengalihkan mode USB"
+ to_sideload = "Dari proses debug adb ke sideload"
+@@ -1302,7 +1302,7 @@
+ [license]
+ terms_title = "Lisensi"
+ terms = "Lisensi Publik Umum GNU, versi 3 atau yang lebih baru (GPL-3.0-or-later)"
+-notice = "Skyward adalah perangkat lunak bebas: Anda dapat menyebarluaskan dan/atau memodifikasinya di bawah ketentuan Lisensi Publik Umum GNU sebagaimana diterbitkan oleh Free Software Foundation, baik versi 3 dari Lisensi tersebut, atau (sesuai pilihan Anda) versi yang lebih baru.\n\nSkyward didistribusikan dengan harapan akan berguna, tetapi TANPA JAMINAN APA PUN; bahkan tanpa jaminan tersirat atas KELAYAKAN UNTUK DIPERDAGANGKAN atau KESESUAIAN UNTUK TUJUAN TERTENTU. Lihat Lisensi Publik Umum GNU untuk detail selengkapnya."
++notice = "AuroraLynx adalah perangkat lunak bebas: Anda dapat menyebarluaskan dan/atau memodifikasinya di bawah ketentuan Lisensi Publik Umum GNU sebagaimana diterbitkan oleh Free Software Foundation, baik versi 3 dari Lisensi tersebut, atau (sesuai pilihan Anda) versi yang lebih baru.\n\nSkyward didistribusikan dengan harapan akan berguna, tetapi TANPA JAMINAN APA PUN; bahkan tanpa jaminan tersirat atas KELAYAKAN UNTUK DIPERDAGANGKAN atau KESESUAIAN UNTUK TUJUAN TERTENTU. Lihat Lisensi Publik Umum GNU untuk detail selengkapnya."
+ original = "Teks asli"
+ original_alone = false
+ 
+@@ -1311,7 +1311,7 @@
+ version = "Versi"
+ copyright = "Hak cipta"
+ interface_text = "Teks antarmuka"
+-misans = "Teks antarmuka menggunakan MiSans dari Xiaomi, yang dipakai secara gratis berdasarkan Perjanjian Lisensi Kekayaan Intelektual Font MiSans. File font tidak diubah, dan hanya disertakan bersama Skyward, tidak pernah secara terpisah.\n\nPerjanjian selengkapnya ada di situs MiSans."
++misans = "Teks antarmuka menggunakan MiSans dari Xiaomi, yang dipakai secara gratis berdasarkan Perjanjian Lisensi Kekayaan Intelektual Font MiSans. File font tidak diubah, dan hanya disertakan bersama AuroraLynx, tidak pernah secara terpisah.\n\nPerjanjian selengkapnya ada di situs MiSans."
+ terminal_text = "Teks terminal"
+ ofl = "Lisensi Font Terbuka SIL, versi 1.1 (OFL-1.1)"
+ mono = "Teks terminal menggunakan Kirk Mono yang berlebar tetap. Lisensinya mengizinkan font ini digunakan, diubah, dan disebarkan secara bebas, tetapi tidak dijual secara terpisah.\n\nLisensi selengkapnya ada di /skyward/KirkMono-OFL.txt, dan di openfontlicense.org."
+@@ -1330,8 +1330,8 @@
+ install = "Instal sistem"
+ choose_package = "Pilih paket sistem kedua"
+ what = "Ketuk kartu untuk memilih sistem. Beralih hanya menulis ulang partisi boot dan init_boot pada slot yang digunakan pada booting berikutnya, dan membiarkan partisi lain milik sistem utama seperti semula. File sistem kedua disimpan di partisi data."
+-rewritten = "Partisi boot sudah ditulis oleh pihak lain sejak Skyward menaruh image boot sistem kedua di sana. Memilih sistem utama lalu menggeser untuk mengonfirmasi akan menimpa isinya sekarang dengan image boot sistem utama yang tersimpan; sebelum itu, tidak ada yang diinstal, dihapus, atau dicadangkan."
+-unrecorded = "Partisi boot berisi image boot sistem kedua, dan catatan yang disimpan Skyward tentangnya sudah hilang, jadi Skyward tidak dapat mengembalikan image boot sistem utama. Flash lagi image boot dan init_boot sistem utama."
++rewritten = "Partisi boot sudah ditulis oleh pihak lain sejak AuroraLynx menaruh image boot sistem kedua di sana. Memilih sistem utama lalu menggeser untuk mengonfirmasi akan menimpa isinya sekarang dengan image boot sistem utama yang tersimpan; sebelum itu, tidak ada yang diinstal, dihapus, atau dicadangkan."
++unrecorded = "Partisi boot berisi image boot sistem kedua, dan catatan yang disimpan AuroraLynx tentangnya sudah hilang, jadi AuroraLynx tidak dapat mengembalikan image boot sistem utama. Flash lagi image boot dan init_boot sistem utama."
+ changed = "Partisi vendor_boot atau dtbo sistem utama berubah sejak sistem kedua diinstal, jadi sistem kedua mungkin tidak dapat booting dengan normal."
+ space_used = "Ruang terpakai"
+ remove = "Hapus sistem kedua"
+@@ -1370,7 +1370,7 @@
+ [unhandled]
+ title = "Tidak dapat menangani permintaan"
+ request = "Permintaan"
+-note = "Skyward tidak mendukung permintaan ini, dan tidak mengubah apa pun di ponsel ini."
++note = "AuroraLynx tidak mendukung permintaan ini, dan tidak mengubah apa pun di ponsel ini."
+ 
+ [choose]
+ title = "Pilih file"
+diff --git a/crates/skyward-ui/locales/de.toml b/crates/skyward-ui/locales/de.toml
+--- a/crates/skyward-ui/locales/de.toml
++++ b/crates/skyward-ui/locales/de.toml
+@@ -395,7 +395,7 @@
+ changed_read = "Die Datei hat sich beim Lesen geändert. Wähle sie noch einmal aus."
+ 
+ [wlan]
+-turn_on_note = "Wenn aktiviert, können Systemupdates und neue Versionen von Skyward über WLAN heruntergeladen werden."
++turn_on_note = "Wenn aktiviert, können Systemupdates und neue Versionen von AuroraLynx über WLAN heruntergeladen werden."
+ cant_turn_on = "WLAN konnte nicht eingeschaltet werden: {why}"
+ turning_on_wlan = "WLAN wird eingeschaltet"
+ nearby = "Netzwerk in der Nähe wählen"
+@@ -423,7 +423,7 @@
+ turning_on = "Wird eingeschaltet"
+ connecting = "Wird verbunden"
+ not_connected = "Nicht verbunden"
+-needs_login = "Dieses Netzwerk verlangt eine Anmeldung im Browser, bevor es ins Internet führt, und Skyward hat keinen Browser für die Anmeldung. Nutze stattdessen ein Netzwerk ohne Anmeldung, etwa den Hotspot eines Telefons."
++needs_login = "Dieses Netzwerk verlangt eine Anmeldung im Browser, bevor es ins Internet führt, und AuroraLynx hat keinen Browser für die Anmeldung. Nutze stattdessen ein Netzwerk ohne Anmeldung, etwa den Hotspot eines Telefons."
+ offline = "Dieses Netzwerk führt nicht ins Internet: {why}"
+ 
+ [wlan.signal]
+@@ -447,7 +447,7 @@
+ no_address = "Keine IP-Adresse erhalten"
+ 
+ [update.unanswered]
+-login = "Die Suche nach Updates ist fehlgeschlagen. Das verbundene WLAN verlangt eine Anmeldung im Browser, bevor es ins Internet führt, und Skyward hat keinen Browser für die Anmeldung. Nutze stattdessen ein Netzwerk ohne Anmeldung, etwa den Hotspot eines Telefons."
++login = "Die Suche nach Updates ist fehlgeschlagen. Das verbundene WLAN verlangt eine Anmeldung im Browser, bevor es ins Internet führt, und AuroraLynx hat keinen Browser für die Anmeldung. Nutze stattdessen ein Netzwerk ohne Anmeldung, etwa den Hotspot eines Telefons."
+ offline = "Die Suche nach Updates ist fehlgeschlagen. Das verbundene WLAN führt nicht ins Internet: {why}"
+ failed = "Die Suche nach Updates ist fehlgeschlagen: {why}"
+ 
+@@ -576,7 +576,7 @@
+ logs = "Logs exportieren"
+ screen_timeout = "Display-Timeout"
+ update = "Systemupdate"
+-skyward_update = "Skyward-Update"
++skyward_update = "AuroraLynx-Update"
+ files = "Dateimanager"
+ terminal = "Terminal"
+ language = "Sprache"
+@@ -605,15 +605,15 @@
+ writing = "recovery-Partitionen werden geschrieben"
+ keep_power = "Schalte das Telefon nicht aus, bis alles geschrieben ist."
+ succeeded = "Aktualisiert"
+-in_one = "Skyward {version} ist in der recovery-Partition von Slot {slot}."
+-in_two = "Skyward {version} ist in den recovery-Partitionen der Slots {a} und {b}."
++in_one = "AuroraLynx {version} ist in der recovery-Partition von Slot {slot}."
++in_two = "AuroraLynx {version} ist in den recovery-Partitionen der Slots {a} und {b}."
+ stopped = "Download gestoppt."
+ not_written = "Das Update ist fehlgeschlagen. Es wurde nichts geschrieben."
+-partly_one = "Die recovery-Partition von Slot {slot} wurde nur teilweise geschrieben, ein Neustart ins Recovery startet Skyward deshalb vielleicht nicht. Aktualisiere noch einmal und starte erst danach neu."
+-partly_two = "Die recovery-Partitionen der Slots {a} und {b} wurden nur teilweise geschrieben, ein Neustart ins Recovery startet Skyward deshalb vielleicht nicht. Aktualisiere noch einmal und starte erst danach neu."
++partly_one = "Die recovery-Partition von Slot {slot} wurde nur teilweise geschrieben, ein Neustart ins Recovery startet AuroraLynx deshalb vielleicht nicht. Aktualisiere noch einmal und starte erst danach neu."
++partly_two = "Die recovery-Partitionen der Slots {a} und {b} wurden nur teilweise geschrieben, ein Neustart ins Recovery startet AuroraLynx deshalb vielleicht nicht. Aktualisiere noch einmal und starte erst danach neu."
+ download_and_update = "Herunterladen und aktualisieren"
+ from_github = "Die neue Version wird von GitHub heruntergeladen und kommt in die recovery-Partitionen, sobald ihr SHA-256 stimmt. Das System und die Nutzerdaten bleiben unverändert."
+-both_slots = "Die neue Version kommt in die recovery-Partition des Slots, der als nächster startet, und in die des anderen Slots, wenn dort Skyward liegt."
++both_slots = "Die neue Version kommt in die recovery-Partition des Slots, der als nächster startet, und in die des anderen Slots, wenn dort AuroraLynx liegt."
+ reboot_to_use = "Starte nach dem Update ins Recovery neu, um die neue Version zu nutzen."
+ 
+ [settings]
+@@ -699,8 +699,8 @@
+ what = "Installiert vollständige A/B-OTA-Pakete und flashbare Zips mit Installationsskript und flasht Partitions-Images, auch im Sparse-Format: für boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super und die logischen Partitionen in super sowie jedes andere, dessen Datei wie ihre Partition heißt, etwa modem.img. Ein Systemupdate wird in den anderen Slot installiert, der nach einem Neustart startet. Bei der Dateiauswahl erscheinen nur Ordner sowie .zip- und .img-Dateien."
+ verify_signatures = "Zip-Signaturen prüfen"
+ verify_signatures_note = "Wenn aktiviert, werden nur Zips installiert, die mit den offiziellen Schlüsseln dieses Telefons signiert sind."
+-flash_skyward_again = "Skyward erneut flashen"
+-flash_skyward_again_note = "Wenn aktiviert, kommt Skyward zurück in die recovery-Partitionen, die ein Systemupdate oder ein flashbares Zip überschreibt."
++flash_skyward_again = "AuroraLynx erneut flashen"
++flash_skyward_again_note = "Wenn aktiviert, kommt AuroraLynx zurück in die recovery-Partitionen, die ein Systemupdate oder ein flashbares Zip überschreibt."
+ 
+ [install.title]
+ from_computer = "Vom Computer installieren"
+@@ -723,12 +723,12 @@
+ system_writing = "Schritt 2 von 3: System wird geschrieben {p} %"
+ system_verifying = "Schritt 2 von 3: System wird geprüft {p} %"
+ system_storing = "Schritt 3 von 3: Boot-Images werden aufbewahrt"
+-reflashing = "Skyward wird erneut geflasht"
++reflashing = "AuroraLynx wird erneut geflasht"
+ getting_ready = "Wird vorbereitet"
+ running_script = "Installationsskript wird ausgeführt"
+-reflashed_one = "Skyward ist zurück in der recovery-Partition von Slot {slot}."
+-reflashed_two = "Skyward ist zurück in den recovery-Partitionen der Slots {a} und {b}."
+-reflash_failed = "Skyward konnte nicht zurück in die recovery-Partitionen geflasht werden."
++reflashed_one = "AuroraLynx ist zurück in der recovery-Partition von Slot {slot}."
++reflashed_two = "AuroraLynx ist zurück in den recovery-Partitionen der Slots {a} und {b}."
++reflash_failed = "AuroraLynx konnte nicht zurück in die recovery-Partitionen geflasht werden."
+ script_output = "Ausgabe des Installationsskripts"
+ switching_usb = "USB-Modus wird gewechselt"
+ to_sideload = "Von adb-Debugging zu sideload"
+@@ -1309,7 +1309,7 @@
+ [license]
+ terms_title = "Lizenz"
+ terms = "GNU General Public License, Version 3 oder später (GPL-3.0-or-later)"
+-notice = "Skyward ist freie Software. Du kannst es unter den Bedingungen der GNU General Public License, wie von der Free Software Foundation veröffentlicht, weitergeben und/oder modifizieren, entweder gemäß Version 3 der Lizenz oder (nach deiner Option) jeder späteren Version.\n\nDie Veröffentlichung von Skyward erfolgt in der Hoffnung, dass es dir von Nutzen sein wird, aber OHNE IRGENDEINE GARANTIE, sogar ohne die implizite Garantie der MARKTREIFE oder der VERWENDBARKEIT FÜR EINEN BESTIMMTEN ZWECK. Details findest du in der GNU General Public License."
++notice = "AuroraLynx ist freie Software. Du kannst es unter den Bedingungen der GNU General Public License, wie von der Free Software Foundation veröffentlicht, weitergeben und/oder modifizieren, entweder gemäß Version 3 der Lizenz oder (nach deiner Option) jeder späteren Version.\n\nDie Veröffentlichung von AuroraLynx erfolgt in der Hoffnung, dass es dir von Nutzen sein wird, aber OHNE IRGENDEINE GARANTIE, sogar ohne die implizite Garantie der MARKTREIFE oder der VERWENDBARKEIT FÜR EINEN BESTIMMTEN ZWECK. Details findest du in der GNU General Public License."
+ original = "Original"
+ original_alone = false
+ 
+@@ -1318,7 +1318,7 @@
+ version = "Version"
+ copyright = "Copyright"
+ interface_text = "Oberflächentext"
+-misans = "Der Oberflächentext ist in Xiaomis MiSans gesetzt, kostenlos genutzt unter der Lizenzvereinbarung zum geistigen Eigentum an der Schriftart MiSans. Die Schriftdateien sind unverändert und werden nur zusammen mit Skyward weitergegeben, nie einzeln.\n\nDie vollständige Vereinbarung steht auf der MiSans-Website."
++misans = "Der Oberflächentext ist in Xiaomis MiSans gesetzt, kostenlos genutzt unter der Lizenzvereinbarung zum geistigen Eigentum an der Schriftart MiSans. Die Schriftdateien sind unverändert und werden nur zusammen mit AuroraLynx weitergegeben, nie einzeln.\n\nDie vollständige Vereinbarung steht auf der MiSans-Website."
+ terminal_text = "Terminaltext"
+ ofl = "SIL Open Font License, Version 1.1 (OFL-1.1)"
+ mono = "Der Terminaltext ist in der Festbreitenschrift Kirk Mono gesetzt. Ihre Lizenz erlaubt, die Schrift frei zu nutzen, zu ändern und weiterzugeben, aber nicht, sie einzeln zu verkaufen.\n\nDie vollständige Lizenz steht in /skyward/KirkMono-OFL.txt und auf openfontlicense.org."
+@@ -1337,8 +1337,8 @@
+ install = "System installieren"
+ choose_package = "Paket des Zweitsystems wählen"
+ what = "Tippe auf eine Karte, um ein System zu wählen. Der Wechsel überschreibt nur die Partitionen boot und init_boot des Slots, der als nächster startet, und lässt die übrigen Partitionen des Hauptsystems unverändert. Die Dateien des Zweitsystems liegen in der data-Partition."
+-rewritten = "Etwas anderes hat die Boot-Partitionen beschrieben, seit Skyward die Boot-Images des Zweitsystems dorthin geschrieben hat. Wählst du das Hauptsystem und bestätigst durch Schieben, werden die gespeicherten Boot-Images des Hauptsystems über den jetzigen Inhalt geschrieben; bis dahin wird nichts installiert, gelöscht oder gesichert."
+-unrecorded = "Die Boot-Partitionen enthalten die Boot-Images eines Zweitsystems, und was Skyward dazu aufbewahrt hatte, ist weg. Skyward kann die Boot-Images des Hauptsystems deshalb nicht zurückschreiben. Flashe die Images boot und init_boot des Hauptsystems noch einmal."
++rewritten = "Etwas anderes hat die Boot-Partitionen beschrieben, seit AuroraLynx die Boot-Images des Zweitsystems dorthin geschrieben hat. Wählst du das Hauptsystem und bestätigst durch Schieben, werden die gespeicherten Boot-Images des Hauptsystems über den jetzigen Inhalt geschrieben; bis dahin wird nichts installiert, gelöscht oder gesichert."
++unrecorded = "Die Boot-Partitionen enthalten die Boot-Images eines Zweitsystems, und was AuroraLynx dazu aufbewahrt hatte, ist weg. AuroraLynx kann die Boot-Images des Hauptsystems deshalb nicht zurückschreiben. Flashe die Images boot und init_boot des Hauptsystems noch einmal."
+ changed = "Die Partition vendor_boot oder dtbo des Hauptsystems hat sich seit der Installation des Zweitsystems geändert, das Zweitsystem startet deshalb vielleicht nicht richtig."
+ space_used = "Belegter Speicher"
+ remove = "Zweitsystem entfernen"
+@@ -1377,7 +1377,7 @@
+ [unhandled]
+ title = "Anfrage nicht ausführbar"
+ request = "Anfrage"
+-note = "Skyward unterstützt diese Anfrage nicht und hat an diesem Telefon nichts geändert."
++note = "AuroraLynx unterstützt diese Anfrage nicht und hat an diesem Telefon nichts geändert."
+ 
+ [choose]
+ title = "Datei wählen"
+diff --git a/crates/skyward-ui/locales/pl.toml b/crates/skyward-ui/locales/pl.toml
+--- a/crates/skyward-ui/locales/pl.toml
++++ b/crates/skyward-ui/locales/pl.toml
+@@ -401,7 +401,7 @@
+ changed_read = "Plik zmienił się podczas odczytu. Wybierz go ponownie."
+ 
+ [wlan]
+-turn_on_note = "Gdy włączone, aktualizacje systemu i nowe wersje Skyward można pobierać przez Wi-Fi."
++turn_on_note = "Gdy włączone, aktualizacje systemu i nowe wersje AuroraLynx można pobierać przez Wi-Fi."
+ cant_turn_on = "Nie udało się włączyć Wi-Fi: {why}"
+ turning_on_wlan = "Włączanie Wi-Fi"
+ nearby = "Wybierz sieć w pobliżu"
+@@ -429,7 +429,7 @@
+ turning_on = "Włączanie"
+ connecting = "Łączenie"
+ not_connected = "Nie połączono"
+-needs_login = "Ta sieć wymaga zalogowania się w przeglądarce, zanim da dostęp do internetu, a Skyward nie ma przeglądarki, w której można się zalogować. Użyj sieci, która nie wymaga logowania, na przykład hotspotu z telefonu."
++needs_login = "Ta sieć wymaga zalogowania się w przeglądarce, zanim da dostęp do internetu, a AuroraLynx nie ma przeglądarki, w której można się zalogować. Użyj sieci, która nie wymaga logowania, na przykład hotspotu z telefonu."
+ offline = "Ta sieć nie ma dostępu do internetu: {why}"
+ 
+ [wlan.signal]
+@@ -453,7 +453,7 @@
+ no_address = "Nie udało się uzyskać adresu IP"
+ 
+ [update.unanswered]
+-login = "Nie udało się sprawdzić aktualizacji. Połączona sieć Wi-Fi wymaga zalogowania się w przeglądarce, zanim da dostęp do internetu, a Skyward nie ma przeglądarki, w której można się zalogować. Użyj sieci, która nie wymaga logowania, na przykład hotspotu z telefonu."
++login = "Nie udało się sprawdzić aktualizacji. Połączona sieć Wi-Fi wymaga zalogowania się w przeglądarce, zanim da dostęp do internetu, a AuroraLynx nie ma przeglądarki, w której można się zalogować. Użyj sieci, która nie wymaga logowania, na przykład hotspotu z telefonu."
+ offline = "Nie udało się sprawdzić aktualizacji. Połączona sieć Wi-Fi nie ma dostępu do internetu: {why}"
+ failed = "Nie udało się sprawdzić aktualizacji: {why}"
+ 
+@@ -586,7 +586,7 @@
+ logs = "Eksport logów"
+ screen_timeout = "Wygaszanie ekranu"
+ update = "Aktualizacja systemu"
+-skyward_update = "Aktualizacja Skyward"
++skyward_update = "Aktualizacja AuroraLynx"
+ files = "Menedżer plików"
+ terminal = "Terminal"
+ language = "Język"
+@@ -615,15 +615,15 @@
+ writing = "Zapisywanie partycji recovery"
+ keep_power = "Nie wyłączaj telefonu do końca zapisu."
+ succeeded = "Zaktualizowano"
+-in_one = "Skyward {version} jest na partycji recovery slotu {slot}."
+-in_two = "Skyward {version} jest na partycjach recovery slotów {a} i {b}."
++in_one = "AuroraLynx {version} jest na partycji recovery slotu {slot}."
++in_two = "AuroraLynx {version} jest na partycjach recovery slotów {a} i {b}."
+ stopped = "Pobieranie zatrzymane."
+ not_written = "Nie udało się zaktualizować. Niczego nie zapisano."
+-partly_one = "Partycja recovery slotu {slot} została zapisana tylko częściowo, więc restart do recovery może nie uruchomić Skyward. Zaktualizuj ponownie i zrestartuj dopiero po zakończeniu."
+-partly_two = "Partycje recovery slotów {a} i {b} zostały zapisane tylko częściowo, więc restart do recovery może nie uruchomić Skyward. Zaktualizuj ponownie i zrestartuj dopiero po zakończeniu."
++partly_one = "Partycja recovery slotu {slot} została zapisana tylko częściowo, więc restart do recovery może nie uruchomić AuroraLynx. Zaktualizuj ponownie i zrestartuj dopiero po zakończeniu."
++partly_two = "Partycje recovery slotów {a} i {b} zostały zapisane tylko częściowo, więc restart do recovery może nie uruchomić AuroraLynx. Zaktualizuj ponownie i zrestartuj dopiero po zakończeniu."
+ download_and_update = "Pobierz i zaktualizuj"
+ from_github = "Nowa wersja jest pobierana z GitHub i trafia na partycje recovery po sprawdzeniu jej SHA-256. System i dane użytkownika pozostają bez zmian."
+-both_slots = "Nowa wersja trafia na partycję recovery slotu, który uruchomi się jako następny, oraz na partycję recovery drugiego slotu, jeśli jest na niej Skyward."
++both_slots = "Nowa wersja trafia na partycję recovery slotu, który uruchomi się jako następny, oraz na partycję recovery drugiego slotu, jeśli jest na niej AuroraLynx."
+ reboot_to_use = "Po aktualizacji zrestartuj do recovery, aby korzystać z nowej wersji."
+ 
+ [settings]
+@@ -709,8 +709,8 @@
+ what = "Instaluje pełne paczki OTA A/B i flashowalne zipy ze skryptem instalacyjnym oraz flashuje obrazy partycji, także w formacie sparse: boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super i partycji logicznych w super, a każdy inny, gdy jego plik nosi nazwę swojej partycji, na przykład modem.img. Aktualizacja systemu instaluje się w drugim slocie, który uruchamia się po restarcie. Przy wyborze pliku widoczne są tylko foldery oraz pliki .zip i .img."
+ verify_signatures = "Weryfikuj podpisy plików zip"
+ verify_signatures_note = "Gdy włączone, instalują się tylko pliki zip podpisane oficjalnymi kluczami tego telefonu."
+-flash_skyward_again = "Flashuj Skyward ponownie"
+-flash_skyward_again_note = "Gdy włączone, Skyward wraca na partycje recovery nadpisane przez aktualizację systemu lub flashowalny zip."
++flash_skyward_again = "Flashuj AuroraLynx ponownie"
++flash_skyward_again_note = "Gdy włączone, AuroraLynx wraca na partycje recovery nadpisane przez aktualizację systemu lub flashowalny zip."
+ 
+ [install.title]
+ from_computer = "Instalacja z komputera"
+@@ -733,12 +733,12 @@
+ system_writing = "Krok 2 z 3: zapisywanie systemu {p}%"
+ system_verifying = "Krok 2 z 3: weryfikowanie systemu {p}%"
+ system_storing = "Krok 3 z 3: zapis obrazów rozruchowych"
+-reflashing = "Ponowne flashowanie Skyward"
++reflashing = "Ponowne flashowanie AuroraLynx"
+ getting_ready = "Przygotowywanie"
+ running_script = "Wykonywanie skryptu instalacyjnego"
+-reflashed_one = "Skyward wrócił na partycję recovery slotu {slot}."
+-reflashed_two = "Skyward wrócił na partycje recovery slotów {a} i {b}."
+-reflash_failed = "Nie udało się ponownie sflashować Skyward na partycje recovery."
++reflashed_one = "AuroraLynx wrócił na partycję recovery slotu {slot}."
++reflashed_two = "AuroraLynx wrócił na partycje recovery slotów {a} i {b}."
++reflash_failed = "Nie udało się ponownie sflashować AuroraLynx na partycje recovery."
+ script_output = "Wyjście skryptu"
+ switching_usb = "Przełączanie trybu USB"
+ to_sideload = "Z debugowania adb na sideload"
+@@ -1323,7 +1323,7 @@
+ [license]
+ terms_title = "Licencja"
+ terms = "Powszechna Licencja Publiczna GNU, wersja 3 lub późniejsza (GPL-3.0-or-later)"
+-notice = "Skyward jest wolnym oprogramowaniem: możesz go rozprowadzać dalej i/lub modyfikować na warunkach Powszechnej Licencji Publicznej GNU, wydanej przez Fundację Wolnego Oprogramowania, według wersji 3 tej Licencji lub (według twojego wyboru) którejś z późniejszych wersji.\n\nSkyward rozpowszechniany jest z nadzieją, iż będzie on użyteczny, jednak BEZ JAKIEJKOLWIEK GWARANCJI, nawet domyślnej gwarancji PRZYDATNOŚCI HANDLOWEJ albo PRZYDATNOŚCI DO OKREŚLONYCH ZASTOSOWAŃ. W celu uzyskania bliższych informacji sięgnij do Powszechnej Licencji Publicznej GNU."
++notice = "AuroraLynx jest wolnym oprogramowaniem: możesz go rozprowadzać dalej i/lub modyfikować na warunkach Powszechnej Licencji Publicznej GNU, wydanej przez Fundację Wolnego Oprogramowania, według wersji 3 tej Licencji lub (według twojego wyboru) którejś z późniejszych wersji.\n\nSkyward rozpowszechniany jest z nadzieją, iż będzie on użyteczny, jednak BEZ JAKIEJKOLWIEK GWARANCJI, nawet domyślnej gwarancji PRZYDATNOŚCI HANDLOWEJ albo PRZYDATNOŚCI DO OKREŚLONYCH ZASTOSOWAŃ. W celu uzyskania bliższych informacji sięgnij do Powszechnej Licencji Publicznej GNU."
+ original = "Oryginał"
+ original_alone = false
+ 
+@@ -1332,7 +1332,7 @@
+ version = "Wersja"
+ copyright = "Prawa autorskie"
+ interface_text = "Tekst interfejsu"
+-misans = "Tekst interfejsu jest złożony czcionką MiSans firmy Xiaomi, używaną bezpłatnie na podstawie umowy MiSans Font Intellectual Property License Agreement. Pliki czcionki są niezmienione i są dostarczane wyłącznie razem ze Skyward, nigdy osobno.\n\nPełna treść umowy jest dostępna na stronie MiSans."
++misans = "Tekst interfejsu jest złożony czcionką MiSans firmy Xiaomi, używaną bezpłatnie na podstawie umowy MiSans Font Intellectual Property License Agreement. Pliki czcionki są niezmienione i są dostarczane wyłącznie razem ze AuroraLynx, nigdy osobno.\n\nPełna treść umowy jest dostępna na stronie MiSans."
+ terminal_text = "Tekst terminala"
+ ofl = "SIL Open Font License, wersja 1.1 (OFL-1.1)"
+ mono = "Tekst terminala jest złożony czcionką o stałej szerokości Kirk Mono. Jej licencja pozwala swobodnie używać czcionki, zmieniać ją i przekazywać dalej, ale nie pozwala sprzedawać jej osobno.\n\nPełna treść licencji znajduje się w /skyward/KirkMono-OFL.txt oraz na openfontlicense.org."
+@@ -1351,8 +1351,8 @@
+ install = "Zainstaluj system"
+ choose_package = "Wybierz paczkę drugiego systemu"
+ what = "Kliknij kartę, aby wybrać system. Przełączenie nadpisuje tylko partycje boot i init_boot slotu, który uruchomi się jako następny, a pozostałe partycje systemu głównego zostawia bez zmian. Pliki drugiego systemu są przechowywane na partycji data."
+-rewritten = "Coś innego zapisało partycje rozruchowe po tym, jak Skyward umieścił na nich obrazy rozruchowe drugiego systemu. Wybranie systemu głównego i przesunięcie w celu potwierdzenia nadpisuje ich obecną zawartość zapisanymi obrazami rozruchowymi systemu głównego; do tego czasu nic nie jest instalowane ani czyszczone i nie są tworzone kopie zapasowe."
+-unrecorded = "Partycje rozruchowe zawierają obrazy rozruchowe drugiego systemu, a to, co Skyward o nich zachował, przepadło, więc nie może on przywrócić obrazów systemu głównego. Sflashuj ponownie obrazy boot i init_boot systemu głównego."
++rewritten = "Coś innego zapisało partycje rozruchowe po tym, jak AuroraLynx umieścił na nich obrazy rozruchowe drugiego systemu. Wybranie systemu głównego i przesunięcie w celu potwierdzenia nadpisuje ich obecną zawartość zapisanymi obrazami rozruchowymi systemu głównego; do tego czasu nic nie jest instalowane ani czyszczone i nie są tworzone kopie zapasowe."
++unrecorded = "Partycje rozruchowe zawierają obrazy rozruchowe drugiego systemu, a to, co AuroraLynx o nich zachował, przepadło, więc nie może on przywrócić obrazów systemu głównego. Sflashuj ponownie obrazy boot i init_boot systemu głównego."
+ changed = "Partycja vendor_boot lub dtbo systemu głównego zmieniła się od czasu instalacji drugiego systemu, więc drugi system może nie uruchomić się poprawnie."
+ space_used = "Zajęte miejsce"
+ remove = "Usuń drugi system"
+@@ -1391,7 +1391,7 @@
+ [unhandled]
+ title = "Nieobsługiwane żądanie"
+ request = "Żądanie"
+-note = "Skyward nie obsługuje tego żądania i niczego na tym telefonie nie zmienił."
++note = "AuroraLynx nie obsługuje tego żądania i niczego na tym telefonie nie zmienił."
+ 
+ [choose]
+ title = "Wybierz plik"
+diff --git a/crates/skyward-ui/locales/it.toml b/crates/skyward-ui/locales/it.toml
+--- a/crates/skyward-ui/locales/it.toml
++++ b/crates/skyward-ui/locales/it.toml
+@@ -398,7 +398,7 @@
+ changed_read = "Il file è cambiato durante la lettura. Sceglilo di nuovo."
+ 
+ [wlan]
+-turn_on_note = "Se attivo, gli aggiornamenti di sistema e le nuove versioni di Skyward possono essere scaricati tramite Wi-Fi."
++turn_on_note = "Se attivo, gli aggiornamenti di sistema e le nuove versioni di AuroraLynx possono essere scaricati tramite Wi-Fi."
+ cant_turn_on = "Impossibile attivare il Wi-Fi: {why}"
+ turning_on_wlan = "Attivazione Wi-Fi in corso"
+ nearby = "Scegli una rete nelle vicinanze"
+@@ -426,7 +426,7 @@
+ turning_on = "Attivazione in corso"
+ connecting = "Connessione in corso"
+ not_connected = "Non connesso"
+-needs_login = "Questa rete richiede l'accesso da un browser prima di raggiungere Internet, e Skyward non ha un browser con cui accedere. Usa una rete che non richiede l'accesso, ad esempio l'hotspot di un telefono."
++needs_login = "Questa rete richiede l'accesso da un browser prima di raggiungere Internet, e AuroraLynx non ha un browser con cui accedere. Usa una rete che non richiede l'accesso, ad esempio l'hotspot di un telefono."
+ offline = "Questa rete non raggiunge Internet: {why}"
+ 
+ [wlan.signal]
+@@ -450,7 +450,7 @@
+ no_address = "Impossibile ottenere un indirizzo IP"
+ 
+ [update.unanswered]
+-login = "Impossibile controllare gli aggiornamenti. La rete Wi-Fi in uso richiede l'accesso da un browser prima di raggiungere Internet, e Skyward non ha un browser con cui accedere. Usa una rete che non richiede l'accesso, ad esempio l'hotspot di un telefono."
++login = "Impossibile controllare gli aggiornamenti. La rete Wi-Fi in uso richiede l'accesso da un browser prima di raggiungere Internet, e AuroraLynx non ha un browser con cui accedere. Usa una rete che non richiede l'accesso, ad esempio l'hotspot di un telefono."
+ offline = "Impossibile controllare gli aggiornamenti. La rete Wi-Fi in uso non raggiunge Internet: {why}"
+ failed = "Impossibile controllare gli aggiornamenti: {why}"
+ 
+@@ -581,7 +581,7 @@
+ logs = "Esporta log"
+ screen_timeout = "Spegnimento schermo"
+ update = "Aggiornamento di sistema"
+-skyward_update = "Aggiornamento Skyward"
++skyward_update = "Aggiornamento AuroraLynx"
+ files = "Gestione file"
+ terminal = "Terminale"
+ language = "Lingua"
+@@ -610,15 +610,15 @@
+ writing = "Scrittura delle partizioni recovery"
+ keep_power = "Non spegnere il telefono fino al termine della scrittura."
+ succeeded = "Aggiornamento riuscito"
+-in_one = "Skyward {version} è nella partizione recovery dello slot {slot}."
+-in_two = "Skyward {version} è nelle partizioni recovery degli slot {a} e {b}."
++in_one = "AuroraLynx {version} è nella partizione recovery dello slot {slot}."
++in_two = "AuroraLynx {version} è nelle partizioni recovery degli slot {a} e {b}."
+ stopped = "Download interrotto."
+ not_written = "Impossibile aggiornare. Non è stato scritto nulla."
+-partly_one = "La partizione recovery dello slot {slot} è stata scritta solo in parte, quindi il riavvio in recovery potrebbe non avviare Skyward. Aggiorna di nuovo e riavvia al termine."
+-partly_two = "Le partizioni recovery degli slot {a} e {b} sono state scritte solo in parte, quindi il riavvio in recovery potrebbe non avviare Skyward. Aggiorna di nuovo e riavvia al termine."
++partly_one = "La partizione recovery dello slot {slot} è stata scritta solo in parte, quindi il riavvio in recovery potrebbe non avviare AuroraLynx. Aggiorna di nuovo e riavvia al termine."
++partly_two = "Le partizioni recovery degli slot {a} e {b} sono state scritte solo in parte, quindi il riavvio in recovery potrebbe non avviare AuroraLynx. Aggiorna di nuovo e riavvia al termine."
+ download_and_update = "Scarica e aggiorna"
+ from_github = "La nuova versione viene scaricata da GitHub e scritta nelle partizioni recovery dopo il controllo del suo SHA-256. Il sistema e i dati dell'utente restano invariati."
+-both_slots = "La nuova versione viene scritta nella partizione recovery dello slot del prossimo avvio, e in quella dell'altro slot se contiene Skyward."
++both_slots = "La nuova versione viene scritta nella partizione recovery dello slot del prossimo avvio, e in quella dell'altro slot se contiene AuroraLynx."
+ reboot_to_use = "Dopo l'aggiornamento, riavvia in recovery per usare la nuova versione."
+ 
+ [settings]
+@@ -704,8 +704,8 @@
+ what = "Installa pacchetti OTA completi A/B e zip flashabili con script di installazione, e flasha immagini di partizione, anche in formato sparse: quelle di boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super e delle partizioni logiche in super, e ogni altra il cui file porta il nome della sua partizione, ad esempio modem.img. Un aggiornamento di sistema viene installato nell'altro slot, che si avvia dopo il riavvio. Nella scelta del file compaiono solo cartelle e file .zip e .img."
+ verify_signatures = "Verifica firme degli zip"
+ verify_signatures_note = "Se attivo, vengono installati solo gli zip firmati con le chiavi ufficiali di questo telefono."
+-flash_skyward_again = "Flasha di nuovo Skyward"
+-flash_skyward_again_note = "Se attivo, Skyward viene flashato di nuovo nelle partizioni recovery sovrascritte da un aggiornamento di sistema o da uno zip flashabile."
++flash_skyward_again = "Flasha di nuovo AuroraLynx"
++flash_skyward_again_note = "Se attivo, AuroraLynx viene flashato di nuovo nelle partizioni recovery sovrascritte da un aggiornamento di sistema o da uno zip flashabile."
+ 
+ [install.title]
+ from_computer = "Installa da un computer"
+@@ -728,12 +728,12 @@
+ system_writing = "Passaggio 2 di 3: scrittura del sistema {p}%"
+ system_verifying = "Passaggio 2 di 3: verifica del sistema {p}%"
+ system_storing = "Passaggio 3 di 3: salvataggio delle sue immagini di avvio"
+-reflashing = "Nuovo flash di Skyward in corso"
++reflashing = "Nuovo flash di AuroraLynx in corso"
+ getting_ready = "Preparazione in corso"
+ running_script = "Esecuzione dello script di installazione"
+-reflashed_one = "Skyward è stato flashato di nuovo nella partizione recovery dello slot {slot}."
+-reflashed_two = "Skyward è stato flashato di nuovo nelle partizioni recovery degli slot {a} e {b}."
+-reflash_failed = "Impossibile flashare di nuovo Skyward nelle partizioni recovery."
++reflashed_one = "AuroraLynx è stato flashato di nuovo nella partizione recovery dello slot {slot}."
++reflashed_two = "AuroraLynx è stato flashato di nuovo nelle partizioni recovery degli slot {a} e {b}."
++reflash_failed = "Impossibile flashare di nuovo AuroraLynx nelle partizioni recovery."
+ script_output = "Output dello script di installazione"
+ switching_usb = "Cambio della modalità USB"
+ to_sideload = "Da debug adb a sideload"
+@@ -1316,7 +1316,7 @@
+ [license]
+ terms_title = "Licenza"
+ terms = "GNU General Public License, versione 3 o successiva (GPL-3.0-or-later)"
+-notice = "Skyward è software libero: puoi ridistribuirlo e/o modificarlo secondo i termini della GNU General Public License come pubblicata dalla Free Software Foundation, nella versione 3 della Licenza o (a tua scelta) in qualsiasi versione successiva.\n\nSkyward è distribuito nella speranza che sia utile, ma SENZA ALCUNA GARANZIA; senza nemmeno la garanzia implicita di COMMERCIABILITÀ o di IDONEITÀ PER UN PARTICOLARE SCOPO. Vedi la GNU General Public License per ulteriori dettagli."
++notice = "AuroraLynx è software libero: puoi ridistribuirlo e/o modificarlo secondo i termini della GNU General Public License come pubblicata dalla Free Software Foundation, nella versione 3 della Licenza o (a tua scelta) in qualsiasi versione successiva.\n\nSkyward è distribuito nella speranza che sia utile, ma SENZA ALCUNA GARANZIA; senza nemmeno la garanzia implicita di COMMERCIABILITÀ o di IDONEITÀ PER UN PARTICOLARE SCOPO. Vedi la GNU General Public License per ulteriori dettagli."
+ original = "Testo originale"
+ original_alone = false
+ 
+@@ -1325,7 +1325,7 @@
+ version = "Versione"
+ copyright = "Copyright"
+ interface_text = "Testo dell'interfaccia"
+-misans = "Il testo dell'interfaccia è composto in MiSans di Xiaomi, usato gratuitamente secondo l'accordo di licenza sulla proprietà intellettuale del font MiSans (MiSans Font Intellectual Property License Agreement). I file del font non sono modificati e vengono forniti solo insieme a Skyward, mai da soli.\n\nIl testo completo dell'accordo è sul sito web di MiSans."
++misans = "Il testo dell'interfaccia è composto in MiSans di Xiaomi, usato gratuitamente secondo l'accordo di licenza sulla proprietà intellettuale del font MiSans (MiSans Font Intellectual Property License Agreement). I file del font non sono modificati e vengono forniti solo insieme a AuroraLynx, mai da soli.\n\nIl testo completo dell'accordo è sul sito web di MiSans."
+ terminal_text = "Testo del terminale"
+ ofl = "SIL Open Font License, versione 1.1 (OFL-1.1)"
+ mono = "Il testo del terminale è composto nel font a spaziatura fissa Kirk Mono. La sua licenza consente di usare, modificare e ridistribuire liberamente il font, ma non di venderlo da solo.\n\nIl testo completo della licenza è in /skyward/KirkMono-OFL.txt e su openfontlicense.org."
+@@ -1344,8 +1344,8 @@
+ install = "Installa un sistema"
+ choose_package = "Scegli il pacchetto del secondo sistema"
+ what = "Tocca una scheda per scegliere un sistema. Il cambio riscrive solo le partizioni boot e init_boot dello slot del prossimo avvio, e lascia invariate le altre partizioni del sistema principale. I file del secondo sistema sono conservati nella partizione data."
+-rewritten = "Qualcos'altro ha scritto nelle partizioni di avvio dopo che Skyward vi aveva messo le immagini di avvio del secondo sistema. Scegliendo il sistema principale e scorrendo per confermare, le immagini di avvio salvate del sistema principale vengono scritte sopra il contenuto attuale; fino ad allora non si installa, non si cancella e non si fa il backup di nulla."
+-unrecorded = "Le partizioni di avvio contengono le immagini di avvio di un secondo sistema, e ciò che Skyward ne aveva conservato non c'è più, quindi non può rimettere quelle del sistema principale. Flasha di nuovo le immagini boot e init_boot del sistema principale."
++rewritten = "Qualcos'altro ha scritto nelle partizioni di avvio dopo che AuroraLynx vi aveva messo le immagini di avvio del secondo sistema. Scegliendo il sistema principale e scorrendo per confermare, le immagini di avvio salvate del sistema principale vengono scritte sopra il contenuto attuale; fino ad allora non si installa, non si cancella e non si fa il backup di nulla."
++unrecorded = "Le partizioni di avvio contengono le immagini di avvio di un secondo sistema, e ciò che AuroraLynx ne aveva conservato non c'è più, quindi non può rimettere quelle del sistema principale. Flasha di nuovo le immagini boot e init_boot del sistema principale."
+ changed = "La partizione vendor_boot o dtbo del sistema principale è cambiata dopo l'installazione del secondo sistema, che quindi potrebbe non avviarsi correttamente."
+ space_used = "Spazio utilizzato"
+ remove = "Rimuovi il secondo sistema"
+@@ -1384,7 +1384,7 @@
+ [unhandled]
+ title = "Impossibile gestire la richiesta"
+ request = "Richiesta"
+-note = "Skyward non supporta questa richiesta e non ha modificato nulla su questo telefono."
++note = "AuroraLynx non supporta questa richiesta e non ha modificato nulla su questo telefono."
+ 
+ [choose]
+ title = "Scegli un file"
+diff --git a/crates/skyward-ui/locales/uk.toml b/crates/skyward-ui/locales/uk.toml
+--- a/crates/skyward-ui/locales/uk.toml
++++ b/crates/skyward-ui/locales/uk.toml
+@@ -401,7 +401,7 @@
+ changed_read = "Файл змінився під час читання. Виберіть його ще раз."
+ 
+ [wlan]
+-turn_on_note = "Коли ввімкнено, оновлення системи та нові версії Skyward можна завантажувати через Wi-Fi."
++turn_on_note = "Коли ввімкнено, оновлення системи та нові версії AuroraLynx можна завантажувати через Wi-Fi."
+ cant_turn_on = "Не вдалося ввімкнути Wi-Fi: {why}"
+ turning_on_wlan = "Увімкнення Wi-Fi"
+ nearby = "Виберіть мережу поблизу"
+@@ -429,7 +429,7 @@
+ turning_on = "Увімкнення"
+ connecting = "Підключення"
+ not_connected = "Не підключено"
+-needs_login = "Щоб ця мережа дала доступ до інтернету, потрібно ввійти через браузер, а в Skyward браузера немає. Скористайтеся мережею, що не потребує входу, наприклад точкою доступу телефона."
++needs_login = "Щоб ця мережа дала доступ до інтернету, потрібно ввійти через браузер, а в AuroraLynx браузера немає. Скористайтеся мережею, що не потребує входу, наприклад точкою доступу телефона."
+ offline = "Ця мережа не має доступу до інтернету: {why}"
+ 
+ [wlan.signal]
+@@ -453,7 +453,7 @@
+ no_address = "Не вдалося отримати IP-адресу"
+ 
+ [update.unanswered]
+-login = "Не вдалося перевірити оновлення. Щоб підключена мережа Wi-Fi дала доступ до інтернету, потрібно ввійти через браузер, а в Skyward браузера немає. Скористайтеся мережею, що не потребує входу, наприклад точкою доступу телефона."
++login = "Не вдалося перевірити оновлення. Щоб підключена мережа Wi-Fi дала доступ до інтернету, потрібно ввійти через браузер, а в AuroraLynx браузера немає. Скористайтеся мережею, що не потребує входу, наприклад точкою доступу телефона."
+ offline = "Не вдалося перевірити оновлення. Підключена мережа Wi-Fi не має доступу до інтернету: {why}"
+ failed = "Не вдалося перевірити оновлення: {why}"
+ 
+@@ -586,7 +586,7 @@
+ logs = "Експорт журналів"
+ screen_timeout = "Час вимкнення екрана"
+ update = "Оновлення системи"
+-skyward_update = "Оновлення Skyward"
++skyward_update = "Оновлення AuroraLynx"
+ files = "Файловий менеджер"
+ terminal = "Термінал"
+ language = "Мова"
+@@ -615,15 +615,15 @@
+ writing = "Запис розділів recovery"
+ keep_power = "Не вимикайте телефон до завершення запису."
+ succeeded = "Оновлено"
+-in_one = "Skyward {version} записано в розділ recovery слота {slot}."
+-in_two = "Skyward {version} записано в розділи recovery слотів {a} та {b}."
++in_one = "AuroraLynx {version} записано в розділ recovery слота {slot}."
++in_two = "AuroraLynx {version} записано в розділи recovery слотів {a} та {b}."
+ stopped = "Завантаження зупинено."
+ not_written = "Не вдалося оновити. Нічого не записано."
+-partly_one = "Розділ recovery слота {slot} записано лише частково, тому після перезапуску в режим відновлення Skyward може не запуститися. Оновіть ще раз і перезапустіть телефон після завершення."
+-partly_two = "Розділи recovery слотів {a} та {b} записано лише частково, тому після перезапуску в режим відновлення Skyward може не запуститися. Оновіть ще раз і перезапустіть телефон після завершення."
++partly_one = "Розділ recovery слота {slot} записано лише частково, тому після перезапуску в режим відновлення AuroraLynx може не запуститися. Оновіть ще раз і перезапустіть телефон після завершення."
++partly_two = "Розділи recovery слотів {a} та {b} записано лише частково, тому після перезапуску в режим відновлення AuroraLynx може не запуститися. Оновіть ще раз і перезапустіть телефон після завершення."
+ download_and_update = "Завантажити й оновити"
+ from_github = "Нова версія завантажується з GitHub і записується в розділи recovery після перевірки SHA-256. Система та дані користувача не змінюються."
+-both_slots = "Нова версія записується в розділ recovery слота, що запуститься наступним, а також в розділ recovery іншого слота, якщо там є Skyward."
++both_slots = "Нова версія записується в розділ recovery слота, що запуститься наступним, а також в розділ recovery іншого слота, якщо там є AuroraLynx."
+ reboot_to_use = "Після оновлення перезапустіть телефон у режим відновлення, щоб користуватися новою версією."
+ 
+ [settings]
+@@ -709,8 +709,8 @@
+ what = "Встановлює повні пакети OTA для A/B і zip для прошивання зі скриптом встановлення, а також прошиває образи розділів, зокрема у форматі sparse: boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super і логічних розділів у super, а будь-який інший образ — якщо його файл названо за іменем розділу, наприклад modem.img. Оновлення системи встановлюється в інший слот, який запускається після перезапуску. Під час вибору файлу показано лише папки та файли .zip і .img."
+ verify_signatures = "Перевіряти підписи zip"
+ verify_signatures_note = "Коли ввімкнено, встановлюються лише zip, підписані офіційними ключами цього телефона."
+-flash_skyward_again = "Прошивати Skyward знову"
+-flash_skyward_again_note = "Коли ввімкнено, Skyward повертається в розділи recovery, які перезаписує оновлення системи або zip для прошивання."
++flash_skyward_again = "Прошивати AuroraLynx знову"
++flash_skyward_again_note = "Коли ввімкнено, AuroraLynx повертається в розділи recovery, які перезаписує оновлення системи або zip для прошивання."
+ 
+ [install.title]
+ from_computer = "Встановити з комп’ютера"
+@@ -733,12 +733,12 @@
+ system_writing = "Крок 2 із 3: запис системи {p}%"
+ system_verifying = "Крок 2 із 3: перевірка системи {p}%"
+ system_storing = "Крок 3 із 3: збереження завантажувальних образів"
+-reflashing = "Повторне прошивання Skyward"
++reflashing = "Повторне прошивання AuroraLynx"
+ getting_ready = "Підготовка"
+ running_script = "Виконання скрипта встановлення"
+-reflashed_one = "Skyward повернуто в розділ recovery слота {slot}."
+-reflashed_two = "Skyward повернуто в розділи recovery слотів {a} та {b}."
+-reflash_failed = "Не вдалося знову прошити Skyward у розділи recovery."
++reflashed_one = "AuroraLynx повернуто в розділ recovery слота {slot}."
++reflashed_two = "AuroraLynx повернуто в розділи recovery слотів {a} та {b}."
++reflash_failed = "Не вдалося знову прошити AuroraLynx у розділи recovery."
+ script_output = "Вивід скрипта встановлення"
+ switching_usb = "Перемикання режиму USB"
+ to_sideload = "З налагодження adb на sideload"
+@@ -1323,7 +1323,7 @@
+ [license]
+ terms_title = "Ліцензія"
+ terms = "Загальна громадська ліцензія GNU версії 3 або пізнішої (GPL-3.0-or-later)"
+-notice = "Skyward є вільним програмним забезпеченням: ви можете розповсюджувати та/або змінювати його на умовах Загальної громадської ліцензії GNU, опублікованої Фондом вільного програмного забезпечення, версії 3 цієї Ліцензії або (на ваш розсуд) будь-якої пізнішої версії.\n\nSkyward розповсюджується зі сподіванням, що він буде корисним, але БЕЗ БУДЬ-ЯКИХ ГАРАНТІЙ, навіть без неявної гарантії ПРИДАТНОСТІ ДО ПРОДАЖУ чи ПРИДАТНОСТІ ДЛЯ ПЕВНОЇ МЕТИ. Докладніше дивіться в Загальній громадській ліцензії GNU."
++notice = "AuroraLynx є вільним програмним забезпеченням: ви можете розповсюджувати та/або змінювати його на умовах Загальної громадської ліцензії GNU, опублікованої Фондом вільного програмного забезпечення, версії 3 цієї Ліцензії або (на ваш розсуд) будь-якої пізнішої версії.\n\nSkyward розповсюджується зі сподіванням, що він буде корисним, але БЕЗ БУДЬ-ЯКИХ ГАРАНТІЙ, навіть без неявної гарантії ПРИДАТНОСТІ ДО ПРОДАЖУ чи ПРИДАТНОСТІ ДЛЯ ПЕВНОЇ МЕТИ. Докладніше дивіться в Загальній громадській ліцензії GNU."
+ original = "Оригінал"
+ original_alone = false
+ 
+@@ -1332,7 +1332,7 @@
+ version = "Версія"
+ copyright = "Авторське право"
+ interface_text = "Текст інтерфейсу"
+-misans = "Текст інтерфейсу набрано шрифтом MiSans від Xiaomi, який використовується безплатно за ліцензійною угодою про інтелектуальну власність на шрифт MiSans. Файли шрифту не змінено, і вони постачаються лише разом зі Skyward, ніколи окремо.\n\nПовний текст угоди є на сайті MiSans."
++misans = "Текст інтерфейсу набрано шрифтом MiSans від Xiaomi, який використовується безплатно за ліцензійною угодою про інтелектуальну власність на шрифт MiSans. Файли шрифту не змінено, і вони постачаються лише разом зі AuroraLynx, ніколи окремо.\n\nПовний текст угоди є на сайті MiSans."
+ terminal_text = "Текст термінала"
+ ofl = "Відкрита шрифтова ліцензія SIL версії 1.1 (OFL-1.1)"
+ mono = "Текст термінала набрано моноширинним шрифтом Kirk Mono. Його ліцензія дозволяє вільно використовувати, змінювати й поширювати шрифт, але не продавати його окремо.\n\nПовний текст ліцензії є в /skyward/KirkMono-OFL.txt і на openfontlicense.org."
+@@ -1351,8 +1351,8 @@
+ install = "Встановити систему"
+ choose_package = "Виберіть пакет другої системи"
+ what = "Торкніться картки, щоб вибрати систему. Перемикання перезаписує лише розділи boot та init_boot слота, що запуститься наступним, а інші розділи основної системи залишає як є. Файли другої системи зберігаються в розділі data."
+-rewritten = "Відколи Skyward записав у завантажувальні розділи образи другої системи, ці розділи перезаписало щось інше. Якщо вибрати основну систему й підтвердити проведенням, збережені завантажувальні образи основної системи буде записано поверх теперішнього вмісту; доти нічого не встановлюється, не очищається й не копіюється."
+-unrecorded = "У завантажувальних розділах містяться завантажувальні образи другої системи, а те, що Skyward зберіг про них, зникло, тому він не може повернути образи основної системи. Прошийте образи boot та init_boot основної системи ще раз."
++rewritten = "Відколи AuroraLynx записав у завантажувальні розділи образи другої системи, ці розділи перезаписало щось інше. Якщо вибрати основну систему й підтвердити проведенням, збережені завантажувальні образи основної системи буде записано поверх теперішнього вмісту; доти нічого не встановлюється, не очищається й не копіюється."
++unrecorded = "У завантажувальних розділах містяться завантажувальні образи другої системи, а те, що AuroraLynx зберіг про них, зникло, тому він не може повернути образи основної системи. Прошийте образи boot та init_boot основної системи ще раз."
+ changed = "Відколи встановлено другу систему, розділ vendor_boot або dtbo основної системи змінився, тому друга система може не запуститися як слід."
+ space_used = "Зайнято місця"
+ remove = "Видалити другу систему"
+@@ -1391,7 +1391,7 @@
+ [unhandled]
+ title = "Не вдається обробити запит"
+ request = "Запит"
+-note = "Skyward не підтримує цей запит і нічого не змінив на цьому телефоні."
++note = "AuroraLynx не підтримує цей запит і нічого не змінив на цьому телефоні."
+ 
+ [choose]
+ title = "Виберіть файл"
+diff --git a/crates/skyward-ui/locales/en.toml b/crates/skyward-ui/locales/en.toml
+--- a/crates/skyward-ui/locales/en.toml
++++ b/crates/skyward-ui/locales/en.toml
+@@ -362,7 +362,7 @@
+ logical_partitions = "Holds every logical partition"
+ # {fs} is the filesystem's name: erofs, ext4 or f2fs.
+ filesystem = "Holds an {fs} filesystem"
+-unidentified = "Holds nothing Skyward recognizes"
++unidentified = "Holds nothing AuroraLynx recognizes"
+ 
+ # What a partition an image can go to is for.
+ [image.role]
+@@ -457,7 +457,7 @@
+ changed_read = "The file changed while it was read. Choose it again."
+ 
+ [wlan]
+-turn_on_note = "When on, system updates and new versions of Skyward can download over Wi-Fi."
++turn_on_note = "When on, system updates and new versions of AuroraLynx can download over Wi-Fi."
+ cant_turn_on = "Couldn't turn on Wi-Fi: {why}"
+ turning_on_wlan = "Turning on Wi-Fi"
+ nearby = "Choose a nearby network"
+@@ -488,7 +488,7 @@
+ connecting = "Connecting"
+ not_connected = "Not connected"
+ # What the page says under the network joined of how far it reaches.
+-needs_login = "This network needs a sign-in in a browser before it reaches the internet, and Skyward has no browser to sign in with. Use a network that needs no sign-in instead, such as a phone's hotspot."
++needs_login = "This network needs a sign-in in a browser before it reaches the internet, and AuroraLynx has no browser to sign in with. Use a network that needs no sign-in instead, such as a phone's hotspot."
+ offline = "This network doesn't reach the internet: {why}"
+ 
+ # A signal's strength in words.
+@@ -516,7 +516,7 @@
+ 
+ # Why the update server gave no answer.
+ [update.unanswered]
+-login = "Couldn't check for updates. The Wi-Fi network joined needs a sign-in in a browser before it reaches the internet, and Skyward has no browser to sign in with. Use a network that needs no sign-in instead, such as a phone's hotspot."
++login = "Couldn't check for updates. The Wi-Fi network joined needs a sign-in in a browser before it reaches the internet, and AuroraLynx has no browser to sign in with. Use a network that needs no sign-in instead, such as a phone's hotspot."
+ offline = "Couldn't check for updates. The Wi-Fi network joined doesn't reach the internet: {why}"
+ failed = "Couldn't check for updates: {why}"
+ 
+@@ -657,7 +657,7 @@
+ logs = "Export logs"
+ screen_timeout = "Screen timeout"
+ update = "System update"
+-skyward_update = "Skyward update"
++skyward_update = "AuroraLynx update"
+ files = "File manager"
+ terminal = "Terminal"
+ language = "Language"
+@@ -688,15 +688,15 @@
+ writing = "Writing the recovery partitions"
+ keep_power = "Don't power off until it's written."
+ succeeded = "Updated"
+-in_one = "Skyward {version} is in slot {slot}'s recovery partition."
+-in_two = "Skyward {version} is in the recovery partitions of slots {a} and {b}."
++in_one = "AuroraLynx {version} is in slot {slot}'s recovery partition."
++in_two = "AuroraLynx {version} is in the recovery partitions of slots {a} and {b}."
+ stopped = "Download stopped."
+ not_written = "Couldn't update. Nothing was written."
+-partly_one = "Slot {slot}'s recovery partition was only partly written, so rebooting to recovery may not start Skyward. Update again, and reboot once it's done."
+-partly_two = "The recovery partitions of slots {a} and {b} were only partly written, so rebooting to recovery may not start Skyward. Update again, and reboot once it's done."
++partly_one = "Slot {slot}'s recovery partition was only partly written, so rebooting to recovery may not start AuroraLynx. Update again, and reboot once it's done."
++partly_two = "The recovery partitions of slots {a} and {b} were only partly written, so rebooting to recovery may not start AuroraLynx. Update again, and reboot once it's done."
+ download_and_update = "Download and update"
+ from_github = "The new version is downloaded from GitHub and goes into the recovery partitions once its SHA-256 checks out. The system and user data are left as they are."
+-both_slots = "The new version goes into the recovery partition of the slot that starts next, and into the other slot's where it holds Skyward."
++both_slots = "The new version goes into the recovery partition of the slot that starts next, and into the other slot's where it holds AuroraLynx."
+ reboot_to_use = "Once updated, reboot to recovery to use the new version."
+ 
+ [settings]
+@@ -790,8 +790,8 @@
+ what = "Installs A/B full OTA packages and flashable zips with an install script, and flashes partition images, sparse ones included: those of boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super and the logical partitions in super, and any other named after its partition, such as modem.img. A system update installs to the other slot, which starts after a reboot. Choosing a file lists only folders and .zip and .img files."
+ verify_signatures = "Verify zip signatures"
+ verify_signatures_note = "When on, only zips signed with this phone's official keys install."
+-flash_skyward_again = "Flash Skyward again"
+-flash_skyward_again_note = "When on, Skyward goes back into the recovery partitions a system update or flashable zip writes over."
++flash_skyward_again = "Flash AuroraLynx again"
++flash_skyward_again_note = "When on, AuroraLynx goes back into the recovery partitions a system update or flashable zip writes over."
+ 
+ # How installing from each source is named: on the install page, and as
+ # the title of the page that installs.
+@@ -818,12 +818,12 @@
+ system_writing = "Step 2 of 3: writing the system {p}%"
+ system_verifying = "Step 2 of 3: verifying the system {p}%"
+ system_storing = "Step 3 of 3: keeping its boot images"
+-reflashing = "Flashing Skyward again"
++reflashing = "Flashing AuroraLynx again"
+ getting_ready = "Getting ready"
+ running_script = "Running the install script"
+-reflashed_one = "Skyward went back into slot {slot}'s recovery partition."
+-reflashed_two = "Skyward went back into the recovery partitions of slots {a} and {b}."
+-reflash_failed = "Couldn't flash Skyward back into the recovery partitions."
++reflashed_one = "AuroraLynx went back into slot {slot}'s recovery partition."
++reflashed_two = "AuroraLynx went back into the recovery partitions of slots {a} and {b}."
++reflash_failed = "Couldn't flash AuroraLynx back into the recovery partitions."
+ script_output = "Install script output"
+ switching_usb = "Switching USB mode"
+ to_sideload = "From adb debugging to sideload"
+@@ -1465,7 +1465,7 @@
+ [license]
+ terms_title = "License"
+ terms = "GNU General Public License, version 3 or later (GPL-3.0-or-later)"
+-notice = "Skyward is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.\n\nSkyward is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details."
++notice = "AuroraLynx is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.\n\nSkyward is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details."
+ original = "Original"
+ # Whether the language reads the licence's own words, and so needs no
+ # notice ahead of them.
+@@ -1477,7 +1477,7 @@
+ version = "Version"
+ copyright = "Copyright"
+ interface_text = "Interface text"
+-misans = "The interface text is set in Xiaomi's MiSans, used free of charge under the MiSans Font Intellectual Property License Agreement. The font files are unchanged, and come with Skyward alone, never on their own.\n\nThe agreement in full is on the MiSans website."
++misans = "The interface text is set in Xiaomi's MiSans, used free of charge under the MiSans Font Intellectual Property License Agreement. The font files are unchanged, and come with AuroraLynx alone, never on their own.\n\nThe agreement in full is on the MiSans website."
+ terminal_text = "Terminal text"
+ ofl = "SIL Open Font License, version 1.1 (OFL-1.1)"
+ mono = "The terminal text is set in the monospaced Kirk Mono. Its license lets the font be used, changed and passed on freely, but not sold on its own.\n\nThe license in full is at /skyward/KirkMono-OFL.txt, and on openfontlicense.org."
+@@ -1497,8 +1497,8 @@
+ install = "Install a system"
+ choose_package = "Choose the second system's package"
+ what = "Tap a card to pick a system. Switching rewrites only the boot and init_boot partitions of the slot that starts next, and leaves the main system's other partitions as they are. The second system's files are kept in the data partition."
+-rewritten = "Something else has written the boot partitions since Skyward put the second system's boot images there. Picking the main system and sliding to confirm writes the main system's saved boot images over what is there now; until then, nothing is installed, wiped or backed up."
+-unrecorded = "The boot partitions hold a second system's boot images, and what Skyward kept of them is gone, so it can't put the main system's back. Flash the main system's boot and init_boot images again."
++rewritten = "Something else has written the boot partitions since AuroraLynx put the second system's boot images there. Picking the main system and sliding to confirm writes the main system's saved boot images over what is there now; until then, nothing is installed, wiped or backed up."
++unrecorded = "The boot partitions hold a second system's boot images, and what AuroraLynx kept of them is gone, so it can't put the main system's back. Flash the main system's boot and init_boot images again."
+ changed = "The main system's vendor_boot or dtbo partition has changed since the second system was installed, so the second system may not start properly."
+ space_used = "Space used"
+ remove = "Remove the second system"
+@@ -1542,7 +1542,7 @@
+ [unhandled]
+ title = "Can't handle the request"
+ request = "Request"
+-note = "Skyward doesn't support this request, and changed nothing on this phone."
++note = "AuroraLynx doesn't support this request, and changed nothing on this phone."
+ 
+ # Choosing a file to install.
+ [choose]
+diff --git a/crates/skyward-ui/locales/es.toml b/crates/skyward-ui/locales/es.toml
+--- a/crates/skyward-ui/locales/es.toml
++++ b/crates/skyward-ui/locales/es.toml
+@@ -398,7 +398,7 @@
+ changed_read = "El archivo cambió mientras se leía. Elígelo de nuevo."
+ 
+ [wlan]
+-turn_on_note = "Si está activado, las actualizaciones del sistema y las nuevas versiones de Skyward se pueden descargar por Wi-Fi."
++turn_on_note = "Si está activado, las actualizaciones del sistema y las nuevas versiones de AuroraLynx se pueden descargar por Wi-Fi."
+ cant_turn_on = "No se pudo activar el Wi-Fi: {why}"
+ turning_on_wlan = "Activando el Wi-Fi"
+ nearby = "Elige una red cercana"
+@@ -426,7 +426,7 @@
+ turning_on = "Activando"
+ connecting = "Conectando"
+ not_connected = "Sin conexión"
+-needs_login = "Esta red requiere iniciar sesión en un navegador antes de dar acceso a internet, y Skyward no tiene navegador para hacerlo. Usa una red que no requiera iniciar sesión, como el punto de acceso de un teléfono."
++needs_login = "Esta red requiere iniciar sesión en un navegador antes de dar acceso a internet, y AuroraLynx no tiene navegador para hacerlo. Usa una red que no requiera iniciar sesión, como el punto de acceso de un teléfono."
+ offline = "Esta red no tiene acceso a internet: {why}"
+ 
+ [wlan.signal]
+@@ -450,7 +450,7 @@
+ no_address = "Sin dirección IP"
+ 
+ [update.unanswered]
+-login = "No se pudo buscar actualizaciones. La red Wi-Fi conectada requiere iniciar sesión en un navegador antes de dar acceso a internet, y Skyward no tiene navegador para hacerlo. Usa una red que no requiera iniciar sesión, como el punto de acceso de un teléfono."
++login = "No se pudo buscar actualizaciones. La red Wi-Fi conectada requiere iniciar sesión en un navegador antes de dar acceso a internet, y AuroraLynx no tiene navegador para hacerlo. Usa una red que no requiera iniciar sesión, como el punto de acceso de un teléfono."
+ offline = "No se pudo buscar actualizaciones. La red Wi-Fi conectada no tiene acceso a internet: {why}"
+ failed = "No se pudo buscar actualizaciones: {why}"
+ 
+@@ -581,7 +581,7 @@
+ logs = "Exportar registros"
+ screen_timeout = "Apagado de pantalla"
+ update = "Actualización del sistema"
+-skyward_update = "Actualizar Skyward"
++skyward_update = "Actualizar AuroraLynx"
+ files = "Archivos"
+ terminal = "Terminal"
+ language = "Idioma"
+@@ -610,15 +610,15 @@
+ writing = "Escribiendo las particiones recovery"
+ keep_power = "No apagues el teléfono hasta que termine la escritura."
+ succeeded = "Actualizado"
+-in_one = "Skyward {version} está en la partición recovery de la ranura {slot}."
+-in_two = "Skyward {version} está en las particiones recovery de las ranuras {a} y {b}."
++in_one = "AuroraLynx {version} está en la partición recovery de la ranura {slot}."
++in_two = "AuroraLynx {version} está en las particiones recovery de las ranuras {a} y {b}."
+ stopped = "Descarga detenida."
+ not_written = "No se pudo actualizar. No se escribió nada."
+-partly_one = "La partición recovery de la ranura {slot} solo se escribió en parte, así que al reiniciar en recovery puede que Skyward no arranque. Actualiza de nuevo y reinicia cuando termine."
+-partly_two = "Las particiones recovery de las ranuras {a} y {b} solo se escribieron en parte, así que al reiniciar en recovery puede que Skyward no arranque. Actualiza de nuevo y reinicia cuando termine."
++partly_one = "La partición recovery de la ranura {slot} solo se escribió en parte, así que al reiniciar en recovery puede que AuroraLynx no arranque. Actualiza de nuevo y reinicia cuando termine."
++partly_two = "Las particiones recovery de las ranuras {a} y {b} solo se escribieron en parte, así que al reiniciar en recovery puede que AuroraLynx no arranque. Actualiza de nuevo y reinicia cuando termine."
+ download_and_update = "Descargar y actualizar"
+ from_github = "La nueva versión se descarga de GitHub y se escribe en las particiones recovery una vez comprobado su SHA-256. El sistema y los datos del usuario quedan como están."
+-both_slots = "La nueva versión se escribe en la partición recovery de la ranura del próximo arranque, y en la de la otra ranura si contiene Skyward."
++both_slots = "La nueva versión se escribe en la partición recovery de la ranura del próximo arranque, y en la de la otra ranura si contiene AuroraLynx."
+ reboot_to_use = "Después de actualizar, reinicia en recovery para usar la nueva versión."
+ 
+ [settings]
+@@ -704,8 +704,8 @@
+ what = "Instala paquetes OTA completos A/B y zips flasheables con script de instalación, y flashea imágenes de partición, también en formato sparse: las de boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super y las particiones lógicas de super, y cualquier otra cuyo archivo lleve el nombre de su partición, como modem.img. Una actualización del sistema se instala en la otra ranura, que arranca tras reiniciar. Al elegir un archivo solo aparecen carpetas y archivos .zip e .img."
+ verify_signatures = "Verificar firmas de zips"
+ verify_signatures_note = "Si está activado, solo se instalan zips firmados con las claves oficiales de este teléfono."
+-flash_skyward_again = "Volver a flashear Skyward"
+-flash_skyward_again_note = "Si está activado, Skyward vuelve a las particiones recovery que una actualización del sistema o un zip flasheable sobrescriban."
++flash_skyward_again = "Volver a flashear AuroraLynx"
++flash_skyward_again_note = "Si está activado, AuroraLynx vuelve a las particiones recovery que una actualización del sistema o un zip flasheable sobrescriban."
+ 
+ [install.title]
+ from_computer = "Instalar desde una computadora"
+@@ -728,12 +728,12 @@
+ system_writing = "Paso 2 de 3: escribiendo el sistema {p}%"
+ system_verifying = "Paso 2 de 3: verificando el sistema {p}%"
+ system_storing = "Paso 3 de 3: guardando sus imágenes de arranque"
+-reflashing = "Flasheando Skyward de nuevo"
++reflashing = "Flasheando AuroraLynx de nuevo"
+ getting_ready = "Preparando"
+ running_script = "Ejecutando el script de instalación"
+-reflashed_one = "Skyward volvió a la partición recovery de la ranura {slot}."
+-reflashed_two = "Skyward volvió a las particiones recovery de las ranuras {a} y {b}."
+-reflash_failed = "No se pudo volver a flashear Skyward en las particiones recovery."
++reflashed_one = "AuroraLynx volvió a la partición recovery de la ranura {slot}."
++reflashed_two = "AuroraLynx volvió a las particiones recovery de las ranuras {a} y {b}."
++reflash_failed = "No se pudo volver a flashear AuroraLynx en las particiones recovery."
+ script_output = "Salida del script de instalación"
+ switching_usb = "Cambiando el modo USB"
+ to_sideload = "De depuración adb a sideload"
+@@ -1316,7 +1316,7 @@
+ [license]
+ terms_title = "Licencia"
+ terms = "Licencia Pública General de GNU, versión 3 o posterior (GPL-3.0-or-later)"
+-notice = "Skyward es software libre: usted puede redistribuirlo y/o modificarlo bajo los términos de la Licencia Pública General de GNU publicada por la Free Software Foundation, ya sea la versión 3 de la Licencia o (a su elección) cualquier versión posterior.\n\nSkyward se distribuye con la esperanza de que sea útil, pero SIN GARANTÍA ALGUNA; ni siquiera la garantía implícita de COMERCIABILIDAD o de IDONEIDAD PARA UN PROPÓSITO DETERMINADO. Consulte la Licencia Pública General de GNU para obtener más detalles."
++notice = "AuroraLynx es software libre: usted puede redistribuirlo y/o modificarlo bajo los términos de la Licencia Pública General de GNU publicada por la Free Software Foundation, ya sea la versión 3 de la Licencia o (a su elección) cualquier versión posterior.\n\nSkyward se distribuye con la esperanza de que sea útil, pero SIN GARANTÍA ALGUNA; ni siquiera la garantía implícita de COMERCIABILIDAD o de IDONEIDAD PARA UN PROPÓSITO DETERMINADO. Consulte la Licencia Pública General de GNU para obtener más detalles."
+ original = "Original"
+ original_alone = false
+ 
+@@ -1325,7 +1325,7 @@
+ version = "Versión"
+ copyright = "Derechos de autor"
+ interface_text = "Texto de la interfaz"
+-misans = "El texto de la interfaz usa la fuente MiSans de Xiaomi, de forma gratuita conforme al Acuerdo de licencia de propiedad intelectual de la fuente MiSans. Los archivos de la fuente no se han modificado y se entregan solo con Skyward, nunca por separado.\n\nEl acuerdo completo está en el sitio web de MiSans."
++misans = "El texto de la interfaz usa la fuente MiSans de Xiaomi, de forma gratuita conforme al Acuerdo de licencia de propiedad intelectual de la fuente MiSans. Los archivos de la fuente no se han modificado y se entregan solo con AuroraLynx, nunca por separado.\n\nEl acuerdo completo está en el sitio web de MiSans."
+ terminal_text = "Texto de terminal"
+ ofl = "Licencia de fuentes abiertas de SIL, versión 1.1 (OFL-1.1)"
+ mono = "El texto de terminal usa la fuente monoespaciada Kirk Mono. Su licencia permite usar, modificar y redistribuir la fuente libremente, pero no venderla por separado.\n\nLa licencia completa está en /skyward/KirkMono-OFL.txt y en openfontlicense.org."
+@@ -1344,8 +1344,8 @@
+ install = "Instalar un sistema"
+ choose_package = "Elegir el paquete del segundo sistema"
+ what = "Toca una tarjeta para elegir un sistema. El cambio solo reescribe las particiones boot e init_boot de la ranura del próximo arranque, y deja como están las demás particiones del sistema principal. Los archivos del segundo sistema se guardan en la partición data."
+-rewritten = "Algo más escribió las particiones de arranque después de que Skyward pusiera en ellas las imágenes de arranque del segundo sistema. Si eliges el sistema principal y deslizas para confirmar, las imágenes de arranque guardadas del sistema principal se escriben sobre lo que hay ahora; hasta entonces, no se instala ni se borra nada, ni se hacen copias de seguridad."
+-unrecorded = "Las particiones de arranque contienen las imágenes de arranque de un segundo sistema, y lo que Skyward guardó de ellas ya no existe, así que no puede volver a poner las del sistema principal. Flashea de nuevo las imágenes boot e init_boot del sistema principal."
++rewritten = "Algo más escribió las particiones de arranque después de que AuroraLynx pusiera en ellas las imágenes de arranque del segundo sistema. Si eliges el sistema principal y deslizas para confirmar, las imágenes de arranque guardadas del sistema principal se escriben sobre lo que hay ahora; hasta entonces, no se instala ni se borra nada, ni se hacen copias de seguridad."
++unrecorded = "Las particiones de arranque contienen las imágenes de arranque de un segundo sistema, y lo que AuroraLynx guardó de ellas ya no existe, así que no puede volver a poner las del sistema principal. Flashea de nuevo las imágenes boot e init_boot del sistema principal."
+ changed = "La partición vendor_boot o dtbo del sistema principal cambió desde que se instaló el segundo sistema, así que puede que el segundo sistema no arranque bien."
+ space_used = "Espacio usado"
+ remove = "Quitar el segundo sistema"
+@@ -1384,7 +1384,7 @@
+ [unhandled]
+ title = "Solicitud no admitida"
+ request = "Solicitud"
+-note = "Skyward no admite esta solicitud y no cambió nada en este teléfono."
++note = "AuroraLynx no admite esta solicitud y no cambió nada en este teléfono."
+ 
+ [choose]
+ title = "Elegir un archivo"
+diff --git a/crates/skyward-ui/locales/tr.toml b/crates/skyward-ui/locales/tr.toml
+--- a/crates/skyward-ui/locales/tr.toml
++++ b/crates/skyward-ui/locales/tr.toml
+@@ -395,7 +395,7 @@
+ changed_read = "Dosya okunurken değişti. Yeniden seçin."
+ 
+ [wlan]
+-turn_on_note = "Açıkken sistem güncellemeleri ve Skyward'ın yeni sürümleri Wi-Fi üzerinden indirilebilir."
++turn_on_note = "Açıkken sistem güncellemeleri ve AuroraLynx'ın yeni sürümleri Wi-Fi üzerinden indirilebilir."
+ cant_turn_on = "Wi-Fi açılamadı: {why}"
+ turning_on_wlan = "Wi-Fi açılıyor"
+ nearby = "Yakındaki bir ağı seçin"
+@@ -423,7 +423,7 @@
+ turning_on = "Açılıyor"
+ connecting = "Bağlanıyor"
+ not_connected = "Bağlı değil"
+-needs_login = "Bu ağ, internete erişmeden önce tarayıcıda oturum açılmasını gerektiriyor ve Skyward'da oturum açılabilecek bir tarayıcı yok. Bunun yerine oturum açma gerektirmeyen bir ağ kullanın; örneğin bir telefonun hotspot'u."
++needs_login = "Bu ağ, internete erişmeden önce tarayıcıda oturum açılmasını gerektiriyor ve AuroraLynx'da oturum açılabilecek bir tarayıcı yok. Bunun yerine oturum açma gerektirmeyen bir ağ kullanın; örneğin bir telefonun hotspot'u."
+ offline = "Bu ağ internete erişemiyor: {why}"
+ 
+ [wlan.signal]
+@@ -447,7 +447,7 @@
+ no_address = "IP adresi alınamadı"
+ 
+ [update.unanswered]
+-login = "Güncellemeler denetlenemedi. Bağlanılan Wi-Fi ağı, internete erişmeden önce tarayıcıda oturum açılmasını gerektiriyor ve Skyward'da oturum açılabilecek bir tarayıcı yok. Bunun yerine oturum açma gerektirmeyen bir ağ kullanın; örneğin bir telefonun hotspot'u."
++login = "Güncellemeler denetlenemedi. Bağlanılan Wi-Fi ağı, internete erişmeden önce tarayıcıda oturum açılmasını gerektiriyor ve AuroraLynx'da oturum açılabilecek bir tarayıcı yok. Bunun yerine oturum açma gerektirmeyen bir ağ kullanın; örneğin bir telefonun hotspot'u."
+ offline = "Güncellemeler denetlenemedi. Bağlanılan Wi-Fi ağı internete erişemiyor: {why}"
+ failed = "Güncellemeler denetlenemedi: {why}"
+ 
+@@ -576,7 +576,7 @@
+ logs = "Günlükleri dışa aktar"
+ screen_timeout = "Ekran zaman aşımı"
+ update = "Sistem güncellemesi"
+-skyward_update = "Skyward güncellemesi"
++skyward_update = "AuroraLynx güncellemesi"
+ files = "Dosya yöneticisi"
+ terminal = "Terminal"
+ language = "Dil"
+@@ -605,15 +605,15 @@
+ writing = "recovery bölümleri yazılıyor"
+ keep_power = "Yazma bitene kadar telefonu kapatmayın."
+ succeeded = "Güncellendi"
+-in_one = "Skyward {version}, {slot} slotunun recovery bölümüne yazıldı."
+-in_two = "Skyward {version}, {a} ve {b} slotlarının recovery bölümlerine yazıldı."
++in_one = "AuroraLynx {version}, {slot} slotunun recovery bölümüne yazıldı."
++in_two = "AuroraLynx {version}, {a} ve {b} slotlarının recovery bölümlerine yazıldı."
+ stopped = "İndirme durduruldu."
+ not_written = "Güncellenemedi. Hiçbir şey yazılmadı."
+-partly_one = "{slot} slotunun recovery bölümü yalnızca kısmen yazıldı; bu nedenle kurtarma moduna yeniden başlatınca Skyward açılmayabilir. Yeniden güncelleyin ve işlem bitince yeniden başlatın."
+-partly_two = "{a} ve {b} slotlarının recovery bölümleri yalnızca kısmen yazıldı; bu nedenle kurtarma moduna yeniden başlatınca Skyward açılmayabilir. Yeniden güncelleyin ve işlem bitince yeniden başlatın."
++partly_one = "{slot} slotunun recovery bölümü yalnızca kısmen yazıldı; bu nedenle kurtarma moduna yeniden başlatınca AuroraLynx açılmayabilir. Yeniden güncelleyin ve işlem bitince yeniden başlatın."
++partly_two = "{a} ve {b} slotlarının recovery bölümleri yalnızca kısmen yazıldı; bu nedenle kurtarma moduna yeniden başlatınca AuroraLynx açılmayabilir. Yeniden güncelleyin ve işlem bitince yeniden başlatın."
+ download_and_update = "İndir ve güncelle"
+ from_github = "Yeni sürüm GitHub'dan indirilir ve SHA-256 değeri doğrulanınca recovery bölümlerine yazılır. Sisteme ve kullanıcı verilerine dokunulmaz."
+-both_slots = "Yeni sürüm, bir sonraki açılışta kullanılacak slotun recovery bölümüne yazılır; diğer slotta Skyward varsa onun recovery bölümüne de yazılır."
++both_slots = "Yeni sürüm, bir sonraki açılışta kullanılacak slotun recovery bölümüne yazılır; diğer slotta AuroraLynx varsa onun recovery bölümüne de yazılır."
+ reboot_to_use = "Güncellemeden sonra yeni sürümü kullanmak için kurtarma moduna yeniden başlatın."
+ 
+ [settings]
+@@ -699,8 +699,8 @@
+ what = "A/B tam OTA paketlerini ve yükleme betiği içeren flashlanabilir zip'leri yükler; sparse biçimindekiler dahil bölüm imajlarını flashlar: boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super ve super içindeki mantıksal bölümlerin imajları ile dosyası bölümünün adını taşıyan diğer imajlar, örneğin modem.img. Sistem güncellemesi diğer slota yüklenir ve yeniden başlatmadan sonra o slot açılır. Dosya seçerken yalnızca klasörler ile .zip ve .img dosyaları listelenir."
+ verify_signatures = "Zip imzalarını doğrula"
+ verify_signatures_note = "Açıkken yalnızca bu telefonun resmi anahtarlarıyla imzalanmış zip'ler yüklenir."
+-flash_skyward_again = "Skyward'ı yeniden flashla"
+-flash_skyward_again_note = "Açıkken, sistem güncellemesinin veya flashlanabilir zip'in üzerine yazdığı recovery bölümlerine Skyward yeniden flashlanır."
++flash_skyward_again = "AuroraLynx'ı yeniden flashla"
++flash_skyward_again_note = "Açıkken, sistem güncellemesinin veya flashlanabilir zip'in üzerine yazdığı recovery bölümlerine AuroraLynx yeniden flashlanır."
+ 
+ [install.title]
+ from_computer = "Bilgisayardan yükle"
+@@ -723,12 +723,12 @@
+ system_writing = "Adım 2/3: sistem yazılıyor %{p}"
+ system_verifying = "Adım 2/3: sistem doğrulanıyor %{p}"
+ system_storing = "Adım 3/3: önyükleme imajları saklanıyor"
+-reflashing = "Skyward yeniden flashlanıyor"
++reflashing = "AuroraLynx yeniden flashlanıyor"
+ getting_ready = "Hazırlanıyor"
+ running_script = "Yükleme betiği çalıştırılıyor"
+-reflashed_one = "Skyward, {slot} slotunun recovery bölümüne yeniden flashlandı."
+-reflashed_two = "Skyward, {a} ve {b} slotlarının recovery bölümlerine yeniden flashlandı."
+-reflash_failed = "Skyward recovery bölümlerine yeniden flashlanamadı."
++reflashed_one = "AuroraLynx, {slot} slotunun recovery bölümüne yeniden flashlandı."
++reflashed_two = "AuroraLynx, {a} ve {b} slotlarının recovery bölümlerine yeniden flashlandı."
++reflash_failed = "AuroraLynx recovery bölümlerine yeniden flashlanamadı."
+ script_output = "Yükleme betiği çıktısı"
+ switching_usb = "USB modu değiştiriliyor"
+ to_sideload = "adb hata ayıklamasından sideload moduna"
+@@ -1309,7 +1309,7 @@
+ [license]
+ terms_title = "Lisans"
+ terms = "GNU Genel Kamu Lisansı, sürüm 3 veya sonraki bir sürüm (GPL-3.0-or-later)"
+-notice = "Skyward özgür yazılımdır: Özgür Yazılım Vakfı tarafından yayımlanan GNU Genel Kamu Lisansı'nın 3. sürümünün ya da (isteğinize bağlı olarak) daha sonraki herhangi bir sürümünün hükümleri altında yeniden dağıtabilir ve/veya değiştirebilirsiniz.\n\nSkyward, yararlı olması umuduyla dağıtılmaktadır, ancak HİÇBİR GARANTİSİ YOKTUR; SATILABİLİRLİK veya BELİRLİ BİR AMACA UYGUNLUK için zımni garanti bile verilmez. Ayrıntılar için GNU Genel Kamu Lisansı'na bakın."
++notice = "AuroraLynx özgür yazılımdır: Özgür Yazılım Vakfı tarafından yayımlanan GNU Genel Kamu Lisansı'nın 3. sürümünün ya da (isteğinize bağlı olarak) daha sonraki herhangi bir sürümünün hükümleri altında yeniden dağıtabilir ve/veya değiştirebilirsiniz.\n\nSkyward, yararlı olması umuduyla dağıtılmaktadır, ancak HİÇBİR GARANTİSİ YOKTUR; SATILABİLİRLİK veya BELİRLİ BİR AMACA UYGUNLUK için zımni garanti bile verilmez. Ayrıntılar için GNU Genel Kamu Lisansı'na bakın."
+ original = "Özgün metin"
+ original_alone = false
+ 
+@@ -1318,7 +1318,7 @@
+ version = "Sürüm"
+ copyright = "Telif hakkı"
+ interface_text = "Arayüz metni"
+-misans = "Arayüz metni, Xiaomi'nin MiSans yazı tipiyle gösterilir; bu yazı tipi MiSans Yazı Tipi Fikri Mülkiyet Lisans Sözleşmesi kapsamında ücretsiz kullanılmaktadır. Yazı tipi dosyaları değiştirilmemiştir ve yalnızca Skyward ile birlikte sunulur, tek başına dağıtılmaz.\n\nSözleşmenin tam metni MiSans web sitesindedir."
++misans = "Arayüz metni, Xiaomi'nin MiSans yazı tipiyle gösterilir; bu yazı tipi MiSans Yazı Tipi Fikri Mülkiyet Lisans Sözleşmesi kapsamında ücretsiz kullanılmaktadır. Yazı tipi dosyaları değiştirilmemiştir ve yalnızca AuroraLynx ile birlikte sunulur, tek başına dağıtılmaz.\n\nSözleşmenin tam metni MiSans web sitesindedir."
+ terminal_text = "Terminal metni"
+ ofl = "SIL Açık Yazı Tipi Lisansı, sürüm 1.1 (OFL-1.1)"
+ mono = "Terminal metni, eş aralıklı Kirk Mono yazı tipiyle gösterilir. Lisansı, yazı tipinin serbestçe kullanılmasına, değiştirilmesine ve dağıtılmasına izin verir, ancak tek başına satılmasına izin vermez.\n\nLisansın tam metni /skyward/KirkMono-OFL.txt dosyasında ve openfontlicense.org adresindedir."
+@@ -1337,8 +1337,8 @@
+ install = "Sistem yükle"
+ choose_package = "İkinci sistemin paketini seçin"
+ what = "Sistem seçmek için bir karta dokunun. Geçiş yalnızca bir sonraki açılışta kullanılacak slotun boot ve init_boot bölümlerini yeniden yazar, ana sistemin diğer bölümlerine dokunmaz. İkinci sistemin dosyaları data bölümünde tutulur."
+-rewritten = "Skyward ikinci sistemin önyükleme imajlarını yazdıktan sonra önyükleme bölümlerine başka bir şey yazılmış. Ana sistemi seçip kaydırarak onaylarsanız ana sistemin saklanan önyükleme imajları şu anki içeriğin üzerine yazılır; o zamana kadar hiçbir şey yüklenmez, temizlenmez veya yedeklenmez."
+-unrecorded = "Önyükleme bölümlerinde ikinci sistemin önyükleme imajları var ve Skyward'ın bunlarla ilgili sakladığı kayıtlar kaybolmuş; bu nedenle ana sistemin imajları geri yazılamıyor. Ana sistemin boot ve init_boot imajlarını yeniden flashlayın."
++rewritten = "AuroraLynx ikinci sistemin önyükleme imajlarını yazdıktan sonra önyükleme bölümlerine başka bir şey yazılmış. Ana sistemi seçip kaydırarak onaylarsanız ana sistemin saklanan önyükleme imajları şu anki içeriğin üzerine yazılır; o zamana kadar hiçbir şey yüklenmez, temizlenmez veya yedeklenmez."
++unrecorded = "Önyükleme bölümlerinde ikinci sistemin önyükleme imajları var ve AuroraLynx'ın bunlarla ilgili sakladığı kayıtlar kaybolmuş; bu nedenle ana sistemin imajları geri yazılamıyor. Ana sistemin boot ve init_boot imajlarını yeniden flashlayın."
+ changed = "İkinci sistem yüklendikten sonra ana sistemin vendor_boot veya dtbo bölümü değişmiş; bu nedenle ikinci sistem düzgün başlamayabilir."
+ space_used = "Kullanılan alan"
+ remove = "İkinci sistemi kaldır"
+@@ -1377,7 +1377,7 @@
+ [unhandled]
+ title = "İstek işlenemiyor"
+ request = "İstek"
+-note = "Skyward bu isteği desteklemiyor ve bu telefonda hiçbir şeyi değiştirmedi."
++note = "AuroraLynx bu isteği desteklemiyor ve bu telefonda hiçbir şeyi değiştirmedi."
+ 
+ [choose]
+ title = "Dosya seçin"
+diff --git a/crates/skyward-ui/locales/zh-Hant.toml b/crates/skyward-ui/locales/zh-Hant.toml
+--- a/crates/skyward-ui/locales/zh-Hant.toml
++++ b/crates/skyward-ui/locales/zh-Hant.toml
+@@ -392,7 +392,7 @@
+ changed_read = "檔案在讀取過程中被修改，請重新選擇。"
+ 
+ [wlan]
+-turn_on_note = "開啟後，可連接 Wi-Fi 下載系統更新和 Skyward 新版本。"
++turn_on_note = "開啟後，可連接 Wi-Fi 下載系統更新和 AuroraLynx 新版本。"
+ cant_turn_on = "無法開啟 Wi-Fi：{why}"
+ turning_on_wlan = "正在開啟 Wi-Fi"
+ nearby = "選擇附近的 Wi-Fi 網路"
+@@ -420,7 +420,7 @@
+ turning_on = "正在開啟"
+ connecting = "正在連線"
+ not_connected = "未連線"
+-needs_login = "這個網路需要先在網頁上登入才能連上網際網路，Skyward 無法開啟網頁登入。可以改用無需登入的網路，例如手機熱點。"
++needs_login = "這個網路需要先在網頁上登入才能連上網際網路，AuroraLynx 無法開啟網頁登入。可以改用無需登入的網路，例如手機熱點。"
+ offline = "這個網路無法連上網際網路：{why}"
+ 
+ [wlan.signal]
+@@ -444,7 +444,7 @@
+ no_address = "無法取得 IP 位址"
+ 
+ [update.unanswered]
+-login = "檢查更新失敗，目前連線的 Wi-Fi 網路需要先在網頁上登入才能連上網際網路，Skyward 無法開啟網頁登入。可以改用無需登入的網路，例如手機熱點。"
++login = "檢查更新失敗，目前連線的 Wi-Fi 網路需要先在網頁上登入才能連上網際網路，AuroraLynx 無法開啟網頁登入。可以改用無需登入的網路，例如手機熱點。"
+ offline = "檢查更新失敗，目前連線的 Wi-Fi 網路無法連上網際網路：{why}"
+ failed = "檢查更新失敗：{why}"
+ 
+@@ -571,7 +571,7 @@
+ logs = "匯出記錄"
+ screen_timeout = "螢幕自動關閉"
+ update = "系統更新"
+-skyward_update = "Skyward 更新"
++skyward_update = "AuroraLynx 更新"
+ files = "檔案管理"
+ terminal = "終端機"
+ language = "語言"
+@@ -600,15 +600,15 @@
+ writing = "正在寫入 recovery 分割區"
+ keep_power = "寫入完成前，請不要關機。"
+ succeeded = "更新成功"
+-in_one = "已將 Skyward {version} 刷入槽位 {slot} 的 recovery 分割區。"
+-in_two = "已將 Skyward {version} 刷入槽位 {a} 和 {b} 的 recovery 分割區。"
++in_one = "已將 AuroraLynx {version} 刷入槽位 {slot} 的 recovery 分割區。"
++in_two = "已將 AuroraLynx {version} 刷入槽位 {a} 和 {b} 的 recovery 分割區。"
+ stopped = "已停止下載。"
+ not_written = "更新失敗，未寫入任何內容。"
+-partly_one = "槽位 {slot} 的 recovery 分割區僅寫入了部分內容，重新啟動到復原模式可能無法進入 Skyward。請重新更新，完成後再重新啟動。"
+-partly_two = "槽位 {a} 和 {b} 的 recovery 分割區僅寫入了部分內容，重新啟動到復原模式可能無法進入 Skyward。請重新更新，完成後再重新啟動。"
++partly_one = "槽位 {slot} 的 recovery 分割區僅寫入了部分內容，重新啟動到復原模式可能無法進入 AuroraLynx。請重新更新，完成後再重新啟動。"
++partly_two = "槽位 {a} 和 {b} 的 recovery 分割區僅寫入了部分內容，重新啟動到復原模式可能無法進入 AuroraLynx。請重新更新，完成後再重新啟動。"
+ download_and_update = "下載並更新"
+ from_github = "新版本從 GitHub 下載，驗證 SHA-256 後寫入 recovery 分割區，不會改動系統和使用者資料。"
+-both_slots = "新版本將寫入下次啟動所用槽位的 recovery 分割區；另一個槽位裝有 Skyward 時，也會一併更新。"
++both_slots = "新版本將寫入下次啟動所用槽位的 recovery 分割區；另一個槽位裝有 AuroraLynx 時，也會一併更新。"
+ reboot_to_use = "更新完成後，重新啟動到復原模式即可使用新版本。"
+ 
+ [settings]
+@@ -694,8 +694,8 @@
+ what = "支援安裝 A/B 完整更新檔和帶有安裝指令碼的刷機包，以及刷入分割區映像檔，包括 sparse 格式的映像檔：boot、init_boot、vendor_boot、recovery、dtbo、vbmeta、super 和 super 中邏輯分割區的映像檔，其他映像檔需以分割區名稱命名，例如 modem.img。系統更新將安裝到另一個槽位，重新啟動後從該槽位啟動。選擇檔案時僅列出資料夾以及 .zip、.img 檔案。"
+ verify_signatures = "驗證刷機包簽章"
+ verify_signatures_note = "開啟後，僅安裝帶有本機官方簽章的刷機包。"
+-flash_skyward_again = "自動重新刷入 Skyward"
+-flash_skyward_again_note = "開啟後，安裝系統更新或刷機包時被覆寫的 recovery 分割區將重新刷入 Skyward。"
++flash_skyward_again = "自動重新刷入 AuroraLynx"
++flash_skyward_again_note = "開啟後，安裝系統更新或刷機包時被覆寫的 recovery 分割區將重新刷入 AuroraLynx。"
+ 
+ [install.title]
+ from_computer = "透過電腦安裝"
+@@ -718,12 +718,12 @@
+ system_writing = "第 2 步，共 3 步：寫入系統 {p}%"
+ system_verifying = "第 2 步，共 3 步：驗證系統 {p}%"
+ system_storing = "第 3 步，共 3 步：儲存啟動映像檔"
+-reflashing = "正在重新刷入 Skyward"
++reflashing = "正在重新刷入 AuroraLynx"
+ getting_ready = "正在準備"
+ running_script = "正在執行安裝指令碼"
+-reflashed_one = "已將 Skyward 重新刷入槽位 {slot} 的 recovery 分割區。"
+-reflashed_two = "已將 Skyward 重新刷入槽位 {a} 和 {b} 的 recovery 分割區。"
+-reflash_failed = "無法將 Skyward 重新刷入 recovery 分割區。"
++reflashed_one = "已將 AuroraLynx 重新刷入槽位 {slot} 的 recovery 分割區。"
++reflashed_two = "已將 AuroraLynx 重新刷入槽位 {a} 和 {b} 的 recovery 分割區。"
++reflash_failed = "無法將 AuroraLynx 重新刷入 recovery 分割區。"
+ script_output = "安裝指令碼輸出"
+ switching_usb = "正在切換 USB 模式"
+ to_sideload = "從 adb 偵錯切換到 sideload 模式"
+@@ -1302,7 +1302,7 @@
+ [license]
+ terms_title = "授權條款"
+ terms = "GNU 通用公眾授權條款第 3 版或更新的版本（GPL-3.0-or-later）"
+-notice = "Skyward 是自由軟體：你可以依據自由軟體基金會發布的 GNU 通用公眾授權條款第 3 版，或（由你選擇）任何更新的版本，重新發布和修改它。\n\n發布 Skyward 是希望它有用，但不附帶任何擔保，也不擔保其適銷性或適用於特定用途。詳見 GNU 通用公眾授權條款。"
++notice = "AuroraLynx 是自由軟體：你可以依據自由軟體基金會發布的 GNU 通用公眾授權條款第 3 版，或（由你選擇）任何更新的版本，重新發布和修改它。\n\n發布 AuroraLynx 是希望它有用，但不附帶任何擔保，也不擔保其適銷性或適用於特定用途。詳見 GNU 通用公眾授權條款。"
+ original = "原文"
+ original_alone = false
+ 
+@@ -1311,7 +1311,7 @@
+ version = "版本"
+ copyright = "版權"
+ interface_text = "介面文字"
+-misans = "介面文字使用小米 MiSans 字型，依據《MiSans 字體知識產權許可協議》免費使用。字型檔案未經修改，僅隨 Skyward 提供，不單獨散布。\n\n協議全文可在 MiSans 官方網站查看。"
++misans = "介面文字使用小米 MiSans 字型，依據《MiSans 字體知識產權許可協議》免費使用。字型檔案未經修改，僅隨 AuroraLynx 提供，不單獨散布。\n\n協議全文可在 MiSans 官方網站查看。"
+ terminal_text = "終端機文字"
+ ofl = "SIL 開放字型授權條款 1.1 版（OFL-1.1）"
+ mono = "終端機文字使用 Kirk Mono 等寬字型。這份授權條款允許自由使用、修改和再散布字型，但不允許單獨出售字型。\n\n授權條款全文位於 /skyward/KirkMono-OFL.txt，也可在 openfontlicense.org 查看。"
+@@ -1330,8 +1330,8 @@
+ install = "安裝系統"
+ choose_package = "選擇第二系統的安裝檔"
+ what = "點按卡片選擇系統。切換系統只改寫下次啟動槽位的 boot 和 init_boot 分割區，主系統的其他分割區保持不變。第二系統的檔案儲存在 data 分割區中。"
+-rewritten = "Skyward 寫入第二系統的啟動映像檔之後，啟動分割區被改寫過。選擇主系統並滑動確認，會用儲存的主系統啟動映像檔覆蓋現在的內容；在此之前，安裝、清除和備份都不會進行。"
+-unrecorded = "啟動分割區裡是第二系統的啟動映像檔，Skyward 儲存的記錄已經不存在，無法寫回主系統的啟動映像檔。請重新刷入主系統的 boot 和 init_boot 映像檔。"
++rewritten = "AuroraLynx 寫入第二系統的啟動映像檔之後，啟動分割區被改寫過。選擇主系統並滑動確認，會用儲存的主系統啟動映像檔覆蓋現在的內容；在此之前，安裝、清除和備份都不會進行。"
++unrecorded = "啟動分割區裡是第二系統的啟動映像檔，AuroraLynx 儲存的記錄已經不存在，無法寫回主系統的啟動映像檔。請重新刷入主系統的 boot 和 init_boot 映像檔。"
+ changed = "安裝第二系統後，主系統的 vendor_boot 或 dtbo 分割區已改變，第二系統可能無法正常啟動。"
+ space_used = "佔用空間"
+ remove = "刪除第二系統"
+@@ -1370,7 +1370,7 @@
+ [unhandled]
+ title = "無法處理這項要求"
+ request = "要求"
+-note = "Skyward 尚不支援這項要求，本機未做任何變更。"
++note = "AuroraLynx 尚不支援這項要求，本機未做任何變更。"
+ 
+ [choose]
+ title = "選擇檔案"
+diff --git a/crates/skyward-ui/locales/fr.toml b/crates/skyward-ui/locales/fr.toml
+--- a/crates/skyward-ui/locales/fr.toml
++++ b/crates/skyward-ui/locales/fr.toml
+@@ -398,7 +398,7 @@
+ changed_read = "Le fichier a changé pendant la lecture. Choisissez-le à nouveau."
+ 
+ [wlan]
+-turn_on_note = "Si cette option est activée, les mises à jour du système et les nouvelles versions de Skyward peuvent être téléchargées en Wi-Fi."
++turn_on_note = "Si cette option est activée, les mises à jour du système et les nouvelles versions de AuroraLynx peuvent être téléchargées en Wi-Fi."
+ cant_turn_on = "Impossible d’activer le Wi-Fi\u00A0: {why}"
+ turning_on_wlan = "Activation du Wi-Fi"
+ nearby = "Choisir un réseau à proximité"
+@@ -426,7 +426,7 @@
+ turning_on = "Activation"
+ connecting = "Connexion en cours"
+ not_connected = "Non connecté"
+-needs_login = "Ce réseau exige de s’identifier dans un navigateur avant de donner accès à Internet, et Skyward n’a pas de navigateur pour le faire. Utilisez plutôt un réseau sans identification, comme le point d’accès d’un téléphone."
++needs_login = "Ce réseau exige de s’identifier dans un navigateur avant de donner accès à Internet, et AuroraLynx n’a pas de navigateur pour le faire. Utilisez plutôt un réseau sans identification, comme le point d’accès d’un téléphone."
+ offline = "Ce réseau ne donne pas accès à Internet\u00A0: {why}"
+ 
+ [wlan.signal]
+@@ -450,7 +450,7 @@
+ no_address = "Impossible d’obtenir une adresse IP"
+ 
+ [update.unanswered]
+-login = "Impossible de rechercher des mises à jour. Le réseau Wi-Fi connecté exige de s’identifier dans un navigateur avant de donner accès à Internet, et Skyward n’a pas de navigateur pour le faire. Utilisez plutôt un réseau sans identification, comme le point d’accès d’un téléphone."
++login = "Impossible de rechercher des mises à jour. Le réseau Wi-Fi connecté exige de s’identifier dans un navigateur avant de donner accès à Internet, et AuroraLynx n’a pas de navigateur pour le faire. Utilisez plutôt un réseau sans identification, comme le point d’accès d’un téléphone."
+ offline = "Impossible de rechercher des mises à jour. Le réseau Wi-Fi connecté ne donne pas accès à Internet\u00A0: {why}"
+ failed = "Impossible de rechercher des mises à jour\u00A0: {why}"
+ 
+@@ -581,7 +581,7 @@
+ logs = "Exporter les journaux"
+ screen_timeout = "Mise en veille"
+ update = "Mise à jour du système"
+-skyward_update = "Mise à jour de Skyward"
++skyward_update = "Mise à jour de AuroraLynx"
+ files = "Fichiers"
+ terminal = "Terminal"
+ language = "Langue"
+@@ -610,15 +610,15 @@
+ writing = "Écriture des partitions recovery"
+ keep_power = "N’éteignez pas le téléphone avant la fin de l’écriture."
+ succeeded = "Mise à jour réussie"
+-in_one = "Skyward {version} est dans la partition recovery du slot {slot}."
+-in_two = "Skyward {version} est dans les partitions recovery des slots {a} et {b}."
++in_one = "AuroraLynx {version} est dans la partition recovery du slot {slot}."
++in_two = "AuroraLynx {version} est dans les partitions recovery des slots {a} et {b}."
+ stopped = "Téléchargement arrêté."
+ not_written = "Mise à jour impossible. Rien n’a été écrit."
+-partly_one = "La partition recovery du slot {slot} n’a été écrite qu’en partie\u00A0; un redémarrage en recovery risque de ne pas lancer Skyward. Relancez la mise à jour, puis redémarrez une fois celle-ci terminée."
+-partly_two = "Les partitions recovery des slots {a} et {b} n’ont été écrites qu’en partie\u00A0; un redémarrage en recovery risque de ne pas lancer Skyward. Relancez la mise à jour, puis redémarrez une fois celle-ci terminée."
++partly_one = "La partition recovery du slot {slot} n’a été écrite qu’en partie\u00A0; un redémarrage en recovery risque de ne pas lancer AuroraLynx. Relancez la mise à jour, puis redémarrez une fois celle-ci terminée."
++partly_two = "Les partitions recovery des slots {a} et {b} n’ont été écrites qu’en partie\u00A0; un redémarrage en recovery risque de ne pas lancer AuroraLynx. Relancez la mise à jour, puis redémarrez une fois celle-ci terminée."
+ download_and_update = "Télécharger et mettre à jour"
+ from_github = "La nouvelle version est téléchargée depuis GitHub et écrite dans les partitions recovery une fois son SHA-256 vérifié. Le système et les données utilisateur ne sont pas modifiés."
+-both_slots = "La nouvelle version est écrite dans la partition recovery du slot qui démarrera ensuite, et dans celle de l’autre slot si elle contient Skyward."
++both_slots = "La nouvelle version est écrite dans la partition recovery du slot qui démarrera ensuite, et dans celle de l’autre slot si elle contient AuroraLynx."
+ reboot_to_use = "Une fois la mise à jour terminée, redémarrez en recovery pour utiliser la nouvelle version."
+ 
+ [settings]
+@@ -704,8 +704,8 @@
+ what = "Installe les packages OTA complets A/B et les zip flashables munis d’un script d’installation, et flashe les images de partition, y compris au format sparse. Sont reconnues celles de boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super et des partitions logiques de super, ainsi que toute autre dont le fichier porte le nom de sa partition, par exemple modem.img. Une mise à jour du système s’installe dans l’autre slot, qui démarre après un redémarrage. Le choix d’un fichier ne liste que les dossiers et les fichiers .zip et .img."
+ verify_signatures = "Vérifier la signature des zip"
+ verify_signatures_note = "Si cette option est activée, seuls les zip signés avec les clés officielles de ce téléphone s’installent."
+-flash_skyward_again = "Reflasher Skyward"
+-flash_skyward_again_note = "Si cette option est activée, Skyward est reflashé dans les partitions recovery qu’une mise à jour du système ou un zip flashable écrase."
++flash_skyward_again = "Reflasher AuroraLynx"
++flash_skyward_again_note = "Si cette option est activée, AuroraLynx est reflashé dans les partitions recovery qu’une mise à jour du système ou un zip flashable écrase."
+ 
+ [install.title]
+ from_computer = "Installer depuis un ordinateur"
+@@ -728,12 +728,12 @@
+ system_writing = "Étape 2/3\u00A0: écriture du système {p}\u00A0%"
+ system_verifying = "Étape 2/3\u00A0: vérification du système {p}\u00A0%"
+ system_storing = "Étape 3/3\u00A0: conservation de ses images de démarrage"
+-reflashing = "Reflashage de Skyward"
++reflashing = "Reflashage de AuroraLynx"
+ getting_ready = "Préparation"
+ running_script = "Exécution du script d’installation"
+-reflashed_one = "Skyward a été reflashé dans la partition recovery du slot {slot}."
+-reflashed_two = "Skyward a été reflashé dans les partitions recovery des slots {a} et {b}."
+-reflash_failed = "Impossible de reflasher Skyward dans les partitions recovery."
++reflashed_one = "AuroraLynx a été reflashé dans la partition recovery du slot {slot}."
++reflashed_two = "AuroraLynx a été reflashé dans les partitions recovery des slots {a} et {b}."
++reflash_failed = "Impossible de reflasher AuroraLynx dans les partitions recovery."
+ script_output = "Sortie du script d’installation"
+ switching_usb = "Changement du mode USB"
+ to_sideload = "Du débogage adb vers sideload"
+@@ -1316,7 +1316,7 @@
+ [license]
+ terms_title = "Licence"
+ terms = "Licence publique générale GNU, version 3 ou ultérieure (GPL-3.0-or-later)"
+-notice = "Skyward est un logiciel libre\u00A0: vous pouvez le redistribuer et/ou le modifier suivant les termes de la Licence publique générale GNU telle que publiée par la Free Software Foundation, soit la version 3 de la licence, soit (à votre gré) toute version ultérieure.\n\nSkyward est distribué dans l’espoir qu’il sera utile, mais SANS AUCUNE GARANTIE\u00A0; sans même la garantie tacite de QUALITÉ MARCHANDE ou d’ADÉQUATION À UN BUT PARTICULIER. Consultez la Licence publique générale GNU pour plus de détails."
++notice = "AuroraLynx est un logiciel libre\u00A0: vous pouvez le redistribuer et/ou le modifier suivant les termes de la Licence publique générale GNU telle que publiée par la Free Software Foundation, soit la version 3 de la licence, soit (à votre gré) toute version ultérieure.\n\nSkyward est distribué dans l’espoir qu’il sera utile, mais SANS AUCUNE GARANTIE\u00A0; sans même la garantie tacite de QUALITÉ MARCHANDE ou d’ADÉQUATION À UN BUT PARTICULIER. Consultez la Licence publique générale GNU pour plus de détails."
+ original = "Texte original"
+ original_alone = false
+ 
+@@ -1325,7 +1325,7 @@
+ version = "Version"
+ copyright = "Droits d’auteur"
+ interface_text = "Texte de l’interface"
+-misans = "Le texte de l’interface est composé en MiSans de Xiaomi, utilisée gratuitement selon le Contrat de licence de propriété intellectuelle de la police MiSans. Les fichiers de la police ne sont pas modifiés et sont fournis uniquement avec Skyward, jamais séparément.\n\nLe texte intégral du contrat se trouve sur le site de MiSans."
++misans = "Le texte de l’interface est composé en MiSans de Xiaomi, utilisée gratuitement selon le Contrat de licence de propriété intellectuelle de la police MiSans. Les fichiers de la police ne sont pas modifiés et sont fournis uniquement avec AuroraLynx, jamais séparément.\n\nLe texte intégral du contrat se trouve sur le site de MiSans."
+ terminal_text = "Texte du terminal"
+ ofl = "Licence SIL Open Font, version 1.1 (OFL-1.1)"
+ mono = "Le texte du terminal est composé en Kirk Mono, une police à chasse fixe. Sa licence permet d’utiliser, de modifier et de redistribuer librement la police, mais pas de la vendre seule.\n\nLe texte intégral de la licence se trouve dans /skyward/KirkMono-OFL.txt et sur openfontlicense.org."
+@@ -1344,8 +1344,8 @@
+ install = "Installer un système"
+ choose_package = "Choisir le package du second système"
+ what = "Appuyez sur une carte pour choisir un système. Le basculement ne réécrit que les partitions boot et init_boot du slot qui démarrera ensuite et laisse les autres partitions du système principal telles quelles. Les fichiers du second système sont conservés dans la partition data."
+-rewritten = "Les partitions de démarrage ont été réécrites par autre chose depuis que Skyward y a placé les images de démarrage du second système. Choisir le système principal et glisser pour confirmer écrit les images de démarrage enregistrées du système principal par-dessus le contenu actuel\u00A0; d’ici là, rien n’est installé, effacé ni sauvegardé."
+-unrecorded = "Les partitions de démarrage contiennent les images de démarrage d’un second système, et ce que Skyward en avait conservé a disparu\u00A0; il ne peut donc pas remettre celles du système principal. Reflashez les images boot et init_boot du système principal."
++rewritten = "Les partitions de démarrage ont été réécrites par autre chose depuis que AuroraLynx y a placé les images de démarrage du second système. Choisir le système principal et glisser pour confirmer écrit les images de démarrage enregistrées du système principal par-dessus le contenu actuel\u00A0; d’ici là, rien n’est installé, effacé ni sauvegardé."
++unrecorded = "Les partitions de démarrage contiennent les images de démarrage d’un second système, et ce que AuroraLynx en avait conservé a disparu\u00A0; il ne peut donc pas remettre celles du système principal. Reflashez les images boot et init_boot du système principal."
+ changed = "La partition vendor_boot ou dtbo du système principal a changé depuis l’installation du second système\u00A0; celui-ci risque de ne pas démarrer correctement."
+ space_used = "Espace utilisé"
+ remove = "Supprimer le second système"
+@@ -1384,7 +1384,7 @@
+ [unhandled]
+ title = "Demande non prise en charge"
+ request = "Demande"
+-note = "Skyward ne prend pas en charge cette demande et n’a rien modifié sur ce téléphone."
++note = "AuroraLynx ne prend pas en charge cette demande et n’a rien modifié sur ce téléphone."
+ 
+ [choose]
+ title = "Choisir un fichier"
+diff --git a/crates/skyward-ui/locales/ja.toml b/crates/skyward-ui/locales/ja.toml
+--- a/crates/skyward-ui/locales/ja.toml
++++ b/crates/skyward-ui/locales/ja.toml
+@@ -392,7 +392,7 @@
+ changed_read = "読み取り中にファイルが変更されました。もう一度選択してください。"
+ 
+ [wlan]
+-turn_on_note = "オンにすると、システムアップデートと Skyward の新しいバージョンを Wi-Fi でダウンロードできます。"
++turn_on_note = "オンにすると、システムアップデートと AuroraLynx の新しいバージョンを Wi-Fi でダウンロードできます。"
+ cant_turn_on = "Wi-Fi をオンにできませんでした：{why}"
+ turning_on_wlan = "Wi-Fi をオンにしています"
+ nearby = "近くのネットワークを選択"
+@@ -420,7 +420,7 @@
+ turning_on = "オンにしています"
+ connecting = "接続中"
+ not_connected = "未接続"
+-needs_login = "このネットワークは、インターネットに接続する前にブラウザでのログインが必要ですが、Skyward にはログインに使うブラウザがありません。スマートフォンのテザリングなど、ログインが不要なネットワークを使用してください。"
++needs_login = "このネットワークは、インターネットに接続する前にブラウザでのログインが必要ですが、AuroraLynx にはログインに使うブラウザがありません。スマートフォンのテザリングなど、ログインが不要なネットワークを使用してください。"
+ offline = "このネットワークはインターネットに接続できません：{why}"
+ 
+ [wlan.signal]
+@@ -444,7 +444,7 @@
+ no_address = "IP アドレスを取得できませんでした"
+ 
+ [update.unanswered]
+-login = "アップデートを確認できませんでした。接続中の Wi-Fi ネットワークは、インターネットに接続する前にブラウザでのログインが必要ですが、Skyward にはログインに使うブラウザがありません。スマートフォンのテザリングなど、ログインが不要なネットワークを使用してください。"
++login = "アップデートを確認できませんでした。接続中の Wi-Fi ネットワークは、インターネットに接続する前にブラウザでのログインが必要ですが、AuroraLynx にはログインに使うブラウザがありません。スマートフォンのテザリングなど、ログインが不要なネットワークを使用してください。"
+ offline = "アップデートを確認できませんでした。接続中の Wi-Fi ネットワークはインターネットに接続できません：{why}"
+ failed = "アップデートを確認できませんでした：{why}"
+ 
+@@ -571,7 +571,7 @@
+ logs = "ログをエクスポート"
+ screen_timeout = "画面消灯"
+ update = "システムアップデート"
+-skyward_update = "Skyward アップデート"
++skyward_update = "AuroraLynx アップデート"
+ files = "ファイルマネージャー"
+ terminal = "ターミナル"
+ language = "言語"
+@@ -600,15 +600,15 @@
+ writing = "recovery パーティションに書き込み中"
+ keep_power = "書き込みが完了するまで電源を切らないでください。"
+ succeeded = "アップデート完了"
+-in_one = "Skyward {version} をスロット {slot} の recovery パーティションに書き込みました。"
+-in_two = "Skyward {version} をスロット {a} と {b} の recovery パーティションに書き込みました。"
++in_one = "AuroraLynx {version} をスロット {slot} の recovery パーティションに書き込みました。"
++in_two = "AuroraLynx {version} をスロット {a} と {b} の recovery パーティションに書き込みました。"
+ stopped = "ダウンロードを停止しました。"
+ not_written = "アップデートできませんでした。何も書き込まれていません。"
+-partly_one = "スロット {slot} の recovery パーティションは一部しか書き込まれていないため、リカバリモードへ再起動しても Skyward が起動しない可能性があります。もう一度アップデートし、完了してから再起動してください。"
+-partly_two = "スロット {a} と {b} の recovery パーティションは一部しか書き込まれていないため、リカバリモードへ再起動しても Skyward が起動しない可能性があります。もう一度アップデートし、完了してから再起動してください。"
++partly_one = "スロット {slot} の recovery パーティションは一部しか書き込まれていないため、リカバリモードへ再起動しても AuroraLynx が起動しない可能性があります。もう一度アップデートし、完了してから再起動してください。"
++partly_two = "スロット {a} と {b} の recovery パーティションは一部しか書き込まれていないため、リカバリモードへ再起動しても AuroraLynx が起動しない可能性があります。もう一度アップデートし、完了してから再起動してください。"
+ download_and_update = "ダウンロードしてアップデート"
+ from_github = "新しいバージョンは GitHub からダウンロードされ、SHA-256 の検証後に recovery パーティションへ書き込まれます。システムとユーザーデータは変更されません。"
+-both_slots = "新しいバージョンは、次回起動するスロットの recovery パーティションに書き込まれます。もう一方のスロットに Skyward がある場合は、そちらにも書き込まれます。"
++both_slots = "新しいバージョンは、次回起動するスロットの recovery パーティションに書き込まれます。もう一方のスロットに AuroraLynx がある場合は、そちらにも書き込まれます。"
+ reboot_to_use = "アップデート後、リカバリモードへ再起動すると新しいバージョンを使用できます。"
+ 
+ [settings]
+@@ -694,8 +694,8 @@
+ what = "A/B フル OTA パッケージとインストールスクリプト付きのフラッシュ用 zip をインストールでき、パーティションイメージをフラッシュできます。sparse 形式にも対応しており、boot、init_boot、vendor_boot、recovery、dtbo、vbmeta、super と super 内の論理パーティションのイメージのほか、ファイル名がパーティション名と同じイメージ（例: modem.img）も扱えます。システムアップデートはもう一方のスロットにインストールされ、再起動後にそのスロットから起動します。ファイルの選択時には、フォルダと .zip、.img ファイルのみが表示されます。"
+ verify_signatures = "zip の署名を検証"
+ verify_signatures_note = "オンにすると、このデバイスの公式の鍵で署名された zip のみをインストールします。"
+-flash_skyward_again = "Skyward を再フラッシュ"
+-flash_skyward_again_note = "オンにすると、システムアップデートやフラッシュ用 zip で上書きされた recovery パーティションに、Skyward をもう一度フラッシュします。"
++flash_skyward_again = "AuroraLynx を再フラッシュ"
++flash_skyward_again_note = "オンにすると、システムアップデートやフラッシュ用 zip で上書きされた recovery パーティションに、AuroraLynx をもう一度フラッシュします。"
+ 
+ [install.title]
+ from_computer = "パソコンからインストール"
+@@ -718,12 +718,12 @@
+ system_writing = "ステップ 2/3：システムを書き込み中 {p}%"
+ system_verifying = "ステップ 2/3：システムを検証中 {p}%"
+ system_storing = "ステップ 3/3：ブートイメージを保存中"
+-reflashing = "Skyward を再フラッシュ中"
++reflashing = "AuroraLynx を再フラッシュ中"
+ getting_ready = "準備中"
+ running_script = "インストールスクリプトを実行中"
+-reflashed_one = "Skyward をスロット {slot} の recovery パーティションに再フラッシュしました。"
+-reflashed_two = "Skyward をスロット {a} と {b} の recovery パーティションに再フラッシュしました。"
+-reflash_failed = "Skyward を recovery パーティションに再フラッシュできませんでした。"
++reflashed_one = "AuroraLynx をスロット {slot} の recovery パーティションに再フラッシュしました。"
++reflashed_two = "AuroraLynx をスロット {a} と {b} の recovery パーティションに再フラッシュしました。"
++reflash_failed = "AuroraLynx を recovery パーティションに再フラッシュできませんでした。"
+ script_output = "インストールスクリプトの出力"
+ switching_usb = "USB モードを切り替え中"
+ to_sideload = "adb デバッグから sideload へ"
+@@ -1302,7 +1302,7 @@
+ [license]
+ terms_title = "ライセンス"
+ terms = "GNU 一般公衆利用許諾書バージョン 3 またはそれ以降（GPL-3.0-or-later）"
+-notice = "Skyward はフリーソフトウェアです。あなたはこれを、フリーソフトウェア財団によって発行された GNU 一般公衆利用許諾書（バージョン 3 か、それ以降のバージョンのうちどれか）が定める条件の下で再頒布または改変することができます。\n\nSkyward は有用であることを願って頒布されますが、全くの無保証です。商業可能性の保証や特定目的への適合性は、言外に示されたものも含め、全く存在しません。詳しくは GNU 一般公衆利用許諾書をご覧ください。"
++notice = "AuroraLynx はフリーソフトウェアです。あなたはこれを、フリーソフトウェア財団によって発行された GNU 一般公衆利用許諾書（バージョン 3 か、それ以降のバージョンのうちどれか）が定める条件の下で再頒布または改変することができます。\n\nSkyward は有用であることを願って頒布されますが、全くの無保証です。商業可能性の保証や特定目的への適合性は、言外に示されたものも含め、全く存在しません。詳しくは GNU 一般公衆利用許諾書をご覧ください。"
+ original = "原文"
+ original_alone = false
+ 
+@@ -1311,7 +1311,7 @@
+ version = "バージョン"
+ copyright = "著作権"
+ interface_text = "UI の文字"
+-misans = "UI の文字には Xiaomi の MiSans を使用しています。「MiSans フォント知的財産権ライセンス契約」に基づき、無料で使用しています。フォントファイルは変更しておらず、Skyward にのみ同梱され、単独では配布されません。\n\n契約の全文は MiSans の公式サイトでご覧いただけます。"
++misans = "UI の文字には Xiaomi の MiSans を使用しています。「MiSans フォント知的財産権ライセンス契約」に基づき、無料で使用しています。フォントファイルは変更しておらず、AuroraLynx にのみ同梱され、単独では配布されません。\n\n契約の全文は MiSans の公式サイトでご覧いただけます。"
+ terminal_text = "ターミナルの文字"
+ ofl = "SIL オープンフォントライセンスバージョン 1.1（OFL-1.1）"
+ mono = "ターミナルの文字には等幅フォントの Kirk Mono を使用しています。このライセンスでは、フォントの自由な使用、変更、再配布が認められていますが、フォント単体での販売は認められていません。\n\nライセンスの全文は /skyward/KirkMono-OFL.txt にあり、openfontlicense.org でもご覧いただけます。"
+@@ -1330,8 +1330,8 @@
+ install = "システムをインストール"
+ choose_package = "セカンドシステムのパッケージを選択"
+ what = "カードをタップしてシステムを選択します。切り替えで書き換えられるのは、次回起動するスロットの boot パーティションと init_boot パーティションのみで、メインシステムのほかのパーティションは変更されません。セカンドシステムのファイルは data パーティションに保存されます。"
+-rewritten = "Skyward がセカンドシステムのブートイメージを書き込んだ後に、ブートパーティションがほかのものによって書き換えられました。メインシステムを選択してスライドで確定すると、保存してあるメインシステムのブートイメージで現在の内容を上書きします。それまでは、インストール、消去、バックアップは行われません。"
+-unrecorded = "ブートパーティションにはセカンドシステムのブートイメージがありますが、Skyward が保存していた記録が失われているため、メインシステムのブートイメージを書き戻せません。メインシステムの boot イメージと init_boot イメージをもう一度フラッシュしてください。"
++rewritten = "AuroraLynx がセカンドシステムのブートイメージを書き込んだ後に、ブートパーティションがほかのものによって書き換えられました。メインシステムを選択してスライドで確定すると、保存してあるメインシステムのブートイメージで現在の内容を上書きします。それまでは、インストール、消去、バックアップは行われません。"
++unrecorded = "ブートパーティションにはセカンドシステムのブートイメージがありますが、AuroraLynx が保存していた記録が失われているため、メインシステムのブートイメージを書き戻せません。メインシステムの boot イメージと init_boot イメージをもう一度フラッシュしてください。"
+ changed = "セカンドシステムのインストール後に、メインシステムの vendor_boot パーティションまたは dtbo パーティションが変更されたため、セカンドシステムが正常に起動しない可能性があります。"
+ space_used = "使用容量"
+ remove = "セカンドシステムを削除"
+@@ -1370,7 +1370,7 @@
+ [unhandled]
+ title = "リクエストを処理できません"
+ request = "リクエスト"
+-note = "Skyward はこのリクエストに対応しておらず、このデバイスには何も変更を加えていません。"
++note = "AuroraLynx はこのリクエストに対応しておらず、このデバイスには何も変更を加えていません。"
+ 
+ [choose]
+ title = "ファイルを選択"
+diff --git a/crates/skyward-ui/locales/pt-BR.toml b/crates/skyward-ui/locales/pt-BR.toml
+--- a/crates/skyward-ui/locales/pt-BR.toml
++++ b/crates/skyward-ui/locales/pt-BR.toml
+@@ -398,7 +398,7 @@
+ changed_read = "O arquivo mudou durante a leitura. Escolha-o novamente."
+ 
+ [wlan]
+-turn_on_note = "Quando ativado, as atualizações do sistema e as novas versões do Skyward podem ser baixadas por Wi-Fi."
++turn_on_note = "Quando ativado, as atualizações do sistema e as novas versões do AuroraLynx podem ser baixadas por Wi-Fi."
+ cant_turn_on = "Falha ao ativar o Wi-Fi: {why}"
+ turning_on_wlan = "Ativando o Wi-Fi"
+ nearby = "Escolha uma rede próxima"
+@@ -426,7 +426,7 @@
+ turning_on = "Ativando"
+ connecting = "Conectando"
+ not_connected = "Não conectado"
+-needs_login = "Esta rede exige login em um navegador antes de acessar a Internet, e o Skyward não tem navegador para fazer login. Use uma rede que não exija login, como o ponto de acesso de um telefone."
++needs_login = "Esta rede exige login em um navegador antes de acessar a Internet, e o AuroraLynx não tem navegador para fazer login. Use uma rede que não exija login, como o ponto de acesso de um telefone."
+ offline = "Esta rede não acessa a Internet: {why}"
+ 
+ [wlan.signal]
+@@ -450,7 +450,7 @@
+ no_address = "Falha ao obter endereço IP"
+ 
+ [update.unanswered]
+-login = "Não foi possível verificar atualizações. A rede Wi-Fi conectada exige login em um navegador antes de acessar a Internet, e o Skyward não tem navegador para fazer login. Use uma rede que não exija login, como o ponto de acesso de um telefone."
++login = "Não foi possível verificar atualizações. A rede Wi-Fi conectada exige login em um navegador antes de acessar a Internet, e o AuroraLynx não tem navegador para fazer login. Use uma rede que não exija login, como o ponto de acesso de um telefone."
+ offline = "Não foi possível verificar atualizações. A rede Wi-Fi conectada não acessa a Internet: {why}"
+ failed = "Não foi possível verificar atualizações: {why}"
+ 
+@@ -581,7 +581,7 @@
+ logs = "Exportar logs"
+ screen_timeout = "Tempo limite da tela"
+ update = "Atualização do sistema"
+-skyward_update = "Atualização do Skyward"
++skyward_update = "Atualização do AuroraLynx"
+ files = "Gerenciador de arquivos"
+ terminal = "Terminal"
+ language = "Idioma"
+@@ -610,15 +610,15 @@
+ writing = "Gravando as partições recovery"
+ keep_power = "Não desligue até o fim da gravação."
+ succeeded = "Atualização concluída"
+-in_one = "O Skyward {version} está na partição recovery do slot {slot}."
+-in_two = "O Skyward {version} está nas partições recovery dos slots {a} e {b}."
++in_one = "O AuroraLynx {version} está na partição recovery do slot {slot}."
++in_two = "O AuroraLynx {version} está nas partições recovery dos slots {a} e {b}."
+ stopped = "Download parado."
+ not_written = "Não foi possível atualizar. Nada foi gravado."
+-partly_one = "A partição recovery do slot {slot} foi gravada só em parte, então reiniciar no recovery pode não iniciar o Skyward. Atualize novamente e reinicie quando terminar."
+-partly_two = "As partições recovery dos slots {a} e {b} foram gravadas só em parte, então reiniciar no recovery pode não iniciar o Skyward. Atualize novamente e reinicie quando terminar."
++partly_one = "A partição recovery do slot {slot} foi gravada só em parte, então reiniciar no recovery pode não iniciar o AuroraLynx. Atualize novamente e reinicie quando terminar."
++partly_two = "As partições recovery dos slots {a} e {b} foram gravadas só em parte, então reiniciar no recovery pode não iniciar o AuroraLynx. Atualize novamente e reinicie quando terminar."
+ download_and_update = "Baixar e atualizar"
+ from_github = "A nova versão é baixada do GitHub e vai para as partições recovery depois que o SHA-256 dela é conferido. O sistema e os dados do usuário ficam como estão."
+-both_slots = "A nova versão vai para a partição recovery do slot que inicia em seguida e para a do outro slot, se ela contiver o Skyward."
++both_slots = "A nova versão vai para a partição recovery do slot que inicia em seguida e para a do outro slot, se ela contiver o AuroraLynx."
+ reboot_to_use = "Depois de atualizar, reinicie no recovery para usar a nova versão."
+ 
+ [settings]
+@@ -704,8 +704,8 @@
+ what = "Instala pacotes OTA completos A/B e zips flasháveis com script de instalação, e flasha imagens de partição, inclusive no formato sparse: as de boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super e das partições lógicas na super, e qualquer outra cujo arquivo tenha o nome da partição, como modem.img. Uma atualização do sistema é instalada no outro slot, que inicia após reiniciar. Ao escolher um arquivo, só aparecem pastas e arquivos .zip e .img."
+ verify_signatures = "Verificar assinaturas de zips"
+ verify_signatures_note = "Quando ativado, só são instalados zips assinados com as chaves oficiais deste telefone."
+-flash_skyward_again = "Flashar o Skyward de novo"
+-flash_skyward_again_note = "Quando ativado, o Skyward volta para as partições recovery que uma atualização do sistema ou um zip flashável sobrescrever."
++flash_skyward_again = "Flashar o AuroraLynx de novo"
++flash_skyward_again_note = "Quando ativado, o AuroraLynx volta para as partições recovery que uma atualização do sistema ou um zip flashável sobrescrever."
+ 
+ [install.title]
+ from_computer = "Instalar pelo computador"
+@@ -728,12 +728,12 @@
+ system_writing = "Etapa 2 de 3: gravando o sistema {p}%"
+ system_verifying = "Etapa 2 de 3: verificando o sistema {p}%"
+ system_storing = "Etapa 3 de 3: guardando as imagens de boot"
+-reflashing = "Flashando o Skyward de novo"
++reflashing = "Flashando o AuroraLynx de novo"
+ getting_ready = "Preparando"
+ running_script = "Executando o script de instalação"
+-reflashed_one = "O Skyward voltou para a partição recovery do slot {slot}."
+-reflashed_two = "O Skyward voltou para as partições recovery dos slots {a} e {b}."
+-reflash_failed = "Não foi possível flashar o Skyward de volta nas partições recovery."
++reflashed_one = "O AuroraLynx voltou para a partição recovery do slot {slot}."
++reflashed_two = "O AuroraLynx voltou para as partições recovery dos slots {a} e {b}."
++reflash_failed = "Não foi possível flashar o AuroraLynx de volta nas partições recovery."
+ script_output = "Saída do script de instalação"
+ switching_usb = "Trocando o modo USB"
+ to_sideload = "Da depuração adb para o sideload"
+@@ -1316,7 +1316,7 @@
+ [license]
+ terms_title = "Licença"
+ terms = "Licença Pública Geral GNU, versão 3 ou posterior (GPL-3.0-or-later)"
+-notice = "O Skyward é software livre: você pode redistribuí-lo e/ou modificá-lo sob os termos da Licença Pública Geral GNU, conforme publicada pela Free Software Foundation, tanto a versão 3 da Licença como (a seu critério) qualquer versão posterior.\n\nO Skyward é distribuído na expectativa de ser útil, mas SEM QUALQUER GARANTIA; sem mesmo a garantia implícita de COMERCIALIZAÇÃO ou de ADEQUAÇÃO A QUALQUER PROPÓSITO EM PARTICULAR. Consulte a Licença Pública Geral GNU para obter mais detalhes."
++notice = "O AuroraLynx é software livre: você pode redistribuí-lo e/ou modificá-lo sob os termos da Licença Pública Geral GNU, conforme publicada pela Free Software Foundation, tanto a versão 3 da Licença como (a seu critério) qualquer versão posterior.\n\nO AuroraLynx é distribuído na expectativa de ser útil, mas SEM QUALQUER GARANTIA; sem mesmo a garantia implícita de COMERCIALIZAÇÃO ou de ADEQUAÇÃO A QUALQUER PROPÓSITO EM PARTICULAR. Consulte a Licença Pública Geral GNU para obter mais detalhes."
+ original = "Original"
+ original_alone = false
+ 
+@@ -1325,7 +1325,7 @@
+ version = "Versão"
+ copyright = "Direitos autorais"
+ interface_text = "Texto da interface"
+-misans = "O texto da interface usa a fonte MiSans, da Xiaomi, utilizada gratuitamente nos termos do Contrato de Licença de Propriedade Intelectual da Fonte MiSans. Os arquivos da fonte não foram alterados e acompanham apenas o Skyward, nunca separadamente.\n\nO contrato completo está no site da MiSans."
++misans = "O texto da interface usa a fonte MiSans, da Xiaomi, utilizada gratuitamente nos termos do Contrato de Licença de Propriedade Intelectual da Fonte MiSans. Os arquivos da fonte não foram alterados e acompanham apenas o AuroraLynx, nunca separadamente.\n\nO contrato completo está no site da MiSans."
+ terminal_text = "Texto do terminal"
+ ofl = "Licença de Fontes Abertas SIL, versão 1.1 (OFL-1.1)"
+ mono = "O texto do terminal usa a fonte monoespaçada Kirk Mono. A licença dela permite usar, alterar e redistribuir a fonte livremente, mas não vendê-la separadamente.\n\nA licença completa está em /skyward/KirkMono-OFL.txt e em openfontlicense.org."
+@@ -1344,8 +1344,8 @@
+ install = "Instalar um sistema"
+ choose_package = "Escolha o pacote do segundo sistema"
+ what = "Toque em um cartão para escolher um sistema. A troca regrava apenas as partições boot e init_boot do slot que inicia em seguida e deixa as outras partições do sistema principal como estão. Os arquivos do segundo sistema ficam na partição data."
+-rewritten = "Algo regravou as partições de boot depois que o Skyward colocou nelas as imagens de boot do segundo sistema. Escolher o sistema principal e deslizar para confirmar grava as imagens de boot salvas do sistema principal por cima do que está lá agora; até lá, nada é instalado, limpo nem incluído em backup."
+-unrecorded = "As partições de boot contêm as imagens de boot de um segundo sistema, e o que o Skyward guardava delas se perdeu, então ele não consegue devolver as do sistema principal. Flashe novamente as imagens boot e init_boot do sistema principal."
++rewritten = "Algo regravou as partições de boot depois que o AuroraLynx colocou nelas as imagens de boot do segundo sistema. Escolher o sistema principal e deslizar para confirmar grava as imagens de boot salvas do sistema principal por cima do que está lá agora; até lá, nada é instalado, limpo nem incluído em backup."
++unrecorded = "As partições de boot contêm as imagens de boot de um segundo sistema, e o que o AuroraLynx guardava delas se perdeu, então ele não consegue devolver as do sistema principal. Flashe novamente as imagens boot e init_boot do sistema principal."
+ changed = "A partição vendor_boot ou dtbo do sistema principal mudou desde a instalação do segundo sistema, então o segundo sistema pode não iniciar corretamente."
+ space_used = "Espaço usado"
+ remove = "Remover o segundo sistema"
+@@ -1384,7 +1384,7 @@
+ [unhandled]
+ title = "Impossível atender à solicitação"
+ request = "Solicitação"
+-note = "O Skyward não é compatível com esta solicitação e não alterou nada neste telefone."
++note = "O AuroraLynx não é compatível com esta solicitação e não alterou nada neste telefone."
+ 
+ [choose]
+ title = "Escolher um arquivo"
+diff --git a/crates/skyward-ui/locales/vi.toml b/crates/skyward-ui/locales/vi.toml
+--- a/crates/skyward-ui/locales/vi.toml
++++ b/crates/skyward-ui/locales/vi.toml
+@@ -395,7 +395,7 @@
+ changed_read = "Tệp đã thay đổi trong lúc đọc. Hãy chọn lại."
+ 
+ [wlan]
+-turn_on_note = "Khi bật, có thể tải bản cập nhật hệ thống và phiên bản mới của Skyward qua Wi-Fi."
++turn_on_note = "Khi bật, có thể tải bản cập nhật hệ thống và phiên bản mới của AuroraLynx qua Wi-Fi."
+ cant_turn_on = "Không bật được Wi-Fi: {why}"
+ turning_on_wlan = "Đang bật Wi-Fi"
+ nearby = "Chọn mạng ở gần"
+@@ -423,7 +423,7 @@
+ turning_on = "Đang bật"
+ connecting = "Đang kết nối"
+ not_connected = "Chưa kết nối"
+-needs_login = "Mạng này cần đăng nhập trên trình duyệt thì mới vào được Internet, mà Skyward không có trình duyệt để đăng nhập. Hãy dùng mạng không cần đăng nhập, chẳng hạn điểm phát sóng của điện thoại."
++needs_login = "Mạng này cần đăng nhập trên trình duyệt thì mới vào được Internet, mà AuroraLynx không có trình duyệt để đăng nhập. Hãy dùng mạng không cần đăng nhập, chẳng hạn điểm phát sóng của điện thoại."
+ offline = "Mạng này không vào được Internet: {why}"
+ 
+ [wlan.signal]
+@@ -447,7 +447,7 @@
+ no_address = "Không lấy được địa chỉ IP"
+ 
+ [update.unanswered]
+-login = "Không kiểm tra được bản cập nhật. Mạng Wi-Fi đang kết nối cần đăng nhập trên trình duyệt thì mới vào được Internet, mà Skyward không có trình duyệt để đăng nhập. Hãy dùng mạng không cần đăng nhập, chẳng hạn điểm phát sóng của điện thoại."
++login = "Không kiểm tra được bản cập nhật. Mạng Wi-Fi đang kết nối cần đăng nhập trên trình duyệt thì mới vào được Internet, mà AuroraLynx không có trình duyệt để đăng nhập. Hãy dùng mạng không cần đăng nhập, chẳng hạn điểm phát sóng của điện thoại."
+ offline = "Không kiểm tra được bản cập nhật. Mạng Wi-Fi đang kết nối không vào được Internet: {why}"
+ failed = "Không kiểm tra được bản cập nhật: {why}"
+ 
+@@ -576,7 +576,7 @@
+ logs = "Xuất nhật ký"
+ screen_timeout = "Tự tắt màn hình"
+ update = "Cập nhật hệ thống"
+-skyward_update = "Cập nhật Skyward"
++skyward_update = "Cập nhật AuroraLynx"
+ files = "Quản lý tệp"
+ terminal = "Terminal"
+ language = "Ngôn ngữ"
+@@ -605,15 +605,15 @@
+ writing = "Đang ghi các phân vùng recovery"
+ keep_power = "Đừng tắt nguồn cho đến khi ghi xong."
+ succeeded = "Đã cập nhật"
+-in_one = "Skyward {version} đã nằm trong phân vùng recovery của khe {slot}."
+-in_two = "Skyward {version} đã nằm trong phân vùng recovery của khe {a} và khe {b}."
++in_one = "AuroraLynx {version} đã nằm trong phân vùng recovery của khe {slot}."
++in_two = "AuroraLynx {version} đã nằm trong phân vùng recovery của khe {a} và khe {b}."
+ stopped = "Đã dừng tải xuống."
+ not_written = "Không cập nhật được. Chưa ghi gì cả."
+-partly_one = "Phân vùng recovery của khe {slot} mới được ghi một phần nên khởi động lại vào recovery có thể không chạy được Skyward. Hãy cập nhật lại và khởi động lại sau khi xong."
+-partly_two = "Phân vùng recovery của khe {a} và khe {b} mới được ghi một phần nên khởi động lại vào recovery có thể không chạy được Skyward. Hãy cập nhật lại và khởi động lại sau khi xong."
++partly_one = "Phân vùng recovery của khe {slot} mới được ghi một phần nên khởi động lại vào recovery có thể không chạy được AuroraLynx. Hãy cập nhật lại và khởi động lại sau khi xong."
++partly_two = "Phân vùng recovery của khe {a} và khe {b} mới được ghi một phần nên khởi động lại vào recovery có thể không chạy được AuroraLynx. Hãy cập nhật lại và khởi động lại sau khi xong."
+ download_and_update = "Tải xuống và cập nhật"
+ from_github = "Phiên bản mới được tải xuống từ GitHub và ghi vào các phân vùng recovery sau khi SHA-256 khớp. Hệ thống và dữ liệu người dùng được giữ nguyên."
+-both_slots = "Phiên bản mới được ghi vào phân vùng recovery của khe khởi động lần tới, và của khe còn lại nếu khe đó đang chứa Skyward."
++both_slots = "Phiên bản mới được ghi vào phân vùng recovery của khe khởi động lần tới, và của khe còn lại nếu khe đó đang chứa AuroraLynx."
+ reboot_to_use = "Sau khi cập nhật, hãy khởi động lại vào recovery để dùng phiên bản mới."
+ 
+ [settings]
+@@ -699,8 +699,8 @@
+ what = "Cài gói OTA đầy đủ A/B và gói zip flash có tập lệnh cài, đồng thời flash ảnh phân vùng, kể cả ảnh ở định dạng sparse: ảnh boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super và các phân vùng logic trong super, cùng những ảnh khác có tệp đặt theo tên phân vùng, ví dụ modem.img. Bản cập nhật hệ thống được cài vào khe còn lại, khe này sẽ chạy sau khi khởi động lại. Khi chọn tệp, danh sách chỉ hiện thư mục cùng các tệp .zip và .img."
+ verify_signatures = "Xác minh chữ ký zip"
+ verify_signatures_note = "Khi bật, chỉ cài các gói zip được ký bằng khóa chính thức của điện thoại này."
+-flash_skyward_again = "Flash lại Skyward"
+-flash_skyward_again_note = "Khi bật, Skyward được ghi lại vào các phân vùng recovery bị bản cập nhật hệ thống hoặc gói zip flash ghi đè."
++flash_skyward_again = "Flash lại AuroraLynx"
++flash_skyward_again_note = "Khi bật, AuroraLynx được ghi lại vào các phân vùng recovery bị bản cập nhật hệ thống hoặc gói zip flash ghi đè."
+ 
+ [install.title]
+ from_computer = "Cài từ máy tính"
+@@ -723,12 +723,12 @@
+ system_writing = "Bước 2/3: ghi hệ thống {p}%"
+ system_verifying = "Bước 2/3: xác minh hệ thống {p}%"
+ system_storing = "Bước 3/3: lưu các ảnh khởi động"
+-reflashing = "Đang flash lại Skyward"
++reflashing = "Đang flash lại AuroraLynx"
+ getting_ready = "Đang chuẩn bị"
+ running_script = "Đang chạy tập lệnh cài"
+-reflashed_one = "Skyward đã được ghi lại vào phân vùng recovery của khe {slot}."
+-reflashed_two = "Skyward đã được ghi lại vào phân vùng recovery của khe {a} và khe {b}."
+-reflash_failed = "Không flash lại được Skyward vào các phân vùng recovery."
++reflashed_one = "AuroraLynx đã được ghi lại vào phân vùng recovery của khe {slot}."
++reflashed_two = "AuroraLynx đã được ghi lại vào phân vùng recovery của khe {a} và khe {b}."
++reflash_failed = "Không flash lại được AuroraLynx vào các phân vùng recovery."
+ script_output = "Đầu ra của tập lệnh cài"
+ switching_usb = "Đang chuyển chế độ USB"
+ to_sideload = "Từ gỡ lỗi adb sang sideload"
+@@ -1309,7 +1309,7 @@
+ [license]
+ terms_title = "Giấy phép"
+ terms = "Giấy phép Công cộng GNU, phiên bản 3 trở lên (GPL-3.0-or-later)"
+-notice = "Skyward là phần mềm tự do: bạn có thể phát hành lại và/hoặc sửa đổi nó theo các điều khoản của Giấy phép Công cộng GNU do Tổ chức Phần mềm Tự do xuất bản, hoặc phiên bản 3 của Giấy phép, hoặc (tùy bạn chọn) bất kỳ phiên bản nào mới hơn.\n\nSkyward được phát hành với hy vọng nó sẽ hữu ích, nhưng KHÔNG CÓ BẢO HÀNH NÀO, kể cả bảo đảm ngụ ý về KHẢ NĂNG THƯƠNG MẠI hay SỰ PHÙ HỢP CHO MỘT MỤC ĐÍCH CỤ THỂ. Xem Giấy phép Công cộng GNU để biết thêm chi tiết."
++notice = "AuroraLynx là phần mềm tự do: bạn có thể phát hành lại và/hoặc sửa đổi nó theo các điều khoản của Giấy phép Công cộng GNU do Tổ chức Phần mềm Tự do xuất bản, hoặc phiên bản 3 của Giấy phép, hoặc (tùy bạn chọn) bất kỳ phiên bản nào mới hơn.\n\nSkyward được phát hành với hy vọng nó sẽ hữu ích, nhưng KHÔNG CÓ BẢO HÀNH NÀO, kể cả bảo đảm ngụ ý về KHẢ NĂNG THƯƠNG MẠI hay SỰ PHÙ HỢP CHO MỘT MỤC ĐÍCH CỤ THỂ. Xem Giấy phép Công cộng GNU để biết thêm chi tiết."
+ original = "Nguyên văn"
+ original_alone = false
+ 
+@@ -1318,7 +1318,7 @@
+ version = "Phiên bản"
+ copyright = "Bản quyền"
+ interface_text = "Chữ giao diện"
+-misans = "Chữ giao diện dùng phông MiSans của Xiaomi, được dùng miễn phí theo Thỏa thuận cấp phép sở hữu trí tuệ phông chữ MiSans. Các tệp phông chữ không bị thay đổi và chỉ đi kèm Skyward, không được phát hành riêng.\n\nToàn văn thỏa thuận có trên trang web MiSans."
++misans = "Chữ giao diện dùng phông MiSans của Xiaomi, được dùng miễn phí theo Thỏa thuận cấp phép sở hữu trí tuệ phông chữ MiSans. Các tệp phông chữ không bị thay đổi và chỉ đi kèm AuroraLynx, không được phát hành riêng.\n\nToàn văn thỏa thuận có trên trang web MiSans."
+ terminal_text = "Chữ terminal"
+ ofl = "Giấy phép Phông chữ Mở SIL, phiên bản 1.1 (OFL-1.1)"
+ mono = "Chữ terminal dùng phông đơn cách Kirk Mono. Giấy phép của phông cho phép tự do sử dụng, sửa đổi và phát hành lại phông, nhưng không cho phép bán riêng phông.\n\nToàn văn giấy phép nằm ở /skyward/KirkMono-OFL.txt và trên openfontlicense.org."
+@@ -1337,8 +1337,8 @@
+ install = "Cài hệ thống"
+ choose_package = "Chọn gói của hệ thống thứ hai"
+ what = "Nhấn vào một thẻ để chọn hệ thống. Việc chuyển chỉ ghi lại phân vùng boot và init_boot của khe khởi động lần tới, các phân vùng khác của hệ thống chính được giữ nguyên. Tệp của hệ thống thứ hai được lưu trong phân vùng data."
+-rewritten = "Các phân vùng khởi động đã bị thứ khác ghi vào kể từ khi Skyward đặt ảnh khởi động của hệ thống thứ hai vào đó. Chọn hệ thống chính rồi trượt để xác nhận sẽ ghi các ảnh khởi động đã lưu của hệ thống chính đè lên nội dung hiện có; trước lúc đó, không có gì được cài, xóa hay sao lưu."
+-unrecorded = "Các phân vùng khởi động đang chứa ảnh khởi động của một hệ thống thứ hai, và bản lưu của Skyward về chúng đã mất nên không thể ghi lại ảnh khởi động của hệ thống chính. Hãy flash lại ảnh boot và init_boot của hệ thống chính."
++rewritten = "Các phân vùng khởi động đã bị thứ khác ghi vào kể từ khi AuroraLynx đặt ảnh khởi động của hệ thống thứ hai vào đó. Chọn hệ thống chính rồi trượt để xác nhận sẽ ghi các ảnh khởi động đã lưu của hệ thống chính đè lên nội dung hiện có; trước lúc đó, không có gì được cài, xóa hay sao lưu."
++unrecorded = "Các phân vùng khởi động đang chứa ảnh khởi động của một hệ thống thứ hai, và bản lưu của AuroraLynx về chúng đã mất nên không thể ghi lại ảnh khởi động của hệ thống chính. Hãy flash lại ảnh boot và init_boot của hệ thống chính."
+ changed = "Phân vùng vendor_boot hoặc dtbo của hệ thống chính đã thay đổi kể từ khi cài hệ thống thứ hai nên hệ thống thứ hai có thể không khởi động bình thường."
+ space_used = "Dung lượng đã dùng"
+ remove = "Gỡ hệ thống thứ hai"
+@@ -1377,7 +1377,7 @@
+ [unhandled]
+ title = "Không xử lý được yêu cầu"
+ request = "Yêu cầu"
+-note = "Skyward không hỗ trợ yêu cầu này và chưa thay đổi gì trên điện thoại."
++note = "AuroraLynx không hỗ trợ yêu cầu này và chưa thay đổi gì trên điện thoại."
+ 
+ [choose]
+ title = "Chọn tệp"
+diff --git a/crates/skyward-ui/locales/zh-Hans.toml b/crates/skyward-ui/locales/zh-Hans.toml
+--- a/crates/skyward-ui/locales/zh-Hans.toml
++++ b/crates/skyward-ui/locales/zh-Hans.toml
+@@ -392,7 +392,7 @@
+ changed_read = "文件在读取过程中被修改，请重新选择。"
+ 
+ [wlan]
+-turn_on_note = "开启后，可连接 WLAN 下载系统更新和 Skyward 新版本。"
++turn_on_note = "开启后，可连接 WLAN 下载系统更新和 AuroraLynx 新版本。"
+ cant_turn_on = "无法开启 WLAN：{why}"
+ turning_on_wlan = "正在开启 WLAN"
+ nearby = "选取附近的 WLAN"
+@@ -420,7 +420,7 @@
+ turning_on = "正在开启"
+ connecting = "正在连接"
+ not_connected = "未连接"
+-needs_login = "该网络需要先在网页上登录才能访问互联网，Skyward 无法打开网页登录。可以改用无需登录的网络，例如手机热点。"
++needs_login = "该网络需要先在网页上登录才能访问互联网，AuroraLynx 无法打开网页登录。可以改用无需登录的网络，例如手机热点。"
+ offline = "该网络无法访问互联网：{why}"
+ 
+ [wlan.signal]
+@@ -444,7 +444,7 @@
+ no_address = "无法获取 IP 地址"
+ 
+ [update.unanswered]
+-login = "检查更新失败，当前 WLAN 需要先在网页上登录才能访问互联网，Skyward 无法打开网页登录。可以改用无需登录的网络，例如手机热点。"
++login = "检查更新失败，当前 WLAN 需要先在网页上登录才能访问互联网，AuroraLynx 无法打开网页登录。可以改用无需登录的网络，例如手机热点。"
+ offline = "检查更新失败，当前 WLAN 无法访问互联网：{why}"
+ failed = "检查更新失败：{why}"
+ 
+@@ -571,7 +571,7 @@
+ logs = "导出日志"
+ screen_timeout = "息屏时间"
+ update = "系统更新"
+-skyward_update = "Skyward 更新"
++skyward_update = "AuroraLynx 更新"
+ files = "文件管理"
+ terminal = "终端"
+ language = "语言"
+@@ -600,15 +600,15 @@
+ writing = "正在写入 recovery 分区"
+ keep_power = "写入完成前，请不要关机。"
+ succeeded = "更新成功"
+-in_one = "已将 Skyward {version} 刷入槽位 {slot} 的 recovery 分区。"
+-in_two = "已将 Skyward {version} 刷入槽位 {a} 和 {b} 的 recovery 分区。"
++in_one = "已将 AuroraLynx {version} 刷入槽位 {slot} 的 recovery 分区。"
++in_two = "已将 AuroraLynx {version} 刷入槽位 {a} 和 {b} 的 recovery 分区。"
+ stopped = "已停止下载。"
+ not_written = "更新失败，未写入任何内容。"
+-partly_one = "槽位 {slot} 的 recovery 分区仅写入了部分内容，重启到恢复模式可能无法进入 Skyward。请重新更新，完成后再重启。"
+-partly_two = "槽位 {a} 和 {b} 的 recovery 分区仅写入了部分内容，重启到恢复模式可能无法进入 Skyward。请重新更新，完成后再重启。"
++partly_one = "槽位 {slot} 的 recovery 分区仅写入了部分内容，重启到恢复模式可能无法进入 AuroraLynx。请重新更新，完成后再重启。"
++partly_two = "槽位 {a} 和 {b} 的 recovery 分区仅写入了部分内容，重启到恢复模式可能无法进入 AuroraLynx。请重新更新，完成后再重启。"
+ download_and_update = "下载并更新"
+ from_github = "新版本从 GitHub 下载，校验 SHA-256 后写入 recovery 分区，不会改动系统和用户数据。"
+-both_slots = "新版本将写入下次启动所用槽位的 recovery 分区；另一个槽位装有 Skyward 时，也会一并更新。"
++both_slots = "新版本将写入下次启动所用槽位的 recovery 分区；另一个槽位装有 AuroraLynx 时，也会一并更新。"
+ reboot_to_use = "更新完成后，重启到恢复模式即可使用新版本。"
+ 
+ [settings]
+@@ -694,8 +694,8 @@
+ what = "支持安装 A/B 完整更新包和带安装脚本的刷机包，以及刷入分区镜像，包括 sparse 格式的镜像：boot、init_boot、vendor_boot、recovery、dtbo、vbmeta、super 和 super 中逻辑分区的镜像，其他镜像需以分区名称命名，例如 modem.img。系统更新将安装到另一个槽位，重启后从该槽位启动。选择文件时仅列出文件夹以及 .zip、.img 文件。"
+ verify_signatures = "验证刷机包签名"
+ verify_signatures_note = "开启后，仅安装带有本机官方签名的刷机包。"
+-flash_skyward_again = "自动重新刷入 Skyward"
+-flash_skyward_again_note = "开启后，安装系统更新或刷机包时被覆盖的 recovery 分区将重新刷入 Skyward。"
++flash_skyward_again = "自动重新刷入 AuroraLynx"
++flash_skyward_again_note = "开启后，安装系统更新或刷机包时被覆盖的 recovery 分区将重新刷入 AuroraLynx。"
+ 
+ [install.title]
+ from_computer = "通过电脑安装"
+@@ -718,12 +718,12 @@
+ system_writing = "第 2 步，共 3 步：写入系统 {p}%"
+ system_verifying = "第 2 步，共 3 步：校验系统 {p}%"
+ system_storing = "第 3 步，共 3 步：保存启动镜像"
+-reflashing = "正在重新刷入 Skyward"
++reflashing = "正在重新刷入 AuroraLynx"
+ getting_ready = "正在准备"
+ running_script = "正在运行安装脚本"
+-reflashed_one = "已将 Skyward 重新刷入槽位 {slot} 的 recovery 分区。"
+-reflashed_two = "已将 Skyward 重新刷入槽位 {a} 和 {b} 的 recovery 分区。"
+-reflash_failed = "未能将 Skyward 重新刷入 recovery 分区。"
++reflashed_one = "已将 AuroraLynx 重新刷入槽位 {slot} 的 recovery 分区。"
++reflashed_two = "已将 AuroraLynx 重新刷入槽位 {a} 和 {b} 的 recovery 分区。"
++reflash_failed = "未能将 AuroraLynx 重新刷入 recovery 分区。"
+ script_output = "安装脚本输出"
+ switching_usb = "正在切换 USB 模式"
+ to_sideload = "从 adb 调试切换到 sideload 模式"
+@@ -1302,7 +1302,7 @@
+ [license]
+ terms_title = "许可证"
+ terms = "GNU 通用公共许可证第 3 版或更新的版本（GPL-3.0-or-later）"
+-notice = "Skyward 是自由软件：你可以依据自由软件基金会发布的 GNU 通用公共许可证第 3 版，或（由你选择）任何更新的版本，重新发布和修改它。\n\n发布 Skyward 是希望它有用，但不附带任何担保，也不担保其适销性或适用于特定用途。详见 GNU 通用公共许可证。"
++notice = "AuroraLynx 是自由软件：你可以依据自由软件基金会发布的 GNU 通用公共许可证第 3 版，或（由你选择）任何更新的版本，重新发布和修改它。\n\n发布 AuroraLynx 是希望它有用，但不附带任何担保，也不担保其适销性或适用于特定用途。详见 GNU 通用公共许可证。"
+ original = "原文"
+ original_alone = false
+ 
+@@ -1311,7 +1311,7 @@
+ version = "版本"
+ copyright = "版权"
+ interface_text = "界面文字"
+-misans = "界面文字使用小米 MiSans 字体，依据《MiSans 字体知识产权许可协议》免费使用。字体文件未经修改，仅随 Skyward 提供，不单独分发。\n\n协议全文可在 MiSans 官方网站查看。"
++misans = "界面文字使用小米 MiSans 字体，依据《MiSans 字体知识产权许可协议》免费使用。字体文件未经修改，仅随 AuroraLynx 提供，不单独分发。\n\n协议全文可在 MiSans 官方网站查看。"
+ terminal_text = "终端文字"
+ ofl = "SIL 开源字体许可证 1.1 版（OFL-1.1）"
+ mono = "终端文字使用 Kirk Mono 等宽字体。该许可证允许自由使用、修改和再发布字体，但不允许单独出售字体。\n\n许可证全文位于 /skyward/KirkMono-OFL.txt，也可在 openfontlicense.org 查看。"
+@@ -1330,8 +1330,8 @@
+ install = "安装系统"
+ choose_package = "选择第二系统的安装包"
+ what = "点按卡片选择系统。切换系统只改写下次启动槽位的 boot 和 init_boot 分区，主系统的其他分区保持不变。第二系统的文件保存在 data 分区中。"
+-rewritten = "Skyward 写入第二系统的启动镜像之后，启动分区被改写过。选择主系统并滑动确认，会用保存的主系统启动镜像覆盖现在的内容；在此之前，安装、清除和备份都不会进行。"
+-unrecorded = "启动分区里是第二系统的启动镜像，Skyward 保存的记录已经不存在，无法写回主系统的启动镜像。请重新刷入主系统的 boot 和 init_boot 镜像。"
++rewritten = "AuroraLynx 写入第二系统的启动镜像之后，启动分区被改写过。选择主系统并滑动确认，会用保存的主系统启动镜像覆盖现在的内容；在此之前，安装、清除和备份都不会进行。"
++unrecorded = "启动分区里是第二系统的启动镜像，AuroraLynx 保存的记录已经不存在，无法写回主系统的启动镜像。请重新刷入主系统的 boot 和 init_boot 镜像。"
+ changed = "安装第二系统后，主系统的 vendor_boot 或 dtbo 分区已改变，第二系统可能无法正常启动。"
+ space_used = "占用空间"
+ remove = "删除第二系统"
+@@ -1370,7 +1370,7 @@
+ [unhandled]
+ title = "无法处理该请求"
+ request = "请求"
+-note = "Skyward 暂不支持该请求，本机未做任何改动。"
++note = "AuroraLynx 暂不支持该请求，本机未做任何改动。"
+ 
+ [choose]
+ title = "选择文件"
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -150,7 +150,7 @@
+ }
+ 
+ /// The home page's large title.
+-pub const HOME_TITLE: &str = "Skyward";
++pub const HOME_TITLE: &str = "AuroraLynx";
+ 
+ /// Where the phone can restart to, and what is said under the name of one
+ /// that wants it.
+@@ -650,7 +650,7 @@
+     let (out, summary_top, bottom) = about_cards(cx, &mut c);
+     let canvas = fit(c, t, bottom);
+     let art = HeroArt {
+-        wordmark: widgets::wordmark(t, f, "Skyward", m.dp(233.7), m.dp(37.8)),
++        wordmark: widgets::wordmark(t, f, HOME_TITLE, m.dp(233.7), m.dp(37.8)),
+         version: widgets::version_line(t, f, VERSION),
+         author: widgets::author_line(t, f, AUTHOR),
+         runs: canvas.runs(),
+@@ -739,7 +739,7 @@
+         y = widgets::info_card(&mut c, t, f, y + gap, &[(l.pick(texts::specs::ANDROID_VERSION), fmt::android(l, r, i.security_patch.as_ref()))]);
+     }
+     y = widgets::info_card(&mut c, t, f, y + gap, &[
+-        (l.pick(texts::specs::RECOVERY_VERSION), format!("Skyward {VERSION}")),
++        (l.pick(texts::specs::RECOVERY_VERSION), format!("{HOME_TITLE} {VERSION}")),
+         (l.pick(texts::specs::KERNEL_VERSION), i.kernel.clone()),
+     ]);
+ 
+diff --git a/crates/skyward/src/main.rs b/crates/skyward/src/main.rs
+--- a/crates/skyward/src/main.rs
++++ b/crates/skyward/src/main.rs
+@@ -55,7 +55,7 @@
+ mod wlan;
+ 
+ #[derive(Parser)]
+-#[command(name = "skyward", version, about = "Skyward recovery")]
++#[command(name = "skyward", version, about = "AuroraLynx recovery")]
+ struct Cli {
+     #[command(subcommand)]
+     cmd: Cmd,

@@ -1,0 +1,64 @@
+diff --git a/crates/skyward-ui/src/widgets.rs b/crates/skyward-ui/src/widgets.rs
+--- a/crates/skyward-ui/src/widgets.rs
++++ b/crates/skyward-ui/src/widgets.rs
+@@ -3013,7 +3013,7 @@
+     let w = m.w as f32;
+     let material = t.style == UiStyle::MaterialExpressive;
+     let (panel, key, side, ink, shadow) = if material {
+-        (t.pal.popup, t.pal.bg, t.pal.track, t.pal.text, t.pal.shadow)
++        (t.pal.track, t.pal.popup, t.pal.card, t.pal.text, t.pal.shadow)
+     } else if t.dark {
+         (Rgba::rgb(18, 18, 18), Rgba::rgb(58, 58, 58), Rgba::rgb(38, 38, 38), Rgba::rgb(237, 237, 237), Rgba::rgb(0, 0, 0))
+     } else {
+@@ -3022,7 +3022,7 @@
+     c.fill_rect(0.0, top, w, keyboard_height(t), panel);
+     let (pad, gx, gy, kh) = (m.dp(KEYBOARD_PAD_X_DP), m.dp(KEY_GAP_X_DP), m.dp(KEY_GAP_Y_DP), m.dp(KEY_H_DP));
+     let kw = (w - pad * 2.0 - gx * 9.0) / 10.0;
+-    let side_w = kw * 1.35;
++    let side_w = if material { (w - pad * 2.0) * 0.15 - gx } else { kw * 1.35 };
+     let row_top = |r: usize| top + m.dp(KEYBOARD_TOP_DP) + r as f32 * (kh + gy);
+     let mut keys: Vec<(Rect, Cap)> = Vec::new();
+     let [first, second, third] = rows(layer);
+@@ -3058,7 +3058,11 @@
+     // The return key is as wide as its word takes, of the room the space
+     // bar can spare it.
+     let inset = m.dp(KEY_WORD_INSET_DP);
+-    let enter_w = (c.text_width(&f.heading, enter, m.sub_px) + inset * 2.0).clamp(kw * 2.2, kw * 3.6);
++    let enter_w = if material {
++        side_w
++    } else {
++        (c.text_width(&f.heading, enter, m.sub_px) + inset * 2.0).clamp(kw * 2.2, kw * 3.6)
++    };
+     let space_x = left + side_w + gx + kw + gx;
+     let space_w = w - pad - enter_w - gx - kw - gx - space_x;
+     keys.push((Rect::new(left, row_top(3), side_w, kh), switch));
+@@ -3067,7 +3071,7 @@
+     keys.push((Rect::new(space_x + space_w + gx, row_top(3), kw, kh), Cap::Char('.')));
+     keys.push((Rect::new(w - pad - enter_w, row_top(3), enter_w, kh), Cap::Enter));
+ 
+-    let radius = if t.style == UiStyle::MaterialExpressive { m.dp(16.0).min(kh / 2.0) } else { m.dp(KEY_RADIUS_DP) };
++    let radius = if t.style == UiStyle::MaterialExpressive { m.dp(8.0) } else { m.dp(KEY_RADIUS_DP) };
+     let glyph_px = m.dp(21.0);
+     for &(r, cap) in &keys {
+         let amount = if t.motion.moving_keys && pressed == Some(cap) {
+@@ -3086,7 +3090,7 @@
+             _ => side,
+         };
+         let fill = mix(base, mix(base, ink, 0.16), amount);
+-        if !t.dark {
++        if !t.dark && !material {
+             c.fill_round_rect(r.x, r.y + m.dp(1.0), r.w, r.h, radius, shadow.with_alpha(110));
+         }
+         c.fill_round_rect(r.x, r.y, r.w, r.h, radius, fill);
+@@ -3094,8 +3098,9 @@
+         match cap {
+             Cap::Char(ch) => {
+                 let label = if layer == Layer::Shifted { ch.to_ascii_uppercase() } else { ch };
+-                c.text_center(&f.heading, &label.to_string(), cx, cy, glyph_px, ink);
+-            }
++                c.text_center(if material { &f.body } else { &f.heading }, &label.to_string(), cx, cy, glyph_px, ink);
++            }
++            Cap::Space if material => c.fill_round_rect(cx - m.dp(17.0), cy + m.dp(5.0), m.dp(34.0), m.dp(2.0), m.dp(1.0), ink),
+             Cap::Space => c.text_center_in(&f.body, l.pick(texts::keyboard::SPACE), cx, cy, m.sub_px, ink, r.w - inset * 2.0),
+             Cap::Enter => c.text_center_in(&f.heading, enter, cx, cy, m.sub_px, if material { t.pal.on_accent } else { Rgba::rgb(255, 255, 255) }, r.w - inset * 2.0),
+             Cap::Show(Layer::Digits) => c.text_center(&f.heading, "123", cx, cy, m.sub_px, ink),

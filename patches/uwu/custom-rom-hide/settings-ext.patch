@@ -1,0 +1,389 @@
+diff --git a/res/values-zh-rCN/strings.xml b/res/values-zh-rCN/strings.xml
+index 0d4ebd8..ad3c52f 100644
+--- a/res/values-zh-rCN/strings.xml
++++ b/res/values-zh-rCN/strings.xml
+@@ -288,7 +288,20 @@
+     <string name="key_attestation_clear_pif_summary">恢复使用动态获取的属性</string>
+     <string name="key_attestation_excluded_apps_title">排除应用</string>
+     <string name="key_attestation_excluded_apps_empty">未排除任何应用</string>
+-    <string name="key_attestation_excluded_apps_footer">被排除的应用将使用设备原始证明实现，而不使用内置 Keybox。这可以恢复不接受替换证明证书的应用兼容性。</string>
++    <string name="key_attestation_excluded_apps_footer">被排除的应用将使用设备原始证明实现，而不使用内置 Keybox。这可以恢复不接受替换证明证书的应用兼容性。此处勾选表示排除 Keybox，不会启用 Custom ROM Hide。</string>
++    <string name="custom_rom_hide_category">Custom ROM Hide</string>
++    <string name="custom_rom_hide_enabled_apps_title">启用的应用</string>
++    <string name="custom_rom_hide_enabled_apps_empty">未启用任何应用</string>
++    <string name="custom_rom_hide_footer">仅对所选应用隐藏部分自定义 ROM 环境信息。部分游戏可能不兼容；更改后需重新启动相关应用。勾选以启用隐藏。这与上方 Keybox 名单不同，上方勾选表示排除。</string>
++    <string name="custom_rom_hide_picker_description">仅对所选应用隐藏部分自定义 ROM 环境信息。部分游戏可能不兼容；更改后需重新启动相关应用。</string>
++    <string name="custom_rom_hide_shared_uid_conflict">共享 UID 冲突：需选中全部相关应用才会启用隐藏。冲突应用：%1$s</string>
++    <string name="app_picker_clear_selection">清除选择</string>
++    <plurals name="custom_rom_hide_enabled_apps_count">
++        <item quantity="other">已启用 %d 个应用</item>
++    </plurals>
++    <plurals name="app_picker_selected_count">
++        <item quantity="other">已选 %d 个</item>
++    </plurals>
+     <string name="key_attestation_file_read_failed">读取所选文件失败</string>
+     <string name="key_attestation_xml_cleared">已清除导入的 Keybox XML</string>
+     <string name="key_attestation_json_cleared">已清除导入的 pif.json</string>
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 58488f2..66dd7d9 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -294,7 +294,22 @@
+     <string name="key_attestation_clear_pif_summary">Return to dynamically fetched properties</string>
+     <string name="key_attestation_excluded_apps_title">Excluded apps</string>
+     <string name="key_attestation_excluded_apps_empty">No apps excluded</string>
+-    <string name="key_attestation_excluded_apps_footer">Excluded apps use the device attestation implementation instead of the built-in Keybox. This can restore compatibility with apps that reject substituted attestation certificates.</string>
++    <string name="key_attestation_excluded_apps_footer">Excluded apps use the device attestation implementation instead of the built-in Keybox. This can restore compatibility with apps that reject substituted attestation certificates. Checking an app here excludes it from Keybox, and does not enable Custom ROM Hide.</string>
++    <string name="custom_rom_hide_category">Custom ROM Hide</string>
++    <string name="custom_rom_hide_enabled_apps_title">Enabled apps</string>
++    <string name="custom_rom_hide_enabled_apps_empty">No apps enabled</string>
++    <string name="custom_rom_hide_footer">Only hide some custom ROM environment details for the selected apps. Some games may be incompatible. Restart the affected apps after changing this list. Checking an app enables hide. This is separate from the Keybox exclusion list above, where checking an app excludes it.</string>
++    <string name="custom_rom_hide_picker_description">Only hide some custom ROM environment details for the selected apps. Some games may be incompatible. Restart the affected apps after changing this list.</string>
++    <string name="custom_rom_hide_shared_uid_conflict">Shared UID conflict: hide stays off until every app that shares this UID is selected. Conflicting apps: %1$s</string>
++    <string name="app_picker_clear_selection">Clear selection</string>
++    <plurals name="custom_rom_hide_enabled_apps_count">
++        <item quantity="one">%d enabled app</item>
++        <item quantity="other">%d enabled apps</item>
++    </plurals>
++    <plurals name="app_picker_selected_count">
++        <item quantity="one">%d selected</item>
++        <item quantity="other">%d selected</item>
++    </plurals>
+     <string name="key_attestation_file_read_failed">Failed to read the selected file</string>
+     <string name="key_attestation_xml_cleared">Imported Keybox XML cleared</string>
+     <string name="key_attestation_json_cleared">Imported pif.json cleared</string>
+diff --git a/src/org/uwuaosp/settingsext/apppicker/AppSelectionActivity.kt b/src/org/uwuaosp/settingsext/apppicker/AppSelectionActivity.kt
+index ac1bcf0..78f911d 100644
+--- a/src/org/uwuaosp/settingsext/apppicker/AppSelectionActivity.kt
++++ b/src/org/uwuaosp/settingsext/apppicker/AppSelectionActivity.kt
+@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.graphics.asImageBitmap
+ import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.pluralStringResource
+ import androidx.compose.ui.res.stringResource
+ import androidx.core.graphics.drawable.toBitmap
+ import java.text.Collator
+@@ -44,9 +45,12 @@ import org.uwuaosp.compose.widget.app.AppListError
+ import org.uwuaosp.compose.widget.app.AppListItem
+ import org.uwuaosp.compose.widget.app.AppListLoading
+ import org.uwuaosp.compose.widget.app.AppListScaffold
++import org.uwuaosp.compose.widget.preference.PreferenceRow
+ import org.uwuaosp.compose.widget.preference.SettingsSectionHeader
++import org.uwuaosp.compose.widget.ui.SettingsFooterLegacy
+ import org.uwuaosp.settingsext.R
+ import org.uwuaosp.settingsext.SettingsExtTheme
++import org.uwuaosp.settingsext.attestation.CustomRomHideSecureSettings
+ import org.uwuaosp.settingsext.attestation.KeyAttestationSecureSettings
+ import org.uwuaosp.settingsext.smartsuggestions.SmartSuggestionsSecureSettings
+ 
+@@ -57,6 +61,7 @@ class AppSelectionActivity : ComponentActivity() {
+         const val EXTRA_RESULT_PACKAGE = "result_package"
+         const val EXTRA_RESULT_LABEL = "result_label"
+         const val SELECTION_MODE_KEYBOX_EXCLUSION = "keybox_exclusion"
++        const val SELECTION_MODE_CUSTOM_ROM_HIDE_INCLUSION = "custom_rom_hide_inclusion"
+         const val SELECTION_MODE_MUSIC_SUGGESTION = "music_suggestion"
+         const val SELECTION_MODE_SINGLE_APP = "single_app"
+     }
+@@ -98,7 +103,7 @@ class AppSelectionActivity : ComponentActivity() {
+     }
+ }
+ 
+-private data class AppPickerEntry(val label: String, val packageName: String, val icon: Bitmap)
++private data class AppPickerEntry(val label: String, val packageName: String, val icon: Bitmap, val uid: Int = -1)
+ 
+ @Composable
+ private fun AppSelectionScreen(
+@@ -108,13 +113,14 @@ private fun AppSelectionScreen(
+     onSingleAppSelected: (AppPickerEntry) -> Unit,
+ ) {
+     val context = LocalContext.current
+-    val multiple = mode == AppSelectionActivity.SELECTION_MODE_KEYBOX_EXCLUSION
++    val multiple = isMultipleSelection(mode)
+     var apps by remember { mutableStateOf<List<AppPickerEntry>>(emptyList()) }
+     var selectedPackages by remember {
+         mutableStateOf(
+             when (mode) {
+-                AppSelectionActivity.SELECTION_MODE_KEYBOX_EXCLUSION ->
+-                    KeyAttestationSecureSettings.getExcludedPackages(context).toSet()
++                AppSelectionActivity.SELECTION_MODE_KEYBOX_EXCLUSION,
++                AppSelectionActivity.SELECTION_MODE_CUSTOM_ROM_HIDE_INCLUSION ->
++                    loadInitialMultipleSelection(context, mode)
+                 AppSelectionActivity.SELECTION_MODE_MUSIC_SUGGESTION ->
+                     setOf(
+                         SmartSuggestionsSecureSettings.getMusicPackage(
+@@ -136,7 +142,7 @@ private fun AppSelectionScreen(
+         loadFailed = false
+         runCatching {
+                 withContext(Dispatchers.IO) {
+-                    if (mode == AppSelectionActivity.SELECTION_MODE_KEYBOX_EXCLUSION) {
++                    if (isMultipleSelection(mode)) {
+                         loadInstalledApps(context)
+                     } else {
+                         loadLaunchableApps(context)
+@@ -177,6 +183,8 @@ private fun AppSelectionScreen(
+         when (mode) {
+             AppSelectionActivity.SELECTION_MODE_KEYBOX_EXCLUSION ->
+                 stringResource(R.string.key_attestation_excluded_apps_title)
++            AppSelectionActivity.SELECTION_MODE_CUSTOM_ROM_HIDE_INCLUSION ->
++                stringResource(R.string.custom_rom_hide_enabled_apps_title)
+             AppSelectionActivity.SELECTION_MODE_MUSIC_SUGGESTION ->
+                 stringResource(R.string.switch_music_suggestion_title)
+             else -> stringResource(R.string.app_picker_title)
+@@ -193,6 +201,44 @@ private fun AppSelectionScreen(
+         item(key = "apps_category") {
+             SettingsSectionHeader(title = stringResource(R.string.app_picker_all_apps))
+         }
++        if (mode == AppSelectionActivity.SELECTION_MODE_CUSTOM_ROM_HIDE_INCLUSION) {
++            item(key = "hide_description") {
++                SettingsFooterLegacy(stringResource(R.string.custom_rom_hide_picker_description))
++            }
++        }
++        if (multiple) {
++            item(key = "selected_count") {
++                SettingsFooterLegacy(
++                    pluralStringResource(
++                        R.plurals.app_picker_selected_count,
++                        selectedPackages.size,
++                        selectedPackages.size,
++                    )
++                )
++            }
++            val conflictPackages = sharedUidConflictPackages(apps, selectedPackages, mode)
++            if (conflictPackages.isNotEmpty()) {
++                item(key = "shared_uid_conflict") {
++                    SettingsFooterLegacy(
++                        stringResource(
++                            R.string.custom_rom_hide_shared_uid_conflict,
++                            conflictPackages.joinToString(", "),
++                        )
++                    )
++                }
++            }
++            if (selectedPackages.isNotEmpty() && !loading && !loadFailed) {
++                item(key = "clear_selection") {
++                    PreferenceRow(
++                        title = stringResource(R.string.app_picker_clear_selection),
++                        onClick = {
++                            selectedPackages = emptySet()
++                            saveMultipleSelection(context, mode, selectedPackages)
++                        },
++                    )
++                }
++            }
++        }
+         when {
+             loading -> item(key = "loading") { AppListLoading() }
+             loadFailed ->
+@@ -240,11 +286,47 @@ private fun AppSelectionScreen(
+     }
+ }
+ 
++private fun isMultipleSelection(mode: String): Boolean {
++    return mode == AppSelectionActivity.SELECTION_MODE_KEYBOX_EXCLUSION ||
++        mode == AppSelectionActivity.SELECTION_MODE_CUSTOM_ROM_HIDE_INCLUSION
++}
++
++private fun loadInitialMultipleSelection(context: Context, mode: String): Set<String> {
++    return when (mode) {
++        AppSelectionActivity.SELECTION_MODE_KEYBOX_EXCLUSION ->
++            KeyAttestationSecureSettings.getExcludedPackages(context).toSet()
++        AppSelectionActivity.SELECTION_MODE_CUSTOM_ROM_HIDE_INCLUSION ->
++            CustomRomHideSecureSettings.getEnabledPackages(context).toSet()
++        else -> emptySet()
++    }
++}
++
+ private fun saveMultipleSelection(context: Context, mode: String, packages: Set<String>) {
+     when (mode) {
+         AppSelectionActivity.SELECTION_MODE_KEYBOX_EXCLUSION ->
+             KeyAttestationSecureSettings.setExcludedPackages(context, packages.toList())
++        AppSelectionActivity.SELECTION_MODE_CUSTOM_ROM_HIDE_INCLUSION ->
++            CustomRomHideSecureSettings.setEnabledPackages(context, packages.toList())
++    }
++}
++
++private fun sharedUidConflictPackages(
++    apps: List<AppPickerEntry>,
++    selected: Set<String>,
++    mode: String,
++): List<String> {
++    if (mode != AppSelectionActivity.SELECTION_MODE_CUSTOM_ROM_HIDE_INCLUSION) {
++        return emptyList()
++    }
++    val conflicts = linkedSetOf<String>()
++    for ((_, members) in apps.filter { it.uid >= 0 }.groupBy { it.uid }) {
++        if (members.size <= 1) continue
++        val selectedMembers = members.filter { it.packageName in selected }
++        if (selectedMembers.isNotEmpty() && selectedMembers.size != members.size) {
++            conflicts.addAll(members.map { it.packageName }.sorted())
++        }
+     }
++    return conflicts.toList()
+ }
+ 
+ private fun loadLaunchableApps(context: Context): List<AppPickerEntry> {
+@@ -274,7 +356,7 @@ private fun loadLaunchableApps(context: Context): List<AppPickerEntry> {
+                         Bitmap.Config.ARGB_8888,
+                     )
+                 }
+-        apps[packageName] = AppPickerEntry(label, packageName, icon)
++        apps[packageName] = AppPickerEntry(label, packageName, icon, resolveInfo.activityInfo?.applicationInfo?.uid ?: -1)
+     }
+     return apps.values.sortedWith(appEntryComparator())
+ }
+@@ -305,7 +387,7 @@ private fun loadInstalledApps(context: Context): List<AppPickerEntry> {
+                             Bitmap.Config.ARGB_8888,
+                         )
+                     }
+-            AppPickerEntry(label, packageName, icon)
++            AppPickerEntry(label, packageName, icon, applicationInfo.uid)
+         }
+         .sortedWith(appEntryComparator())
+         .toList()
+diff --git a/src/org/uwuaosp/settingsext/attestation/CustomRomHideSecureSettings.java b/src/org/uwuaosp/settingsext/attestation/CustomRomHideSecureSettings.java
+new file mode 100644
+index 0000000..bf4b703
+--- /dev/null
++++ b/src/org/uwuaosp/settingsext/attestation/CustomRomHideSecureSettings.java
+@@ -0,0 +1,89 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package org.uwuaosp.settingsext.attestation;
++
++import android.content.Context;
++import android.provider.Settings;
++
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.regex.Pattern;
++
++/**
++ * Per-user Secure setting for the Custom ROM Hide enable list. Independent of
++ * Keybox / PIF keys. Writes null when the list is empty.
++ */
++public final class CustomRomHideSecureSettings {
++    private static final Pattern PACKAGE_NAME =
++            Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
++
++    private CustomRomHideSecureSettings() {}
++
++    public static List<String> getEnabledPackages(Context context) {
++        String value = Settings.Secure.getString(
++                context.getContentResolver(), Settings.Secure.AURORA_CUSTOM_ROM_HIDE_PACKAGES);
++        if (value == null || value.isBlank()) {
++            return Collections.emptyList();
++        }
++        LinkedHashSet<String> unique = new LinkedHashSet<>();
++        for (String token : value.split(":")) {
++            String normalized = normalize(token);
++            if (normalized != null) {
++                unique.add(normalized);
++            }
++        }
++        List<String> packages = new ArrayList<>(unique);
++        Collections.sort(packages);
++        return packages;
++    }
++
++    public static void setEnabledPackages(Context context, List<String> packages) {
++        LinkedHashSet<String> unique = new LinkedHashSet<>();
++        if (packages != null) {
++            for (String packageName : packages) {
++                String normalized = normalize(packageName);
++                if (normalized != null) {
++                    unique.add(normalized);
++                }
++            }
++        }
++        List<String> sorted = new ArrayList<>(unique);
++        Collections.sort(sorted);
++        String value = String.join(":", sorted);
++        Settings.Secure.putString(
++                context.getContentResolver(),
++                Settings.Secure.AURORA_CUSTOM_ROM_HIDE_PACKAGES,
++                value.isEmpty() ? null : value);
++    }
++
++    public static String normalize(String packageName) {
++        if (packageName == null) {
++            return null;
++        }
++        String trimmed = packageName.trim();
++        if (trimmed.isEmpty() || trimmed.indexOf(':') >= 0 || trimmed.indexOf('/') >= 0
++                || trimmed.indexOf(' ') >= 0) {
++            return null;
++        }
++        if (!PACKAGE_NAME.matcher(trimmed).matches()) {
++            return null;
++        }
++        return trimmed;
++    }
++}
+diff --git a/src/org/uwuaosp/settingsext/attestation/KeyAttestationSettingsActivity.kt b/src/org/uwuaosp/settingsext/attestation/KeyAttestationSettingsActivity.kt
+index 3f6710c..2ef1988 100644
+--- a/src/org/uwuaosp/settingsext/attestation/KeyAttestationSettingsActivity.kt
++++ b/src/org/uwuaosp/settingsext/attestation/KeyAttestationSettingsActivity.kt
+@@ -79,6 +79,8 @@ private fun KeyAttestationSettingsScreen(refreshToken: Int, onNavigateUp: () ->
+         remember(refreshToken) { mutableStateOf(KeyAttestationSecureSettings.getPifData(context)) }
+     val excludedPackageCount =
+         remember(refreshToken) { KeyAttestationSecureSettings.getExcludedPackages(context).size }
++    val hidePackageCount =
++        remember(refreshToken) { CustomRomHideSecureSettings.getEnabledPackages(context).size }
+     val keyboxPicker =
+         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+             if (uri == null) return@rememberLauncherForActivityResult
+@@ -166,6 +168,37 @@ private fun KeyAttestationSettingsScreen(refreshToken: Int, onNavigateUp: () ->
+             }
+         }
+ 
++        Spacer(modifier = Modifier.height(8.dp))
++        SettingsSection(title = stringResource(R.string.custom_rom_hide_category)) {
++            item {
++                PreferenceRow(
++            title = stringResource(R.string.custom_rom_hide_enabled_apps_title),
++            summary =
++                if (hidePackageCount == 0) {
++                    stringResource(R.string.custom_rom_hide_enabled_apps_empty)
++                } else {
++                    pluralStringResource(
++                        R.plurals.custom_rom_hide_enabled_apps_count,
++                        hidePackageCount,
++                        hidePackageCount,
++                    )
++                },
++            onClick = {
++                context.startActivity(
++                    Intent(context, AppSelectionActivity::class.java)
++                        .putExtra(
++                            AppSelectionActivity.EXTRA_SELECTION_MODE,
++                            AppSelectionActivity.SELECTION_MODE_CUSTOM_ROM_HIDE_INCLUSION,
++                        )
++                )
++            },
++                )
++            }
++            item {
++                SettingsFooterLegacy(stringResource(R.string.custom_rom_hide_footer))
++            }
++        }
++
+         Spacer(modifier = Modifier.height(8.dp))
+         SettingsSection(title = stringResource(R.string.key_attestation_pif_category)) {
+             item {

@@ -1,0 +1,60 @@
+--- a/crates/skyward/src/main.rs
++++ b/crates/skyward/src/main.rs
+@@ -844,8 +844,10 @@
+             // erasing them, which may take super with them, and undoing
+             // shared blocks, which writes to the slot's own.
+             let mut programs = cfg.services.clone();
+-            if !matches!(request.work, bcb::Work::Fastboot | bcb::Work::WipeAb { .. } | bcb::Work::UnshareBlocks) {
+-                programs.extend(prepare(&cfg, booted_slot()?)?);
++            if !matches!(request.work, bcb::Work::Fastboot | bcb::Work::WipeAb { .. } | bcb::Work::UnshareBlocks)
++                && let Some(slot) = skyward_vab::current_slot()?
++            {
++                programs.extend(prepare(&cfg, slot)?);
+             }
+             let root = Path::new("/");
+             ui::run(&cfg, &programs, &root.join(ramdisk::FONT), &root.join(ramdisk::MONO), request, Screen::Home, None)
+--- a/crates/skyward/src/ui.rs
++++ b/crates/skyward/src/ui.rs
+@@ -92,23 +92,27 @@
+ 
+ impl Backlight {
+     fn open() -> Result<Self> {
+-        let mut dirs: Vec<PathBuf> = fs::read_dir("/sys/class/backlight")
+-            .context("read /sys/class/backlight")?
+-            .map(|e| e.map(|e| e.path()))
+-            .collect::<std::io::Result<_>>()?;
+-        dirs.sort();
+-        // Qualcomm panels expose panel0-backlight; take it when present.
+-        let dir = dirs
+-            .iter()
+-            .find(|d| d.file_name().is_some_and(|n| n == "panel0-backlight"))
+-            .or(dirs.first())
+-            .ok_or_else(|| anyhow!("no backlight device"))?
+-            .clone();
+         let aosp = Path::new("/system/etc/init/skyward-aosp.rc").is_file();
+-        let brightness = skyward_sys::prop("ro.recovery.ui.brightness_file")
+-            .map(PathBuf::from).unwrap_or_else(|| dir.join("brightness"));
++        let configured = skyward_sys::prop("ro.recovery.ui.brightness_file").map(PathBuf::from);
++        let brightness = if let Some(path) = configured {
++            path
++        } else {
++            let mut dirs: Vec<PathBuf> = [
++                "/sys/class/leds/lcd-backlight",
++                "/sys/class/backlight/panel0-backlight",
++                "/sys/class/backlight/pwm-backlight.0",
++            ].into_iter().map(PathBuf::from).collect();
++            if let Ok(entries) = fs::read_dir("/sys/class/backlight") {
++                let mut discovered = entries.map(|entry| entry.map(|e| e.path()))
++                    .collect::<std::io::Result<Vec<_>>>()?;
++                discovered.sort();
++                dirs.extend(discovered);
++            }
++            dirs.into_iter().map(|dir| dir.join("brightness"))
++                .find(|path| path.is_file()).context("no backlight device")?
++        };
+         let max_brightness = skyward_sys::prop("ro.recovery.ui.max_brightness_file")
+-            .map(PathBuf::from).unwrap_or_else(|| dir.join("max_brightness"));
++            .map(PathBuf::from).unwrap_or_else(|| brightness.with_file_name("max_brightness"));
+         let read = |path: &Path| -> Result<u32> {
+             fs::read_to_string(path)
+                 .with_context(|| format!("read {}", path.display()))?

@@ -1,0 +1,25 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index b93798e..cd11d0c 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -9,7 +9,7 @@ android {
+     compileSdk = 35
+ 
+     defaultConfig {
+-        applicationId = "com.darkempire78.opencalculator"
++        applicationId = "org.auroraos.calculator"
+         resourceConfigurations += listOf("ar", "az", "be", "bn", "bs", "cs", "de", "el", "es", "fa", "fr", "hi", "hr", "hu", "in", "it", "ja", "kn", "mk", "ml", "nb-rNO", "nl", "or", "pl", "pt-rBR", "ro", "ru", "sat", "sr", "sv", "tr", "uk", "vi", "zh-rCN", "zh-rHK", "zh-rTW")
+         minSdk = 21
+         targetSdk = 35
+diff --git a/app/src/main/res/values/colors.xml b/app/src/main/res/values/colors.xml
+index 1872255..30af9dd 100644
+--- a/app/src/main/res/values/colors.xml
++++ b/app/src/main/res/values/colors.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <color name="app_icon_background_color">#4684E3</color>
++    <color name="app_icon_background_color">#E9DDFF</color>
+ 
+     <color name="calculation_error_color">#F44B3F</color>
+ 

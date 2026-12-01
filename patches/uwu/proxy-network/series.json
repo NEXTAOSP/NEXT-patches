@@ -1,0 +1,10 @@
+{
+  "projects": [
+    {
+      "path": "system/netd",
+      "revision": "43c893c7f33de178d6edaf5be49aed0794b3a917",
+      "patch": "netd.patch"
+    }
+  ],
+  "baseline": "uwuAOSP 17.0.182"
+}

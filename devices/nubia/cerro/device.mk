@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
+include device/nubia/cerro/display/qdcm-shadow.mk
+
 # Inherit from nubia sm8650-common
 $(call inherit-product, device/nubia/sm8650-common/common.mk)
 

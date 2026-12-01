@@ -1,0 +1,22 @@
+cc_library_shared {
+    name: "libaurora_xiaomi_surface",
+    srcs: ["jni/surface_lease.cpp"],
+    shared_libs: ["libandroid", "libdl"],
+    sdk_version: "29",
+    stl: "libc++_static",
+    compile_multilib: "64",
+}
+
+android_app {
+    name: "AuroraAliveXiaomi",
+    srcs: ["src/**/*.java"],
+    asset_dirs: ["assets"],
+    certificate: "platform",
+    sdk_version: "current",
+    min_sdk_version: "35",
+    compile_multilib: "64",
+    jni_libs: ["libaurora_xiaomi_surface"],
+    use_embedded_native_libs: true,
+    optimize: { enabled: false },
+    system_ext_specific: true,
+}

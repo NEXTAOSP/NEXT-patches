@@ -1,0 +1,15 @@
+diff --git a/gsi_product.mk b/gsi_product.mk
+index 7eb728f..08650e4 100644
+--- a/gsi_product.mk
++++ b/gsi_product.mk
+@@ -35,5 +35,10 @@ PRODUCT_PRODUCT_PROPERTIES += \
+     ro.config.notification_sound?=pixiedust.ogg \
+     ro.com.android.dataroaming?=true \
+ 
++# Use the ROM's APN provider when present; do not install a second file at its path.
++ifneq ($(wildcard vendor/apn/Android.bp),)
++PRODUCT_PACKAGES += apns-conf.xml
++else
+ PRODUCT_COPY_FILES += \
+     device/sample/etc/apns-full-conf.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/apns-conf.xml
++endif

@@ -1,0 +1,12 @@
+--- a/crates/skyward-programs/src/phone.rs
++++ b/crates/skyward-programs/src/phone.rs
+@@ -377,6 +377,9 @@
+             };
+             if folder.join(&main).is_file() {
+                 files.push(main);
++            } else if main != "manifest.xml" && folder.join("manifest.xml").is_file() {
++                // libvintf falls back to the base manifest when the SKU has no override.
++                files.push("manifest.xml".to_string());
+             }
+             files.extend(files_in(&folder.join("manifest"), "xml")?.into_iter().map(|file| format!("manifest/{file}")));
+             for file in files {

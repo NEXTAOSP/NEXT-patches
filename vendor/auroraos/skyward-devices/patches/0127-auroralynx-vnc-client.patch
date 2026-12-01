@@ -1,0 +1,2178 @@
+diff --git a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -26,7 +26,7 @@
+ dependencies = [
+  "binrw",
+  "document-features",
+- "thiserror",
++ "thiserror 2.0.21",
+ ]
+ 
+ [[package]]
+@@ -106,7 +106,7 @@
+  "bytes",
+  "log",
+  "strum",
+- "thiserror",
++ "thiserror 2.0.21",
+ ]
+ 
+ [[package]]
+@@ -184,6 +184,16 @@
+ checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
+ 
+ [[package]]
++name = "async_io_stream"
++version = "0.3.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b6d7b9decdf35d8908a7e3ef02f64c5e9b1695e230154c0e8de3969142d9b94c"
++dependencies = [
++ "futures",
++ "rustc_version",
++]
++
++[[package]]
+ name = "autocfg"
+ version = "1.5.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -729,7 +739,7 @@
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "71958f69fb2de856c5dd51ac9377e986ca1aa5919f931bf5395a807277f889a0"
+ dependencies = [
+- "thiserror",
++ "thiserror 2.0.21",
+ ]
+ 
+ [[package]]
+@@ -772,7 +782,7 @@
+  "hickory-proto",
+  "ipnet",
+  "rand 0.10.3",
+- "thiserror",
++ "thiserror 2.0.21",
+ ]
+ 
+ [[package]]
+@@ -1057,6 +1067,94 @@
+ checksum = "e6d5a32815ae3f33302d95fdcb2ce17862f8c65363dcfd29360480ba1001fc9c"
+ 
+ [[package]]
++name = "futures"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9a31d2a3fbaaeb2af2368bbdd904aa8e812d3c04a1ee10d3171f52d556e5d0a3"
++dependencies = [
++ "futures-channel",
++ "futures-core",
++ "futures-executor",
++ "futures-io",
++ "futures-sink",
++ "futures-task",
++ "futures-util",
++]
++
++[[package]]
++name = "futures-channel"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4"
++dependencies = [
++ "futures-core",
++ "futures-sink",
++]
++
++[[package]]
++name = "futures-core"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
++
++[[package]]
++name = "futures-executor"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "031b47cf1a3c6cc8bc2fc76cd437f521619387907d469316e7c0bc278f1f5432"
++dependencies = [
++ "futures-core",
++ "futures-task",
++ "futures-util",
++]
++
++[[package]]
++name = "futures-io"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "53c0fa8157de1303bfffdaa1cc2a673bfffb60102f76b0ef4441659124373fed"
++
++[[package]]
++name = "futures-macro"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9fb9654ba8355388abeb8dcb4fc62f511300867002afc858860463bdd9fe0c44"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 3.0.9",
++]
++
++[[package]]
++name = "futures-sink"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1944426bf7d03f1d14f708785e4b33efd750b36d48a157b836b3efc15ede8e1d"
++
++[[package]]
++name = "futures-task"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cd417de3d1d015fc3bfd2b1ea46dfc7bab72ef86f1cc7cc9c78e728b34a6d1fd"
++
++[[package]]
++name = "futures-util"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc"
++dependencies = [
++ "futures-channel",
++ "futures-core",
++ "futures-io",
++ "futures-macro",
++ "futures-sink",
++ "futures-task",
++ "memchr",
++ "pin-project-lite",
++ "slab",
++]
++
++[[package]]
+ name = "generic-array"
+ version = "0.14.7"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -1074,8 +1172,10 @@
+ checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
+ dependencies = [
+  "cfg-if",
++ "js-sys",
+  "libc",
+  "wasi",
++ "wasm-bindgen",
+ ]
+ 
+ [[package]]
+@@ -1176,7 +1276,7 @@
+  "once_cell",
+  "rand 0.10.3",
+  "ring",
+- "thiserror",
++ "thiserror 2.0.21",
+  "tinyvec",
+  "tracing",
+  "url",
+@@ -1520,7 +1620,7 @@
+  "jni-sys",
+  "log",
+  "simd_cesu8",
+- "thiserror",
++ "thiserror 2.0.21",
+  "walkdir",
+  "windows-link",
+ ]
+@@ -1574,6 +1674,7 @@
+ checksum = "7883d941dae510fb2d978fc3fe018c71c9e2892fd38854de3e8b92c2e5ad9cc5"
+ dependencies = [
+  "cfg-if",
++ "futures-util",
+  "wasm-bindgen",
+ ]
+ 
+@@ -1672,6 +1773,15 @@
+ checksum = "4744e383959f0db86ede514b809b1c53251889093803c05267acc7d4e7030d70"
+ 
+ [[package]]
++name = "lock_api"
++version = "0.4.14"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
++dependencies = [
++ "scopeguard",
++]
++
++[[package]]
+ name = "log"
+ version = "0.4.34"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -1730,7 +1840,7 @@
+  "bon",
+  "indexmap",
+  "papaya",
+- "thiserror",
++ "thiserror 2.0.21",
+ ]
+ 
+ [[package]]
+@@ -1770,6 +1880,17 @@
+ ]
+ 
+ [[package]]
++name = "mio"
++version = "1.2.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "20521a903f02b0a573cd6840e9d0a5a0cc043d361fe924092cd70f8556cc9c4a"
++dependencies = [
++ "libc",
++ "wasi",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
+ name = "moxcms"
+ version = "0.8.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -1804,6 +1925,16 @@
+ ]
+ 
+ [[package]]
++name = "num-bigint"
++version = "0.4.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367"
++dependencies = [
++ "num-integer",
++ "num-traits",
++]
++
++[[package]]
+ name = "num-bigint-dig"
+ version = "0.8.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -1917,6 +2048,29 @@
+ ]
+ 
+ [[package]]
++name = "parking_lot"
++version = "0.12.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
++dependencies = [
++ "lock_api",
++ "parking_lot_core",
++]
++
++[[package]]
++name = "parking_lot_core"
++version = "0.9.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
++dependencies = [
++ "cfg-if",
++ "libc",
++ "redox_syscall",
++ "smallvec",
++ "windows-link",
++]
++
++[[package]]
+ name = "pbkdf2"
+ version = "0.12.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -2243,6 +2397,15 @@
+ ]
+ 
+ [[package]]
++name = "redox_syscall"
++version = "0.5.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
++dependencies = [
++ "bitflags 2.13.2",
++]
++
++[[package]]
+ name = "rfc6979"
+ version = "0.4.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -2304,7 +2467,7 @@
+  "log",
+  "pretty-hex",
+  "rustix",
+- "thiserror",
++ "thiserror 2.0.21",
+  "zerocopy",
+  "zerocopy-derive",
+ ]
+@@ -2316,7 +2479,7 @@
+ checksum = "c51c9ae4df8a7fba42103df5c621fa3c37eccf3a3c650879e90fc48b11cc192c"
+ dependencies = [
+  "hashbrown 0.16.1",
+- "thiserror",
++ "thiserror 2.0.21",
+ ]
+ 
+ [[package]]
+@@ -2447,6 +2610,12 @@
+ ]
+ 
+ [[package]]
++name = "scopeguard"
++version = "1.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
++
++[[package]]
+ name = "scrypt"
+ version = "0.11.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -2590,6 +2759,16 @@
+ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+ 
+ [[package]]
++name = "signal-hook-registry"
++version = "1.4.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c4db69cba1110affc0e9f7bcd48bbf87b3f4fc7c61fc9155afd4c469eb3d6c1b"
++dependencies = [
++ "errno",
++ "libc",
++]
++
++[[package]]
+ name = "signature"
+ version = "2.2.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -2970,10 +3149,12 @@
+  "svgtypes",
+  "syn 2.0.119",
+  "tiny-skia",
++ "tokio",
+  "toml",
+  "ttf-parser",
+  "unicode-script",
+  "unicode-width",
++ "vnc-rs",
+  "vt100",
+ ]
+ 
+@@ -2990,12 +3171,28 @@
+ ]
+ 
+ [[package]]
++name = "slab"
++version = "0.4.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
++
++[[package]]
+ name = "smallvec"
+ version = "1.16.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "5b3dc8af474f516a851ff4bd12db780f948b9250ad37211e4eec0bccea54e01b"
+ 
+ [[package]]
++name = "socket2"
++version = "0.6.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
++dependencies = [
++ "libc",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
+ name = "spin"
+ version = "0.9.9"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -3143,11 +3340,31 @@
+ 
+ [[package]]
+ name = "thiserror"
++version = "1.0.69"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52"
++dependencies = [
++ "thiserror-impl 1.0.69",
++]
++
++[[package]]
++name = "thiserror"
+ version = "2.0.21"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+ dependencies = [
+- "thiserror-impl",
++ "thiserror-impl 2.0.21",
++]
++
++[[package]]
++name = "thiserror-impl"
++version = "1.0.69"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4fee6c4efc90059e10f81e6d42c60a18f76588c3d74cb83a0b242a2b6c7504c1"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
+ ]
+ 
+ [[package]]
+@@ -3225,6 +3442,59 @@
+ ]
+ 
+ [[package]]
++name = "tokio"
++version = "1.54.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
++dependencies = [
++ "bytes",
++ "libc",
++ "mio",
++ "parking_lot",
++ "pin-project-lite",
++ "signal-hook-registry",
++ "socket2",
++ "tokio-macros",
++ "windows-sys 0.61.2",
++]
++
++[[package]]
++name = "tokio-macros"
++version = "2.7.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 3.0.9",
++]
++
++[[package]]
++name = "tokio-stream"
++version = "0.1.19"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a3d06f0b082ba57c26b79407372e57cf2a1e28124f78e9479fe80322cf53420b"
++dependencies = [
++ "futures-core",
++ "pin-project-lite",
++ "tokio",
++]
++
++[[package]]
++name = "tokio-util"
++version = "0.7.20"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e464cf451ba96ebfc6f9b6542f17ee8b8956e33f1e40d9690624e59d7a7f8a4b"
++dependencies = [
++ "bytes",
++ "futures-core",
++ "futures-io",
++ "futures-sink",
++ "pin-project-lite",
++ "tokio",
++]
++
++[[package]]
+ name = "toml"
+ version = "0.9.12+spec-1.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -3269,11 +3539,24 @@
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+ dependencies = [
++ "log",
+  "pin-project-lite",
++ "tracing-attributes",
+  "tracing-core",
+ ]
+ 
+ [[package]]
++name = "tracing-attributes"
++version = "0.1.31"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7490cfa5ec963746568740651ac6781f701c9c5ea257c58e057f3ba8cf69e8da"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
+ name = "tracing-core"
+ version = "0.1.36"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -3358,7 +3641,7 @@
+  "sha1 0.11.0",
+  "sha2 0.11.1",
+  "tempfile",
+- "thiserror",
++ "thiserror 2.0.21",
+  "ureq",
+  "zerocopy",
+  "zip 9.1.0",
+@@ -3442,6 +3725,27 @@
+ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+ 
+ [[package]]
++name = "vnc-rs"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0a6306bed7ebbdcc80c44c838a1c0496b589e496bb3b3750a1ed97d4eb26f4cf"
++dependencies = [
++ "aes",
++ "async_io_stream",
++ "flate2",
++ "futures",
++ "getrandom 0.2.17",
++ "md-5",
++ "num-bigint",
++ "thiserror 1.0.69",
++ "tokio",
++ "tokio-stream",
++ "tokio-util",
++ "tracing",
++ "wasm-bindgen-futures",
++]
++
++[[package]]
+ name = "vt100"
+ version = "0.18.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -3492,6 +3796,17 @@
+ ]
+ 
+ [[package]]
++name = "wasm-bindgen-futures"
++version = "0.4.79"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3cbab34de2d982e9b48e18d216d04c4a6f641066ff19ffb699980f591ee3610e"
++dependencies = [
++ "js-sys",
++ "tokio",
++ "wasm-bindgen",
++]
++
++[[package]]
+ name = "wasm-bindgen-macro"
+ version = "0.2.129"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+diff --git a/crates/skyward-ui/Cargo.toml b/crates/skyward-ui/Cargo.toml
+--- a/crates/skyward-ui/Cargo.toml
++++ b/crates/skyward-ui/Cargo.toml
+@@ -11,6 +11,9 @@
+ anyhow = { workspace = true }
+ material-color-utils = { version = "=0.1.3", default-features = false }
+ image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
++# Framebuffer client for a browser that renders on another machine (WRP -vnc).
++vnc-rs = "=0.6.1"
++tokio = { version = "1.47", default-features = false, features = ["rt", "net", "sync", "time", "macros", "io-util"] }
+ ab_glyph = "0.2.32"
+ # The stock status bar's outlines are filled as glyphs are.
+ ab_glyph_rasterizer = "0.1.10"
+diff --git a/crates/skyward-ui/src/lib.rs b/crates/skyward-ui/src/lib.rs
+--- a/crates/skyward-ui/src/lib.rs
++++ b/crates/skyward-ui/src/lib.rs
+@@ -21,6 +21,7 @@
+ pub mod sprite;
+ pub mod surface;
+ pub mod term;
++pub mod vncview;
+ pub(crate) mod texts;
+ pub mod theme;
+ pub mod widgets;
+diff --git a/crates/skyward-ui/src/search.rs b/crates/skyward-ui/src/search.rs
+--- a/crates/skyward-ui/src/search.rs
++++ b/crates/skyward-ui/src/search.rs
+@@ -59,6 +59,7 @@
+     entry(ADVANCED, HOME, Screen::Advanced, keys::ADVANCED),
+     entry(page::FILES, ADVANCED, Screen::Files, keys::FILES),
+     entry(page::TERMINAL, ADVANCED, Screen::Terminal, keys::TERMINAL),
++    entry(page::VNC, ADVANCED, Screen::Vnc, keys::VNC),
+     entry(page::RELABEL, ADVANCED, Screen::Relabel, keys::RELABEL),
+     entry(page::FILESYSTEMS, ADVANCED, Screen::Filesystems, keys::FILESYSTEMS),
+     entry(page::LOGS, ADVANCED, Screen::Logs, keys::LOGS),
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -46,6 +46,8 @@
+     pub state: &'a State,
+     /// The shell the terminal page shows, once one has started.
+     pub term: Option<&'a Term>,
++    /// The VNC session the remote-picture page shows.
++    pub vnc: Option<&'a crate::vncview::Link>,
+     /// The part of the page to draw; all of it if none is given. The page
+     /// is laid out whole either way.
+     pub band: Option<Band>,
+@@ -124,6 +126,7 @@
+         Screen::WlanPassword => wlan_password(cx),
+         Screen::WlanNetwork => wlan_network(cx),
+         Screen::WlanAdd => wlan_add(cx),
++        Screen::Vnc => vnc(cx),
+     }
+ }
+ 
+@@ -480,6 +483,7 @@
+     tool_group(cx, &mut c, &mut out, &mut y, &[
+         (Row::new(l.pick(texts::page::FILES)).icon(t.pal.accent, Icon::Folder), Screen::Files),
+         (Row::new(l.pick(texts::page::TERMINAL)).icon(t.pal.accent, Icon::Terminal), Screen::Terminal),
++        (Row::new(l.pick(texts::page::VNC)).icon(t.pal.accent, Icon::Globe), Screen::Vnc),
+         (Row::new(l.pick(texts::page::RELABEL)).icon(t.pal.accent, Icon::Shield), Screen::Relabel),
+         (Row::new(l.pick(texts::page::FILESYSTEMS)).icon(t.pal.danger, Icon::Mount), Screen::Filesystems),
+         (Row::new(l.pick(texts::page::LOGS)).icon(t.pal.accent, Icon::Log), Screen::Logs),
+@@ -571,6 +575,7 @@
+     y = widgets::section(&mut c, t, f, y - t.m.card_gap, l.pick(texts::settings::DEBUGGING));
+     tool_group(cx, &mut c, &mut out, &mut y, &[
+         (Row::new(l.pick(texts::page::RECOVERY_CREDENTIAL)).icon(t.pal.accent, Icon::Lock), Screen::RecoveryLock),
++        (Row::new(l.pick(texts::page::VNC)).icon(t.pal.accent, Icon::Globe), Screen::Vnc),
+     ]);
+     Frame::new(t, fit(c, t, y), out, l.pick(texts::page::SETTINGS), top)
+ }
+@@ -642,8 +647,11 @@
+     out.extend(hits(&usb.rows, &[Action::Toggle(Switch::FileTransfer)]));
+     y = widgets::footnote(&mut c, t, f, usb.bottom, l.pick(texts::settings::FILE_TRANSFER_NOTE));
+     y = widgets::section(&mut c, t, f, y, l.pick(texts::settings::DEBUGGING));
+-    let debug = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::page::TERMINAL)).icon(SLATE, Icon::Terminal)]);
+-    out.extend(hits(&debug.rows, &[Action::Open(Screen::Terminal)]));
++    let debug = widgets::list(&mut c, t, f, y, &[
++        Row::new(l.pick(texts::page::TERMINAL)).icon(SLATE, Icon::Terminal),
++        Row::new(l.pick(texts::page::VNC)).icon(BLUE, Icon::Globe),
++    ]);
++    out.extend(hits(&debug.rows, &[Action::Open(Screen::Terminal), Action::Open(Screen::Vnc)]));
+     y = widgets::section(&mut c, t, f, debug.bottom, l.pick(texts::settings::ABOUT));
+     let mut rows = vec![Row::new(l.pick(texts::page::ABOUT)).trail(Trail::Value(VERSION))];
+     let mut opens = vec![Action::Open(Screen::About)];
+@@ -2639,6 +2647,7 @@
+     let tools = widgets::list(&mut c, t, f, top, &[
+         Row::new(l.pick(texts::page::FILES)).icon(BLUE, Icon::Folder),
+         Row::new(l.pick(texts::page::TERMINAL)).icon(SLATE, Icon::Terminal),
++        Row::new(l.pick(texts::page::VNC)).icon(BLUE, Icon::Globe),
+         Row::new(if l == Lang::Hans { "Recovery 密码" } else { "Recovery credential" }).icon(PURPLE, Icon::Lock),
+         Row::new(l.pick(texts::material_ui::FLASH_PARTITIONS)).icon(RED, Icon::Install),
+         Row::new(if l == Lang::Hans { "提取分区" } else { "Extract partitions" }).icon(BLUE, Icon::Folder),
+@@ -2651,6 +2660,7 @@
+     let out = hits(&tools.rows, &[
+         Action::Open(Screen::Files),
+         Action::Open(Screen::Terminal),
++        Action::Open(Screen::Vnc),
+         Action::Open(Screen::RecoveryLock),
+         Action::Open(Screen::PartitionFlash),
+         Action::Open(Screen::ExtractPartitions),
+@@ -3694,6 +3704,71 @@
+     Frame { back: job.outcome.is_some(), ..Frame::new(t, c, out, title, top) }
+ }
+ 
++/// A remote picture. Disconnected, the address and password; connected, the
++/// framebuffer, with touch on the picture and the keyboard for the remote
++/// desktop when that field is chosen.
++fn vnc(cx: &Ctx) -> Frame {
++    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
++    let mut c = page(cx);
++    let mut out = Vec::new();
++    let top = t.m.content_top;
++    let picture = cx.vnc.and_then(|link| link.picture());
++    let live = cx.vnc.is_some_and(|link| !matches!(link.phase(), crate::vncview::Phase::Failed(_)));
++    if live {
++        let keyboard = s.vnc_field == 2;
++        let area = crate::vncview::slot(t, keyboard);
++        if let Some(raster) = &picture {
++            crate::vncview::paint(&mut c, area, raster);
++        }
++        if let Some(placed) = picture.as_ref().map(|raster| crate::vncview::letterbox(area, raster.w, raster.h)).filter(|placed| placed.w >= 1.0 && placed.h >= 1.0) {
++            out.push(Hit { rect: Rect::new(placed.x, placed.y, placed.w, placed.h), action: Action::VncPoint });
++        }
++        let status = match cx.vnc.map(|link| link.phase()) {
++            Some(crate::vncview::Phase::Connecting) => l.pick(texts::vnc::CONNECTING).to_string(),
++            Some(crate::vncview::Phase::Failed(why)) => why,
++            _ => String::new(),
++        };
++        if !status.is_empty() {
++            widgets::footnote(&mut c, t, f, area.y, &status);
++        }
++        let rows = widgets::list(&mut c, t, f, area.y + area.h, &[
++            Row::new(l.pick(texts::vnc::DISCONNECT)),
++            Row::new(l.pick(texts::vnc::KEYBOARD)),
++        ]);
++        let field = if keyboard { 0 } else { 2 };
++        out.extend(hits(&rows.rows, &[Action::VncDisconnect, Action::VncField(field)]));
++        if keyboard {
++            keyboard_hits(&mut c, t, f, s, l.pick(texts::keyboard::ENTER), &mut out);
++        }
++    } else {
++        let mut y = widgets::paragraph(&mut c, t, f, top, l.pick(texts::vnc::HOST));
++        let host = Rect::new(t.m.margin, y, t.m.w as f32 - t.m.margin * 2.0, t.m.dp(56.0));
++        let (y_after, _) = widgets::text_field(&mut c, t, f, y, &s.vnc_host);
++        out.push(Hit { rect: host, action: Action::VncField(0) });
++        y = widgets::paragraph(&mut c, t, f, y_after, l.pick(texts::vnc::PASSWORD));
++        let password = Rect::new(t.m.margin, y, t.m.w as f32 - t.m.margin * 2.0, t.m.dp(56.0));
++        let (y_after, _) = widgets::text_field(&mut c, t, f, y, &s.vnc_password);
++        out.push(Hit { rect: password, action: Action::VncField(1) });
++        let connect = widgets::list(&mut c, t, f, y_after, &[Row::new(l.pick(texts::vnc::CONNECT))]);
++        out.extend(hits(&connect.rows, &[Action::VncConnect]));
++        let why = cx.vnc.and_then(|link| match link.phase() {
++            crate::vncview::Phase::Failed(text) => Some(text),
++            crate::vncview::Phase::Connecting => Some(l.pick(texts::vnc::CONNECTING).to_string()),
++            crate::vncview::Phase::Live => None,
++        });
++        match &why {
++            Some(text) => {
++                widgets::footnote(&mut c, t, f, connect.bottom, text);
++            }
++            None => {
++                widgets::footnote(&mut c, t, f, connect.bottom, l.pick(texts::vnc::NOTE));
++            }
++        }
++        keyboard_hits(&mut c, t, f, s, l.pick(texts::vnc::CONNECT), &mut out);
++    }
++    Frame::new(t, c, out, l.pick(texts::page::VNC), top)
++}
++
+ /// A shell on a terminal: the screen it writes, the keys a phone keyboard
+ /// lacks, and the keyboard, every key of which goes to the shell.
+ pub fn terminal(cx: &Ctx) -> Frame {
+diff --git a/crates/skyward-ui/src/app/mod.rs b/crates/skyward-ui/src/app/mod.rs
+--- a/crates/skyward-ui/src/app/mod.rs
++++ b/crates/skyward-ui/src/app/mod.rs
+@@ -21,6 +21,7 @@
+ use crate::search;
+ use crate::settings::Settings;
+ use crate::term::{self, Term, TermKey};
++use crate::vncview::Link;
+ use crate::texts;
+ use crate::theme::{Theme, UiStyle};
+ use crate::widgets::{self, Bar, Bolt, Cap, Layer, WlanMark};
+@@ -231,6 +232,9 @@
+     /// A network added by hand: its name, how it is protected and its
+     /// password, typed on the screen's keyboard.
+     WlanAdd,
++    /// A VNC framebuffer. The picture is drawn on the computer named on the
++    /// page; this phone only shows it and sends touch and keys.
++    Vnc,
+ }
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -449,6 +453,15 @@
+     StopSkywardUpdate,
+     /// A control whose work is not wired up yet; touching it says so.
+     Unavailable(&'static str),
++    /// Connect to the address typed on the VNC page.
++    VncConnect,
++    /// Close the VNC session.
++    VncDisconnect,
++    /// Which field the keyboard types into: 0 the address, 1 the password,
++    /// 2 the remote desktop.
++    VncField(u8),
++    /// The remote picture. The finger's point is mapped when it lifts or drags.
++    VncPoint,
+ }
+ 
+ /// One finger, in screen pixels.
+@@ -695,6 +708,8 @@
+     /// A finger that landed just after the panel lit; nothing it does
+     /// counts until it lifts.
+     Waking,
++    /// A finger dragging on the remote picture, last at (`x`, `y`).
++    Remote { x: f32, y: f32 },
+ }
+ 
+ /// Where the keys are on a page.
+@@ -1252,6 +1267,10 @@
+     /// The terminal page's shell, from when it is first opened; it goes on
+     /// while other pages show.
+     term: Option<Term>,
++    /// The VNC session, only while that page shows.
++    vnc: Option<Link>,
++    /// The session generation last drawn, so a new picture marks the page dirty.
++    vnc_seen: u64,
+     display_on: bool,
+     /// When the screen was last touched or a key pressed; set on the first
+     /// tick, so the time before the UI started does not count.
+@@ -1357,6 +1376,8 @@
+             snap: false,
+             glow: None,
+             term: None,
++            vnc: None,
++            vnc_seen: 0,
+             display_on: true,
+             active: None,
+             woke_at: None,
+@@ -1689,6 +1710,12 @@
+                 self.dirty = true;
+             }
+         }
++        if self.screen() != Screen::Vnc {
++            self.vnc = None;
++        } else if self.vnc.as_ref().is_some_and(|link| link.generation() != self.vnc_seen) {
++            self.vnc_seen = self.vnc.as_ref().map(|link| link.generation()).unwrap_or(0);
++            self.dirty = true;
++        }
+         self.follow_scroll(now);
+         fx
+     }
+diff --git a/crates/skyward-ui/src/app/act.rs b/crates/skyward-ui/src/app/act.rs
+--- a/crates/skyward-ui/src/app/act.rs
++++ b/crates/skyward-ui/src/app/act.rs
+@@ -707,10 +707,52 @@
+                 }
+             }
+             Action::Unavailable(text) => self.say(text, now),
++            Action::VncConnect => {
++                let Some(addr) = crate::vncview::endpoint(&self.state.vnc_host) else {
++                    return Vec::new();
++                };
++                self.vnc = Some(crate::vncview::Link::start(addr, self.state.vnc_password.clone()));
++                self.vnc_seen = 0;
++                self.refresh();
++            }
++            Action::VncDisconnect => {
++                self.vnc = None;
++                self.state.vnc_field = 0;
++                self.refresh();
++            }
++            Action::VncField(field) => {
++                self.state.vnc_field = field;
++                self.refresh();
++            }
++            Action::VncPoint => {}
+         }
+         Vec::new()
+     }
+ 
++    /// A key for the remote desktop: Latin-1 keysyms, pressed and released.
++    fn remote_key(&mut self, cap: Cap) -> Vec<Effect> {
++        match cap {
++            Cap::Shift => {
++                self.state.layer = if self.state.layer == Layer::Shifted { Layer::Letters } else { Layer::Shifted };
++            }
++            Cap::Show(layer) => self.state.layer = layer,
++            other => {
++                let shifted = self.state.layer == Layer::Shifted;
++                if let Some(sym) = crate::vncview::keysym(other, shifted) {
++                    if let Some(link) = &self.vnc {
++                        link.key(sym, true);
++                        link.key(sym, false);
++                    }
++                    if shifted {
++                        self.state.layer = Layer::Letters;
++                    }
++                }
++            }
++        }
++        self.refresh();
++        Vec::new()
++    }
++
+     /// The text the keyboard types into on this page.
+     fn typing(&mut self) -> &mut String {
+         match self.screen() {
+@@ -729,6 +771,10 @@
+                     Field::Password => &mut self.state.password,
+                 }
+             }
++            Screen::Vnc => match self.state.vnc_field {
++                1 => &mut self.state.vnc_password,
++                _ => &mut self.state.vnc_host,
++            },
+             s => panic!("{s:?} has no text field"),
+         }
+     }
+@@ -736,6 +782,9 @@
+     /// A key of the on-screen keyboard. A capital lasts one letter; return
+     /// opens the first result of a search, and runs a terminal's command.
+     fn type_key(&mut self, cap: Cap, now: u64) -> Vec<Effect> {
++        if self.screen() == Screen::Vnc && self.state.vnc_field == 2 {
++            return self.remote_key(cap);
++        }
+         let (l, layer) = (self.state.lang, self.state.layer);
+         match cap {
+             Cap::Char(ch) => {
+@@ -767,6 +816,7 @@
+             }
+             Cap::Show(layer) => self.state.layer = layer,
+             Cap::Enter => match self.screen() {
++                Screen::Vnc => return self.act(Action::VncConnect, now),
+                 Screen::Search => {
+                     if let Some(first) = search::find_on(&self.state.search, l, |screen| self.state.offers(screen)).first() {
+                         return self.act(Action::Open(first.screen), now);
+diff --git a/crates/skyward-ui/src/app/input.rs b/crates/skyward-ui/src/app/input.rs
+--- a/crates/skyward-ui/src/app/input.rs
++++ b/crates/skyward-ui/src/app/input.rs
+@@ -154,6 +154,12 @@
+                 Drag::Press { x: x0, y: y0, action, edge: at_edge, at } => {
+                     self.tracker.add(now, y);
+                     let (dx, dy) = (x - x0, y - y0);
++                    let edge_swipe = at_edge.is_some() && dx.abs() > slop && dx.abs() > dy.abs();
++                    if matches!(action, Some(Action::VncPoint)) && !edge_swipe && (dx.abs() > slop || dy.abs() > slop) {
++                        self.vnc_pointer(x, y, 1);
++                        self.drag = Drag::Remote { x, y };
++                        self.let_row_go(now);
++                    } else {
+                     self.drag = match at_edge {
+                         Some(from_left) if dx.abs() > slop && dx.abs() > dy.abs() => {
+                             self.dirty = true;
+@@ -178,6 +184,11 @@
+                     if !matches!(self.drag, Drag::Press { .. }) {
+                         self.let_row_go(now);
+                     }
++                    }
++                }
++                Drag::Remote { .. } => {
++                    self.vnc_pointer(x, y, 1);
++                    self.drag = Drag::Remote { x, y };
+                 }
+                 Drag::Scroll { last } => {
+                     self.tracker.add(now, y);
+@@ -218,6 +229,8 @@
+                 Drag::Idle => {}
+             },
+             Touch::Up => match std::mem::replace(&mut self.drag, Drag::Idle) {
++                Drag::Remote { x, y } => self.vnc_pointer(x, y, 0),
++                Drag::Press { x, y, action: Some(Action::VncPoint), .. } => self.vnc_click(x, y),
+                 Drag::Press { action: Some(a), .. } => {
+                     if let Some(p) = &mut self.row_press {
+                         p.lift(now);
+@@ -304,6 +317,21 @@
+         fx
+     }
+ 
++    pub(super) fn vnc_pointer(&self, x: f32, y: f32, buttons: u8) {
++        let Some(link) = &self.vnc else { return };
++        let Some(picture) = link.picture() else { return };
++        let theme = self.theme();
++        let area = crate::vncview::slot(&theme, self.state.vnc_field == 2);
++        if let Some((px, py)) = crate::vncview::map_point(area, picture.w, picture.h, x, y) {
++            link.pointer(px, py, buttons);
++        }
++    }
++
++    fn vnc_click(&self, x: f32, y: f32) {
++        self.vnc_pointer(x, y, 1);
++        self.vnc_pointer(x, y, 0);
++    }
++
+     /// The button a finger holds down, which shows held at once: `<`, the
+     /// search page's round button, or the home page's search bar.
+     pub(super) fn pressing(&self) -> Option<Action> {
+diff --git a/crates/skyward-ui/src/app/nav.rs b/crates/skyward-ui/src/app/nav.rs
+--- a/crates/skyward-ui/src/app/nav.rs
++++ b/crates/skyward-ui/src/app/nav.rs
+@@ -161,6 +161,7 @@
+                 self.state.adding = None;
+                 self.state.password.clear();
+             }
++            Screen::Vnc => self.vnc = None,
+             Screen::FileJob => {
+                 if self.state.job.as_ref().is_some_and(|j| j.outcome.is_none()) {
+                     self.say(l.pick(WAIT_OR_STOP), now);
+diff --git a/crates/skyward-ui/src/app/state.rs b/crates/skyward-ui/src/app/state.rs
+--- a/crates/skyward-ui/src/app/state.rs
++++ b/crates/skyward-ui/src/app/state.rs
+@@ -216,6 +216,11 @@
+     pub skyward_job: Option<SkywardJob>,
+     /// How fast data went over the network joined in the last second.
+     pub traffic: Traffic,
++    /// The VNC address and password typed on that page. They are not saved.
++    pub vnc_host: String,
++    pub vnc_password: String,
++    /// 0 the address, 1 the password, 2 the remote desktop's keyboard.
++    pub vnc_field: u8,
+ }
+ 
+ impl Default for State {
+@@ -327,6 +332,9 @@
+             skyward_check: SkywardCheck::Idle,
+             skyward_job: None,
+             traffic: Traffic::default(),
++            vnc_host: String::new(),
++            vnc_password: String::new(),
++            vnc_field: 0,
+         }
+     }
+ }
+diff --git a/crates/skyward-ui/src/app/draw.rs b/crates/skyward-ui/src/app/draw.rs
+--- a/crates/skyward-ui/src/app/draw.rs
++++ b/crates/skyward-ui/src/app/draw.rs
+@@ -39,7 +39,7 @@
+             let screen = self.screen();
+             for rows in std::mem::take(&mut self.stale) {
+                 let band = Band { rows, cols: (0, self.cols) };
+-                let cx = Ctx { t: &t, f, info, state: &self.state, term: self.term.as_ref(), band: Some(band) };
++                let cx = Ctx { t: &t, f, info, state: &self.state, term: self.term.as_ref(), vnc: self.vnc.as_ref(), band: Some(band) };
+                 let fresh = self.render_page(screen, &cx);
+                 let mut canvas = self.frame.take().expect("checked above").canvas;
+                 assert_eq!(canvas.h, fresh.canvas.h, "a page drawn again in part is as tall as it was");
+@@ -52,7 +52,7 @@
+             let screen = self.screen();
+             let first = self.top().1.max(0.0) as u32;
+             let band = Band { rows: (first, first + self.h), cols: (0, wide.min(self.w)) };
+-            let cx = Ctx { t: &t, f, info, state: &self.state, term: self.term.as_ref(), band: Some(band) };
++            let cx = Ctx { t: &t, f, info, state: &self.state, term: self.term.as_ref(), vnc: self.vnc.as_ref(), band: Some(band) };
+             let mut frame = self.render_page(screen, &cx);
+             // A page drawn in part across holds its rows whole, the columns
+             // of them drawn on as they are needed.
+@@ -125,7 +125,7 @@
+         let held = frame.canvas.held();
+         let t = self.theme();
+         let band = Band { rows: (held.start, held.end), cols: (self.cols, wide) };
+-        let cx = Ctx { t: &t, f, info, state: &self.state, term: self.term.as_ref(), band: Some(band) };
++        let cx = Ctx { t: &t, f, info, state: &self.state, term: self.term.as_ref(), vnc: self.vnc.as_ref(), band: Some(band) };
+         let part = pages::render(self.screen(), &cx).canvas;
+         self.frame.as_mut().expect("drawn above").canvas.replace(&part);
+         self.cols = wide;
+@@ -156,7 +156,7 @@
+         let screen = self.screen();
+         for rows in bands {
+             let band = Band { rows, cols: (0, self.w) };
+-            let cx = Ctx { t: &t, f, info, state: &self.state, term: self.term.as_ref(), band: Some(band) };
++            let cx = Ctx { t: &t, f, info, state: &self.state, term: self.term.as_ref(), vnc: self.vnc.as_ref(), band: Some(band) };
+             let part = pages::render(screen, &cx).canvas;
+             self.frame.as_mut().expect("drawn above").canvas.join(&part);
+         }
+@@ -284,7 +284,7 @@
+             let (x, y, w, h) = row_part(press.rect, page);
+             let pressed = t.pressed();
+             let band = Band { rows: (y, y + h), cols: (x, x + w) };
+-            let cx = Ctx { t: &pressed, f, info, state: &self.state, term: self.term.as_ref(), band: Some(band) };
++            let cx = Ctx { t: &pressed, f, info, state: &self.state, term: self.term.as_ref(), vnc: self.vnc.as_ref(), band: Some(band) };
+             let down = pages::render(screen, &cx).canvas;
+             assert_eq!((down.w, down.h), (page.w, page.h), "a page held down is laid out as it was");
+             self.row_art = Some((page.crop(x, y, w, h), down.crop(x, y, w, h)));
+@@ -478,7 +478,7 @@
+                             let (f, info) = fresh.expect("a page drawn again as it last showed has its rows in view drawn");
+                             let mut c = self.spare.pop().unwrap_or_else(|| Canvas::new(out.w, 0));
+                             c.resize((rows.edges[i + 1] - rows.edges[i]) as u32);
+-                            let cx = Ctx { t, f, info, state: &self.state, term: self.term.as_ref(), band: None };
++                            let cx = Ctx { t, f, info, state: &self.state, term: self.term.as_ref(), vnc: self.vnc.as_ref(), band: None };
+                             pages::row(screen, &cx, i, &mut c);
+                             self.drawn.push((i, c));
+                             self.drawn.len() - 1
+@@ -822,7 +822,7 @@
+         ];
+         for t in [Theme::light(W, H, PPD), Theme::dark(W, H, PPD).pressed()] {
+             for screen in screens {
+-                let cx = |band| Ctx { t: &t, f: &f, info: &i, state: &state, term: None, band };
++                let cx = |band| Ctx { t: &t, f: &f, info: &i, state: &state, term: None, vnc: None, band };
+                 let whole = pages::render(screen, &cx(None)).canvas;
+                 let row = whole.w as usize * 4;
+                 let differs = |c: &Canvas| c.data.chunks(row).zip(whole.data.chunks(row)).position(|(a, b)| a != b);
+@@ -867,7 +867,7 @@
+             bands += 1;
+         }
+         let t = app.theme();
+-        let whole = pages::render(Screen::Settings, &Ctx { t: &t, f: &f, info: &i, state: &app.state, term: None, band: None }).canvas;
++        let whole = pages::render(Screen::Settings, &Ctx { t: &t, f: &f, info: &i, state: &app.state, term: None, vnc: None, band: None }).canvas;
+         let page = &app.frame.as_ref().unwrap().canvas;
+         assert!(whole.h > H + H / 4, "a page well over a screen long, drawn in {bands} more bands");
+         assert!(page.whole() && page.data == whole.data, "the page drawn a band at a time is the page drawn whole");
+@@ -881,7 +881,7 @@
+         app.compose(&mut out, &f, &i, "12:00", 0);
+         let anew = |app: &App| {
+             let t = app.theme();
+-            pages::render(Screen::Search, &Ctx { t: &t, f: &f, info: &i, state: &app.state, term: None, band: None })
++            pages::render(Screen::Search, &Ctx { t: &t, f: &f, info: &i, state: &app.state, term: None, vnc: None, band: None })
+         };
+         for cap in [Cap::Char('b'), Cap::Char('f'), Cap::Space, Cap::Backspace, Cap::Shift, Cap::Char('q')] {
+             let (x, y) = spot(&mut app, &f, &i, Action::Type(cap));
+diff --git a/crates/skyward-ui/src/app/systems.rs b/crates/skyward-ui/src/app/systems.rs
+--- a/crates/skyward-ui/src/app/systems.rs
++++ b/crates/skyward-ui/src/app/systems.rs
+@@ -197,7 +197,7 @@
+             let mut app = App::new(Screen::Home, W, H, PPD);
+             (app.state.dual_boot, app.state.systems) = (true, Some(Ok(systems)));
+             let t = app.theme();
+-            let cx = Ctx { t: &t, f: &f, info: &i, state: &app.state, term: None, band: None };
++            let cx = Ctx { t: &t, f: &f, info: &i, state: &app.state, term: None, vnc: None, band: None };
+             pages::render(Screen::Home, &cx).canvas.data.clone()
+         };
+         assert!(named(two_systems()) != named(Overview { other_starts: true, ..two_systems() }), "the home page names the one that starts");
+@@ -232,7 +232,7 @@
+         let mut app = App::new(Screen::Systems, W, H, PPD);
+         (app.state.dual_boot, app.state.systems) = (true, Some(Ok(systems)));
+         let t = app.theme();
+-        let cx = Ctx { t: &t, f, info: i, state: &app.state, term: None, band: None };
++        let cx = Ctx { t: &t, f, info: i, state: &app.state, term: None, vnc: None, band: None };
+         pages::render(Screen::Systems, &cx).canvas.data.clone()
+     }
+ 
+diff --git a/crates/skyward-ui/src/app/power.rs b/crates/skyward-ui/src/app/power.rs
+--- a/crates/skyward-ui/src/app/power.rs
++++ b/crates/skyward-ui/src/app/power.rs
+@@ -103,6 +103,7 @@
+                 self.state.confirm = 0.0;
+                 self.refresh();
+             }
++            Drag::Remote { x, y } => self.vnc_pointer(x, y, 0),
+             Drag::Pattern => {
+                 self.state.pattern.clear();
+                 self.refresh();
+diff --git a/crates/skyward-ui/locales/de.toml b/crates/skyward-ui/locales/de.toml
+--- a/crates/skyward-ui/locales/de.toml
++++ b/crates/skyward-ui/locales/de.toml
+@@ -579,6 +579,7 @@
+ skyward_update = "AuroraLynx-Update"
+ files = "Dateimanager"
+ terminal = "Terminal"
++vnc = "Fernbild"
+ language = "Sprache"
+ time_zone = "Zeitzone"
+ license = "Open-Source-Lizenzen"
+@@ -891,6 +892,7 @@
+ advanced = "erweitert"
+ files = "dateien dateimanager ordner"
+ terminal = "konsole befehl kommandozeile"
++vnc = "fernbild vnc remote wrp"
+ relabel = "kontext kontexte reparieren"
+ filesystems = "dateisystem dateisysteme reparieren aendern"
+ logs = "protokoll protokolle exportieren"
+@@ -1419,3 +1421,12 @@
+ locale = "Sprache und Zeitzone"
+ system_state = "Systemstatus"
+ merge_status = "OTA-Zusammenführungsstatus"
++
++[vnc]
++host = "Adresse"
++password = "Passwort"
++connect = "Verbinden"
++disconnect = "Trennen"
++keyboard = "Tastatur"
++note = "Das Bild zeichnet der genannte Computer, zum Beispiel ein WRP-Browser unter host:5901. Dieses Telefon zeigt es nur. Die Adresse wird nicht gespeichert."
++connecting = "Verbinden"
+diff --git a/crates/skyward-ui/locales/en.toml b/crates/skyward-ui/locales/en.toml
+--- a/crates/skyward-ui/locales/en.toml
++++ b/crates/skyward-ui/locales/en.toml
+@@ -660,6 +660,7 @@
+ skyward_update = "AuroraLynx update"
+ files = "File manager"
+ terminal = "Terminal"
++vnc = "VNC"
+ language = "Language"
+ time_zone = "Time zone"
+ license = "Open source licenses"
+@@ -1010,6 +1011,7 @@
+ advanced = "advanced"
+ files = "files file"
+ terminal = "terminal shell"
++vnc = "vnc remote wrp"
+ relabel = "context restorecon label"
+ filesystems = "fsck filesystem f2fs ext4"
+ logs = "logs dmesg"
+@@ -1585,3 +1587,12 @@
+ locale = "Language and time zone"
+ system_state = "System status"
+ merge_status = "OTA merge status"
++
++[vnc]
++host = "Address"
++password = "Password"
++connect = "Connect"
++disconnect = "Disconnect"
++keyboard = "Keyboard"
++note = "The picture is drawn on the computer you name, such as a WRP browser at host:5901. This phone only shows it. The address is not saved."
++connecting = "Connecting"
+diff --git a/crates/skyward-ui/locales/es.toml b/crates/skyward-ui/locales/es.toml
+--- a/crates/skyward-ui/locales/es.toml
++++ b/crates/skyward-ui/locales/es.toml
+@@ -584,6 +584,7 @@
+ skyward_update = "Actualizar AuroraLynx"
+ files = "Archivos"
+ terminal = "Terminal"
++vnc = "Imagen remota"
+ language = "Idioma"
+ time_zone = "Zona horaria"
+ license = "Licencias de código abierto"
+@@ -897,6 +898,7 @@
+ advanced = "avanzado avanzadas opciones"
+ files = "archivos gestor administrador ficheros carpetas"
+ terminal = "consola comandos"
++vnc = "imagen remota vnc"
+ relabel = "contextos corregir reparar etiquetas"
+ filesystems = "sistema archivos reparar formato"
+ logs = "registros registro exportar"
+@@ -1426,3 +1428,12 @@
+ locale = "Idioma y zona horaria"
+ system_state = "Estado del sistema"
+ merge_status = "Estado de fusión OTA"
++
++[vnc]
++host = "Dirección"
++password = "Contraseña"
++connect = "Conectar"
++disconnect = "Desconectar"
++keyboard = "Teclado"
++note = "La imagen la dibuja el equipo que indiques, por ejemplo un navegador WRP en host:5901. Este teléfono solo la muestra. La dirección no se guarda."
++connecting = "Conectando"
+diff --git a/crates/skyward-ui/locales/fr.toml b/crates/skyward-ui/locales/fr.toml
+--- a/crates/skyward-ui/locales/fr.toml
++++ b/crates/skyward-ui/locales/fr.toml
+@@ -584,6 +584,7 @@
+ skyward_update = "Mise à jour de AuroraLynx"
+ files = "Fichiers"
+ terminal = "Terminal"
++vnc = "Image distante"
+ language = "Langue"
+ time_zone = "Fuseau horaire"
+ license = "Licences open source"
+@@ -897,6 +898,7 @@
+ advanced = "avance"
+ files = "fichiers gestionnaire dossier"
+ terminal = "console commande"
++vnc = "image distante vnc"
+ relabel = "contexte corriger etiquette"
+ filesystems = "systeme fichiers reparer formater"
+ logs = "journaux journal exporter"
+@@ -1426,3 +1428,12 @@
+ locale = "Langue et fuseau horaire"
+ system_state = "État du système"
+ merge_status = "État de la fusion OTA"
++
++[vnc]
++host = "Adresse"
++password = "Mot de passe"
++connect = "Connecter"
++disconnect = "Déconnecter"
++keyboard = "Clavier"
++note = "L'image est dessinée sur l'ordinateur indiqué, par exemple un navigateur WRP à host:5901. Ce téléphone ne fait que l'afficher. L'adresse n'est pas enregistrée."
++connecting = "Connexion"
+diff --git a/crates/skyward-ui/locales/id.toml b/crates/skyward-ui/locales/id.toml
+--- a/crates/skyward-ui/locales/id.toml
++++ b/crates/skyward-ui/locales/id.toml
+@@ -574,6 +574,7 @@
+ skyward_update = "Update AuroraLynx"
+ files = "Pengelola file"
+ terminal = "Terminal"
++vnc = "Gambar jarak jauh"
+ language = "Bahasa"
+ time_zone = "Zona waktu"
+ license = "Lisensi open source"
+@@ -885,6 +886,7 @@
+ advanced = "lanjutan"
+ files = "pengelola berkas folder"
+ terminal = "perintah konsol"
++vnc = "gambar jarak jauh vnc"
+ relabel = "perbaiki konteks selinux"
+ filesystems = "sistem berkas perbaiki ubah"
+ logs = "ekspor log catatan"
+@@ -1412,3 +1414,12 @@
+ locale = "Bahasa dan zona waktu"
+ system_state = "Status sistem"
+ merge_status = "Status penggabungan OTA"
++
++[vnc]
++host = "Alamat"
++password = "Sandi"
++connect = "Hubungkan"
++disconnect = "Putuskan"
++keyboard = "Papan ketik"
++note = "Gambar digambar di komputer yang kamu isi, misalnya peramban WRP di host:5901. Ponsel ini hanya menampilkannya. Alamat tidak disimpan."
++connecting = "Menghubungkan"
+diff --git a/crates/skyward-ui/locales/it.toml b/crates/skyward-ui/locales/it.toml
+--- a/crates/skyward-ui/locales/it.toml
++++ b/crates/skyward-ui/locales/it.toml
+@@ -584,6 +584,7 @@
+ skyward_update = "Aggiornamento AuroraLynx"
+ files = "Gestione file"
+ terminal = "Terminale"
++vnc = "Immagine remota"
+ language = "Lingua"
+ time_zone = "Fuso orario"
+ license = "Licenze open source"
+@@ -897,6 +898,7 @@
+ advanced = "avanzate"
+ files = "gestione cartelle esplora"
+ terminal = "terminale comandi riga"
++vnc = "immagine remota vnc"
+ relabel = "correggi contesti etichette"
+ filesystems = "ripara riparazione formatta cambia"
+ logs = "esporta log registri kernel"
+@@ -1426,3 +1428,12 @@
+ locale = "Lingua e fuso orario"
+ system_state = "Stato del sistema"
+ merge_status = "Stato di unione OTA"
++
++[vnc]
++host = "Indirizzo"
++password = "Password"
++connect = "Connetti"
++disconnect = "Disconnetti"
++keyboard = "Tastiera"
++note = "L'immagine è disegnata sul computer indicato, per esempio un browser WRP a host:5901. Questo telefono la mostra soltanto. L'indirizzo non viene salvato."
++connecting = "Connessione"
+diff --git a/crates/skyward-ui/locales/ja.toml b/crates/skyward-ui/locales/ja.toml
+--- a/crates/skyward-ui/locales/ja.toml
++++ b/crates/skyward-ui/locales/ja.toml
+@@ -574,6 +574,7 @@
+ skyward_update = "AuroraLynx アップデート"
+ files = "ファイルマネージャー"
+ terminal = "ターミナル"
++vnc = "リモート画面"
+ language = "言語"
+ time_zone = "タイムゾーン"
+ license = "オープンソースライセンス"
+@@ -885,6 +886,7 @@
+ advanced = "shousaisettei shousai"
+ files = "fairumaneja fairu kanri"
+ terminal = "taminaru sheru"
++vnc = "rimoto gamen vnc"
+ relabel = "kontekisuto shuufuku raberu"
+ filesystems = "fairushisutemu shuufuku henkou"
+ logs = "rogu ekusupoto roguekusupoto"
+@@ -1412,3 +1414,12 @@
+ locale = "言語とタイムゾーン"
+ system_state = "システムの状態"
+ merge_status = "OTA のマージ状態"
++
++[vnc]
++host = "アドレス"
++password = "パスワード"
++connect = "接続"
++disconnect = "切断"
++keyboard = "キーボード"
++note = "画面は記入したコンピュータで描かれます。例: WRP の host:5901。この端末は表示するだけです。アドレスは保存しません。"
++connecting = "接続中"
+diff --git a/crates/skyward-ui/locales/pl.toml b/crates/skyward-ui/locales/pl.toml
+--- a/crates/skyward-ui/locales/pl.toml
++++ b/crates/skyward-ui/locales/pl.toml
+@@ -589,6 +589,7 @@
+ skyward_update = "Aktualizacja AuroraLynx"
+ files = "Menedżer plików"
+ terminal = "Terminal"
++vnc = "Obraz zdalny"
+ language = "Język"
+ time_zone = "Strefa czasowa"
+ license = "Licencje open source"
+@@ -903,6 +904,7 @@
+ advanced = "zaawansowane"
+ files = "menedzer plikow pliki"
+ terminal = "konsola powloka polecenia"
++vnc = "obraz zdalny vnc"
+ relabel = "naprawa konteksty kontekstow"
+ filesystems = "systemy plikow naprawa formatowanie"
+ logs = "eksport logi logow dzienniki"
+@@ -1433,3 +1435,12 @@
+ locale = "Język i strefa czasowa"
+ system_state = "Stan systemu"
+ merge_status = "Stan scalania OTA"
++
++[vnc]
++host = "Adres"
++password = "Hasło"
++connect = "Połącz"
++disconnect = "Rozłącz"
++keyboard = "Klawiatura"
++note = "Obraz rysuje podany komputer, na przykład przeglądarka WRP pod host:5901. Ten telefon tylko go pokazuje. Adres nie jest zapisywany."
++connecting = "Łączenie"
+diff --git a/crates/skyward-ui/locales/pt-BR.toml b/crates/skyward-ui/locales/pt-BR.toml
+--- a/crates/skyward-ui/locales/pt-BR.toml
++++ b/crates/skyward-ui/locales/pt-BR.toml
+@@ -584,6 +584,7 @@
+ skyward_update = "Atualização do AuroraLynx"
+ files = "Gerenciador de arquivos"
+ terminal = "Terminal"
++vnc = "Imagem remota"
+ language = "Idioma"
+ time_zone = "Fuso horário"
+ license = "Licenças de código aberto"
+@@ -897,6 +898,7 @@
+ advanced = "avancado avancadas"
+ files = "arquivos gerenciador pastas"
+ terminal = "comandos console"
++vnc = "imagem remota vnc"
+ relabel = "contexto corrigir rotulos"
+ filesystems = "sistema arquivos reparar formatar"
+ logs = "registros exportar"
+@@ -1426,3 +1428,12 @@
+ locale = "Idioma e fuso horário"
+ system_state = "Estado do sistema"
+ merge_status = "Estado da mesclagem OTA"
++
++[vnc]
++host = "Endereço"
++password = "Senha"
++connect = "Conectar"
++disconnect = "Desconectar"
++keyboard = "Teclado"
++note = "A imagem é desenhada no computador indicado, por exemplo um navegador WRP em host:5901. Este telefone só a mostra. O endereço não é salvo."
++connecting = "Conectando"
+diff --git a/crates/skyward-ui/locales/ru.toml b/crates/skyward-ui/locales/ru.toml
+--- a/crates/skyward-ui/locales/ru.toml
++++ b/crates/skyward-ui/locales/ru.toml
+@@ -589,6 +589,7 @@
+ skyward_update = "Обновление AuroraLynx"
+ files = "Проводник"
+ terminal = "Терминал"
++vnc = "Удалённый экран"
+ language = "Язык"
+ time_zone = "Часовой пояс"
+ license = "Лицензии открытого ПО"
+@@ -903,6 +904,7 @@
+ advanced = "dopolnitelno"
+ files = "provodnik fayly fayl"
+ terminal = "konsol obolochka komanda"
++vnc = "udalennyj ekran vnc"
+ relabel = "kontekst ispravit metki"
+ filesystems = "faylovaya sistema fs ispravlenie"
+ logs = "zhurnal zhurnaly logi eksport"
+@@ -1433,3 +1435,12 @@
+ locale = "Язык и часовой пояс"
+ system_state = "Состояние системы"
+ merge_status = "Состояние слияния OTA"
++
++[vnc]
++host = "Адрес"
++password = "Пароль"
++connect = "Подключить"
++disconnect = "Отключить"
++keyboard = "Клавиатура"
++note = "Картинку рисует указанный компьютер, например браузер WRP на host:5901. Телефон только показывает её. Адрес не сохраняется."
++connecting = "Подключение"
+diff --git a/crates/skyward-ui/locales/tr.toml b/crates/skyward-ui/locales/tr.toml
+--- a/crates/skyward-ui/locales/tr.toml
++++ b/crates/skyward-ui/locales/tr.toml
+@@ -579,6 +579,7 @@
+ skyward_update = "AuroraLynx güncellemesi"
+ files = "Dosya yöneticisi"
+ terminal = "Terminal"
++vnc = "Uzak görüntü"
+ language = "Dil"
+ time_zone = "Saat dilimi"
+ license = "Açık kaynak lisansları"
+@@ -891,6 +892,7 @@
+ advanced = "gelismis"
+ files = "dosya yoneticisi klasor"
+ terminal = "komut kabuk konsol"
++vnc = "uzak goruntu vnc"
+ relabel = "baglam duzelt onar etiket"
+ filesystems = "dosya sistemi onar degistir"
+ logs = "gunluk kayit disa aktar"
+@@ -1419,3 +1421,12 @@
+ locale = "Dil ve saat dilimi"
+ system_state = "Sistem durumu"
+ merge_status = "OTA birleştirme durumu"
++
++[vnc]
++host = "Adres"
++password = "Parola"
++connect = "Bağlan"
++disconnect = "Kes"
++keyboard = "Klavye"
++note = "Görüntüyü yazdığın bilgisayar çizer, örneğin host:5901 üzerindeki bir WRP tarayıcısı. Bu telefon yalnızca gösterir. Adres kaydedilmez."
++connecting = "Bağlanıyor"
+diff --git a/crates/skyward-ui/locales/uk.toml b/crates/skyward-ui/locales/uk.toml
+--- a/crates/skyward-ui/locales/uk.toml
++++ b/crates/skyward-ui/locales/uk.toml
+@@ -589,6 +589,7 @@
+ skyward_update = "Оновлення AuroraLynx"
+ files = "Файловий менеджер"
+ terminal = "Термінал"
++vnc = "Віддалений екран"
+ language = "Мова"
+ time_zone = "Часовий пояс"
+ license = "Ліцензії відкритого коду"
+@@ -903,6 +904,7 @@
+ advanced = "dodatkovo"
+ files = "faily fail menedzher providnyk"
+ terminal = "konsol obolonka komanda"
++vnc = "viddalenyi ekran vnc"
+ relabel = "kontekst vypravyty mitky"
+ filesystems = "failova systema vypravlennia fs"
+ logs = "zhurnal zhurnaly lohy eksport"
+@@ -1433,3 +1435,12 @@
+ locale = "Мова й часовий пояс"
+ system_state = "Стан системи"
+ merge_status = "Стан злиття OTA"
++
++[vnc]
++host = "Адреса"
++password = "Пароль"
++connect = "Підключити"
++disconnect = "Відключити"
++keyboard = "Клавіатура"
++note = "Зображення малює вказаний комп'ютер, наприклад браузер WRP на host:5901. Телефон лише показує його. Адресу не збережено."
++connecting = "Підключення"
+diff --git a/crates/skyward-ui/locales/vi.toml b/crates/skyward-ui/locales/vi.toml
+--- a/crates/skyward-ui/locales/vi.toml
++++ b/crates/skyward-ui/locales/vi.toml
+@@ -579,6 +579,7 @@
+ skyward_update = "Cập nhật AuroraLynx"
+ files = "Quản lý tệp"
+ terminal = "Terminal"
++vnc = "Hình từ xa"
+ language = "Ngôn ngữ"
+ time_zone = "Múi giờ"
+ license = "Giấy phép nguồn mở"
+@@ -891,6 +892,7 @@
+ advanced = "nangcao nang cao"
+ files = "quanlytep tep taptin quan ly"
+ terminal = "donglenh dong lenh"
++vnc = "hinh tu xa vnc"
+ relabel = "ngucanh ngu canh sua"
+ filesystems = "hethongtep he thong tep"
+ logs = "nhatky nhat ky xuat"
+@@ -1419,3 +1421,12 @@
+ locale = "Ngôn ngữ và múi giờ"
+ system_state = "Trạng thái hệ thống"
+ merge_status = "Trạng thái hợp nhất OTA"
++
++[vnc]
++host = "Địa chỉ"
++password = "Mật khẩu"
++connect = "Kết nối"
++disconnect = "Ngắt"
++keyboard = "Bàn phím"
++note = "Hình được vẽ trên máy tính bạn nhập, ví dụ trình duyệt WRP tại host:5901. Máy này chỉ hiển thị. Địa chỉ không được lưu."
++connecting = "Đang kết nối"
+diff --git a/crates/skyward-ui/locales/zh-Hans.toml b/crates/skyward-ui/locales/zh-Hans.toml
+--- a/crates/skyward-ui/locales/zh-Hans.toml
++++ b/crates/skyward-ui/locales/zh-Hans.toml
+@@ -574,6 +574,7 @@
+ skyward_update = "AuroraLynx 更新"
+ files = "文件管理"
+ terminal = "终端"
++vnc = "远程画面"
+ language = "语言"
+ time_zone = "时区"
+ license = "开源许可"
+@@ -885,6 +886,7 @@
+ advanced = "gaoji gj"
+ files = "wenjianguanli wjgl"
+ terminal = "zhongduan zd"
++vnc = "yuancheng huamian ychm vnc"
+ relabel = "xiufuselinuxshangxiawen xfsxw xiufu xf shangxiawen"
+ filesystems = "wenjianxitong wjxt genghuan gh"
+ logs = "daochurizhi dcrz rizhi rz"
+@@ -1412,3 +1414,12 @@
+ locale = "语言与时区"
+ system_state = "系统状态"
+ merge_status = "OTA 合并状态"
++
++[vnc]
++host = "地址"
++password = "密码"
++connect = "连接"
++disconnect = "断开"
++keyboard = "键盘"
++note = "画面在你填写的电脑上绘制，例如 WRP 浏览器的 host:5901。手机只显示它。地址不会保存。"
++connecting = "正在连接"
+diff --git a/crates/skyward-ui/locales/zh-Hant.toml b/crates/skyward-ui/locales/zh-Hant.toml
+--- a/crates/skyward-ui/locales/zh-Hant.toml
++++ b/crates/skyward-ui/locales/zh-Hant.toml
+@@ -574,6 +574,7 @@
+ skyward_update = "AuroraLynx 更新"
+ files = "檔案管理"
+ terminal = "終端機"
++vnc = "遠端畫面"
+ language = "語言"
+ time_zone = "時區"
+ license = "開放原始碼授權"
+@@ -885,6 +886,7 @@
+ advanced = "gaoji gj"
+ files = "wenjianguanli wjgl"
+ terminal = "zhongduan zd"
++vnc = "yuanduan huamian ychm vnc"
+ relabel = "xiufuselinuxshangxiawen xfsxw xiufu xf shangxiawen"
+ filesystems = "wenjianxitong wjxt genghuan gh"
+ logs = "daochurizhi dcrz rizhi rz"
+@@ -1412,3 +1414,12 @@
+ locale = "語言與時區"
+ system_state = "系統狀態"
+ merge_status = "OTA 合併狀態"
++
++[vnc]
++host = "位址"
++password = "密碼"
++connect = "連線"
++disconnect = "中斷"
++keyboard = "鍵盤"
++note = "畫面在你填寫的電腦上繪製，例如 WRP 瀏覽器的 host:5901。手機只顯示它。位址不會保存。"
++connecting = "正在連線"
+diff --git a/crates/skyward-ui/src/vncview.rs b/crates/skyward-ui/src/vncview.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/skyward-ui/src/vncview.rs
+@@ -0,0 +1,588 @@
++//! A VNC framebuffer inside the recovery UI.
++//!
++//! The protocol engine is [vnc-rs](https://crates.io/crates/vnc-rs). A browser
++//! that draws on another machine (WRP's `-vnc`, usually port 5901) is the
++//! picture this page shows. This phone does not run the browser.
++
++use crate::canvas::Canvas;
++use crate::theme::Theme;
++use crate::widgets;
++use std::sync::atomic::{AtomicU64, Ordering};
++use std::sync::{Arc, Mutex};
++use std::time::{Duration, Instant};
++use tokio::sync::mpsc::{self, UnboundedSender};
++use vnc::{
++    ClientKeyEvent, ClientMouseEvent, PixelFormat, Rect, VncConnector, VncEncoding, VncEvent,
++    X11Event,
++};
++
++const MAX_SIDE: u32 = 8192;
++const MAX_PIXELS: u64 = 8_294_400;
++
++/// Where the remote picture is drawn, in screen pixels.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct Slot {
++    pub x: f32,
++    pub y: f32,
++    pub w: f32,
++    pub h: f32,
++}
++
++/// The area above the disconnect bar, and above the keyboard when it is up.
++pub fn slot(t: &Theme, keyboard: bool) -> Slot {
++    let m = &t.m;
++    let kb = if keyboard {
++        widgets::keyboard_height(t)
++    } else {
++        0.0
++    };
++    let y = m.content_top;
++    let bottom = m.h as f32 - kb - m.dp(72.0);
++    Slot {
++        x: 0.0,
++        y,
++        w: m.w as f32,
++        h: (bottom - y).max(1.0),
++    }
++}
++
++/// The picture inside `slot`, letterboxed so each remote pixel stays square.
++pub fn letterbox(slot: Slot, remote_w: u32, remote_h: u32) -> Slot {
++    if remote_w == 0 || remote_h == 0 || slot.w < 1.0 || slot.h < 1.0 {
++        return Slot {
++            w: 0.0,
++            h: 0.0,
++            ..slot
++        };
++    }
++    let scale = (slot.w / remote_w as f32).min(slot.h / remote_h as f32);
++    let w = (remote_w as f32 * scale).max(1.0);
++    let h = (remote_h as f32 * scale).max(1.0);
++    Slot {
++        x: slot.x + (slot.w - w) * 0.5,
++        y: slot.y + (slot.h - h) * 0.5,
++        w,
++        h,
++    }
++}
++
++/// The remote pixel under a screen point, if it lands on the picture.
++pub fn map_point(slot: Slot, remote_w: u32, remote_h: u32, x: f32, y: f32) -> Option<(u16, u16)> {
++    let placed = letterbox(slot, remote_w, remote_h);
++    if remote_w == 0
++        || remote_h == 0
++        || x < placed.x
++        || y < placed.y
++        || x >= placed.x + placed.w
++        || y >= placed.y + placed.h
++    {
++        return None;
++    }
++    let px = ((x - placed.x) / placed.w * remote_w as f32) as u32;
++    let py = ((y - placed.y) / placed.h * remote_h as f32) as u32;
++    Some((px.min(remote_w - 1) as u16, py.min(remote_h - 1) as u16))
++}
++
++/// `host`, `host:port`, or nothing when the field is empty. A bare host uses 5900.
++pub fn endpoint(host: &str) -> Option<String> {
++    let host = host.trim();
++    if host.is_empty() {
++        return None;
++    }
++    if host.parse::<std::net::SocketAddr>().is_ok() {
++        return Some(host.to_string());
++    }
++    match host.rsplit_once(':') {
++        Some((name, port)) if !name.is_empty() && port.parse::<u16>().is_ok() => {
++            Some(host.to_string())
++        }
++        _ => Some(format!("{host}:5900")),
++    }
++}
++
++/// One remote frame, straight RGBA.
++pub struct Raster {
++    pub w: u32,
++    pub h: u32,
++    pub rgba: Vec<u8>,
++}
++
++impl Raster {
++    fn new() -> Self {
++        Self {
++            w: 0,
++            h: 0,
++            rgba: Vec::new(),
++        }
++    }
++
++    fn resize(&mut self, w: u32, h: u32) -> bool {
++        if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE || w as u64 * h as u64 > MAX_PIXELS {
++            return false;
++        }
++        if self.w != w || self.h != h {
++            self.w = w;
++            self.h = h;
++            self.rgba = vec![0; w as usize * h as usize * 4];
++        }
++        true
++    }
++
++    fn put(&mut self, rect: Rect, pixels: &[u8]) {
++        let (w, h) = (rect.width as u32, rect.height as u32);
++        if w == 0 || h == 0 || pixels.len() < w as usize * h as usize * 4 {
++            return;
++        }
++        for row in 0..h {
++            let y = rect.y as u32 + row;
++            if y >= self.h {
++                break;
++            }
++            let x0 = rect.x as u32;
++            let n = w.min(self.w.saturating_sub(x0)) as usize;
++            if n == 0 {
++                continue;
++            }
++            let src = (row as usize * w as usize) * 4;
++            let dst = (y as usize * self.w as usize + x0 as usize) * 4;
++            self.rgba[dst..dst + n * 4].copy_from_slice(&pixels[src..src + n * 4]);
++        }
++    }
++
++    fn copy_rect(&mut self, dst: Rect, src: Rect) {
++        let (w, h) = (
++            dst.width.min(src.width) as u32,
++            dst.height.min(src.height) as u32,
++        );
++        if w == 0 || h == 0 {
++            return;
++        }
++        let mut taken = vec![0u8; w as usize * h as usize * 4];
++        for row in 0..h {
++            let y = src.y as u32 + row;
++            if y >= self.h {
++                break;
++            }
++            let x0 = src.x as u32;
++            let n = w.min(self.w.saturating_sub(x0)) as usize;
++            if n == 0 {
++                continue;
++            }
++            let from = (y as usize * self.w as usize + x0 as usize) * 4;
++            let to = row as usize * w as usize * 4;
++            taken[to..to + n * 4].copy_from_slice(&self.rgba[from..from + n * 4]);
++        }
++        self.put(
++            Rect {
++                width: w as u16,
++                height: h as u16,
++                ..dst
++            },
++            &taken,
++        );
++    }
++
++    fn put_jpeg(&mut self, rect: Rect, jpeg: &[u8]) {
++        let Ok(image) = image::load_from_memory_with_format(jpeg, image::ImageFormat::Jpeg) else {
++            return;
++        };
++        let rgba = image.to_rgba8();
++        if rgba.width() != rect.width as u32 || rgba.height() != rect.height as u32 {
++            return;
++        }
++        self.put(rect, rgba.as_raw());
++    }
++}
++
++/// Nearest-neighbour copy of `raster` into `slot`.
++pub fn paint(c: &mut Canvas, area: Slot, raster: &Raster) {
++    let placed = letterbox(area, raster.w, raster.h);
++    let (w, h) = (placed.w.round() as u32, placed.h.round() as u32);
++    if w == 0
++        || h == 0
++        || raster.w == 0
++        || raster.h == 0
++        || raster.rgba.len() < raster.w as usize * raster.h as usize * 4
++    {
++        return;
++    }
++    let mut layer = Canvas::filled(
++        w,
++        h,
++        crate::color::Rgba {
++            r: 0,
++            g: 0,
++            b: 0,
++            a: 255,
++        },
++    );
++    for py in 0..h {
++        let sy = ((py as u64 * raster.h as u64) / h as u64).min(raster.h as u64 - 1) as u32;
++        for px in 0..w {
++            let sx = ((px as u64 * raster.w as u64) / w as u64).min(raster.w as u64 - 1) as u32;
++            let from = (sy as usize * raster.w as usize + sx as usize) * 4;
++            let to = (py as usize * w as usize + px as usize) * 4;
++            layer.data[to..to + 4].copy_from_slice(&raster.rgba[from..from + 4]);
++            layer.data[to + 3] = 255;
++        }
++    }
++    c.lay(
++        &layer,
++        placed.x.round() as i32,
++        placed.y.round() as i32,
++        1.0,
++    );
++}
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub enum Phase {
++    Connecting,
++    Live,
++    Failed(String),
++}
++
++struct Shared {
++    picture: Mutex<Option<Arc<Raster>>>,
++    phase: Mutex<Phase>,
++    generation: AtomicU64,
++}
++
++impl Shared {
++    fn phase(&self) -> Phase {
++        self.phase
++            .lock()
++            .map(|p| p.clone())
++            .unwrap_or(Phase::Failed("stopped".into()))
++    }
++
++    fn set_phase(&self, phase: Phase) {
++        if let Ok(mut slot) = self.phase.lock() {
++            *slot = phase;
++        }
++        self.generation.fetch_add(1, Ordering::Relaxed);
++    }
++
++    fn publish(&self, raster: &Raster) {
++        if let Ok(mut slot) = self.picture.lock() {
++            *slot = Some(Arc::new(Raster {
++                w: raster.w,
++                h: raster.h,
++                rgba: raster.rgba.clone(),
++            }));
++        }
++        self.generation.fetch_add(1, Ordering::Relaxed);
++    }
++}
++
++enum Cmd {
++    Pointer { x: u16, y: u16, buttons: u8 },
++    Key { key: u32, down: bool },
++    Stop,
++}
++
++/// One connection. Dropping it asks the worker to disconnect.
++pub struct Link {
++    shared: Arc<Shared>,
++    tx: UnboundedSender<Cmd>,
++}
++
++impl Link {
++    pub fn start(addr: String, password: String) -> Self {
++        let shared = Arc::new(Shared {
++            picture: Mutex::new(None),
++            phase: Mutex::new(Phase::Connecting),
++            generation: AtomicU64::new(1),
++        });
++        let (tx, rx) = mpsc::unbounded_channel();
++        let worker = Arc::clone(&shared);
++        let _ = std::thread::Builder::new()
++            .name("vnc".into())
++            .spawn(move || run(addr, password, worker, rx));
++        Self { shared, tx }
++    }
++
++    pub fn generation(&self) -> u64 {
++        self.shared.generation.load(Ordering::Relaxed)
++    }
++
++    pub fn phase(&self) -> Phase {
++        self.shared.phase()
++    }
++
++    pub fn picture(&self) -> Option<Arc<Raster>> {
++        self.shared
++            .picture
++            .lock()
++            .ok()
++            .and_then(|slot| slot.clone())
++    }
++
++    pub fn pointer(&self, x: u16, y: u16, buttons: u8) {
++        let _ = self.tx.send(Cmd::Pointer { x, y, buttons });
++    }
++
++    pub fn key(&self, key: u32, down: bool) {
++        let _ = self.tx.send(Cmd::Key { key, down });
++    }
++}
++
++impl Drop for Link {
++    fn drop(&mut self) {
++        let _ = self.tx.send(Cmd::Stop);
++    }
++}
++
++/// An X11 keysym for a Latin-1 character, a space, return or backspace.
++pub fn keysym(cap: crate::widgets::Cap, shifted: bool) -> Option<u32> {
++    use crate::widgets::Cap;
++    match cap {
++        Cap::Char(ch) => {
++            let ch = if shifted { ch.to_ascii_uppercase() } else { ch };
++            let u = ch as u32;
++            (u <= 0xff).then_some(u)
++        }
++        Cap::Space => Some(0x20),
++        Cap::Enter => Some(0xff0d),
++        Cap::Backspace => Some(0xff08),
++        Cap::Shift | Cap::Show(_) => None,
++    }
++}
++
++fn run(addr: String, password: String, shared: Arc<Shared>, rx: mpsc::UnboundedReceiver<Cmd>) {
++    let rt = match tokio::runtime::Builder::new_current_thread()
++        .enable_all()
++        .build()
++    {
++        Ok(rt) => rt,
++        Err(err) => {
++            shared.set_phase(Phase::Failed(err.to_string()));
++            return;
++        }
++    };
++    rt.block_on(session(addr, password, shared, rx));
++}
++
++async fn session(
++    addr: String,
++    password: String,
++    shared: Arc<Shared>,
++    mut rx: mpsc::UnboundedReceiver<Cmd>,
++) {
++    let stream = match tokio::time::timeout(
++        Duration::from_secs(8),
++        tokio::net::TcpStream::connect(&addr),
++    )
++    .await
++    {
++        Ok(Ok(stream)) => stream,
++        Ok(Err(err)) => {
++            shared.set_phase(Phase::Failed(err.to_string()));
++            return;
++        }
++        Err(_) => {
++            shared.set_phase(Phase::Failed(format!("{addr} timed out")));
++            return;
++        }
++    };
++    let client = match connect(stream, password).await {
++        Ok(client) => client,
++        Err(err) => {
++            shared.set_phase(Phase::Failed(err.to_string()));
++            return;
++        }
++    };
++    let _ = client.input(X11Event::FullRefresh).await;
++    shared.set_phase(Phase::Live);
++    let mut raster = Raster::new();
++    let mut dirty = false;
++    let mut published = Instant::now();
++    loop {
++        tokio::select! {
++            biased;
++            cmd = rx.recv() => {
++                match cmd {
++                    None | Some(Cmd::Stop) => break,
++                    Some(Cmd::Pointer { x, y, buttons }) => {
++                        let _ = client.input(X11Event::PointerEvent(ClientMouseEvent { position_x: x, position_y: y, bottons: buttons })).await;
++                    }
++                    Some(Cmd::Key { key, down }) => {
++                        let _ = client.input(X11Event::KeyEvent(ClientKeyEvent { keycode: key, down })).await;
++                    }
++                }
++            }
++            event = client.poll_event() => {
++                match event {
++                    Ok(Some(event)) => {
++                        if apply(&mut raster, event) {
++                            dirty = true;
++                        }
++                    }
++                    Ok(None) => {
++                        if dirty {
++                            shared.publish(&raster);
++                            dirty = false;
++                            published = Instant::now();
++                        }
++                        tokio::time::sleep(Duration::from_millis(16)).await;
++                    }
++                    Err(err) => {
++                        shared.set_phase(Phase::Failed(err.to_string()));
++                        break;
++                    }
++                }
++            }
++        }
++        if dirty && published.elapsed() >= Duration::from_millis(40) {
++            shared.publish(&raster);
++            dirty = false;
++            published = Instant::now();
++        }
++        if published.elapsed() >= Duration::from_millis(80) {
++            let _ = client.input(X11Event::Refresh).await;
++            published = Instant::now();
++        }
++    }
++    if dirty {
++        shared.publish(&raster);
++    }
++    let _ = client.close().await;
++}
++
++async fn connect(
++    stream: tokio::net::TcpStream,
++    password: String,
++) -> Result<vnc::VncClient, vnc::VncError> {
++    VncConnector::new(stream)
++        .set_auth_method(async move { Ok(password) })
++        .add_encoding(VncEncoding::Tight)
++        .add_encoding(VncEncoding::Zrle)
++        .add_encoding(VncEncoding::CopyRect)
++        .add_encoding(VncEncoding::Raw)
++        .allow_shared(true)
++        .set_pixel_format(PixelFormat::rgba())
++        .build()?
++        .try_start()
++        .await?
++        .finish()
++}
++
++/// Apply one decoded rectangle. `false` means the picture did not change.
++fn apply(raster: &mut Raster, event: VncEvent) -> bool {
++    match event {
++        VncEvent::SetResolution(screen) => raster.resize(screen.width as u32, screen.height as u32),
++        VncEvent::DesktopUpdate(update) => update
++            .layout
++            .is_some_and(|layout| raster.resize(layout.width as u32, layout.height as u32)),
++        VncEvent::RawImage(rect, pixels) => {
++            raster.put(rect, &pixels);
++            true
++        }
++        VncEvent::Copy(dst, src) => {
++            raster.copy_rect(dst, src);
++            true
++        }
++        VncEvent::JpegImage(rect, jpeg) => {
++            raster.put_jpeg(rect, &jpeg);
++            true
++        }
++        VncEvent::SetPixelFormat(_)
++        | VncEvent::SetCursor(_, _)
++        | VncEvent::Bell
++        | VncEvent::Text(_)
++        | VncEvent::Error(_)
++        | _ => false,
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn empty_address_does_not_connect() {
++        assert_eq!(endpoint("  "), None);
++        assert_eq!(endpoint("pc.local"), Some("pc.local:5900".into()));
++        assert_eq!(endpoint("pc.local:5901"), Some("pc.local:5901".into()));
++        assert_eq!(endpoint("127.0.0.1:5901"), Some("127.0.0.1:5901".into()));
++    }
++
++    #[test]
++    fn a_click_lands_on_the_remote_pixel() {
++        let area = Slot {
++            x: 0.0,
++            y: 100.0,
++            w: 200.0,
++            h: 100.0,
++        };
++        // The 400×100 picture fits the 200-wide slot at half scale, so it is 200×50
++        // and sits 25px below the slot's top. A point on that top edge is remote y 0.
++        assert_eq!(map_point(area, 400, 100, 50.0, 125.0), Some((100, 0)));
++        assert_eq!(map_point(area, 400, 100, 50.0, 150.0), Some((100, 50)));
++        assert_eq!(map_point(area, 400, 100, 10.0, 10.0), None);
++    }
++
++    #[test]
++    fn raw_and_jpeg_rectangles_fill_the_frame() {
++        let mut raster = Raster::new();
++        assert!(apply(
++            &mut raster,
++            VncEvent::SetResolution(vnc::Screen {
++                width: 2,
++                height: 1
++            })
++        ));
++        apply(
++            &mut raster,
++            VncEvent::RawImage(
++                Rect {
++                    x: 0,
++                    y: 0,
++                    width: 1,
++                    height: 1,
++                },
++                vec![1, 2, 3, 255],
++            ),
++        );
++        let jpeg = tiny_jpeg();
++        apply(
++            &mut raster,
++            VncEvent::JpegImage(
++                Rect {
++                    x: 1,
++                    y: 0,
++                    width: 1,
++                    height: 1,
++                },
++                jpeg,
++            ),
++        );
++        assert_eq!(&raster.rgba[0..4], &[1, 2, 3, 255]);
++        assert!(
++            raster.rgba[4] > 200 && raster.rgba[5] < 20 && raster.rgba[6] < 20,
++            "jpeg red"
++        );
++    }
++
++    #[test]
++    fn a_closed_port_fails_the_session() {
++        let link = Link::start("127.0.0.1:1".into(), String::new());
++        let start = Instant::now();
++        while start.elapsed() < Duration::from_secs(3) {
++            if matches!(link.phase(), Phase::Failed(_)) {
++                return;
++            }
++            std::thread::sleep(Duration::from_millis(20));
++        }
++        panic!("still {:?}", link.phase());
++    }
++
++    fn tiny_jpeg() -> Vec<u8> {
++        let mut bytes = Vec::new();
++        let encoder = image::codecs::jpeg::JpegEncoder::new(&mut bytes);
++        use image::ImageEncoder;
++        encoder
++            .write_image(&[255, 0, 0], 1, 1, image::ExtendedColorType::Rgb8)
++            .expect("jpeg");
++        bytes
++    }
++}

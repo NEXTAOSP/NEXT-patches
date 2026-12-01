@@ -9,8 +9,40 @@
 
 ## 索引
 
+2026-11-12 至 2026-11-14 的条目使用 uwuAOSP 基线。按本轮安排，移植完成后统一构建。旧版条目的状态对应其原基线。新版范围见 [重建设计](../AURORA-REBUILD.md)。
+
 | 文档 | 状态 | 开关 | 说明 |
 |------|------|------|------|
+| [20261129-thermal-runaway-guard.md](20261129-thermal-runaway-guard.md) | 源码已接入 / 独立补丁就绪 / 真机待验收 | `aurora_thermal_guard_enabled`（默认开） | 过热快速升温主动保护：多源温度融合、充电专项防误报、活跃操作抑制、1分钟通知→60秒不回退倒计时自动关机与自定义静默期 |
+| [20261129-cerro-qdcm-shadow.md](20261129-cerro-qdcm-shadow.md) | 源码接入 / 真机待验收 | `CERRO_QDCM_SHADOW` | Z60 Ultra PLUS 面板暗部校准 |
+| [20261129-prism-engine-integration.md](20261129-prism-engine-integration.md) | Soong 源码准备 / 待编译 | `prepare-uwu-prism-engine.py` | Prism Core、Runtime 和内置应用覆盖口径 |
+| [20261129-prism-system-font.md](20261129-prism-system-font.md) | 源码接入 / 真机未验收 | `patches/uwu/prism-font` | 导入系统字体和恢复默认 |
+| [20261127-aurora-alive-wallpaper.md](20261127-aurora-alive-wallpaper.md) | 源码接入 / 主机测试通过 / 真机未验收 | `patches/uwu/alive-wallpaper`（`aurora_alive_wallpaper_style`） | Alive 静态壁纸：17 款转场、陀螺仪/重力视差光栅闪卡液态、触摸涟漪、VSync 帧调度、桌面翻页偏移与灵敏度/息屏动效设置 |
+| [20261124-digital-health-purpose.md](20261124-digital-health-purpose.md) | 源码已接入 / 未进产品包 | `AURORA_DIGITAL_HEALTH=0` | 打开选定应用前询问用途，确认后以可拖动悬浮窗显示 |
+| [20261122-pixel-motion-suite.md](20261122-pixel-motion-suite.md) | 参考已入库；Motion 清单已定稿 | 拟议 `LAUNCHER_PIXEL_MOTION` 等 | PixelMotionSuite 原生移植总览（分阶段验收） |
+| [20261122-pixel-motion-suite-motion-checklist.md](20261122-pixel-motion-suite-motion-checklist.md) | 移植进行中 | `LAUNCHER_PIXEL_MOTION=1` | 范围 1 Motion 勾选表；helpers+回桌弹簧/15° fling 已接线，打开/workspace/page/分层/设置待接 |
+| [20261122-skyward-recovery.md](20261122-skyward-recovery.md) | Cerro 验收中 | `--skyward` | 从 Android 设备树构建 Skyward recovery |
+| [20261123-skyward-maintenance.md](20261123-skyward-maintenance.md) | 部分接入 | `--skyward` | Root 模块、Recovery 凭据、分区提取、备份与刷入 |
+| [20261123-auroralynx-md3e.md](20261123-auroralynx-md3e.md) | 源码接入 / 主机测试 395 项通过 / 真机未验收 | `--skyward` | MD3E 与 Miuix：状态层按压、开关/滑块、Android 17 预测式返回、壁纸取色与预览 |
+| [20261124-auroralynx-sukisu-theme.md](20261124-auroralynx-sukisu-theme.md) | 方案，实现已移出构建 | `--skyward` | SukiSU 主题包、外观组件和主题商店接口移植 |
+| [20261124-auroralynx-vnc.md](20261124-auroralynx-vnc.md) | 源码接入 / 主机测试通过 / 真机未验收 | `--skyward` | Recovery 内嵌 vnc-rs 客户端，显示另一台电脑上的画面 |
+| [20261124-auroralynx-mobile.md](20261124-auroralynx-mobile.md) | 源码接入 / 主机测试通过 / 真机未验收 | `--skyward` | Recovery 移动网络：从 AOSP `modules.load` 和已安装调制解调器助手生成，无需按机型手写 toml |
+| [20261124-auroralynx-openai-agent.md](20261124-auroralynx-openai-agent.md) | 源码接入 / 主机测试通过 / 真机未验收 | `--skyward` | 用户自填 OpenAI 兼容接口，助手可查状态、列目录并执行命令 |
+| [20261124-auroralynx-zerotier.md](20261124-auroralynx-zerotier.md) | 源码接入 / 主机 UI 测试通过 / 真机未验收 | `--skyward` | Recovery 加入 Aurora 互联同一张 ZeroTier 网 |
+| [20261124-zerotier-share.md](20261124-zerotier-share.md) | 源码接入 / Recovery 主机测试通过 / 互联 APK 未重编 / 真机未验收 | 互联覆盖层；`--skyward` | ZeroTier 分享串与二维码，重置和 recovery 复用已授权节点 |
+| [20261122-neoteric-hide-developer-status.md](20261122-neoteric-hide-developer-status.md) | 源码接入 / 待统一构建 | `patches/uwu/neoteric-hide-developer-status` | 按 Neoteric 按应用隐藏开发者/ADB 状态；保留 uwu Keybox/PIF |
+| [20261122-uwu-neoteric-aospa-hide-compare.md](20261122-uwu-neoteric-aospa-hide-compare.md) | 对照已记录 | — | uwu 17.0.182 vs Neoteric bka vs aospa-shadedark；Keybox/PIF 利弊 |
+| [20261115-per-app-rom-hide-plan.md](20261115-per-app-rom-hide-plan.md) | **已退役 (superseded)** | `patches/uwu/custom-rom-hide`（禁止 apply） | 由 HideDeveloper 路线取代；勿再接入 |
+| [20261113-rotation-suggestions.md](20261113-rotation-suggestions.md) | 源码接入 / 待统一构建 | `show_rotation_suggestions` | 复用上游旋转建议，提供设置开关 |
+| [20261113-app-downgrade.md](20261113-app-downgrade.md) | 源码接入 / 待统一构建 | `pm_downgrade_allowed` | 管理员控制应用版本降级，保留签名和系统版本限制 |
+| [20261113-clock-seconds.md](20261113-clock-seconds.md) | 源码接入 / 待统一构建 | `clock_seconds` | 复用 SystemUI 时钟显秒消费者 |
+| [20261113-network-activity.md](20261113-network-activity.md) | 源码接入 / 待统一构建 | `aurora_hide_network_activity` | 统一隐藏 WLAN/移动数据箭头及其容器 |
+| [20261113-nfc-sounds.md](20261113-nfc-sounds.md) | 源码接入 / 待统一构建 | `aurora_nfc_sounds_enabled` | NFC 服务成功/失败提示音，按当前用户生效 |
+| [20261112-qs-liquid-glass.md](20261112-qs-liquid-glass.md) | 首个区域接线 / 待统一构建 | `aurora_qs_glass` | 类原生 QS 实时后景折射和色散 |
+| [20261114-screenshot-frame.md](20261114-screenshot-frame.md) | 源码接入 / 待统一构建 | Prism 截图操作 | 通用带壳预览和 PNG 导出 |
+| [20261114-app-clones.md](20261114-app-clones.md) | 源码接入 / 待统一构建 | 系统分身资料 | 创建和删除应用分身 |
+| [20261114-volume-key-mapping.md](20261114-volume-key-mapping.md) | 音量键接线 / 待统一构建 | 音量键音乐控制 | 熄屏长按媒体动作、振动和提示音 |
+| [20261114-penguin-dex.md](20261114-penguin-dex.md) | 外屏接线 / 待统一构建 | uwu 外接桌面 | 手机触控板、桌面控制面板和外屏 Dock |
 | [20261008-dialer-expressive.md](20261008-dialer-expressive.md) | 已实现/构建验证中 | `AURORA_DIALER_EXPRESSIVE` | 电话 M3E 悬浮毛玻璃底栏（树内 Compose material3 1.5.0-alpha16 + 快照模糊 + 四滑杆） |
 | [20261007-aurora-basicsuite.md](20261007-aurora-basicsuite.md) | music/calculator 打样验证通过 | `AURORA_BASICSUITE`（未接线） | 10 个系统基础应用套件：aurora-apps/ 基座选型 + AuroraKit（M3+毛玻璃+悬浮底栏）+ 统一图标 |
 | [20261006-aurora-display-branding.md](20261006-aurora-display-branding.md) | 已接入 | （展示名） | 用户可见与可读 ROM 名 → AuroraAOSP；内部仍 `vendor/plasmaos` / `PLASMA_*` |
@@ -45,6 +77,10 @@
 | [20260929-launcher-edge-swipe-app-index.md](20260929-launcher-edge-swipe-app-index.md) | 已接入 | `LAUNCHER_AVIUM_INDEX` | 桌面左右边缘下滑打开应用索引（Avium/Artist EdgeSwipe） |
 | [20261009-avium-large-folders.md](20261009-avium-large-folders.md) | 已接入 | `LAUNCHER_AVIUM_LARGE_FOLDERS` | Avium 大文件夹网格/菜单（2×2+ span） |
 | [20261010-axion-folder-resize.md](20261010-axion-folder-resize.md) | 已接入 | （同上脚本链） | Axion 弹性文件夹拖拽缩放（L 柄，非 widget 框） |
+| [20261018-coloros-folder-spring.md](20261018-coloros-folder-spring.md) | 已接入 | `LAUNCHER_COLOROS_FOLDER_SPRING`（挂 large-folders apply） | ColorOS 17 文件夹开合弹簧刚度/阻尼 → `FolderSpringAnimatorSet` |
+| [20261018-coloros-app-transition-spring.md](20261018-coloros-app-transition-spring.md) | 已接入 v2 | `LAUNCHER_COLOROS_APP_TRANSITION_SPRING` | ColorOS 开合/打断 ji.p / 预见式 ji.q / 开 580ms |
+| [20261018-coloros-content-expand.md](20261018-coloros-content-expand.md) | 已接入 | SystemUI spring 补丁 | 内容原位放大 400/1.12 |
+| [20261018-coloros-predictive-back-all-apps.md](20261018-coloros-predictive-back-all-apps.md) | 已接入 | `predictive_back_always_enforce=1` | 全应用预见式返回 |
 | [20261010-axion-pc-mode.md](20261010-axion-pc-mode.md) | 可用 | `PLASMA_AXPCMODE` | AxionOS PC Mode（QS/设置/本机桌面/Recents/HDMI 挂钩） |
 | [20260930-axion-rising-launcher.md](20260930-axion-rising-launcher.md) | 树已备 / 编译阻塞 | `AURORA_AXION_LAUNCHER=0` | Rising 功能桌面真相源已拉取；与 Voltage 框架 ABI 不齐，默认关，改 cherry-pick |
 | [20261001-kernelsu-system-grant.md](20261001-kernelsu-system-grant.md) | 已接入 | `AURORA_KSU_GRANT` | 系统替代越狱「提权+放宽」后跑 ksud late-load；user 上由 init 写 selinuxfs；成功看 module_live |

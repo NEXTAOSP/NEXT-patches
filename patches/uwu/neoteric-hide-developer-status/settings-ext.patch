@@ -1,0 +1,222 @@
+diff --git a/src/org/uwuaosp/settingsext/attestation/HideDeveloperStatusSecureSettings.java b/src/org/uwuaosp/settingsext/attestation/HideDeveloperStatusSecureSettings.java
+new file mode 100644
+--- /dev/null
++++ b/src/org/uwuaosp/settingsext/attestation/HideDeveloperStatusSecureSettings.java
+@@ -0,0 +1,55 @@
++/*
++ * Copyright (C) 2026 The AuroraAOSP Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package org.uwuaosp.settingsext.attestation;
++
++import android.content.Context;
++import android.provider.Settings;
++
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.List;
++import java.util.stream.Collectors;
++
++/** Secure settings helpers for Neoteric/AOSPA-style HideDeveloperStatus. */
++public final class HideDeveloperStatusSecureSettings {
++    private HideDeveloperStatusSecureSettings() {
++    }
++
++    public static List<String> getPackages(Context context) {
++        String value = Settings.Secure.getString(
++                context.getContentResolver(), Settings.Secure.HIDE_DEVELOPER_STATUS);
++        if (value == null || value.isBlank() || value.equals(",")) {
++            return Collections.emptyList();
++        }
++        return Arrays.stream(value.split(","))
++                .filter(packageName -> !packageName.isBlank())
++                .distinct()
++                .collect(Collectors.toList());
++    }
++
++    public static void setPackages(Context context, List<String> packages) {
++        String value = packages.stream()
++                .filter(packageName -> packageName != null && !packageName.isBlank())
++                .distinct()
++                .sorted()
++                .collect(Collectors.joining(","));
++        Settings.Secure.putString(
++                context.getContentResolver(),
++                Settings.Secure.HIDE_DEVELOPER_STATUS,
++                value.isEmpty() ? null : value);
++    }
++}
+diff --git a/src/org/uwuaosp/settingsext/apppicker/AppSelectionActivity.kt b/src/org/uwuaosp/settingsext/apppicker/AppSelectionActivity.kt
+--- a/src/org/uwuaosp/settingsext/apppicker/AppSelectionActivity.kt
++++ b/src/org/uwuaosp/settingsext/apppicker/AppSelectionActivity.kt
+@@ -47,6 +47,8 @@
+ import org.uwuaosp.compose.widget.preference.SettingsSectionHeader
+ import org.uwuaosp.settingsext.R
+ import org.uwuaosp.settingsext.SettingsExtTheme
++import android.app.ActivityManager
++import org.uwuaosp.settingsext.attestation.HideDeveloperStatusSecureSettings
+ import org.uwuaosp.settingsext.attestation.KeyAttestationSecureSettings
+ import org.uwuaosp.settingsext.smartsuggestions.SmartSuggestionsSecureSettings
+ 
+@@ -57,6 +59,7 @@
+         const val EXTRA_RESULT_PACKAGE = "result_package"
+         const val EXTRA_RESULT_LABEL = "result_label"
+         const val SELECTION_MODE_KEYBOX_EXCLUSION = "keybox_exclusion"
++        const val SELECTION_MODE_HIDE_DEVELOPER_STATUS = "hide_developer_status"
+         const val SELECTION_MODE_MUSIC_SUGGESTION = "music_suggestion"
+         const val SELECTION_MODE_SINGLE_APP = "single_app"
+     }
+@@ -108,13 +111,17 @@
+     onSingleAppSelected: (AppPickerEntry) -> Unit,
+ ) {
+     val context = LocalContext.current
+-    val multiple = mode == AppSelectionActivity.SELECTION_MODE_KEYBOX_EXCLUSION
++    val multiple =
++        mode == AppSelectionActivity.SELECTION_MODE_KEYBOX_EXCLUSION ||
++            mode == AppSelectionActivity.SELECTION_MODE_HIDE_DEVELOPER_STATUS
+     var apps by remember { mutableStateOf<List<AppPickerEntry>>(emptyList()) }
+     var selectedPackages by remember {
+         mutableStateOf(
+             when (mode) {
+                 AppSelectionActivity.SELECTION_MODE_KEYBOX_EXCLUSION ->
+                     KeyAttestationSecureSettings.getExcludedPackages(context).toSet()
++                AppSelectionActivity.SELECTION_MODE_HIDE_DEVELOPER_STATUS ->
++                    HideDeveloperStatusSecureSettings.getPackages(context).toSet()
+                 AppSelectionActivity.SELECTION_MODE_MUSIC_SUGGESTION ->
+                     setOf(
+                         SmartSuggestionsSecureSettings.getMusicPackage(
+@@ -136,7 +143,8 @@
+         loadFailed = false
+         runCatching {
+                 withContext(Dispatchers.IO) {
+-                    if (mode == AppSelectionActivity.SELECTION_MODE_KEYBOX_EXCLUSION) {
++                    if (mode == AppSelectionActivity.SELECTION_MODE_KEYBOX_EXCLUSION ||
++                        mode == AppSelectionActivity.SELECTION_MODE_HIDE_DEVELOPER_STATUS) {
+                         loadInstalledApps(context)
+                     } else {
+                         loadLaunchableApps(context)
+@@ -177,6 +185,8 @@
+         when (mode) {
+             AppSelectionActivity.SELECTION_MODE_KEYBOX_EXCLUSION ->
+                 stringResource(R.string.key_attestation_excluded_apps_title)
++            AppSelectionActivity.SELECTION_MODE_HIDE_DEVELOPER_STATUS ->
++                stringResource(R.string.hide_developer_status_title)
+             AppSelectionActivity.SELECTION_MODE_MUSIC_SUGGESTION ->
+                 stringResource(R.string.switch_music_suggestion_title)
+             else -> stringResource(R.string.app_picker_title)
+@@ -244,6 +254,20 @@
+     when (mode) {
+         AppSelectionActivity.SELECTION_MODE_KEYBOX_EXCLUSION ->
+             KeyAttestationSecureSettings.setExcludedPackages(context, packages.toList())
++        AppSelectionActivity.SELECTION_MODE_HIDE_DEVELOPER_STATUS -> {
++            val previous =
++                HideDeveloperStatusSecureSettings.getPackages(context).toSet()
++            HideDeveloperStatusSecureSettings.setPackages(context, packages.toList())
++            val changed = (previous - packages) + (packages - previous)
++            val activityManager = context.getSystemService(ActivityManager::class.java) ?: return
++            for (packageName in changed) {
++                runCatching {
++                    activityManager.javaClass
++                        .getMethod("forceStopPackage", String::class.java)
++                        .invoke(activityManager, packageName)
++                }
++            }
++        }
+     }
+ }
+ 
+diff --git a/src/org/uwuaosp/settingsext/attestation/KeyAttestationSettingsActivity.kt b/src/org/uwuaosp/settingsext/attestation/KeyAttestationSettingsActivity.kt
+--- a/src/org/uwuaosp/settingsext/attestation/KeyAttestationSettingsActivity.kt
++++ b/src/org/uwuaosp/settingsext/attestation/KeyAttestationSettingsActivity.kt
+@@ -167,6 +167,41 @@
+         }
+ 
+         Spacer(modifier = Modifier.height(8.dp))
++        val hideDeveloperCount =
++            remember(refreshToken) {
++                HideDeveloperStatusSecureSettings.getPackages(context).size
++            }
++        SettingsSection(title = stringResource(R.string.hide_developer_status_category)) {
++            item {
++                PreferenceRow(
++                    title = stringResource(R.string.hide_developer_status_title),
++                    summary =
++                        if (hideDeveloperCount == 0) {
++                            stringResource(R.string.hide_developer_status_empty)
++                        } else {
++                            pluralStringResource(
++                                R.plurals.hide_developer_status_count,
++                                hideDeveloperCount,
++                                hideDeveloperCount,
++                            )
++                        },
++                    onClick = {
++                        context.startActivity(
++                            Intent(context, AppSelectionActivity::class.java)
++                                .putExtra(
++                                    AppSelectionActivity.EXTRA_SELECTION_MODE,
++                                    AppSelectionActivity.SELECTION_MODE_HIDE_DEVELOPER_STATUS,
++                                )
++                        )
++                    },
++                )
++            }
++            item {
++                SettingsFooterLegacy(stringResource(R.string.hide_developer_status_footer))
++            }
++        }
++
++        Spacer(modifier = Modifier.height(8.dp))
+         SettingsSection(title = stringResource(R.string.key_attestation_pif_category)) {
+             item {
+                 PreferenceRow(
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -322,6 +322,15 @@
+         <item quantity="other">%d excluded apps</item>
+     </plurals>
+ 
++    <string name="hide_developer_status_category">Hide developer status</string>
++    <string name="hide_developer_status_title">Apps that hide developer status</string>
++    <string name="hide_developer_status_empty">No apps selected</string>
++    <string name="hide_developer_status_footer">Selected apps see USB debugging and developer options as disabled. This does not change Keybox or PIF. Restart the app after changing the list.</string>
++    <plurals name="hide_developer_status_count">
++        <item quantity="one">%d app selected</item>
++        <item quantity="other">%d apps selected</item>
++    </plurals>
++
+     <string name="moment_aspect_ratio_title">Window aspect ratio</string>
+     <string name="moment_aspect_ratio_device">Device ratio</string>
+     <string name="moment_aspect_ratio_fixed">16:9</string>
+diff --git a/res/values-zh-rCN/strings.xml b/res/values-zh-rCN/strings.xml
+--- a/res/values-zh-rCN/strings.xml
++++ b/res/values-zh-rCN/strings.xml
+@@ -315,6 +315,15 @@
+         <item quantity="other">已排除 %d 个应用</item>
+     </plurals>
+ 
++    <string name="hide_developer_status_category">隐藏开发者状态</string>
++    <string name="hide_developer_status_title">隐藏开发者状态的应用</string>
++    <string name="hide_developer_status_empty">未选择应用</string>
++    <string name="hide_developer_status_footer">所选应用会将 USB 调试和开发者选项视为关闭。不改动 Keybox 或 PIF。更改名单后请重新启动相关应用。</string>
++    <plurals name="hide_developer_status_count">
++        <item quantity="other">已选择 %d 个应用</item>
++    </plurals>
++
++
+     <string name="moment_aspect_ratio_title">小窗比例</string>
+     <string name="moment_aspect_ratio_device">设备比例</string>
+     <string name="moment_aspect_ratio_fixed">16:9</string>

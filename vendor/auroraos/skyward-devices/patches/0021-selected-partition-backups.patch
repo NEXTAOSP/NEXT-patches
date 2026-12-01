@@ -1,0 +1,190 @@
+--- a/crates/skyward/src/backup.rs
++++ b/crates/skyward/src/backup.rs
+@@ -121,6 +121,8 @@
+ }
+ 
+ pub struct BackupTask {
++    /// Individual partitions selected by the maintenance command. Empty uses the group selection.
++    pub partitions: Vec<String>,
+     /// Which of [`Part::ALL`] to take.
+     pub parts: [bool; 5],
+     /// The folder of backups at the place chosen; this one goes into a
+@@ -364,23 +366,46 @@
+     Ok(())
+ }
+ 
++pub fn backup_selected(output: PathBuf, partitions: Vec<String>, compress: bool) -> Result<PathBuf> {
++    ensure!(output.is_dir(), "choose an existing output directory");
++    ensure!(!partitions.is_empty(), "choose at least one partition");
++    let cfg = skyward_config::DeviceConfig::load("/skyward/device.toml")?;
++    let made = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs().try_into()?;
++    let ownership = crate::ui::ownership(&output)?;
++    let task = BackupTask {
++        partitions,
++        parts: [true, true, false, false, true],
++        into: output,
++        stamp: format!("partitions-{made}-{}", std::process::id()),
++        ownership,
++        compress,
++        verify: true,
++        remount: None,
++        made,
++        device: cfg.device.codename,
++        system: skyward_sys::prop("ro.build.display.id"),
++        android: skyward_sys::prop("ro.build.version.release"),
++        efs: cfg.backup.efs,
++        skipped: cfg.backup.data_skipped,
++    };
++    backup(task, &|_| {}, &AtomicBool::new(false))
++}
++
+ fn backup(t: BackupTask, tell: &dyn Fn(Event), cancel: &AtomicBool) -> Result<PathBuf> {
+     let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
+     let [boot, system, data, media, efs] = t.parts;
+-    if system {
+-        no_update()?;
+-    }
++    let selected = |name: &str| t.partitions.is_empty() || t.partitions.iter().any(|p| p == name);
+     let skipped = data_skipped(&t.skipped, FORMAT);
+     let storage_skipped = storage_skipped();
+     let mut plan: Vec<(Part, String, Source, u64)> = Vec::new();
+     // What the parts' files take uncompressed: the bytes each holds, and
+     // the data partition's archive headers.
+     let mut needed = 0;
+-    if boot {
++    if boot && BOOT.iter().any(|name| selected(name)) {
+         // The boot partitions are backed up as the installed system's,
+         // whose boot set goes back into them first.
+         skyward_systems::install::ensure_installed()?;
+-        for name in BOOT {
++        for name in BOOT.into_iter().filter(|name| selected(name)) {
+             let device = partition(&format!("{name}{}", slot.suffix()));
+             if device.exists() {
+                 let size = skyward_block::size_bytes(&device)?;
+@@ -390,7 +415,7 @@
+     }
+     if system {
+         // A partition of the slot that holds nothing has nothing to keep.
+-        for (base, size) in skyward_vab::slot_sizes(slot)?.into_iter().filter(|(_, size)| *size > 0) {
++        for (base, size) in skyward_vab::slot_sizes(slot)?.into_iter().filter(|(base, size)| *size > 0 && selected(base)) {
+             plan.push((Part::System, base.clone(), Source::Logical(base), size));
+         }
+     }
+@@ -405,12 +430,18 @@
+         needed += entries * ENTRY_BYTES;
+     }
+     if efs {
+-        for name in &t.efs {
++        for name in t.efs.iter().filter(|name| selected(name)) {
+             let device = partition(name);
+             ensure!(device.exists(), "the phone has no partition {name}");
+             let size = skyward_block::size_bytes(&device)?;
+             plan.push((Part::Efs, name.clone(), Source::Block(device), size));
+         }
++    }
++    for name in &t.partitions {
++        ensure!(plan.iter().any(|(_, planned, _, _)| planned == name), "partition {name} is unavailable for backup");
++    }
++    if plan.iter().any(|(part, _, _, _)| *part == Part::System) {
++        no_update()?;
+     }
+     // Compressed, what the files take is not known until they are written.
+     needed += plan.iter().map(|p| p.3).sum::<u64>();
+@@ -423,8 +454,11 @@
+         mount::remount_writable(at, true)?;
+     }
+     let folder = t.into.join(&t.stamp);
++    let mut created = false;
+     let made = (|| -> Result<()> {
+-        skyward_files::make_folders(&folder, t.ownership)?;
++        skyward_files::make_folders(&t.into, t.ownership)?;
++        skyward_files::make_folder(&folder, t.ownership)?;
++        created = true;
+         let mut items = Vec::new();
+         for (k, (part, name, source, size)) in plan.iter().enumerate() {
+             let file = match (part, t.compress) {
+@@ -482,7 +516,7 @@
+     })();
+     // A backup that did not finish is not left half made.
+     let made = match made {
+-        Err(e) if folder.exists() => match fs::remove_dir_all(&folder) {
++        Err(e) if created => match fs::remove_dir_all(&folder) {
+             Ok(()) => Err(e),
+             Err(r) => Err(e.context(format!("taking away {} afterwards failed too: {r}", folder.display()))),
+         },
+--- a/crates/skyward/src/ui.rs
++++ b/crates/skyward/src/ui.rs
+@@ -635,7 +635,7 @@
+ /// On the data partition each takes the owner, group and label the folder
+ /// gives its own, as the system makes them there; in shared storage, the
+ /// folder's permissions as well. Elsewhere each keeps what it had.
+-fn ownership(into: &Path) -> Result<Ownership> {
++pub(crate) fn ownership(into: &Path) -> Result<Ownership> {
+     use skyward_crypto::data;
+     let at = Path::new(data::MOUNT);
+     if !skyward_block::mount::is_mount_point(at)? {
+@@ -2987,6 +2987,7 @@
+         };
+         let made = unix_now()?;
+         let task = backup::BackupTask {
++            partitions: Vec::new(),
+             parts,
+             stamp: skyward_ui::fmt::stamp(made, self.app.state.zone()),
+             into,
+--- a/crates/skyward/src/main.rs
++++ b/crates/skyward/src/main.rs
+@@ -66,6 +66,16 @@
+     ExtractPartitions {
+         #[arg(long)]
+         output: PathBuf,
++        #[arg(required = true, num_args = 1..)]
++        partitions: Vec<String>,
++    },
++    /// Create a verified Skyward backup containing only the selected partitions.
++    #[cfg(target_os = "android")]
++    BackupPartitions {
++        #[arg(long)]
++        output: PathBuf,
++        #[arg(long)]
++        compress: bool,
+         #[arg(required = true, num_args = 1..)]
+         partitions: Vec<String>,
+     },
+@@ -257,6 +267,11 @@
+     match Cli::parse().cmd {
+         #[cfg(target_os = "android")]
+         Cmd::ExtractPartitions { output, partitions } => maintenance::extract(&output, &partitions),
++        #[cfg(target_os = "android")]
++        Cmd::BackupPartitions { output, compress, partitions } => {
++            println!("{}", backup::backup_selected(output, partitions, compress)?.display());
++            Ok(())
++        }
+         #[cfg(target_os = "android")]
+         Cmd::RootModules { action } => maintenance::modules(action),
+         Cmd::Info { config } => info(&config),
+--- a/crates/skyward-files/src/lib.rs
++++ b/crates/skyward-files/src/lib.rs
+@@ -369,9 +369,22 @@
+     }
+     let into = path.parent().filter(|p| !p.as_os_str().is_empty()).with_context(|| format!("{} is in no folder", path.display()))?;
+     make_folders(into, ownership)?;
++    make_folder(path, ownership)
++}
++
++/// Create one directory, declining to reuse any existing entry.
++pub fn make_folder(path: &Path, ownership: Ownership) -> Result<()> {
++    let into = path.parent().filter(|p| !p.as_os_str().is_empty())
++        .with_context(|| format!("{} is in no folder", path.display()))?;
+     let give = give(into, ownership)?;
+     fs::create_dir(path).with_context(|| format!("make {}", path.display()))?;
+-    given(path, &give, true)
++    if let Err(error) = given(path, &give, true) {
++        return match fs::remove_dir(path) {
++            Ok(()) => Err(error),
++            Err(cleanup) => Err(error.context(format!("remove {}: {cleanup}", path.display()))),
++        };
++    }
++    Ok(())
+ }
+ 
+ /// Make the file `path`, which is not there yet, given what `ownership`

@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.auroraaosp.interconnect;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -21,7 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONException;
 
-public final class ProxyActivity extends Activity {
+public final class ProxyActivity extends InterconnectActivity {
   private static final int IMPORT_YAML = 1;
   private static final int IMPORT_SUBSCRIPTION = 2;
   private static final int IMPORT_V2RAY = 3;
@@ -33,27 +31,26 @@ public final class ProxyActivity extends Activity {
   protected void onCreate(Bundle state) {
     super.onCreate(state);
     setTitle(R.string.proxy_title);
-    final LinearLayout content = new LinearLayout(this);
-    content.setOrientation(LinearLayout.VERTICAL);
-    final int pad = (int) (20 * getResources().getDisplayMetrics().density);
-    content.setPadding(pad, pad, pad, pad);
+    final LinearLayout content = column();
     status = new TextView(this);
+    statusText(status);
     content.addView(status);
-    button(content, R.string.proxy_import_yaml, () -> pick(IMPORT_YAML, "application/*"));
-    button(content, R.string.proxy_import_subscription, () -> pick(IMPORT_SUBSCRIPTION, "text/*"));
-    button(content, R.string.proxy_import_v2ray, () -> pick(IMPORT_V2RAY, "application/json"));
-    button(content, R.string.proxy_switch, this::chooseActive);
-    button(content, R.string.proxy_mode, this::chooseMode);
-    button(content, R.string.proxy_apps, this::editApps);
-    button(content, R.string.proxy_plan_ready, this::preparePlan);
-    final ScrollView scroll = new ScrollView(this);
-    scroll.addView(content);
-    setContentView(scroll);
+    final LinearLayout imports = section(content, R.string.ui_import);
+    button(imports, R.string.proxy_import_yaml, () -> pick(IMPORT_YAML, "application/*"));
+    button(imports, R.string.proxy_import_subscription, () -> pick(IMPORT_SUBSCRIPTION, "text/*"));
+    button(imports, R.string.proxy_import_v2ray, () -> pick(IMPORT_V2RAY, "application/json"));
+    final LinearLayout settings = section(content, R.string.ui_policy);
+    button(settings, R.string.proxy_switch, this::chooseActive);
+    button(settings, R.string.proxy_mode, this::chooseMode);
+    button(settings, R.string.proxy_apps, this::editApps);
+    button(settings, R.string.proxy_plan_ready, this::preparePlan);
+    showPage(content);
     refresh();
   }
 
   private void button(LinearLayout parent, int label, Runnable action) {
     final Button button = new Button(this);
+    styleButton(button);
     button.setText(label);
     button.setOnClickListener(view -> action.run());
     parent.addView(button);

@@ -1,0 +1,61 @@
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -2603,12 +2603,13 @@
+ 
+ pub fn advanced(cx: &Ctx) -> Frame {
+     let (t, f, l) = (cx.t, cx.f, cx.state.lang);
+-    let mut c = page(cx);
++    let mut c = long_page(cx);
+     let top = t.m.content_top;
+     let tools = widgets::list(&mut c, t, f, top, &[
+         Row::new(l.pick(texts::page::FILES)).icon(BLUE, Icon::Folder),
+         Row::new(l.pick(texts::page::TERMINAL)).icon(SLATE, Icon::Terminal),
+         Row::new(if l == Lang::Hans { "Recovery 密码" } else { "Recovery credential" }).icon(PURPLE, Icon::Lock),
++        Row::new(l.pick(texts::material_ui::FLASH_PARTITIONS)).icon(RED, Icon::Install),
+         Row::new(if l == Lang::Hans { "提取分区" } else { "Extract partitions" }).icon(BLUE, Icon::Folder),
+         Row::new(if l == Lang::Hans { "Root 模块" } else { "Root modules" }).icon(PURPLE, Icon::Layers),
+         Row::new(l.pick(texts::page::RELABEL)).icon(PURPLE, Icon::Shield),
+@@ -2620,6 +2621,7 @@
+         Action::Open(Screen::Files),
+         Action::Open(Screen::Terminal),
+         Action::Open(Screen::RecoveryLock),
++        Action::Open(Screen::PartitionFlash),
+         Action::Open(Screen::ExtractPartitions),
+         Action::Open(Screen::RootModules),
+         Action::Open(Screen::Relabel),
+@@ -2627,7 +2629,7 @@
+         Action::Open(Screen::Logs),
+         Action::Open(Screen::Update),
+     ]);
+-    Frame::new(t, c, out, l.pick(texts::page::ADVANCED), top)
++    Frame::new(t, fit(c, t, tools.bottom), out, l.pick(texts::page::ADVANCED), top)
+ }
+ 
+ /// Giving the data partition's files the SELinux labels the installed
+diff --git a/crates/skyward-ui/src/app/manager.rs b/crates/skyward-ui/src/app/manager.rs
+--- a/crates/skyward-ui/src/app/manager.rs
++++ b/crates/skyward-ui/src/app/manager.rs
+@@ -423,6 +423,22 @@
+         assert_eq!(app.state.file, None);
+         assert!(app.key(Key::Back, 0).is_empty(), "at the root, back leaves");
+         assert_eq!(app.screen(), Screen::Advanced);
++    }
++
++    #[test]
++    fn advanced_partition_flashing_offers_images_without_ota_packages() {
++        let (f, i) = (fonts(), info());
++        let mut app = App::new(Screen::Advanced, W, H, PPD);
++        app.data_waiting(None);
++        tap(&mut app, &f, &i, Action::Open(Screen::PartitionFlash));
++        assert_eq!(tap(&mut app, &f, &i, Action::Open(Screen::Choose(Place::Storage))),
++            vec![Effect::ReadPlace(Place::Storage, String::new())]);
++        app.set_place(Place::Storage, String::new(),
++            Ok(vec![entry("odm.img", FileKind::File), entry("rom.zip", FileKind::File)]), LISTED);
++        assert_eq!(app.state.storage.entries.as_ref().unwrap().len(), 1);
++        assert_eq!(tap(&mut app, &f, &i, Action::ChooseEntry(0)),
++            vec![Effect::InstallFile(Place::Storage, "odm.img".into())]);
++        assert_eq!(app.screen(), Screen::Installing);
+     }
+ 
+     #[test]

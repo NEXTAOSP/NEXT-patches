@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.APP_DATA_RESTORE" />
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <uses-permission android:name="android.permission.READ_WALLPAPER_INTERNAL" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <queries>
         <intent>
             <action android:name="android.service.wallpaper.WallpaperService" />
@@ -19,7 +22,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-    <application android:allowBackup="false" android:label="@string/app_name"
+    <application android:name=".InterconnectApplication" android:allowBackup="false" android:label="@string/app_name"
         android:theme="@android:style/Theme.DeviceDefault">
         <service android:name=".NetworkService" android:exported="false"
             android:foregroundServiceType="specialUse">
@@ -43,6 +46,7 @@
             </intent-filter>
         </receiver>
         <activity android:name=".TransfersActivity" android:exported="false" />
+        <activity android:name=".PairingScannerActivity" android:exported="false" />
         <activity android:name=".CloudActivity" android:exported="false" />
         <activity android:name=".ApplicationArchivesActivity" android:exported="false" />
         <activity android:name=".ProxyActivity" android:exported="false" />

@@ -1,0 +1,2 @@
+/vendor/bin/aurora_zt_retention                     u:object_r:aurora_zt_retention_exec:s0
+/mnt/vendor/persist/aurora(/.*)?                     u:object_r:aurora_zt_retention_data_file:s0

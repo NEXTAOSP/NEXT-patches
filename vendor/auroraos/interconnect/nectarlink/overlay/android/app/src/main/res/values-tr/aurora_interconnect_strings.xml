@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aurora_zt_title">Aurora ZeroTier</string>
+    <string name="aurora_zt_summary">Bu telefon ve eşlenmiş bilgisayarlar için özel ağ</string>
+    <string name="aurora_zt_network_id">Ağ kimliği</string>
+    <string name="aurora_zt_auto_connect">Başlangıçta bağlan</string>
+    <string name="aurora_zt_join">Ağa katıl</string>
+    <string name="aurora_zt_disconnect">Bağlantıyı kes</string>
+    <string name="aurora_zt_save">Kimliği ve yapılandırmayı kaydet</string>
+    <string name="aurora_zt_restore">Kimliği geri yükle</string>
+    <string name="aurora_zt_save_title">Kimliği kaydet</string>
+    <string name="aurora_zt_restore_title">Kimliği geri yükle</string>
+    <string name="aurora_zt_passphrase">Kurtarma parolası</string>
+    <string name="aurora_zt_ok">Tamam</string>
+    <string name="aurora_zt_cancel">İptal</string>
+    <string name="aurora_zt_need_network">16 haneli onaltılık ağ kimliği girin</string>
+    <string name="aurora_zt_need_passphrase">Parola en az 12 karakter olmalıdır</string>
+    <string name="aurora_zt_saved">Kimlik ve yapılandırma kaydedildi</string>
+    <string name="aurora_zt_restored">Kimlik ve yapılandırma geri yüklendi</string>
+    <string name="aurora_zt_status_app">Uygulama yolu</string>
+    <string name="aurora_zt_status_idle">Boşta</string>
+    <string name="aurora_zt_status_connecting">Bağlanıyor</string>
+    <string name="aurora_zt_status_online">Çevrimiçi %1$s</string>
+    <string name="aurora_zt_status_failed">Başarısız (%1$s)</string>
+    <string name="aurora_zt_status_missing">Sistem ZeroTier yok</string>
+    <string name="aurora_zt_status_unavailable">Kullanılamıyor</string>
+    <string name="aurora_zt_share">ZeroTier düğümünü paylaş</string>
+    <string name="aurora_zt_share_title">ZeroTier paylaşımı</string>
+    <string name="aurora_zt_share_text">Paylaşım metni</string>
+    <string name="aurora_zt_share_note">Bu metin yetkilendirilmiş düğümdür. Aurora Interconnect olan herhangi bir cihaz tarayınca veya yapıştırınca aynı ZeroTier ağına denetleyici onayı olmadan girer. Gizli tutun. Aynı anda yalnızca bir cihaz çevrimiçi olsun. Fabrika sıfırlamasından sonra veya recovery içinde yeniden kullanın.</string>
+    <string name="aurora_zt_copy">Kopyala</string>
+    <string name="aurora_zt_copied">Paylaşım metni kopyalandı</string>
+    <string name="aurora_zt_import">Paylaşım metnini kullan</string>
+    <string name="aurora_zt_import_title">ZeroTier düğümü içe aktar</string>
+    <string name="aurora_zt_import_note">QR kodunu tarayın veya metni yapıştırın. Bu telefon o yetkilendirilmiş düğümü kullanır.</string>
+    <string name="aurora_zt_scan">QR tara</string>
+    <string name="aurora_zt_paste">Yapıştır</string>
+    <string name="aurora_zt_imported">Düğüm %1$s içe aktarıldı</string>
+    <string name="aurora_zt_need_bound">Paylaşılacak bir düğüm kimliği için önce ağa katılın</string>
+</resources>

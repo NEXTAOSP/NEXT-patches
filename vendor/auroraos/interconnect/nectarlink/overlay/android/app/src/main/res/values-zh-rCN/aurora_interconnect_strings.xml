@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aurora_zt_title">Aurora ZeroTier</string>
+    <string name="aurora_zt_summary">这部手机和已配对电脑使用的私网</string>
+    <string name="aurora_zt_network_id">网络 ID</string>
+    <string name="aurora_zt_auto_connect">开机后自动连接</string>
+    <string name="aurora_zt_join">加入网络</string>
+    <string name="aurora_zt_disconnect">断开</string>
+    <string name="aurora_zt_save">保存身份和配置</string>
+    <string name="aurora_zt_restore">恢复身份</string>
+    <string name="aurora_zt_save_title">保存身份</string>
+    <string name="aurora_zt_restore_title">恢复身份</string>
+    <string name="aurora_zt_passphrase">恢复口令</string>
+    <string name="aurora_zt_ok">确定</string>
+    <string name="aurora_zt_cancel">取消</string>
+    <string name="aurora_zt_need_network">请输入 16 位十六进制网络 ID</string>
+    <string name="aurora_zt_need_passphrase">恢复口令至少 12 个字符</string>
+    <string name="aurora_zt_saved">身份和配置已保存</string>
+    <string name="aurora_zt_restored">身份和配置已恢复</string>
+    <string name="aurora_zt_status_app">应用路径</string>
+    <string name="aurora_zt_status_idle">空闲</string>
+    <string name="aurora_zt_status_connecting">正在连接</string>
+    <string name="aurora_zt_status_online">已连接 %1$s</string>
+    <string name="aurora_zt_status_failed">失败（%1$s）</string>
+    <string name="aurora_zt_status_missing">系统 ZeroTier 不可用</string>
+    <string name="aurora_zt_status_unavailable">不可用</string>
+    <string name="aurora_zt_share">分享 ZeroTier 节点</string>
+    <string name="aurora_zt_share_title">ZeroTier 分享</string>
+    <string name="aurora_zt_share_text">分享串</string>
+    <string name="aurora_zt_share_note">这串文本就是已经授权过的节点。任何装了 Aurora 互联的设备扫码或粘贴后，都会用这个节点进同一张 ZeroTier 网，不用再向控制器申请。请私下保存。同一时间只应有一台设备用它在线。出厂重置后，或在 recovery 里，都可以再用。</string>
+    <string name="aurora_zt_copy">复制</string>
+    <string name="aurora_zt_copied">已复制分享串</string>
+    <string name="aurora_zt_import">使用分享串</string>
+    <string name="aurora_zt_import_title">导入 ZeroTier 节点</string>
+    <string name="aurora_zt_import_note">扫描二维码或粘贴分享串。这台设备会使用那个已经授权过的节点。</string>
+    <string name="aurora_zt_scan">扫码</string>
+    <string name="aurora_zt_paste">改为粘贴</string>
+    <string name="aurora_zt_imported">已导入节点 %1$s</string>
+    <string name="aurora_zt_need_bound">请先加入网络，这台设备才有可分享的节点身份</string>
+</resources>

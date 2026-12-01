@@ -67,7 +67,7 @@ bash scripts/apply-all.sh
 ## 7. 验证
 
 - apply 后应存在的文件或 MARKER：
-- 编译目标（如 `mka SystemUI` / `bash scripts/build-cerro.sh va`）：
+- 编译目标（如 `python3 scripts/start-uwu-build.py SystemUI` / `bash scripts/build-cerro.sh`）：
 - 真机检查步骤：
 
 ## 8. 搜索关键词

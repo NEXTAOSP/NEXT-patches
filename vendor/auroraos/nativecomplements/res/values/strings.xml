@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Native Complements</string>
+    <string name="home_screen">Home screen</string>
+    <string name="workspace_double_tap">Double tap to sleep</string>
+    <string name="workspace_double_tap_summary">Double tap an empty cell on the built-in launcher</string>
+    <string name="appearance">Appearance &amp; controls</string>
+    <string name="status_bar_offset">Status bar position</string>
+    <string name="status_bar_offset_summary">Move the icons vertically within the status bar</string>
+    <string name="status_bar_notification_size">Notification icon size</string>
+    <string name="status_bar_system_icon_size">System status icon size</string>
+    <string name="status_bar_default">Reset status bar appearance</string>
+    <string name="save_failed">Couldn’t save the setting</string>
+    <string name="status_bar_offset_value">%1$d dp</string>
+</resources>

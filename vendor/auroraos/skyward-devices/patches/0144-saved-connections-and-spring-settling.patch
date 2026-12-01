@@ -1,0 +1,292 @@
+diff --git a/crates/skyward-ui/src/settings.rs b/crates/skyward-ui/src/settings.rs
+--- a/crates/skyward-ui/src/settings.rs
++++ b/crates/skyward-ui/src/settings.rs
+@@ -67,9 +67,21 @@
+     pub agent_key: String,
+     #[serde(default, skip_serializing_if = "String::is_empty")]
+     pub zt_network: String,
++    pub connections: Vec<Connection>,
++    pub vnc_host: String,
++    pub vnc_password: String,
+     pub install: Install,
+     pub backup: Backup,
+     pub logs: Logs,
++}
++
++/// Saved connection details. Credentials remain in recovery's private settings.
++#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
++pub struct Connection {
++    pub kind: u8,
++    pub address: String,
++    pub model: String,
++    pub secret: String,
+ }
+ 
+ /// The install page's options.
+@@ -148,6 +160,9 @@
+             vibrate: state.vibrate,
+             vibration: state.vibration,
+             file_transfer: state.file_transfer,
++            connections: state.connections.clone(),
++            vnc_host: state.vnc_host.clone(),
++            vnc_password: state.vnc_password.clone(),
+             agent_url: state.agent_url.clone(),
+             agent_model: state.agent_model.clone(),
+             agent_key: state.agent_key.clone(),
+@@ -216,6 +231,9 @@
+             state.vibration = self.vibration;
+         }
+         state.file_transfer = self.file_transfer;
++        state.connections = self.connections.clone();
++        state.vnc_host = self.vnc_host.clone();
++        state.vnc_password = self.vnc_password.clone();
+         state.agent_url = self.agent_url.clone();
+         state.agent_model = self.agent_model.clone();
+         state.agent_key = self.agent_key.clone();
+@@ -485,3 +503,26 @@
+         assert_eq!(keeper.due(dark.clone(), 22_000), Some(dark), "erasing takes the file with it, so it is written again");
+     }
+ }
++
++#[cfg(test)]
++mod connection_tests {
++    use super::*;
++    #[test]
++    fn multiple_connections_and_current_credentials_survive_restart() {
++        let mut state = State::default();
++        state.agent_url = "https://provider.test/v1".into();
++        state.agent_model = "model".into();
++        state.agent_key = "test-key".into();
++        state.vnc_host = "host:5901".into();
++        state.vnc_password = "test-password".into();
++        state.zt_network = "0123456789abcdef".into();
++        state.connections = (0..3).map(|kind| state.connection(kind)).collect();
++        let settings = Settings::read(&Settings::of(&state).text()).unwrap();
++        let mut restored = State::default();
++        settings.apply(&mut restored);
++        assert_eq!(restored.connections, state.connections);
++        assert_eq!(restored.vnc_password, state.vnc_password);
++        assert_eq!(restored.agent_key, state.agent_key);
++        assert!(Settings::read("{}").unwrap().connections.is_empty());
++    }
++}
+diff --git a/crates/skyward-ui/src/app/state.rs b/crates/skyward-ui/src/app/state.rs
+--- a/crates/skyward-ui/src/app/state.rs
++++ b/crates/skyward-ui/src/app/state.rs
+@@ -222,6 +222,7 @@
+     /// How fast data went over the network joined in the last second.
+     pub traffic: Traffic,
+     /// The VNC address and password typed on that page. They are not saved.
++    pub connections: Vec<crate::settings::Connection>,
+     pub vnc_host: String,
+     pub vnc_password: String,
+     /// 0 the address, 1 the password, 2 the remote desktop's keyboard.
+@@ -349,6 +350,7 @@
+             skyward_check: SkywardCheck::Idle,
+             skyward_job: None,
+             traffic: Traffic::default(),
++            connections: Vec::new(),
+             vnc_host: String::new(),
+             vnc_password: String::new(),
+             vnc_field: 0,
+@@ -447,3 +449,31 @@
+         }
+     }
+ }
++
++impl State {
++    pub fn connection(&self, kind: u8) -> crate::settings::Connection {
++        let (address, model, secret) = match kind {
++            0 => (&self.agent_url, self.agent_model.clone(), &self.agent_key),
++            1 => (&self.vnc_host, String::new(), &self.vnc_password),
++            _ => (&self.zt_network, String::new(), &self.zt_network),
++        };
++        crate::settings::Connection { kind, address: address.clone(), model, secret: if kind == 2 { String::new() } else { secret.clone() } }
++    }
++
++    pub fn load_connection(&mut self, entry: crate::settings::Connection) {
++        match entry.kind {
++            0 => {
++                self.agent_url = entry.address;
++                self.agent_model = entry.model;
++                self.agent_key = entry.secret;
++                self.agent_field = 0;
++            }
++            1 => {
++                self.vnc_host = entry.address;
++                self.vnc_password = entry.secret;
++                self.vnc_field = 0;
++            }
++            _ => self.zt_network = entry.address,
++        }
++    }
++}
+diff --git a/crates/skyward-ui/src/app/mod.rs b/crates/skyward-ui/src/app/mod.rs
+--- a/crates/skyward-ui/src/app/mod.rs
++++ b/crates/skyward-ui/src/app/mod.rs
+@@ -473,6 +473,10 @@
+     /// Which field the assistant page types into: 0 address, 1 model, 2 key, 3 the message.
+     AgentField(u8),
+     /// Send the typed message to the API.
++    SaveConnection(u8),
++    LoadConnection(usize),
++    DeleteConnection(u8),
++    NewConnection(u8),
+     AgentSend,
+     ZeroTierJoin,
+     ZeroTierLeave,
+diff --git a/crates/skyward-ui/src/app/act.rs b/crates/skyward-ui/src/app/act.rs
+--- a/crates/skyward-ui/src/app/act.rs
++++ b/crates/skyward-ui/src/app/act.rs
+@@ -740,6 +740,34 @@
+             Action::VncPoint => {}
+             Action::AgentField(field) => {
+                 self.state.agent_field = field;
++                self.edits += 1;
++                self.refresh();
++            }
++            Action::SaveConnection(kind) => {
++                let current = self.state.connection(kind);
++                if !current.address.trim().is_empty() {
++                    if let Some(entry) = self.state.connections.iter_mut().find(|entry| entry.kind == kind && entry.address == current.address && entry.model == current.model) {
++                        *entry = current;
++                    } else {
++                        self.state.connections.push(current);
++                    }
++                    self.refresh();
++                }
++            }
++            Action::LoadConnection(index) => {
++                if let Some(entry) = self.state.connections.get(index).cloned() {
++                    self.state.load_connection(entry);
++                    self.edits += 1;
++                    self.refresh();
++                }
++            }
++            Action::DeleteConnection(kind) => {
++                let current = self.state.connection(kind);
++                self.state.connections.retain(|entry| !(entry.kind == kind && entry.address == current.address && entry.model == current.model));
++                self.refresh();
++            }
++            Action::NewConnection(kind) => {
++                self.state.load_connection(crate::settings::Connection { kind, address: String::new(), model: String::new(), secret: String::new() });
+                 self.edits += 1;
+                 self.refresh();
+             }
+diff --git a/crates/skyward-ui/src/app/expressive.rs b/crates/skyward-ui/src/app/expressive.rs
+--- a/crates/skyward-ui/src/app/expressive.rs
++++ b/crates/skyward-ui/src/app/expressive.rs
+@@ -35,6 +35,9 @@
+     /// Aim at `to` on a spring of `stiffness` and `damping`, as Material's
+     /// fast spatial springs move a pressed switch.
+     fn spring_to(&mut self, to: f32, now: u64, stiffness: f32, damping: f32) {
++        if (self.to - to).abs() < 0.001 && self.stiffness == stiffness && self.damping == damping {
++            return;
++        }
+         let from = self.at(now).0;
+         *self = Self { from, to, start: now, damping, stiffness };
+     }
+@@ -276,3 +279,18 @@
+         assert!(motion.cue().controls.is_empty());
+     }
+ }
++
++#[cfg(test)]
++mod spring_tests {
++    use super::*;
++    #[test]
++    fn unchanged_target_allows_the_spring_to_finish() {
++        let mut spring = Travel::rest();
++        spring.spring_to(1.0, 0, 800.0, 0.6);
++        for now in (16..2000).step_by(16) {
++            spring.spring_to(1.0, now, 800.0, 0.6);
++        }
++        assert_eq!(spring.start, 0);
++        assert!(spring.at(2000).1);
++    }
++}
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -3776,9 +3776,30 @@
+ /// A remote picture. Disconnected, the address and password; connected, the
+ /// framebuffer, with touch on the picture and the keyboard for the remote
+ /// desktop when that field is chosen.
++fn connection_list(c: &mut Canvas, cx: &Ctx, top: f32, kind: u8, out: &mut Vec<Hit>) -> f32 {
++    let (t, f, s) = (cx.t, cx.f, cx.state);
++    let zh = matches!(s.lang, Lang::Hans | Lang::Hant);
++    let labels: Vec<String> = s.connections.iter().filter(|entry| entry.kind == kind)
++        .map(|entry| if entry.model.is_empty() { entry.address.clone() } else { format!("{} · {}", entry.address, entry.model) }).collect();
++    let mut rows: Vec<Row> = labels.iter().map(|label| Row::new(label)).collect();
++    let mut actions: Vec<Action> = s.connections.iter().enumerate().filter(|(_, entry)| entry.kind == kind)
++        .map(|(i, _)| Action::LoadConnection(i)).collect();
++    for (label, action) in [
++        (if zh { "新增配置" } else { "New connection" }, Action::NewConnection(kind)),
++        (if zh { "保存当前配置" } else { "Save current connection" }, Action::SaveConnection(kind)),
++        (if zh { "删除当前保存项" } else { "Delete saved connection" }, Action::DeleteConnection(kind)),
++    ] {
++        rows.push(Row::new(label));
++        actions.push(action);
++    }
++    let list = widgets::list(c, t, f, top, &rows);
++    out.extend(hits(&list.rows, &actions));
++    list.bottom + t.m.card_gap
++}
++
+ fn vnc(cx: &Ctx) -> Frame {
+     let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+-    let mut c = page(cx);
++    let mut c = long_page(cx);
+     let mut out = Vec::new();
+     let mut caret = None;
+     let top = t.m.content_top;
+@@ -3811,7 +3832,8 @@
+             keyboard_hits(&mut c, t, f, s, l.pick(texts::keyboard::ENTER), &mut out);
+         }
+     } else {
+-        let mut y = widgets::paragraph(&mut c, t, f, top, l.pick(texts::vnc::HOST));
++        let profile_bottom = connection_list(&mut c, cx, top, 1, &mut out);
++        let mut y = widgets::paragraph(&mut c, t, f, profile_bottom, l.pick(texts::vnc::HOST));
+         let host = Rect::new(t.m.margin, y, t.m.w as f32 - t.m.margin * 2.0, t.m.dp(56.0));
+         let (y_after, host_caret) = widgets::text_field(&mut c, t, f, y, &s.vnc_host);
+         if s.vnc_field == 0 { caret = Some(host_caret); }
+@@ -3851,7 +3873,8 @@
+     let mut caret = None;
+     let top = m.content_top;
+     let field = |y: f32| Rect::new(m.margin, y, m.w as f32 - m.margin * 2.0, m.dp(56.0));
+-    let mut y = widgets::paragraph(&mut c, t, f, top, l.pick(texts::agent::URL));
++    let profile_bottom = connection_list(&mut c, cx, top, 0, &mut out);
++    let mut y = widgets::paragraph(&mut c, t, f, profile_bottom, l.pick(texts::agent::URL));
+     let (y_after, url_caret) = widgets::text_field(&mut c, t, f, y, &s.agent_url);
+     if s.agent_field == 0 { caret = Some(url_caret); }
+     out.push(Hit { rect: field(y), action: Action::AgentField(0) });
+@@ -3895,7 +3918,8 @@
+     let mut c = long_page(cx);
+     let mut out = Vec::new();
+     let top = m.content_top;
+-    let mut y = widgets::paragraph(&mut c, t, f, top, l.pick(texts::zerotier::NETWORK));
++    let profile_bottom = connection_list(&mut c, cx, top, 2, &mut out);
++    let mut y = widgets::paragraph(&mut c, t, f, profile_bottom, l.pick(texts::zerotier::NETWORK));
+     let (y_after, caret) = widgets::text_field(&mut c, t, f, y, &s.zt_network);
+     let connected = s.zt_status.state == "online" || s.zt_status.state == "connecting" || s.zt_status.state == "retrying";
+     let action = if connected {
+diff --git a/crates/skyward/src/settings.rs b/crates/skyward/src/settings.rs
+--- a/crates/skyward/src/settings.rs
++++ b/crates/skyward/src/settings.rs
+@@ -9,6 +9,7 @@
+ use skyward_ui::settings::{Kept, Settings};
+ use std::fs::{self, File};
+ use std::io::{ErrorKind, Write};
++use std::os::unix::fs::OpenOptionsExt;
+ use std::path::Path;
+ 
+ const METADATA: &str = "/metadata";
+@@ -57,7 +58,7 @@
+ 
+ fn write_file(settings: &Settings) -> Result<()> {
+     fs::create_dir_all(FOLDER).with_context(|| format!("make {FOLDER}"))?;
+-    let mut file = File::create(WRITING).with_context(|| format!("make {WRITING}"))?;
++    let mut file = fs::OpenOptions::new().create(true).truncate(true).write(true).mode(0o600).open(WRITING).with_context(|| format!("make {WRITING}"))?;
+     file.write_all(settings.text().as_bytes()).with_context(|| format!("write {WRITING}"))?;
+     file.sync_all().with_context(|| format!("write {WRITING}"))?;
+     fs::rename(WRITING, FILE).with_context(|| format!("move {WRITING} over {FILE}"))?;

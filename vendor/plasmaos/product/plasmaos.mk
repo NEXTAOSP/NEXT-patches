@@ -10,6 +10,12 @@ PRODUCT_PRODUCT_PROPERTIES += \
     persist.sys.usb.config=adb \
     persist.service.adb.enable=1
 
+# ColorOS-like: force OnBackInvoked / predictive back animation for all apps.
+PRODUCT_PRODUCT_PROPERTIES += \
+    persist.wm.debug.predictive_back_always_enforce=1 \
+    persist.wm.debug.predictive_back=1 \
+    persist.wm.debug.predictive_back_anim=1
+
 # Xiaomi captive portal / network validation probes (via NetworkStack RRO).
 PRODUCT_PACKAGES += \
     PlasmaOsNetworkStackOverlay

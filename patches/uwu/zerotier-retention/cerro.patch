@@ -1,0 +1,30 @@
+diff --git a/BoardConfig.mk b/BoardConfig.mk
+--- a/BoardConfig.mk
++++ b/BoardConfig.mk
+@@ -21,3 +21,12 @@
+ VENDOR_SECURITY_PATCH := $(BOOT_SECURITY_PATCH)
+ 
+ include vendor/nubia/cerro/BoardConfigVendor.mk
++
++# Aurora ZeroTier identity retention is available when its HAL is staged.
++ifneq ($(wildcard vendor/aurora-interconnect/zerotier/retention-hal/Android.bp),)
++BOARD_VENDOR_SEPOLICY_DIRS += vendor/aurora-interconnect/zerotier/retention-hal/sepolicy/vendor
++SYSTEM_EXT_PUBLIC_SEPOLICY_DIRS += vendor/aurora-interconnect/zerotier/retention-hal/sepolicy/system_ext_public
++SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += vendor/aurora-interconnect/zerotier/retention-hal/sepolicy/system_ext_private
++SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += vendor/aurora-interconnect/zerotier/system-network/sepolicy/private
++DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += vendor/aurora-interconnect/zerotier/retention-hal/framework_compatibility_matrix.xml
++endif
+diff --git a/device.mk b/device.mk
+--- a/device.mk
++++ b/device.mk
+@@ -3,4 +3,10 @@
+ # SPDX-License-Identifier: Apache-2.0
+ #
++
++# Install the device-specific retention service with Aurora Interconnect.
++ifneq ($(wildcard vendor/aurora-interconnect/zerotier/retention-hal/Android.bp),)
++PRODUCT_PACKAGES += aurora_zt_retention aurora_zerotier_system aurora_zerotier_recovery
++PRODUCT_SYSTEM_EXT_PROPERTIES += ro.aurora.zerotier.system=true
++endif
+ 
+ # Inherit from nubia sm8650-common

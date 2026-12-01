@@ -36,8 +36,8 @@ final class ProxyStore {
   }
 
   List<Profile> list() throws IOException {
-    final JSONObject json = read(catalog, "{\"version\":1,\"active\":\"\",\"profiles\":[]}");
     try {
+      final JSONObject json = read(catalog, "{\"version\":1,\"active\":\"\",\"profiles\":[]}");
       final JSONArray entries = json.getJSONArray("profiles");
       final var profiles = new ArrayList<Profile>();
       for (int i = 0; i < entries.length(); i++) {

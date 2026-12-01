@@ -1,0 +1,10 @@
+diff --git a/crates/skyward/src/ui.rs b/crates/skyward/src/ui.rs
+--- a/crates/skyward/src/ui.rs
++++ b/crates/skyward/src/ui.rs
+@@ -1477,5 +1477,5 @@
+             erase_leaves: false,
+             rescue_erasing: false,
+-            decryptor: None,
++            decryptor: (first == Screen::Home).then(|| Decryptor::start(decrypt::Job::Open)).transpose()?,
+             closed: Vec::new(),
+             part_worker: None,

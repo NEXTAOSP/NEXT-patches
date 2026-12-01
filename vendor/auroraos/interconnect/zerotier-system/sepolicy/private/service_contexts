@@ -1,0 +1,2 @@
+aurora_zerotier u:object_r:aurora_zerotier_system_service:s0
+aurora_zerotier_routes u:object_r:aurora_zerotier_routes_service:s0

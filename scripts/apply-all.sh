@@ -5,6 +5,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE_DIR="${SOURCE_DIR:-$ROOT/source}"
 
+bash "$ROOT/scripts/require-legacy-voltage-source.sh" "$SOURCE_DIR"
+
 echo "[apply-all] PlasmaAOSP project root: $ROOT"
 
 if [[ ! -d "$SOURCE_DIR/build" ]]; then

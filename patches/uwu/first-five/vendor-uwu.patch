@@ -1,0 +1,65 @@
+diff --git a/build/target/product/uwu_generic_target.mk b/build/target/product/uwu_generic_target.mk
+index f9edb69..66f4224 100644
+--- a/build/target/product/uwu_generic_target.mk
++++ b/build/target/product/uwu_generic_target.mk
+@@ -16,5 +16,13 @@ UWU_DEVICE_TYPE := phone
+ UWU_SUPPORTS_TELEPHONY := true
+ $(call inherit-product, vendor/uwu/config/common.mk)
+ 
++# Generic Aurora validation builds use the checked-out Mainline sources.
++# The release flags otherwise select Google prebuilts absent from this manifest.
++PRODUCT_MODULE_BUILD_FROM_SOURCE := true
++
++# This manifest intentionally omits Calendar; the unused AOSP image references it.
++$(call soong_config_set_bool,aurora,skip_unused_aosp_image,true)
++
++
+ # Disable soong defined system image for now
+ USE_SOONG_DEFINED_SYSTEM_IMAGE := false
+diff --git a/build/target/product/uwu_gsi_arm64.mk b/build/target/product/uwu_gsi_arm64.mk
+index b808ce8..b2d5529 100644
+--- a/build/target/product/uwu_gsi_arm64.mk
++++ b/build/target/product/uwu_gsi_arm64.mk
+@@ -24,3 +24,8 @@ PRODUCT_NAME := uwu_gsi_arm64
+ PRODUCT_DEVICE := generic_arm64
+ 
+ PRODUCT_ENFORCE_ARTIFACT_PATH_REQUIREMENTS :=
++
++# Aurora Interconnect uses a separately prepared NectarLink APK.
++ifneq ($(wildcard vendor/aurora-interconnect/nectarlink/AuroraInterconnect.apk),)
++PRODUCT_PACKAGES += AuroraInterconnect
++endif
+diff --git a/build/target/product/uwu_gsi_x86_64.mk b/build/target/product/uwu_gsi_x86_64.mk
+index eac8129..b592f2e 100644
+--- a/build/target/product/uwu_gsi_x86_64.mk
++++ b/build/target/product/uwu_gsi_x86_64.mk
+@@ -19,3 +19,8 @@ include vendor/uwu/build/target/product/uwu_generic_target.mk
+ TARGET_NO_KERNEL_OVERRIDE := true
+ 
+ PRODUCT_NAME := uwu_gsi_x86_64
++
++# Aurora Interconnect uses a separately prepared NectarLink APK.
++ifneq ($(wildcard vendor/aurora-interconnect/nectarlink/AuroraInterconnect.apk),)
++PRODUCT_PACKAGES += AuroraInterconnect
++endif
+diff --git a/config/common.mk b/config/common.mk
+index 74f72b0..4b4d6b1 100644
+--- a/config/common.mk
++++ b/config/common.mk
+@@ -37,6 +37,16 @@ PRODUCT_PACKAGES += \
+     uwuPrism \
+     ThemePicker
+ 
++# Aurora KDE Connect uses a separately prepared, signature-preserving APK.
++ifneq ($(wildcard vendor/aurora-interconnect/kdeconnect/KDEConnect.apk),)
++PRODUCT_PACKAGES += AuroraKDEConnect
++endif
++
++# Aurora Interconnect uses a separately prepared NectarLink APK.
++ifneq ($(wildcard vendor/aurora-interconnect/nectarlink/AuroraInterconnect.apk),)
++PRODUCT_PACKAGES += AuroraInterconnect
++endif
++
+ # Lineage interfaces
+ PRODUCT_PACKAGES += \
+     framework_compatibility_matrix.lineage.xml

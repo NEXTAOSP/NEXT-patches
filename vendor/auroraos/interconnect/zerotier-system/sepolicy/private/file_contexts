@@ -1,0 +1,2 @@
+/system_ext/bin/aurora_zerotier_system             u:object_r:aurora_zerotier_system_exec:s0
+/data/misc/aurora_zerotier(/.*)?                    u:object_r:aurora_zerotier_system_data_file:s0

@@ -1,0 +1,223 @@
+diff --git a/crates/skyward/src/recovery_lock.rs b/crates/skyward/src/recovery_lock.rs
+new file mode 100644
+index 0000000..ab58cc1
+--- /dev/null
++++ b/crates/skyward/src/recovery_lock.rs
+@@ -0,0 +1,149 @@
++//! Persistent state for the independent recovery lock, accessible before /data.
++
++use anyhow::{Context, Result, ensure};
++use skyward_crypto::recovery::{Kind, RECORD_BYTES, Verifier};
++use std::fs::{self, File, OpenOptions};
++use std::io::{ErrorKind, Read, Write};
++use std::os::unix::fs::OpenOptionsExt;
++use std::path::Path;
++use std::time::{Duration, Instant};
++
++#[cfg(target_os = "android")]
++const FILE: &str = "/metadata/skyward/recovery.lock";
++
++pub struct Lock {
++    verifier: Verifier,
++    failures: u8,
++    next_try: Instant,
++}
++
++pub enum Attempt {
++    Unlocked,
++    Wrong,
++    Wait(Duration),
++}
++
++impl Lock {
++    #[cfg(target_os = "android")]
++    pub fn load() -> Result<Option<Self>> {
++        crate::settings::with_metadata(|| Self::read(Path::new(FILE)))
++    }
++
++    fn read(path: &Path) -> Result<Option<Self>> {
++        let file = match OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path) {
++            Ok(file) => file,
++            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
++            Err(error) => return Err(error).with_context(|| format!("open {}", path.display())),
++        };
++        ensure!(file.metadata()?.is_file(), "recovery lock record must be a regular file");
++        let mut bytes = Vec::new();
++        file.take((RECORD_BYTES + 2) as u64).read_to_end(&mut bytes)?;
++        let (&failures, record) = bytes.split_first().context("empty recovery lock record")?;
++        let verifier = Verifier::decode(record)?;
++        Ok(Some(Self { verifier, failures, next_try: Instant::now() + delay(failures) }))
++    }
++
++    pub fn kind(&self) -> Kind {
++        self.verifier.kind()
++    }
++
++    #[cfg(target_os = "android")]
++    pub fn attempt(&mut self, credential: &[u8]) -> Result<Attempt> {
++        self.check(credential, |lock| lock.write())
++    }
++
++    fn check(&mut self, credential: &[u8], save: impl Fn(&Self) -> Result<()>) -> Result<Attempt> {
++        let wait = self.next_try.saturating_duration_since(Instant::now());
++        if !wait.is_zero() {
++            return Ok(Attempt::Wait(wait));
++        }
++        // Persist the attempt before deriving a key. An interrupted attempt
++        // still counts, and a restart reinstates the delay for that count.
++        self.failures = self.failures.saturating_add(1);
++        self.next_try = Instant::now() + delay(self.failures);
++        save(self)?;
++        if !self.verifier.verify(credential)? {
++            return Ok(Attempt::Wrong);
++        }
++        self.failures = 0;
++        self.next_try = Instant::now();
++        save(self)?;
++        Ok(Attempt::Unlocked)
++    }
++
++    /// The caller authenticates with the existing credential before replacement.
++    #[cfg(target_os = "android")]
++    pub fn set(kind: Kind, credential: &[u8]) -> Result<()> {
++        let lock = Self { verifier: Verifier::new(kind, credential)?, failures: 0, next_try: Instant::now() };
++        lock.write()
++    }
++
++    /// The caller authenticates with the existing credential before disabling.
++    #[cfg(target_os = "android")]
++    pub fn disable() -> Result<()> {
++        write_metadata(|| {
++            let path = Path::new(FILE);
++            fs::remove_file(path)?;
++            File::open(path.parent().context("recovery lock directory missing")?)?.sync_all()?;
++            Ok(())
++        })
++    }
++
++    #[cfg(target_os = "android")]
++    fn write(&self) -> Result<()> {
++        write_metadata(|| self.write_to(Path::new(FILE)))
++    }
++
++    fn write_to(&self, path: &Path) -> Result<()> {
++        let parent = path.parent().context("recovery lock directory missing")?;
++        fs::create_dir_all(parent)?;
++        let mut stage = tempfile::NamedTempFile::new_in(parent)?;
++        stage.write_all(&[self.failures])?;
++        stage.write_all(&self.verifier.encode())?;
++        stage.as_file().sync_all()?;
++        stage.persist(path)?;
++        File::open(parent)?.sync_all()?;
++        Ok(())
++    }
++}
++
++#[cfg(target_os = "android")]
++fn write_metadata(work: impl FnOnce() -> Result<()>) -> Result<()> {
++    crate::settings::with_metadata(|| {
++        skyward_vab::metadata_writable(true)?;
++        let result = work();
++        let remount = skyward_vab::metadata_writable(false);
++        result.and(remount)
++    })
++}
++
++fn delay(failures: u8) -> Duration {
++    match failures {
++        0..=2 => Duration::ZERO,
++        _ => Duration::from_secs((5 << (failures - 3).min(7)).min(300)),
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn record_keeps_failed_attempts_and_reinstates_delay_after_reload() {
++        let dir = tempfile::tempdir().unwrap();
++        let path = dir.path().join("recovery.lock");
++        assert!(Lock::read(&path).unwrap().is_none());
++        let mut lock = Lock { verifier: Verifier::new(Kind::Pin, b"123456").unwrap(), failures: 2, next_try: Instant::now() };
++        let save = |lock: &Lock| lock.write_to(&path);
++        assert!(matches!(lock.check(b"123", save).unwrap(), Attempt::Wrong));
++        let mut loaded = Lock::read(&path).unwrap().unwrap();
++        assert_eq!(loaded.failures, 3);
++        assert_eq!(loaded.kind(), Kind::Pin);
++        assert!(matches!(loaded.check(b"123456", save).unwrap(), Attempt::Wait(_)));
++        loaded.next_try = Instant::now();
++        assert!(matches!(loaded.check(b"123456", save).unwrap(), Attempt::Unlocked));
++        assert_eq!(Lock::read(&path).unwrap().unwrap().failures, 0);
++        fs::write(&path, []).unwrap();
++        assert!(Lock::read(&path).is_err());
++    }
++}
+diff --git a/crates/skyward/src/settings.rs b/crates/skyward/src/settings.rs
+index 8410434..6fe64f1 100644
+--- a/crates/skyward/src/settings.rs
++++ b/crates/skyward/src/settings.rs
+@@ -66,7 +66,7 @@ fn write_file(settings: &Settings) -> Result<()> {
+ 
+ /// Do `work` on /metadata, mounted read-only for the moment where it is not
+ /// mounted, as in fastboot, and taken away again after.
+-fn with_metadata<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
++pub(crate) fn with_metadata<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
+     let at = Path::new(METADATA);
+     if mount::is_mount_point(at)? {
+         return work();
+diff --git a/crates/skyward/src/main.rs b/crates/skyward/src/main.rs
+--- a/crates/skyward/src/main.rs
++++ b/crates/skyward/src/main.rs
+@@ -31,5 +31,7 @@
+ mod pty;
+ #[cfg(target_os = "android")]
+ mod readings;
++#[cfg(any(target_os = "android", test))]
++pub mod recovery_lock;
+ #[cfg(target_os = "android")]
+ mod relabel;
+diff --git a/crates/skyward-crypto/src/recovery.rs b/crates/skyward-crypto/src/recovery.rs
+--- a/crates/skyward-crypto/src/recovery.rs
++++ b/crates/skyward-crypto/src/recovery.rs
+@@ -9,7 +9,7 @@
+ const VERSION: u8 = 1;
+ const SALT_BYTES: usize = 16;
+ const TAG_BYTES: usize = 32;
+-const RECORD_BYTES: usize = 2 + SALT_BYTES + TAG_BYTES;
++pub const RECORD_BYTES: usize = 2 + SALT_BYTES + TAG_BYTES;
+ 
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+ pub enum Kind {
+diff --git a/crates/skyward/Cargo.toml b/crates/skyward/Cargo.toml
+--- a/crates/skyward/Cargo.toml
++++ b/crates/skyward/Cargo.toml
+@@ -12,6 +12,9 @@
+ path = "src/main.rs"
+ 
+ [dependencies]
++tempfile = "3.27.0"
++skyward-crypto = { path = "../skyward-crypto" }
++libc = { workspace = true }
+ anyhow = { workspace = true }
+ clap = { version = "4.5.51", features = ["derive"] }
+ skyward-config = { path = "../skyward-config" }
+@@ -24,7 +27,6 @@
+ skyward-lp = { path = "../skyward-lp" }
+ 
+ [dev-dependencies]
+-tempfile = "3.27.0"
+ zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+ zstd = { version = "0.14.3", default-features = false }
+ 
+@@ -33,10 +35,8 @@
+ hex = { workspace = true }
+ skyward-backup = { path = "../skyward-backup" }
+ skyward-binder = { path = "../skyward-binder" }
+-skyward-crypto = { path = "../skyward-crypto" }
+ skyward-files = { path = "../skyward-files" }
+ zip = { version = "8.6.0", default-features = false }
+-libc = { workspace = true }
+ procfs = { version = "0.18.0", default-features = false }
+ skyward-ui = { path = "../skyward-ui" }
+ skyward-mtp = { path = "../skyward-mtp" }

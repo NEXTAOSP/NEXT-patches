@@ -67,7 +67,7 @@ bash scripts/apply-all.sh
 ## 6. 验证
 
 - apply 后存在：`Settings/AlphaSettings/`、`ThemeEngine.java`、`SystemUI/.../axdynamicbar/`
-- `bash scripts/build-cerro.sh va`（或 `scripts/guard-alphadroid-bacon.sh`）产出完整包
+- 当时 Voltage 全量出包；当前 uwu 入口为 `bash scripts/build-cerro.sh`（勿再传 `va`）
 - 已验证出包：`source/out/target/product/cerro/voltage-6.0-cerro-20260906-2242-UNOFFICIAL.zip`（~2.7G，OTA `payload.bin`）
 - 树内已编入：`AlphaThemePicker` / `AlphaVisuals` / `AxQuickLook` / `AxWallpaperEffects`（`system_ext/priv-app/`）
 - `bash scripts/validate-auroraaosp-tree.sh` 通过

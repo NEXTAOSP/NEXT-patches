@@ -83,7 +83,7 @@ bash scripts/apply-all.sh
 ## 7. 验证
 
 - apply 后：`packages/apps/AviumUseful`、`FeatureSettings`、`AviumSystemUIEX`、`AuroraThermalProfiles` 存在；`BubbleController` 含 `AuroraOS: AviumBubbleExt`；`WindowConfiguration.WINDOWING_MODE_MINI_WINDOW_EXT` 存在；`apply-aurora-avium.sh` 调用 `apply_avium_popup_wms.py`
-- 编译：`SKIP_APPLY=1 JOBS=10 bash scripts/build-cerro.sh va`
+- 编译（当时 Voltage；`SKIP_APPLY`/`va` 已不适用）：当前用 `JOBS=10 bash scripts/build-cerro.sh` 或 `python3 scripts/start-uwu-build.py` 指定模块
 - 真机：设置 → 系统 → 轻量小窗 选「轻量小窗」（非气泡）后，底角手势打开的是缩小窗口（可拖、可钉），不是 Android 气泡；气泡模式仍可用
 
 ## 8. 搜索关键词

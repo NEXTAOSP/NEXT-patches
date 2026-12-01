@@ -1,0 +1,108 @@
+--- a/recovery.cpp
++++ b/recovery.cpp
+@@ -33,12 +33,15 @@
+ #include <string>
+ #include <vector>
+ 
++#include <aidl/android/hardware/boot/IBootControl.h>
+ #include <android-base/file.h>
+ #include <android-base/logging.h>
+ #include <android-base/parseint.h>
+ #include <android-base/properties.h>
+ #include <android-base/stringprintf.h>
+ #include <android-base/strings.h>
++#include <android/binder_auto_utils.h>
++#include <android/binder_manager.h>
+ #include <cutils/properties.h> /* for property_list */
+ #include <fs_mgr/roots.h>
+ #include <volume_manager/VolumeManager.h>
+@@ -485,6 +488,48 @@
+   return (chosen_item == 1);
+ }
+ 
++// Switch the bootloader's active A/B slot. Stay in recovery; the user reboots
++// through the menu when ready.
++static void SwitchActiveSlot(Device* device) {
++  auto ui = device->GetUI();
++  const std::string suffix = android::base::GetProperty("ro.boot.slot_suffix", "");
++  if (suffix != "_a" && suffix != "_b") {
++    ui->Print("Active slot switch needs an A/B device (slot_suffix is '%s').\n",
++              suffix.c_str());
++    return;
++  }
++  const int32_t target = suffix == "_a" ? 1 : 0;
++  const char* service = "android.hardware.boot.IBootControl/default";
++  ndk::SpAIBinder binder;
++  for (int tries = 0; tries < 50 && binder.get() == nullptr; ++tries) {
++    binder = ndk::SpAIBinder(AServiceManager_getService(service));
++    if (binder.get() == nullptr) usleep(100000);
++  }
++  if (binder.get() == nullptr) {
++    ui->Print("Boot control service is unavailable; cannot switch slots.\n");
++    return;
++  }
++  auto boot = aidl::android::hardware::boot::IBootControl::fromBinder(binder);
++  if (boot == nullptr) {
++    ui->Print("Boot control service returned an invalid interface.\n");
++    return;
++  }
++  int32_t slots = 0;
++  auto status = boot->getNumberSlots(&slots);
++  if (!status.isOk() || slots <= target) {
++    ui->Print("Cannot switch slot: %s.\n",
++              status.isOk() ? "no inactive slot" : status.getDescription().c_str());
++    return;
++  }
++  status = boot->setActiveBootSlot(target);
++  if (!status.isOk()) {
++    ui->Print("Failed to set active slot %c: %s\n", target == 0 ? 'a' : 'b',
++              status.getDescription().c_str());
++    return;
++  }
++  ui->Print("Active slot set to %c. Reboot to use it.\n", target == 0 ? 'a' : 'b');
++}
++
+ // Shows the recovery UI and waits for user input. Returns one of the device builtin actions, such
+ // as REBOOT, SHUTDOWN, or REBOOT_BOOTLOADER. Returning NO_ACTION means to take the default, which
+ // is to reboot or shutdown depending on if the --shutdown_after flag was passed to recovery.
+@@ -564,6 +609,10 @@
+       case Device::REBOOT_RESCUE:
+         return chosen_action;
+ 
++      case Device::SWITCH_SLOT:
++        SwitchActiveSlot(device);
++        goto change_menu;
++
+       case Device::REBOOT:
+       case Device::SHUTDOWN:
+         if (!ui->IsTextVisible()) {
+--- a/recovery_ui/device.cpp
++++ b/recovery_ui/device.cpp
+@@ -47,6 +47,7 @@
+   { "Enter fastboot", Device::ENTER_FASTBOOT, "" },
+   { "Reboot to bootloader", Device::REBOOT_BOOTLOADER, "" },
+   { "Reboot to recovery", Device::REBOOT_RECOVERY, "" },
++  { "Switch active slot", Device::SWITCH_SLOT, "" },
+   { "Mount/unmount system", Device::MOUNT_SYSTEM, "" },
+   { "View recovery logs", Device::VIEW_RECOVERY_LOGS, "" },
+   { "Enable ADB", Device::ENABLE_ADB, "" },
+--- a/recovery_ui/include/recovery_ui/device.h
++++ b/recovery_ui/include/recovery_ui/device.h
+@@ -77,6 +77,7 @@
+     REBOOT_RESCUE = 19,
+     REBOOT_FROM_FASTBOOT = 20,
+     SHUTDOWN_FROM_FASTBOOT = 21,
++    SWITCH_SLOT = 22,
+     WIPE_SYSTEM = 100,
+     ENABLE_ADB = 101,
+     MENU_BASE = 200,
+--- a/Android.bp
++++ b/Android.bp
+@@ -111,6 +111,7 @@
+         "android.hardware.boot@1.0",
+         "android.hardware.boot@1.1",
+         "android.hardware.boot-V1-ndk",
++        "libbinder_ndk",
+         "libboot_control_client",
+         "libbase",
+         "libbootloader_message",

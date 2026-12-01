@@ -13,6 +13,7 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
+import java.security.GeneralSecurityException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -105,8 +106,14 @@ public final class TransferJobService extends JobService {
             notifications.begin();
             upload(queue, client, task, notifications, run);
           }
-        } catch (FileNotFoundException | SecurityException invalidSource) {
+        } catch (FileNotFoundException | SecurityException | GeneralSecurityException invalidSource) {
           queue.finish(task, "failed", "");
+        } catch (CloudHttpException httpError) {
+          if (httpError.isPermanent()) {
+            queue.finish(task, "failed", "");
+          } else {
+            throw httpError;
+          }
         } catch (InterruptedIOException paused) {
           run.check();
           if (queue.owns(task)) {
@@ -236,7 +243,7 @@ public final class TransferJobService extends JobService {
       } else {
         throw new IOException("Unsupported restore type");
       }
-      if (!staged.delete()) throw new IOException("Cannot remove restored file");
+      staged.delete();
     }
     queue.finish(task, "complete", RestoreSource.snapshot(task.uri()));
   }

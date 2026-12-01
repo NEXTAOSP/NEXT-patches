@@ -1,0 +1,28 @@
+package {
+    default_applicable_licenses: ["aurora_nativecomplements_license"],
+}
+
+license {
+    name: "aurora_nativecomplements_license",
+    license_kinds: ["SPDX-license-identifier-Apache-2.0"],
+    license_text: ["upstream/LICENSE", "upstream/NOTICE.md"],
+}
+
+android_app {
+    name: "AuroraNativeComplements",
+    manifest: "AndroidManifest.xml",
+    srcs: ["src/**/*.kt", "upstream/ui/**/*.kt", "upstream/ui/**/*.java"],
+    resource_dirs: ["res", "upstream/res"],
+    static_libs: [
+        "androidx.activity_activity-compose",
+        "androidx.compose.foundation_foundation",
+        "androidx.compose.material3_material3",
+        "androidx.compose.material_material-icons-core",
+        "androidx.lifecycle_lifecycle-runtime-compose",
+    ],
+    certificate: "platform",
+    sdk_version: "system_current",
+    min_sdk_version: "34",
+    target_sdk_version: "37",
+    system_ext_specific: true,
+}

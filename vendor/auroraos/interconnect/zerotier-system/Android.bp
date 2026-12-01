@@ -1,0 +1,107 @@
+cc_library_static {
+    name: "libaurora_zerotier_tap",
+    srcs: [
+        "direct_link.cpp",
+        "interface_config.cpp",
+        "interface_link.cpp",
+        "node_loop.cpp",
+        "node_session.cpp",
+        "node_state.cpp",
+        "tap.cpp",
+        "tap_port.cpp",
+        "wire_transport.cpp",
+    ],
+    export_include_dirs: [".", "upstream/include"],
+    cppflags: ["-fexceptions"],
+    header_libs: ["libbase_headers"],
+    export_header_lib_headers: ["libbase_headers"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}
+
+cc_library_static {
+    name: "libaurora_zerotier_netd",
+    srcs: ["netd_link.cpp"],
+    export_include_dirs: ["."],
+    cppflags: ["-fexceptions"],
+    header_libs: ["libbase_headers"],
+    shared_libs: ["libbinder_ndk", "aurora_zerotier_route_bridge-ndk"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}
+
+cc_library_static {
+    name: "libaurora_zerotier_core",
+    srcs: [
+        "upstream/node/*.cpp",
+        "upstream/osdep/OSUtils.cpp",
+    ],
+    export_include_dirs: ["upstream/include"],
+    local_include_dirs: [
+        "upstream/ext/prometheus-cpp-lite-1.0/core/include",
+        "upstream/ext/prometheus-cpp-lite-1.0/simpleapi/include",
+    ],
+    cpp_std: "c++17",
+    rtti: true,
+    cppflags: ["-fexceptions", "-frtti"],
+    cflags: [
+        "-DZT_SDK=1",
+        "-D_USING_LWIP_DEFINITIONS_=0",
+        "-DOMIT_JSON_SUPPORT=1",
+        "-Wno-unused-parameter",
+        "-Wno-non-virtual-dtor",
+        "-Wno-error=non-virtual-dtor",
+    ],
+}
+
+aidl_interface {
+    name: "aurora_zerotier_system_interface",
+    srcs: ["aidl/org/auroraaosp/interconnect/system/IZeroTierSystem.aidl"],
+    local_include_dir: "aidl",
+    unstable: true,
+    backend: {
+        cpp: { enabled: false },
+        ndk: { enabled: true },
+        java: { enabled: true, sdk_version: "module_current" },
+        rust: { enabled: false },
+    },
+}
+
+cc_binary {
+    name: "aurora_zerotier_system",
+    init_rc: ["aurora_zerotier_system.rc"],
+    system_ext_specific: true,
+    srcs: ["system_service.cpp"],
+    cppflags: ["-fexceptions"],
+    static_libs: ["libaurora_zerotier_core", "libaurora_zerotier_tap", "libaurora_zerotier_netd"],
+    shared_libs: [
+        "aurora_zerotier_system_interface-ndk",
+        "libbinder_ndk",
+        "aurora_zerotier_route_bridge-ndk",
+    ],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}
+
+cc_binary {
+    name: "aurora_zerotier_recovery",
+    stem: "aurora_zt",
+    recovery: true,
+    srcs: ["recovery_main.cpp"],
+    cpp_std: "c++17",
+    rtti: true,
+    cppflags: ["-fexceptions", "-frtti"],
+    static_libs: ["libaurora_zerotier_core", "libaurora_zerotier_tap"],
+    shared_libs: ["libbase", "liblog", "libc++"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}
+
+aidl_interface {
+    name: "aurora_zerotier_route_bridge",
+    srcs: ["bridge-aidl/com/android/server/aurorazerotier/IZeroTierRouteBridge.aidl"],
+    local_include_dir: "bridge-aidl",
+    unstable: true,
+    backend: {
+        cpp: { enabled: false },
+        ndk: { enabled: true },
+        java: { enabled: false },
+        rust: { enabled: false },
+    },
+}

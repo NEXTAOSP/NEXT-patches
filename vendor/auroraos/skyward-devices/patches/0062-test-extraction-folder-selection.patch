@@ -1,0 +1,41 @@
+diff --git a/crates/skyward-ui/src/app/manager.rs b/crates/skyward-ui/src/app/manager.rs
+--- a/crates/skyward-ui/src/app/manager.rs
++++ b/crates/skyward-ui/src/app/manager.rs
+@@ -292,7 +292,10 @@
+     /// the place's top, or could not: it becomes the folder shown to choose
+     /// a file to install in, with what it holds that may be installed.
+     pub fn set_place(&mut self, place: Place, folder: String, files: Result<Vec<FileRow>, String>, listed: i64) {
+-        let files = files.map(|entries| entries.into_iter().filter(installable).collect());
++        let files = files.map(|entries| entries.into_iter().filter(|entry| {
++            installable(entry) && (!self.state.extract_browsing
++                || matches!(entry.kind, FileKind::Folder { .. } | FileKind::Link { folder: true, .. }))
++        }).collect());
+         self.show_folder(Screen::Choose(place), folder, files, listed);
+     }
+ 
+@@ -403,6 +406,25 @@
+         assert_eq!(app.state.file, None);
+         assert!(app.key(Key::Back, 0).is_empty(), "at the root, back leaves");
+         assert_eq!(app.screen(), Screen::Advanced);
++    }
++
++    #[test]
++    fn extraction_selects_a_folder_without_offering_installable_files() {
++        let (f, i) = (fonts(), info());
++        let mut app = App::new(Screen::ExtractDestination, W, H, PPD);
++        app.data_waiting(None);
++        assert_eq!(tap(&mut app, &f, &i, Action::ExtractBrowse(Place::Storage)),
++            vec![Effect::ReadPlace(Place::Storage, String::new())]);
++        app.set_place(Place::Storage, String::new(),
++            Ok(vec![entry("Download", folder(3)), entry("ota.zip", FileKind::File)]), LISTED);
++        assert_eq!(app.state.storage.entries.as_ref().unwrap().len(), 1);
++        assert_eq!(tap(&mut app, &f, &i, Action::ChooseEntry(0)),
++            vec![Effect::ReadPlace(Place::Storage, "Download".into())]);
++        app.set_place(Place::Storage, "Download".into(), Ok(Vec::new()), LISTED);
++        assert_eq!(tap(&mut app, &f, &i, Action::ExtractUseFolder),
++            vec![Effect::SetExtractFolder { place: Place::Storage, folder: "Download".into() }]);
++        assert_eq!(app.screen(), Screen::ExtractDestination);
++        assert!(!app.state.extract_browsing);
+     }
+ 
+     #[test]

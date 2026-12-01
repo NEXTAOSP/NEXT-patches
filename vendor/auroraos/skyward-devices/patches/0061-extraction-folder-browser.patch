@@ -1,0 +1,163 @@
+diff --git a/crates/skyward-ui/src/app/mod.rs b/crates/skyward-ui/src/app/mod.rs
+--- a/crates/skyward-ui/src/app/mod.rs
++++ b/crates/skyward-ui/src/app/mod.rs
+@@ -261,6 +261,8 @@
+     RootModuleChange(ModuleChange),
+     ExtractToggle(usize),
+     ExtractChoose,
++    ExtractBrowse(Place),
++    ExtractUseFolder,
+     RecoveryLockEdit(Option<Keys>),
+     Open(Screen),
+     /// Leave the decrypt page for the page it was opened from; the page
+@@ -523,6 +525,7 @@
+     ReadRootModules,
+     ChangeRootModule { id: String, change: ModuleChange },
+     ReadExtractPartitions,
++    SetExtractFolder { place: Place, folder: String },
+     ExtractPartitions { destination: String, names: Vec<String> },
+     ChangeRecoveryLock { old: String, new: Option<(Keys, String)> },
+     /// Hand the USB port back from fastboot to adb, bring up what the
+diff --git a/crates/skyward-ui/src/app/state.rs b/crates/skyward-ui/src/app/state.rs
+--- a/crates/skyward-ui/src/app/state.rs
++++ b/crates/skyward-ui/src/app/state.rs
+@@ -126,6 +126,7 @@
+     pub extract_rows: Vec<(String, u64, bool)>,
+     pub extract_destination: String,
+     pub extract_busy: bool,
++    pub extract_browsing: bool,
+     pub extract_result: Option<Result<(), String>>,
+     pub recovery_lock: RecoveryLock,
+     pub code: String,
+@@ -272,6 +273,7 @@
+             extract_rows: Vec::new(),
+             extract_destination: String::new(),
+             extract_busy: false,
++            extract_browsing: false,
+             extract_result: None,
+             recovery_lock: RecoveryLock::default(),
+             code: String::new(),
+diff --git a/crates/skyward-ui/src/app/act.rs b/crates/skyward-ui/src/app/act.rs
+--- a/crates/skyward-ui/src/app/act.rs
++++ b/crates/skyward-ui/src/app/act.rs
+@@ -34,6 +34,30 @@
+                     self.refresh();
+                 }
+             }
++            Action::ExtractBrowse(place) => {
++                if self.state.place_open(place) {
++                    self.state.extract_browsing = true;
++                    let screen = Screen::Choose(place);
++                    self.open(screen);
++                    return self.arrive_at(screen);
++                }
++            }
++            Action::ExtractUseFolder => {
++                if self.state.extract_browsing && let Screen::Choose(place) = self.screen()
++                    && self.state.place_open(place)
++                {
++                    let folder = self.state.folder(self.screen());
++                    if folder.entries.as_ref().is_ok() {
++                        let folder = folder.path.clone();
++                        self.state.extract_browsing = false;
++                        self.leave(true);
++                        self.stack.pop();
++                        self.settle_page();
++                        self.refresh();
++                        return vec![Effect::SetExtractFolder { place, folder }];
++                    }
++                }
++            }
+             Action::ExtractChoose => {
+                 self.state.extract_result = None;
+                 self.open(Screen::ExtractDestination);
+@@ -444,7 +468,11 @@
+                         self.state.folder_mut(screen).leave(scroll);
+                         return vec![Effect::ReadPlace(place, path)];
+                     }
+-                    FileKind::File | FileKind::Link { folder: false, .. } => return self.install_file(place, path, entry.size, now),
++                    FileKind::File | FileKind::Link { folder: false, .. } => {
++                        if !self.state.extract_browsing {
++                            return self.install_file(place, path, entry.size, now);
++                        }
++                    }
+                     FileKind::Special => unreachable!("a place lists no special files"),
+                 }
+             }
+diff --git a/crates/skyward-ui/src/app/nav.rs b/crates/skyward-ui/src/app/nav.rs
+--- a/crates/skyward-ui/src/app/nav.rs
++++ b/crates/skyward-ui/src/app/nav.rs
+@@ -122,6 +122,7 @@
+                 if let Some(up) = self.state.folder(Screen::Choose(place)).up() {
+                     return vec![Effect::ReadPlace(place, up)];
+                 }
++                self.state.extract_browsing = false;
+             }
+             Screen::FileInfo => {
+                 self.state.file = None;
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -2191,12 +2191,26 @@
+         return Frame::new(t, c, Vec::new(), title, top);
+     }
+     let label = if l == Lang::Hans { "输入已有目录的绝对路径" } else { "Enter the absolute path of an existing folder" };
+-    let y = widgets::paragraph(&mut c, t, f, top, label);
++    let mut out = Vec::new();
++    let mut start = top;
++    let mut places = Vec::new();
++    let mut actions = Vec::new();
++    for place in [Place::Storage, Place::UsbDrive] {
++        if s.place_open(place) {
++            places.push(Row::new(place_name(l, place)).icon(BLUE, Icon::Folder));
++            actions.push(Action::ExtractBrowse(place));
++        }
++    }
++    if !places.is_empty() {
++        let list = widgets::list(&mut c, t, f, top, &places);
++        out.extend(hits(&list.rows, &actions));
++        start = list.bottom + t.m.card_gap;
++    }
++    let y = widgets::paragraph(&mut c, t, f, start, label);
+     let (y, caret) = widgets::text_field(&mut c, t, f, y, &s.extract_destination);
+     if let Some(Err(error)) = &s.extract_result {
+         widgets::footnote(&mut c, t, f, y, error);
+     }
+-    let mut out = Vec::new();
+     keyboard_hits(&mut c, t, f, s, title, &mut out);
+     Frame { caret: Some(caret), ..Frame::new(t, c, out, title, top) }
+ }
+@@ -3067,7 +3081,18 @@
+         _ => None,
+     };
+     let empty = l.pick(texts::choose::NONE);
+-    listing(cx, s.folder(Screen::Choose(place)), place_name(l, place), absent, empty, Action::ChooseEntry, l.pick(texts::choose::TITLE))
++    let folder = s.folder(Screen::Choose(place));
++    let title = if s.extract_browsing {
++        if l == Lang::Hans { "选择输出目录" } else { "Choose output folder" }
++    } else {
++        l.pick(texts::choose::TITLE)
++    };
++    let dock = (s.extract_browsing && s.place_open(place) && folder.entries.is_ok()).then(|| {
++        let label = if l == Lang::Hans { "使用此目录" } else { "Use this folder" };
++        let (canvas, rects) = widgets::dock_bar(cx.t, cx.f, files::page(cx.t), &[label]);
++        Dock { canvas, hits: hits(&rects, &[Action::ExtractUseFolder]) }
++    });
++    Frame { dock, ..listing(cx, folder, place_name(l, place), absent, empty, Action::ChooseEntry, title) }
+ }
+ 
+ /// A folder laid out as the stock file manager lays one out: the path as
+diff --git a/crates/skyward/src/ui.rs b/crates/skyward/src/ui.rs
+--- a/crates/skyward/src/ui.rs
++++ b/crates/skyward/src/ui.rs
+@@ -2725,6 +2725,10 @@
+                 let job = decrypt::Job::Unlock { closed: self.closed.clone(), user, credential: code.into_bytes() };
+                 self.decryptor = Some(Decryptor::start(job)?);
+             }
++            Effect::SetExtractFolder { place, folder } => {
++                self.app.state.extract_destination = in_place(place, &folder).to_string_lossy().into_owned();
++                self.app.refresh();
++            }
+             Effect::ReadExtractPartitions => {
+                 self.app.state.extract_result = None;
+                 match crate::maintenance::partition_catalog() {

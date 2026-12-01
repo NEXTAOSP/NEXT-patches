@@ -1,0 +1,11 @@
+{
+  "baseline": "uwuAOSP 17.0.182",
+  "projects": [
+    {
+      "path": "bootable/recovery",
+      "revision": "132e02c25a20d68272383330a530c793d752ee2f",
+      "patch": "recovery.patch",
+      "baseline": false
+    }
+  ]
+}

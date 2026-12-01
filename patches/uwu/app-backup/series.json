@@ -1,0 +1,25 @@
+{
+  "baseline": "uwuAOSP 17.0.182",
+  "upstreams": {
+    "frameworks-base": "898a2c95d0f675759e65f224e9f483a8b2aaa209",
+    "frameworks-native": "868990d92d7e23ed32087b1378602729f0f32e25",
+    "system-sepolicy": "0b1fc964ae0203147328228f9e8e31370c4e9645"
+  },
+  "projects": [
+    {
+      "path": "frameworks/base",
+      "revision": "e993ce8fe2a1b184512a4e62142a87c4cba7075f",
+      "patch": "frameworks-base.patch"
+    },
+    {
+      "path": "frameworks/native",
+      "revision": "fd15460643d03cafceba0fe39ccb180a10a47430",
+      "patch": "frameworks-native.patch"
+    },
+    {
+      "path": "system/sepolicy",
+      "revision": "68c61f814b867f0eacc705a77f13fbfe3d47549f",
+      "patch": "sepolicy.patch"
+    }
+  ]
+}

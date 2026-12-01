@@ -1,0 +1,297 @@
+diff --git a/Android.bp b/Android.bp
+index a9876c4..1178037 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -33,6 +33,7 @@ android_app {
+     aaptflags: ["-0", "traineddata"],
+ 
+     static_libs: [
++        "aurora_prism_runtime",
+         "androidx.activity_activity",
+         "androidx.activity_activity-compose",
+         "androidx.compose.foundation_foundation",
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index d957d8d..8549556 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -18,9 +18,16 @@
+     package="org.uwuaosp.prism">
+ 
+     <uses-permission android:name="android.permission.READ_LOGS" />
++    <uses-permission android:name="android.permission.UPDATE_FONTS" />
+     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+     <uses-permission android:name="org.uwuaosp.aicore.permission.USE_OCR" />
+ 
++    <uses-permission android:name="org.prismengine.permission.READ_ACTIVE_THEME" />
++
++    <queries>
++        <provider android:authorities="org.prismengine.studio.theme" />
++    </queries>
++
+     <application
+         android:allowBackup="false"
+         android:icon="@drawable/ic_prism"
+diff --git a/privapp_whitelist_org.uwuaosp.prism.xml b/privapp_whitelist_org.uwuaosp.prism.xml
+index ad5169d..9c2ae22 100644
+--- a/privapp_whitelist_org.uwuaosp.prism.xml
++++ b/privapp_whitelist_org.uwuaosp.prism.xml
+@@ -17,6 +17,7 @@
+ <permissions>
+     <privapp-permissions package="org.uwuaosp.prism">
+         <permission name="android.permission.READ_LOGS" />
++        <permission name="android.permission.UPDATE_FONTS" />
+         <permission name="android.permission.WRITE_SECURE_SETTINGS" />
+     </privapp-permissions>
+ </permissions>
+diff --git a/src/org/uwuaosp/prism/PrismSettingsActivity.kt b/src/org/uwuaosp/prism/PrismSettingsActivity.kt
+index 7dba893..0c32f11 100644
+--- a/src/org/uwuaosp/prism/PrismSettingsActivity.kt
++++ b/src/org/uwuaosp/prism/PrismSettingsActivity.kt
+@@ -17,10 +17,13 @@
+ package org.uwuaosp.prism
+ 
+ import android.content.Context
++import android.os.Process
++import android.os.UserHandle
+ import android.os.Bundle
+ import android.provider.Settings
+ import android.widget.Toast
+ import androidx.activity.ComponentActivity
++import androidx.activity.compose.BackHandler
+ import androidx.activity.compose.setContent
+ import androidx.activity.enableEdgeToEdge
+ import androidx.activity.result.contract.ActivityResultContracts
+@@ -50,6 +53,7 @@ import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
++import androidx.compose.runtime.saveable.rememberSaveable
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Modifier
+ import androidx.compose.foundation.clickable
+@@ -116,7 +120,14 @@ class PrismSettingsActivity : ComponentActivity() {
+         ocrClient = OcrClient(this)
+         setContent {
+             PrismTheme {
++                var showFonts by rememberSaveable { mutableStateOf(false) }
++                if (showFonts) {
++                    BackHandler { showFonts = false }
++                    PrismFontPreferences(onBack = { showFonts = false })
++                    return@PrismTheme
++                }
+                 PrismSettingsScreen(
++                    onOpenFonts = { showFonts = true },
+                     ocrClient = ocrClient,
+                     onNavigateUp = ::finish,
+                     onExportLogs = {
+@@ -147,6 +158,7 @@ private fun PrismSettingsScreen(
+     ocrClient: OcrClient,
+     onNavigateUp: () -> Unit,
+     onExportLogs: () -> Unit,
++    onOpenFonts: () -> Unit,
+ ) {
+     val context = LocalContext.current
+     val modelState by ocrClient.modelState.collectAsState()
+@@ -200,6 +212,17 @@ private fun PrismSettingsScreen(
+         onNavigateUp = onNavigateUp,
+     ) {
+         OcrDownloadProgress(state = modelState, onCancel = ocrClient::cancelDownload)
++        if (Process.myUserHandle().identifier == UserHandle.USER_SYSTEM) {
++            SettingsSection(title = stringResource(R.string.prism_font_title)) {
++                item {
++                    PreferenceRow(
++                        title = stringResource(R.string.prism_font_title),
++                        onClick = onOpenFonts,
++                    )
++                }
++            }
++            Spacer(modifier = Modifier.height(8.dp))
++        }
+         SettingsSection(title = stringResource(R.string.category_capture)) {
+             item {
+                 SwitchPreferenceRow(
+diff --git a/src/org/uwuaosp/prism/PrismFontPreferences.kt b/src/org/uwuaosp/prism/PrismFontPreferences.kt
+new file mode 100644
+index 0000000..df0373d
+--- /dev/null
++++ b/src/org/uwuaosp/prism/PrismFontPreferences.kt
+@@ -0,0 +1,147 @@
++// SPDX-License-Identifier: Apache-2.0
++
++package org.uwuaosp.prism
++
++import android.content.Context
++import android.graphics.fonts.FontManager
++import android.net.Uri
++import android.os.Handler
++import android.os.Looper
++import android.os.ParcelFileDescriptor
++import android.os.Process
++import android.os.UserHandle
++import android.util.Log
++import android.widget.Toast
++import androidx.activity.compose.rememberLauncherForActivityResult
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import java.io.File
++import java.io.IOException
++import java.util.concurrent.Executors
++import kotlinx.coroutines.flow.MutableStateFlow
++import org.prismengine.core.BaselineMd3eArchetype
++import org.prismengine.core.NodeLabel
++import org.prismengine.core.PrismCollection
++import org.prismengine.core.PrismHost
++import org.prismengine.core.PrismNode
++import org.prismengine.core.PrismSection
++import org.prismengine.core.PrismShell
++import org.prismengine.runtime.PackSnapshot
++import org.prismengine.runtime.PrismThemePublication
++import org.prismengine.runtime.archetype
++
++private const val MAX_FONT_BYTES = 64L * 1024 * 1024
++private val fontExecutor = Executors.newSingleThreadExecutor()
++private val fontUpdateRunning = MutableStateFlow(false)
++
++@Composable
++internal fun PrismFontPreferences(onBack: () -> Unit) {
++    val context = LocalContext.current
++    val running by fontUpdateRunning.collectAsState()
++    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
++        if (uri != null) updateFont(context.applicationContext, uri)
++    }
++
++    val updates = remember(context.applicationContext) {
++        PrismThemePublication.observe(context.applicationContext)
++    }
++    val snapshot by updates.collectAsState(initial = PackSnapshot())
++    val archetype = remember(snapshot, context.packageName) {
++        runCatching { snapshot.archetype(context.packageName) }.getOrDefault(BaselineMd3eArchetype)
++    }
++    val title = stringResource(R.string.prism_font_title)
++    val actions = listOf(
++        PrismNode.Action(
++            label = NodeLabel(
++                id = "import",
++                title = stringResource(R.string.prism_font_import),
++                subtitle = stringResource(R.string.prism_font_import_summary),
++            ),
++            enabled = !running,
++            invoke = {
++                picker.launch(arrayOf("font/*", "application/font-sfnt", "application/octet-stream"))
++            },
++        ),
++        PrismNode.Action(
++            label = NodeLabel("restore", stringResource(R.string.prism_font_restore)),
++            enabled = !running,
++            invoke = { updateFont(context.applicationContext, null) },
++        ),
++    )
++    PrismHost(
++        shell = PrismShell(
++            title = title,
++            sections = listOf(
++                PrismSection("fonts", title, "", listOf(PrismCollection("actions", null, actions))),
++            ),
++            selectedSection = "fonts",
++            onSelectSection = {},
++            commands = listOf(
++                PrismNode.Action(NodeLabel("back", stringResource(R.string.app_name)), onBack),
++            ),
++        ),
++        archetype = archetype,
++    )
++}
++
++private fun updateFont(context: Context, uri: Uri?) {
++    if (Process.myUserHandle().identifier != UserHandle.USER_SYSTEM || !fontUpdateRunning.compareAndSet(false, true)) {
++        return
++    }
++    fontExecutor.execute {
++        val success = try {
++            val manager = checkNotNull(context.getSystemService(FontManager::class.java))
++            val result = if (uri == null) {
++                manager.clearCustomFont()
++            } else {
++                installFont(context, manager, uri)
++            }
++            if (result != FontManager.RESULT_SUCCESS) {
++                Log.w("uwuPrism", "System font update failed with code $result")
++            }
++            result == FontManager.RESULT_SUCCESS
++        } catch (exception: Exception) {
++            Log.w("uwuPrism", "Could not update system font", exception)
++            false
++        } finally {
++            fontUpdateRunning.value = false
++        }
++
++        Handler(Looper.getMainLooper()).post {
++            val message = if (success) R.string.prism_font_success else R.string.prism_font_error
++            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
++        }
++    }
++}
++
++private fun installFont(context: Context, manager: FontManager, uri: Uri): Int {
++    // Keep arbitrary document providers out of the system font service's update lock.
++    val staged = File.createTempFile("prism-font-", ".tmp", context.cacheDir)
++    try {
++        val input = context.contentResolver.openInputStream(uri)
++            ?: throw IOException("Unable to read font document")
++        input.use { source ->
++            staged.outputStream().use { output ->
++                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
++                var total = 0L
++                while (true) {
++                    val count = source.read(buffer)
++                    if (count == -1) break
++                    total += count
++                    if (total > MAX_FONT_BYTES) throw IOException("Font file exceeds the size limit")
++                    output.write(buffer, 0, count)
++                }
++            }
++        }
++        return ParcelFileDescriptor.open(staged, ParcelFileDescriptor.MODE_READ_ONLY).use {
++            manager.installCustomFont(it)
++        }
++    } finally {
++        staged.delete()
++    }
++}
+diff --git a/res/values/prism_fonts.xml b/res/values/prism_fonts.xml
+new file mode 100644
+index 0000000..dfa489f
+--- /dev/null
++++ b/res/values/prism_fonts.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SPDX-License-Identifier: Apache-2.0 -->
++<resources>
++    <string name="prism_font_title">System font</string>
++    <string name="prism_font_import">Import font</string>
++    <string name="prism_font_import_summary">Choose a local TTF or OTF file. Apps may need to reopen to use the font.</string>
++    <string name="prism_font_restore">Restore default font</string>
++    <string name="prism_font_success">Font updated. Reopen apps to see the change.</string>
++    <string name="prism_font_error">Could not update the system font.</string>
++</resources>
+diff --git a/res/values-zh-rCN/prism_fonts.xml b/res/values-zh-rCN/prism_fonts.xml
+new file mode 100644
+index 0000000..a87d189
+--- /dev/null
++++ b/res/values-zh-rCN/prism_fonts.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SPDX-License-Identifier: Apache-2.0 -->
++<resources>
++    <string name="prism_font_title">系统字体</string>
++    <string name="prism_font_import">导入字体</string>
++    <string name="prism_font_import_summary">选择本地 TTF 或 OTF 文件。部分应用需要重新打开才能应用字体。</string>
++    <string name="prism_font_restore">恢复默认字体</string>
++    <string name="prism_font_success">字体已更新。重新打开应用后可看到变化。</string>
++    <string name="prism_font_error">无法更新系统字体。</string>
++</resources>

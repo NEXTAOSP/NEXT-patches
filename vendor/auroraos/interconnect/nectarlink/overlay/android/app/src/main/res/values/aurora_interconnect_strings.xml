@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aurora_zt_title">Aurora ZeroTier</string>
+    <string name="aurora_zt_summary">Private network for this phone and paired PCs</string>
+    <string name="aurora_zt_network_id">Network ID</string>
+    <string name="aurora_zt_auto_connect">Connect after startup</string>
+    <string name="aurora_zt_join">Join network</string>
+    <string name="aurora_zt_disconnect">Disconnect</string>
+    <string name="aurora_zt_save">Save identity and configuration</string>
+    <string name="aurora_zt_restore">Restore identity</string>
+    <string name="aurora_zt_save_title">Save identity</string>
+    <string name="aurora_zt_restore_title">Restore identity</string>
+    <string name="aurora_zt_passphrase">Recovery passphrase</string>
+    <string name="aurora_zt_ok">OK</string>
+    <string name="aurora_zt_cancel">Cancel</string>
+    <string name="aurora_zt_need_network">Enter a 16-digit hex network ID</string>
+    <string name="aurora_zt_need_passphrase">Passphrase must be at least 12 characters</string>
+    <string name="aurora_zt_saved">Identity and configuration saved</string>
+    <string name="aurora_zt_restored">Identity and configuration restored</string>
+    <string name="aurora_zt_status_app">App path</string>
+    <string name="aurora_zt_status_idle">Idle</string>
+    <string name="aurora_zt_status_connecting">Connecting</string>
+    <string name="aurora_zt_status_online">Online %1$s</string>
+    <string name="aurora_zt_status_failed">Failed (%1$s)</string>
+    <string name="aurora_zt_status_missing">System ZeroTier unavailable</string>
+    <string name="aurora_zt_status_unavailable">Unavailable</string>
+    <string name="aurora_zt_share">Share ZeroTier node</string>
+    <string name="aurora_zt_share_title">ZeroTier share</string>
+    <string name="aurora_zt_share_text">Share string</string>
+    <string name="aurora_zt_share_note">This string is the authorized node. Anyone with Aurora Interconnect who scans or pastes it joins the same ZeroTier network without controller approval. Keep it private. Only one device should be online with it at a time. Use it after a factory reset, or paste it in recovery.</string>
+    <string name="aurora_zt_copy">Copy</string>
+    <string name="aurora_zt_copied">Copied the share string</string>
+    <string name="aurora_zt_import">Use a share string</string>
+    <string name="aurora_zt_import_title">Import ZeroTier node</string>
+    <string name="aurora_zt_import_note">Scan the QR code or paste the share string. This phone then uses that already-authorized node.</string>
+    <string name="aurora_zt_scan">Scan QR</string>
+    <string name="aurora_zt_paste">Paste instead</string>
+    <string name="aurora_zt_imported">Imported node %1$s</string>
+    <string name="aurora_zt_need_bound">Join the network first so this phone has a node identity to share</string>
+</resources>

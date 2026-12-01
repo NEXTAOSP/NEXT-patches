@@ -1,0 +1,411 @@
+diff --git a/res/values-zh-rCN/aurora_thermal_guard_strings.xml b/res/values-zh-rCN/aurora_thermal_guard_strings.xml
+new file mode 100644
+index 0000000..7f002c3
+--- /dev/null
++++ b/res/values-zh-rCN/aurora_thermal_guard_strings.xml
+@@ -0,0 +1,29 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 AuroraAOSP
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <string name="aurora_thermal_guard_title">过热快速升温保护</string>
++    <string name="aurora_thermal_guard_keywords">过热,温度,温升,自动关机,被子,充电保护</string>
++    <string name="aurora_thermal_guard_enable_title">开启过热快速升温保护</string>
++    <string name="aurora_thermal_guard_snooze_title">忽略后冷却静默期</string>
++    <string name="aurora_thermal_guard_charging_title">充电场景专项保护</string>
++    <string name="aurora_thermal_guard_charging_summary">放行正常快充初期爬坡升温，重点拦截高温平台持续攀升（如放在被子或包内充电）</string>
++    <string name="aurora_thermal_guard_status_title">当前监测状态</string>
++    <string name="aurora_thermal_guard_status_monitoring">正在持续监测多源温度</string>
++    <string name="aurora_thermal_guard_status_disabled">保护功能已关闭</string>
++    <string name="aurora_thermal_guard_status_snoozed">冷却静默中（剩余 %1$d 分钟）· 点击立即恢复监测</string>
++    <string name="aurora_thermal_guard_summary_disabled">已关闭</string>
++    <string name="aurora_thermal_guard_summary_snoozed">静默中（剩余 %1$d 分钟）</string>
++    <string name="aurora_thermal_guard_summary_enabled">已开启 · 忽略后静默 %1$d 分钟</string>
++    <string name="aurora_thermal_guard_footer">综合监测机身、电池与芯片温度及升温速率，防止手机放在被子、包内不知情时持续过热。当你正在亮屏持续操作手机时不会弹出提醒。若通知发出后 1 分钟内未处理，将弹出 60 秒关机倒计时；为确保安全，倒计时期间即使温度停止上升或下降也不会自动取消，仅支持手动取消并进入静默期。系统底层硬件临界高温保护始终有效，不受此开关影响。</string>
++
++    <string-array name="aurora_thermal_guard_snooze_entries">
++        <item>10 分钟</item>
++        <item>15 分钟</item>
++        <item>30 分钟</item>
++        <item>1 小时</item>
++        <item>2 小时</item>
++    </string-array>
++</resources>
+diff --git a/res/values/aurora_thermal_guard_strings.xml b/res/values/aurora_thermal_guard_strings.xml
+new file mode 100644
+index 0000000..2f3a046
+--- /dev/null
++++ b/res/values/aurora_thermal_guard_strings.xml
+@@ -0,0 +1,36 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 AuroraAOSP
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <string name="aurora_thermal_guard_title">Thermal runaway protection</string>
++    <string name="aurora_thermal_guard_keywords">overheat,temperature,thermal,shutdown,charging,protection</string>
++    <string name="aurora_thermal_guard_enable_title">Enable rapid temperature protection</string>
++    <string name="aurora_thermal_guard_snooze_title">Ignore cooldown duration</string>
++    <string name="aurora_thermal_guard_charging_title">Charging overheat protection</string>
++    <string name="aurora_thermal_guard_charging_summary">Allow normal fast-charge warm-up, while catching sustained high-temperature heat buildup (such as charging under a blanket or in a bag)</string>
++    <string name="aurora_thermal_guard_status_title">Protection status</string>
++    <string name="aurora_thermal_guard_status_monitoring">Monitoring device temperature</string>
++    <string name="aurora_thermal_guard_status_disabled">Protection is turned off</string>
++    <string name="aurora_thermal_guard_status_snoozed">Snoozed (%1$d min remaining) — tap to resume monitoring now</string>
++    <string name="aurora_thermal_guard_summary_disabled">Off</string>
++    <string name="aurora_thermal_guard_summary_snoozed">Snoozed (%1$d min remaining)</string>
++    <string name="aurora_thermal_guard_summary_enabled">On · %1$d min cooldown after ignore</string>
++    <string name="aurora_thermal_guard_footer">Monitors multi-sensor temperature and heating rate to prevent unattended overheating in pockets, bags, or under blankets. Alerts are suppressed while you are actively using the phone. If an alert is ignored for 1 minute, a 60-second shutdown countdown begins and will not cancel automatically even if temperature stops rising. Hardware critical thermal shutdown remains active regardless of this setting.</string>
++
++    <string-array name="aurora_thermal_guard_snooze_entries">
++        <item>10 minutes</item>
++        <item>15 minutes</item>
++        <item>30 minutes</item>
++        <item>1 hour</item>
++        <item>2 hours</item>
++    </string-array>
++    <string-array name="aurora_thermal_guard_snooze_values" translatable="false">
++        <item>10</item>
++        <item>15</item>
++        <item>30</item>
++        <item>60</item>
++        <item>120</item>
++    </string-array>
++</resources>
+diff --git a/res/xml/aurora_thermal_guard_settings.xml b/res/xml/aurora_thermal_guard_settings.xml
+new file mode 100644
+index 0000000..1b4692d
+--- /dev/null
++++ b/res/xml/aurora_thermal_guard_settings.xml
+@@ -0,0 +1,41 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 AuroraAOSP
++     SPDX-License-Identifier: Apache-2.0
++-->
++<PreferenceScreen
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:settings="http://schemas.android.com/apk/res-auto"
++    android:key="aurora_thermal_guard_screen"
++    android:title="@string/aurora_thermal_guard_title"
++    settings:keywords="@string/aurora_thermal_guard_keywords">
++
++    <com.android.settingslib.widget.MainSwitchPreference
++        android:key="aurora_thermal_guard_enabled"
++        android:title="@string/aurora_thermal_guard_enable_title" />
++
++    <ListPreference
++        android:key="aurora_thermal_guard_snooze_minutes"
++        android:title="@string/aurora_thermal_guard_snooze_title"
++        android:entries="@array/aurora_thermal_guard_snooze_entries"
++        android:entryValues="@array/aurora_thermal_guard_snooze_values"
++        android:defaultValue="30"
++        android:summary="%s" />
++
++    <SwitchPreferenceCompat
++        android:key="aurora_thermal_guard_charging_enabled"
++        android:title="@string/aurora_thermal_guard_charging_title"
++        android:summary="@string/aurora_thermal_guard_charging_summary"
++        android:defaultValue="true" />
++
++    <Preference
++        android:key="aurora_thermal_guard_snooze_status"
++        android:title="@string/aurora_thermal_guard_status_title"
++        settings:searchable="false" />
++
++    <com.android.settingslib.widget.FooterPreference
++        android:key="aurora_thermal_guard_footer"
++        android:title="@string/aurora_thermal_guard_footer"
++        settings:searchable="false" />
++
++</PreferenceScreen>
+diff --git a/res/xml/power_usage_summary.xml b/res/xml/power_usage_summary.xml
+index e42ee4b..8ee04f6 100644
+--- a/res/xml/power_usage_summary.xml
++++ b/res/xml/power_usage_summary.xml
+@@ -93,6 +93,13 @@
+         android:title="@*android:string/charging_speed"
+         settings:controller="com.android.settings.fuelgauge.ChargingSpeedPreferenceController" />
+ 
++    <Preference
++        android:key="aurora_thermal_guard"
++        android:title="@string/aurora_thermal_guard_title"
++        android:fragment="com.android.settings.fuelgauge.AuroraThermalGuardSettings"
++        settings:controller="com.android.settings.fuelgauge.AuroraThermalGuardPreferenceController"
++        settings:keywords="@string/aurora_thermal_guard_keywords" />
++
+     <com.android.settingslib.widget.FooterPreference
+         android:key="power_usage_footer"
+         android:title="@string/battery_footer_summary"
+diff --git a/src/com/android/settings/fuelgauge/AuroraThermalGuardPreferenceController.java b/src/com/android/settings/fuelgauge/AuroraThermalGuardPreferenceController.java
+new file mode 100644
+index 0000000..1318b30
+--- /dev/null
++++ b/src/com/android/settings/fuelgauge/AuroraThermalGuardPreferenceController.java
+@@ -0,0 +1,58 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.fuelgauge;
++
++import android.content.ContentResolver;
++import android.content.Context;
++import android.provider.Settings;
++
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++
++/** Summary controller for the Battery page entry of Thermal Runaway Guard. */
++public class AuroraThermalGuardPreferenceController extends BasePreferenceController {
++    private static final int DEFAULT_SNOOZE_MINUTES = 30;
++
++    public AuroraThermalGuardPreferenceController(Context context, String preferenceKey) {
++        super(context, preferenceKey);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        final ContentResolver cr = mContext.getContentResolver();
++        final boolean enabled = Settings.Secure.getInt(
++                cr, Settings.Secure.AURORA_THERMAL_GUARD_ENABLED, 1) != 0;
++        if (!enabled) {
++            return mContext.getString(R.string.aurora_thermal_guard_summary_disabled);
++        }
++        final long snoozeUntil = Settings.Secure.getLong(
++                cr, Settings.Secure.AURORA_THERMAL_GUARD_SNOOZE_UNTIL, 0L);
++        final long now = System.currentTimeMillis();
++        if (snoozeUntil > now) {
++            final int minsLeft = (int) Math.max(1L, (snoozeUntil - now + 59_999L) / 60_000L);
++            return mContext.getString(R.string.aurora_thermal_guard_summary_snoozed, minsLeft);
++        }
++        final int snoozeMins = Settings.Secure.getInt(
++                cr, Settings.Secure.AURORA_THERMAL_GUARD_SNOOZE_MINUTES, DEFAULT_SNOOZE_MINUTES);
++        return mContext.getString(R.string.aurora_thermal_guard_summary_enabled, snoozeMins);
++    }
++}
+diff --git a/src/com/android/settings/fuelgauge/AuroraThermalGuardSettings.java b/src/com/android/settings/fuelgauge/AuroraThermalGuardSettings.java
+new file mode 100644
+index 0000000..6bd9a4a
+--- /dev/null
++++ b/src/com/android/settings/fuelgauge/AuroraThermalGuardSettings.java
+@@ -0,0 +1,199 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.fuelgauge;
++
++import android.app.settings.SettingsEnums;
++import android.content.ContentResolver;
++import android.database.ContentObserver;
++import android.net.Uri;
++import android.os.Bundle;
++import android.os.Handler;
++import android.os.Looper;
++import android.provider.Settings;
++
++import androidx.annotation.Nullable;
++import androidx.preference.ListPreference;
++import androidx.preference.Preference;
++import androidx.preference.SwitchPreferenceCompat;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settings.search.BaseSearchIndexProvider;
++import com.android.settingslib.search.SearchIndexable;
++import com.android.settingslib.widget.MainSwitchPreference;
++
++/** Settings subpage for configuring Aurora Thermal Runaway Guard. */
++@SearchIndexable(forTarget = SearchIndexable.ALL & ~SearchIndexable.ARC)
++public class AuroraThermalGuardSettings extends DashboardFragment {
++    private static final String TAG = "AuroraThermalGuardSettings";
++    private static final String KEY_ENABLED = "aurora_thermal_guard_enabled";
++    private static final String KEY_SNOOZE_MINUTES = "aurora_thermal_guard_snooze_minutes";
++    private static final String KEY_CHARGING_ENABLED = "aurora_thermal_guard_charging_enabled";
++    private static final String KEY_SNOOZE_STATUS = "aurora_thermal_guard_snooze_status";
++    private static final int DEFAULT_SNOOZE_MINUTES = 30;
++
++    private MainSwitchPreference mEnabledPref;
++    private ListPreference mSnoozeMinutesPref;
++    private SwitchPreferenceCompat mChargingPref;
++    private Preference mStatusPref;
++
++    private final ContentObserver mObserver =
++            new ContentObserver(new Handler(Looper.getMainLooper())) {
++                @Override
++                public void onChange(boolean selfChange, @Nullable Uri uri) {
++                    syncPreferencesFromSettings();
++                }
++            };
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.FUELGAUGE_POWER_USAGE_SUMMARY_V2;
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.aurora_thermal_guard_settings;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++
++    @Override
++    public void onCreate(Bundle icicle) {
++        super.onCreate(icicle);
++        mEnabledPref = findPreference(KEY_ENABLED);
++        mSnoozeMinutesPref = findPreference(KEY_SNOOZE_MINUTES);
++        mChargingPref = findPreference(KEY_CHARGING_ENABLED);
++        mStatusPref = findPreference(KEY_SNOOZE_STATUS);
++
++        if (mEnabledPref != null) {
++            mEnabledPref.setOnPreferenceChangeListener((pref, newValue) -> {
++                final boolean on = (boolean) newValue;
++                Settings.Secure.putInt(getContentResolver(),
++                        Settings.Secure.AURORA_THERMAL_GUARD_ENABLED, on ? 1 : 0);
++                syncPreferencesFromSettings();
++                return true;
++            });
++        }
++        if (mSnoozeMinutesPref != null) {
++            mSnoozeMinutesPref.setOnPreferenceChangeListener((pref, newValue) -> {
++                final int mins = Integer.parseInt((String) newValue);
++                Settings.Secure.putInt(getContentResolver(),
++                        Settings.Secure.AURORA_THERMAL_GUARD_SNOOZE_MINUTES, mins);
++                syncPreferencesFromSettings();
++                return true;
++            });
++        }
++        if (mChargingPref != null) {
++            mChargingPref.setOnPreferenceChangeListener((pref, newValue) -> {
++                final boolean on = (boolean) newValue;
++                Settings.Secure.putInt(getContentResolver(),
++                        Settings.Secure.AURORA_THERMAL_GUARD_CHARGING_ENABLED, on ? 1 : 0);
++                return true;
++            });
++        }
++        if (mStatusPref != null) {
++            mStatusPref.setOnPreferenceClickListener(pref -> {
++                Settings.Secure.putLong(getContentResolver(),
++                        Settings.Secure.AURORA_THERMAL_GUARD_SNOOZE_UNTIL, 0L);
++                syncPreferencesFromSettings();
++                return true;
++            });
++        }
++        syncPreferencesFromSettings();
++    }
++
++    @Override
++    public void onStart() {
++        super.onStart();
++        final ContentResolver cr = getContentResolver();
++        cr.registerContentObserver(
++                Settings.Secure.getUriFor(Settings.Secure.AURORA_THERMAL_GUARD_ENABLED),
++                false, mObserver);
++        cr.registerContentObserver(
++                Settings.Secure.getUriFor(Settings.Secure.AURORA_THERMAL_GUARD_SNOOZE_MINUTES),
++                false, mObserver);
++        cr.registerContentObserver(
++                Settings.Secure.getUriFor(Settings.Secure.AURORA_THERMAL_GUARD_CHARGING_ENABLED),
++                false, mObserver);
++        cr.registerContentObserver(
++                Settings.Secure.getUriFor(Settings.Secure.AURORA_THERMAL_GUARD_SNOOZE_UNTIL),
++                false, mObserver);
++        syncPreferencesFromSettings();
++    }
++
++    @Override
++    public void onStop() {
++        super.onStop();
++        getContentResolver().unregisterContentObserver(mObserver);
++    }
++
++    private void syncPreferencesFromSettings() {
++        if (getContext() == null) {
++            return;
++        }
++        final ContentResolver cr = getContentResolver();
++        final boolean enabled = Settings.Secure.getInt(
++                cr, Settings.Secure.AURORA_THERMAL_GUARD_ENABLED, 1) != 0;
++        final boolean chargingEnabled = Settings.Secure.getInt(
++                cr, Settings.Secure.AURORA_THERMAL_GUARD_CHARGING_ENABLED, 1) != 0;
++        final int snoozeMinutes = Settings.Secure.getInt(
++                cr, Settings.Secure.AURORA_THERMAL_GUARD_SNOOZE_MINUTES, DEFAULT_SNOOZE_MINUTES);
++        final long snoozeUntil = Settings.Secure.getLong(
++                cr, Settings.Secure.AURORA_THERMAL_GUARD_SNOOZE_UNTIL, 0L);
++
++        if (mEnabledPref != null) {
++            mEnabledPref.setChecked(enabled);
++        }
++        if (mSnoozeMinutesPref != null) {
++            mSnoozeMinutesPref.setEnabled(enabled);
++            mSnoozeMinutesPref.setValue(String.valueOf(snoozeMinutes));
++            final CharSequence entry = mSnoozeMinutesPref.getEntry();
++            if (entry != null) {
++                mSnoozeMinutesPref.setSummary(entry);
++            }
++        }
++        if (mChargingPref != null) {
++            mChargingPref.setEnabled(enabled);
++            mChargingPref.setChecked(chargingEnabled);
++        }
++        if (mStatusPref != null) {
++            if (!enabled) {
++                mStatusPref.setEnabled(false);
++                mStatusPref.setSummary(R.string.aurora_thermal_guard_status_disabled);
++            } else {
++                final long now = System.currentTimeMillis();
++                if (snoozeUntil > now) {
++                    final int minsLeft = (int) Math.max(1L,
++                            (snoozeUntil - now + 59_999L) / 60_000L);
++                    mStatusPref.setEnabled(true);
++                    mStatusPref.setSummary(getString(
++                            R.string.aurora_thermal_guard_status_snoozed, minsLeft));
++                } else {
++                    mStatusPref.setEnabled(false);
++                    mStatusPref.setSummary(R.string.aurora_thermal_guard_status_monitoring);
++                }
++            }
++        }
++    }
++
++    /** For Search. */
++    public static final BaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
++            new BaseSearchIndexProvider(R.xml.aurora_thermal_guard_settings);
++}

@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android" xmlns:settings="http://schemas.android.com/apk/res-auto"
+    android:title="@string/aurora_alive_settings_title">
+
+    <PreferenceCategory
+        android:key="aurora_alive_effects_category"
+        android:title="@string/aurora_alive_effects_category">
+
+        <ListPreference
+            android:key="aurora_alive_wallpaper_style"
+            android:title="@string/aurora_alive_wallpaper_title"
+            android:dialogTitle="@string/aurora_alive_wallpaper_title"
+            android:entries="@array/aurora_alive_wallpaper_entries"
+            android:entryValues="@array/aurora_alive_wallpaper_values"
+            android:persistent="false"
+            settings:controller="com.android.settings.display.AuroraAliveWallpaperPreferenceController"/>
+
+        <ListPreference
+            android:key="aurora_alive_xiaomi_landing_site"
+            android:title="@string/aurora_alive_landing_title"
+            android:entries="@array/aurora_alive_landing_entries"
+            android:entryValues="@array/aurora_alive_landing_values"
+            android:persistent="false"
+            settings:controller="com.android.settings.display.AuroraAliveWallpaperPreferenceController"/>
+
+        <com.android.settingslib.widget.SliderPreference
+            android:key="aurora_alive_wallpaper_sensitivity"
+            android:title="@string/aurora_alive_wallpaper_sensitivity_title"
+            android:min="0"
+            android:max="100"
+            android:persistent="false"
+            settings:seekBarIncrement="1"
+            settings:textStart="@string/aurora_alive_wallpaper_sensitivity_low"
+            settings:textEnd="@string/aurora_alive_wallpaper_sensitivity_high"
+            settings:controller="com.android.settings.display.AuroraAliveSensitivityPreferenceController"/>
+
+        <Preference
+            android:key="aurora_alive_wallpaper_reset_sensitivity"
+            android:title="@string/aurora_alive_wallpaper_reset_sensitivity_title"
+            android:summary="@string/aurora_alive_wallpaper_reset_sensitivity_summary"
+            android:persistent="false"
+            settings:controller="com.android.settings.display.AuroraAliveResetSensitivityPreferenceController"/>
+
+        <SwitchPreferenceCompat
+            android:key="aurora_alive_wallpaper_aod_motion"
+            android:title="@string/aurora_alive_wallpaper_aod_motion_title"
+            android:summary="@string/aurora_alive_wallpaper_aod_motion_summary"
+            android:persistent="false"
+            settings:controller="com.android.settings.display.AuroraAliveAodMotionPreferenceController"/>
+
+        <com.android.settingslib.widget.FooterPreference
+            android:key="aurora_alive_wallpaper_description"
+            android:title="@string/aurora_alive_wallpaper_description"
+            settings:searchable="false"/>
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="aurora_alive_aod_category"
+        android:title="@string/aurora_alive_aod_category">
+
+        <SwitchPreferenceCompat
+            android:key="aurora_alive_aod_wallpaper"
+            android:title="@string/aurora_alive_aod_wallpaper_title"
+            android:persistent="false"
+            settings:controller="com.android.settings.display.AuroraAliveAodWallpaperPreferenceController"/>
+
+        <Preference
+            android:key="aurora_alive_notification_effects"
+            android:title="@string/aurora_alive_notification_title"
+            android:summary="@string/aurora_alive_notification_summary"
+            android:persistent="false">
+            <intent
+                android:targetPackage="org.aliveclean"
+                android:targetClass="org.aliveclean.NotificationSettingsActivity" />
+        </Preference>
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="aurora_alive_openalive_category"
+        android:title="@string/aurora_alive_openalive_category">
+
+        <Preference
+            android:key="aurora_alive_openalive_studio"
+            android:title="@string/aurora_alive_openalive_studio_title"
+            android:summary="@string/aurora_alive_openalive_studio_summary"
+            android:persistent="false">
+            <intent
+                android:targetPackage="org.aliveclean"
+                android:targetClass="org.aliveclean.HomeActivity" />
+        </Preference>
+
+        <Preference
+            android:key="aurora_alive_flyme_library"
+            android:title="@string/aurora_alive_flyme_title"
+            android:summary="@string/aurora_alive_flyme_summary"
+            android:persistent="false">
+            <intent
+                android:targetPackage="org.aliveclean"
+                android:targetClass="org.aliveclean.DynamicLibraryActivity" />
+        </Preference>
+
+        <Preference
+            android:key="aurora_alive_flyme_editor"
+            android:title="@string/aurora_alive_flyme_editor_title"
+            android:summary="@string/aurora_alive_flyme_editor_summary"
+            android:persistent="false">
+            <intent
+                android:targetPackage="org.aliveclean"
+                android:targetClass="org.aliveclean.MainActivity" />
+        </Preference>
+
+        <Preference
+            android:key="aurora_alive_vivo_library"
+            android:title="@string/aurora_alive_vivo_title"
+            android:summary="@string/aurora_alive_vivo_summary"
+            android:persistent="false">
+            <intent
+                android:targetPackage="org.aliveclean"
+                android:targetClass="org.aliveclean.VivoLibraryActivity" />
+        </Preference>
+
+        <Preference
+            android:key="aurora_alive_xiaomi_library"
+            android:title="@string/aurora_alive_xiaomi_title"
+            android:summary="@string/aurora_alive_xiaomi_summary"
+            android:persistent="false">
+            <intent
+                android:targetPackage="org.aliveclean"
+                android:targetClass="org.aliveclean.XiaomiLibraryActivity" />
+        </Preference>
+
+        <Preference
+            android:key="aurora_alive_xiaomi_desktop"
+            android:title="@string/aurora_alive_xiaomi_desktop_title"
+            android:summary="@string/aurora_alive_xiaomi_desktop_summary"
+            android:persistent="false">
+            <intent
+                android:targetPackage="org.aliveclean"
+                android:targetClass="org.aliveclean.XiaomiDesktopSettingsActivity" />
+        </Preference>
+
+    </PreferenceCategory>
+</PreferenceScreen>

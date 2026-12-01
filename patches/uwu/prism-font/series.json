@@ -1,0 +1,11 @@
+{
+  "baseline": "uwuAOSP 17.0.182",
+  "projects": [
+    {
+      "path": "packages/apps/uwuPrism",
+      "revision": "5a477385f915d381e075ec5185262f1e9bbcda31",
+      "patch": "prism-font.patch",
+      "baseline": false
+    }
+  ]
+}

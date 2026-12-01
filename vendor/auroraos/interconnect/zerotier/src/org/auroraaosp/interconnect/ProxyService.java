@@ -7,6 +7,10 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.json.JSONException;
 
 /**
@@ -69,37 +73,41 @@ final class ProxyService {
   private static byte[] execute(byte[] input, String binary, String[] command) throws IOException {
     final File exe = new File(binary);
     if (!exe.isFile() || !exe.canExecute()) throw new IOException("Proxy helper is not installed");
-    final Process process = new ProcessBuilder(command).redirectErrorStream(false).start();
-    try (var output = process.getOutputStream()) {
-      output.write(input);
-    }
-    final ByteArrayOutputStream stdout = new ByteArrayOutputStream();
-    final ByteArrayOutputStream stderr = new ByteArrayOutputStream();
-    try (InputStream in = process.getInputStream();
-        InputStream err = process.getErrorStream()) {
-      final byte[] buffer = new byte[4096];
-      int size;
-      while ((size = in.read(buffer)) > 0) {
-        if (stdout.size() + size > 4 * 1024 * 1024) throw new IOException("Helper output too large");
-        stdout.write(buffer, 0, size);
+    final Process process = new ProcessBuilder(command)
+        .redirectError(new File("/dev/null"))
+        .start();
+    final FutureTask<byte[]> exchange = new FutureTask<>(() -> {
+      try (var output = process.getOutputStream()) {
+        output.write(input);
       }
-      while ((size = err.read(buffer)) > 0) {
-        if (stderr.size() + size > 4096) break;
-        stderr.write(buffer, 0, size);
+      final ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+      try (InputStream in = process.getInputStream()) {
+        final byte[] buffer = new byte[4096];
+        int size;
+        while ((size = in.read(buffer)) != -1) {
+          if (stdout.size() + size > 4 * 1024 * 1024) {
+            throw new IOException("Helper output too large");
+          }
+          stdout.write(buffer, 0, size);
+        }
       }
-    }
+      if (process.waitFor() != 0) throw new IOException("Proxy helper rejected the input");
+      return stdout.toByteArray();
+    });
+    final Thread worker = new Thread(exchange, "Aurora proxy helper I/O");
     try {
-      if (process.waitFor() != 0) {
-        throw new IOException("Proxy helper rejected the input");
-      }
+      worker.start();
+      return exchange.get(30, TimeUnit.SECONDS);
+    } catch (TimeoutException timeout) {
+      throw new IOException("Proxy helper timed out", timeout);
+    } catch (ExecutionException failure) {
+      throw new IOException("Proxy helper failed", failure.getCause());
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
       throw new IOException("Proxy helper interrupted", interrupted);
     } finally {
-      process.destroy();
+      process.destroyForcibly();
+      exchange.cancel(true);
     }
-    // Discard helper stderr so subscription tokens cannot land in app logs.
-    stderr.reset();
-    return stdout.toByteArray();
   }
 }

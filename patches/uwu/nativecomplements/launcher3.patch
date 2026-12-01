@@ -1,0 +1,217 @@
+diff --git a/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java b/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
+index 8511f72..3ea5cff 100644
+--- a/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
++++ b/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
+@@ -878,6 +878,11 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
+         return mSplitSelectStateController.isSplitSelectActive();
+     }
+ 
++    @Override
++    public void onWorkspaceDoubleTap(long eventTime) {
++        SystemUiProxy.INSTANCE.get(this).onWorkspaceDoubleTap(eventTime);
++    }
++
+     @Override
+     public void onStateTransitionCompletedAfterSwipeToHome(LauncherState finalState) {
+         TaskbarInteractor ti = mTaskbarInteractor;
+diff --git a/quickstep/src/com/android/quickstep/SystemUiProxy.kt b/quickstep/src/com/android/quickstep/SystemUiProxy.kt
+index bfc8d40..ee4c88d 100644
+--- a/quickstep/src/com/android/quickstep/SystemUiProxy.kt
++++ b/quickstep/src/com/android/quickstep/SystemUiProxy.kt
+@@ -544,6 +544,11 @@ constructor(
+             systemUiProxy?.expandNotificationPanel()
+         }
+ 
++    fun onWorkspaceDoubleTap(eventTime: Long) =
++        executeWithErrorLog({ "Failed to request sleep from workspace" }) {
++            systemUiProxy?.onWorkspaceDoubleTap(eventTime)
++        }
++
+     fun toggleNotificationPanel() =
+         executeWithErrorLog({ "Failed call toggleNotificationPanel" }) {
+             systemUiProxy?.toggleNotificationPanel()
+diff --git a/src/com/android/launcher3/Launcher.java b/src/com/android/launcher3/Launcher.java
+index 2634b65..4037a80 100644
+--- a/src/com/android/launcher3/Launcher.java
++++ b/src/com/android/launcher3/Launcher.java
+@@ -2505,6 +2505,9 @@ public class Launcher extends StatefulActivity<LauncherState>
+         // Overridden; move this into ActivityContext if necessary for Taskbar
+     }
+ 
++    /** Called after two taps on a blank workspace cell. */
++    public void onWorkspaceDoubleTap(long eventTime) {}
++
+     /**
+      * Callback for when launcher state transition completes after user swipes to home.
+      * @param finalState The final state of the transition.
+diff --git a/src/com/android/launcher3/touch/WorkspaceDoubleTap.java b/src/com/android/launcher3/touch/WorkspaceDoubleTap.java
+new file mode 100644
+index 0000000..e72a09a
+--- /dev/null
++++ b/src/com/android/launcher3/touch/WorkspaceDoubleTap.java
+@@ -0,0 +1,132 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.launcher3.touch;
++
++import android.graphics.Rect;
++import android.provider.Settings;
++import android.view.Display;
++import android.view.InputDevice;
++import android.view.MotionEvent;
++import android.view.View;
++import android.view.ViewConfiguration;
++import android.view.accessibility.AccessibilityManager;
++
++import com.android.launcher3.AbstractFloatingView;
++import com.android.launcher3.CellLayout;
++import com.android.launcher3.Launcher;
++import com.android.launcher3.LauncherState;
++import com.android.launcher3.Workspace;
++
++/** Observes taps on empty workspace cells without consuming the original input. */
++final class WorkspaceDoubleTap {
++    private static final String SETTING = "aurora_workspace_double_tap_sleep";
++    private final Launcher mLauncher;
++    private final Workspace<?> mWorkspace;
++    private final Rect mBounds = new Rect();
++    private final int[] mLocation = new int[2];
++    private final int[] mCell = new int[2];
++    private CellLayout mPage;
++    private long mDown = -1;
++    private long mPreviousUp = -1;
++    private float mDownX;
++    private float mDownY;
++    private float mPreviousX;
++    private float mPreviousY;
++
++    WorkspaceDoubleTap(Launcher launcher, Workspace<?> workspace) {
++        mLauncher = launcher;
++        mWorkspace = workspace;
++    }
++
++    void onTouch(MotionEvent event) {
++        final int action = event.getActionMasked();
++        if (action == MotionEvent.ACTION_DOWN) {
++            begin(event);
++            return;
++        }
++        if (mDown < 0) return;
++        final long time = event.getEventTime();
++        final float x = event.getRawX();
++        final float y = event.getRawY();
++        final ViewConfiguration config = ViewConfiguration.get(mLauncher);
++        if (event.getPointerCount() != 1 || action == MotionEvent.ACTION_CANCEL
++                || time < mDown || time - mDown >= ViewConfiguration.getLongPressTimeout()
++                || !within(x - mDownX, y - mDownY, config.getScaledTouchSlop())
++                || eligiblePage() != mPage) {
++            reset();
++            return;
++        }
++        if (action != MotionEvent.ACTION_UP) return;
++        final boolean doubleTap = mPreviousUp >= 0 && mDown >= mPreviousUp
++                && mDown - mPreviousUp <= ViewConfiguration.getDoubleTapTimeout()
++                && within(x - mPreviousX, y - mPreviousY, config.getScaledDoubleTapSlop());
++        mDown = -1;
++        if (doubleTap) {
++            reset();
++            mLauncher.onWorkspaceDoubleTap(time);
++        } else {
++            mPreviousUp = time;
++            mPreviousX = x;
++            mPreviousY = y;
++        }
++    }
++
++    private void begin(MotionEvent event) {
++        final float x = event.getRawX();
++        final float y = event.getRawY();
++        if (!event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)
++                || event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER
++                || Settings.Secure.getInt(mLauncher.getContentResolver(), SETTING, 0) != 1) {
++            reset();
++            return;
++        }
++        final CellLayout page = eligiblePage();
++        if (page == null || !isBlankCell(page, x, y)) {
++            reset();
++            return;
++        }
++        if (mPage != page) reset();
++        mPage = page;
++        mDown = event.getEventTime();
++        mDownX = x;
++        mDownY = y;
++    }
++
++    private CellLayout eligiblePage() {
++        final Display display = mWorkspace.getDisplay();
++        final AccessibilityManager accessibility =
++                mLauncher.getSystemService(AccessibilityManager.class);
++        if (display == null || display.getDisplayId() != Display.DEFAULT_DISPLAY
++                || !mWorkspace.hasWindowFocus() || mWorkspace.getWindowVisibility() != View.VISIBLE
++                || !mLauncher.isInState(LauncherState.NORMAL)
++                || AbstractFloatingView.getTopOpenView(mLauncher) != null
++                || mWorkspace.isSwitchingState() || mWorkspace.isOverlayShown()
++                || mWorkspace.isPageInTransition() || mWorkspace.isHandlingTouch()
++                || mLauncher.getDragController().isDragging()
++                || accessibility.isTouchExplorationEnabled()) {
++            return null;
++        }
++        return mWorkspace.getPageAt(mWorkspace.getCurrentPage()) instanceof CellLayout page
++                ? page : null;
++    }
++
++    private boolean isBlankCell(CellLayout page, float x, float y) {
++        if (!Float.isFinite(x) || !Float.isFinite(y) || !page.getGlobalVisibleRect(mBounds)
++                || !mBounds.contains((int) x, (int) y)) return false;
++        page.getLocationOnScreen(mLocation);
++        final int localX = (int) x - mLocation[0];
++        final int localY = (int) y - mLocation[1];
++        page.pointToCellExact(localX, localY, mCell);
++        page.cellToRect(mCell[0], mCell[1], 1, 1, mBounds);
++        return mBounds.contains(localX, localY) && !page.isOccupied(mCell[0], mCell[1]);
++    }
++
++    private void reset() {
++        mPage = null;
++        mDown = -1;
++        mPreviousUp = -1;
++    }
++
++    private static boolean within(float x, float y, int slop) {
++        return x * x + y * y <= slop * slop;
++    }
++}
+diff --git a/src/com/android/launcher3/touch/WorkspaceTouchListener.java b/src/com/android/launcher3/touch/WorkspaceTouchListener.java
+index a3c3bab..2c63bf6 100644
+--- a/src/com/android/launcher3/touch/WorkspaceTouchListener.java
++++ b/src/com/android/launcher3/touch/WorkspaceTouchListener.java
+@@ -78,10 +78,12 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
+ 
+     private final GestureDetector mGestureDetector;
+     private final BoxSelectionHelper mBoxSelectionHelper;
++    private final WorkspaceDoubleTap mDoubleTap;
+ 
+     public WorkspaceTouchListener(Launcher launcher, Workspace<?> workspace) {
+         mLauncher = launcher;
+         mWorkspace = workspace;
++        mDoubleTap = new WorkspaceDoubleTap(launcher, workspace);
+         // Use twice the touch slop as we are looking for long press which is more
+         // likely to cause movement.
+         mTouchSlop = 2 * ViewConfiguration.get(launcher).getScaledTouchSlop();
+@@ -129,6 +131,7 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
+             }
+ 
+             mWorkspace.onTouchEvent(ev);
++            mDoubleTap.onTouch(ev);
+             // Return true to keep receiving touch events
+             return true;
+         }
+@@ -191,6 +194,7 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
+                     .log(LAUNCHER_ALLAPPS_CLOSE_TAP_OUTSIDE);
+         }
+ 
++        mDoubleTap.onTouch(ev);
+         return result;
+     }
+ 

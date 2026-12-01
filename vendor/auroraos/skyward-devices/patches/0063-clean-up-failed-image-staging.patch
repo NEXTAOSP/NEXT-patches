@@ -1,0 +1,46 @@
+diff --git a/crates/skyward-files/src/lib.rs b/crates/skyward-files/src/lib.rs
+--- a/crates/skyward-files/src/lib.rs
++++ b/crates/skyward-files/src/lib.rs
+@@ -393,7 +393,12 @@
+     let into = path.parent().filter(|p| !p.as_os_str().is_empty()).with_context(|| format!("{} is in no folder", path.display()))?;
+     let give = give(into, ownership)?;
+     let file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(path).with_context(|| format!("make {}", path.display()))?;
+-    given(path, &give, false)?;
++    if let Err(error) = given(path, &give, false) {
++        return match fs::remove_file(path) {
++            Ok(()) => Err(error),
++            Err(cleanup) => Err(error.context(format!("remove {}: {cleanup}", path.display()))),
++        };
++    }
+     Ok(file)
+ }
+ 
+diff --git a/crates/skyward/src/maintenance.rs b/crates/skyward/src/maintenance.rs
+--- a/crates/skyward/src/maintenance.rs
++++ b/crates/skyward/src/maintenance.rs
+@@ -50,7 +50,13 @@
+ }
+ 
+ pub fn extract(output: &Path, names: &[String]) -> Result<()> {
++    ensure!(!names.is_empty(), "choose at least one partition");
+     ensure!(output.is_dir(), "choose an existing output directory");
++    let output = output.canonicalize().context("resolve extraction directory")?;
++    let usb = Path::new(skyward_ui::app::USB_DRIVE);
++    if output.starts_with(usb) {
++        ensure!(skyward_block::mount::is_mount_point(usb)?, "the USB drive is no longer mounted");
++    }
+     let slot = skyward_vab::current_slot()?;
+     let catalog = export_sources(slot)?;
+     let mut seen = BTreeSet::new();
+diff --git a/crates/skyward/src/maintenance.rs b/crates/skyward/src/maintenance.rs
+--- a/crates/skyward/src/maintenance.rs
++++ b/crates/skyward/src/maintenance.rs
+@@ -72,7 +72,7 @@
+     if sources.iter().any(|(name, _, source)| source.path.is_none() || name.as_str() == "super") {
+         ensure!(!skyward_vab::merge_outstanding()?, "a Virtual A/B update may still be using super");
+     }
+-    let available = skyward_block::mount::space(output)?.available;
++    let available = skyward_block::mount::space(&output)?.available;
+     ensure!(needed <= available, "extraction needs {needed} bytes, but only {available} are available");
+     for (name, filename, source) in sources {
+         let mapping = if source.path.is_none() {

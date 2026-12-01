@@ -3,8 +3,8 @@
 改完后执行：
 
 ```bash
-bash scripts/apply-cerro-lunaris-build.sh   # 按开关打补丁
-bash scripts/build-cerro.sh va              # 编译
+bash scripts/apply-cerro-lunaris-build.sh   # 按开关打补丁（仅 Voltage 基线；uwu 树会拒绝）
+bash scripts/build-cerro.sh                 # uwuAOSP：lunch + uni otapackage（systemd 后台）
 ```
 
 规则：**`=1` 启用，`=0` 禁用**。未列出的行会被忽略；缺省按 `1` 处理。
@@ -226,6 +226,9 @@ LAUNCHER_THEMED_ICON_MONET=0
 LAUNCHER_ICON_THEME_DEBUG=0
 # 图标主题调试设置项
 
+LAUNCHER_PIXEL_MOTION=1
+# PixelMotionSuite 桌面动效；与 ColorOS 开合弹簧互斥（见 docs/plasma-patch-toggles.md）
+
 ---
 
 ## 已移除 / 不再使用
@@ -255,6 +258,10 @@ AURORA_KSU_GRANT=1
 AURORA_LOCAL_FLASH=1
 # 设置里选 zip → uncrypt → 重启 recovery 刷（GApps / ROM）。不在 recovery 里解密 /data。
 
+AURORA_SKYWARD=0
+# =1 为当前 lunch 产品启用 Skyward。设备 TOML 可选。
+# =0 时构建 AOSP recovery。两种镜像都由 Android 的 recoveryimage 和 OTA 规则签名、打包。
+
 AURORA_SPOOF_DEV_SETTINGS=0
 # 旧：三方 uid 一律伪装 adb/dev=0。默认关（改由 BKA 按应用 HideDeveloperStatus）。
 
@@ -267,6 +274,11 @@ AURORA_ALPHADROID_PERSONALIZATIONS=1
 AURORA_SCENE_WALLPAPER=1
 # 四姑娘山路线场景壁纸：分层山景 + 时段光影 + 用户图机上抠图嵌入（SceneWeatherService）
 # 依赖 AURORA_ALPHADROID_PERSONALIZATIONS；=0 时 apply 会从已 rsync 的 WallpaperEffects/ThemePicker 拆掉 Scene
+
+AURORA_DIGITAL_HEALTH=0
+# 打开选定应用前询问用途，确认后以可拖动悬浮窗显示。
+# 真相源 vendor/auroraos/digitalhealth/。默认不预装、不拷进 source/，避免影响当前编译。
+# 见 docs/features/20261124-digital-health-purpose.md。
 
 AURORA_BASICSUITE=1
 # 基础应用套件（电话/通讯录/短信/时钟/计算器/日历/天气/图库/文件/音乐）。

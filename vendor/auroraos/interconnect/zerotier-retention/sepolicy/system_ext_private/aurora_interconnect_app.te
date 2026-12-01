@@ -1,0 +1,14 @@
+type aurora_interconnect_app, domain, coredomain;
+app_domain(aurora_interconnect_app)
+net_domain(aurora_interconnect_app)
+bluetooth_domain(aurora_interconnect_app)
+platform_app_domain(aurora_interconnect_app)
+binder_use(aurora_interconnect_app)
+hal_client_domain(aurora_interconnect_app, hal_aurora_zt_retention)
+
+# NectarLink QUIC/iroh, mDNS, and NetworkInterface inspection of aurorazt0.
+allow aurora_interconnect_app self:udp_socket ioctl;
+allowxperm aurora_interconnect_app self:udp_socket ioctl {
+    SIOCGIFFLAGS SIOCGIFCONF SIOCGIFINDEX SIOCGIFMTU SIOCGIFADDR
+};
+r_dir_file(aurora_interconnect_app, proc_net)

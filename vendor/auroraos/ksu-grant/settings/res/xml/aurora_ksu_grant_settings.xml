@@ -8,7 +8,7 @@
         android:title="@string/aurora_ksu_grant_risk_title"
         android:summary="@string/aurora_ksu_grant_risk_summary" />
 
-    <com.voltage.support.preferences.SystemSettingSwitchPreference
+    <com.android.settings.custom.preference.SystemSettingSwitchPreference
         android:key="aurora_ksu_grant_enabled"
         android:title="@string/aurora_ksu_grant_enabled_title"
         android:summary="@string/aurora_ksu_grant_enabled_summary"
@@ -20,7 +20,7 @@
         android:title="@string/aurora_ksu_manager_title"
         android:summary="@string/aurora_ksu_manager_empty" />
 
-    <com.voltage.support.preferences.SystemSettingSwitchPreference
+    <com.android.settings.custom.preference.SystemSettingSwitchPreference
         android:key="aurora_ksu_soft_reboot"
         android:dependency="aurora_ksu_grant_enabled"
         android:title="@string/aurora_ksu_soft_reboot_title"

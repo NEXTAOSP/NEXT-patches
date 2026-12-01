@@ -1,0 +1,505 @@
+diff --git a/crates/skyward-preview/src/main.rs b/crates/skyward-preview/src/main.rs
+index 457b6bd..4fa95f4 100644
+--- a/crates/skyward-preview/src/main.rs
++++ b/crates/skyward-preview/src/main.rs
+@@ -16,6 +16,7 @@ use skyward_ui::app::{
+     SystemChoice, SystemsWork, TermEnd, Touch, UsbDrive, UsbLink, SCREEN_OFF, listed,
+ };
+ use skyward_ui::canvas::Drawn;
++use skyward_ui::theme::UiStyle;
+ use skyward_ui::widgets::{self, Bar, Bolt, Cap, Layer};
+ use skyward_ui::{editor, fmt, pages, Canvas, Ctx, Fonts, Lang, Theme};
+ use skyward_vab::{BootSlots, FailureCode, Hold, Slot, SnapshotState, Standing};
+@@ -166,6 +167,23 @@ fn main() -> Result<()> {
+     }
+ 
+     let info = nezha(&cfg);
++    if args.iter().any(|argument| argument == "--style-matrix") {
++        for (style, flavor) in [(UiStyle::Miuix, "miuix"), (UiStyle::MaterialExpressive, "md3e")] {
++            for (dark, mode) in [(false, "light"), (true, "dark")] {
++                for (screen, name) in [(Screen::Home, "home"), (Screen::Settings, "settings")] {
++                    let mut app = App::new(screen, w, h, ppd);
++                    app.state.lang = lang;
++                    app.state.dark = dark;
++                    app.state.style = style;
++                    app.state.data = Data::Open;
++                    let path = out.join(format!("{flavor}-{mode}-{name}.png"));
++                    write_png(&path, &whole_page(&mut app, &fonts, &info))?;
++                    println!("wrote {}", path.display());
++                }
++            }
++        }
++        return Ok(());
++    }
+     let pending = DeviceInfo { snapshot: SnapshotState::Snapshotted, ..info.clone() };
+     let pattern = Data::Locked { user: 0, keys: Keys::Pattern, checking: false };
+     // Whole pages, the way a long screenshot shows them. The About page's
+diff --git a/crates/skyward-ui/locales/de.toml b/crates/skyward-ui/locales/de.toml
+index 6d71e4f..d4fc8ae 100644
+--- a/crates/skyward-ui/locales/de.toml
++++ b/crates/skyward-ui/locales/de.toml
+@@ -611,6 +611,7 @@ both_slots = "Die neue Version kommt in die recovery-Partition des Slots, der al
+ reboot_to_use = "Starte nach dem Update ins Recovery neu, um die neue Version zu nutzen."
+ 
+ [settings]
++interface_style = "Oberflächenstil"
+ light_mode = "Heller Modus"
+ dark_mode = "Dunkler Modus"
+ brightness = "Helligkeit"
+diff --git a/crates/skyward-ui/locales/en.toml b/crates/skyward-ui/locales/en.toml
+index a284abb..0e0e7b8 100644
+--- a/crates/skyward-ui/locales/en.toml
++++ b/crates/skyward-ui/locales/en.toml
+@@ -694,6 +694,7 @@ both_slots = "The new version goes into the recovery partition of the slot that
+ reboot_to_use = "Once updated, reboot to recovery to use the new version."
+ 
+ [settings]
++interface_style = "Interface style"
+ light_mode = "Light mode"
+ dark_mode = "Dark mode"
+ brightness = "Brightness"
+diff --git a/crates/skyward-ui/locales/es.toml b/crates/skyward-ui/locales/es.toml
+index 01b74b4..281004d 100644
+--- a/crates/skyward-ui/locales/es.toml
++++ b/crates/skyward-ui/locales/es.toml
+@@ -616,6 +616,7 @@ both_slots = "La nueva versión se escribe en la partición recovery de la ranur
+ reboot_to_use = "Después de actualizar, reinicia en recovery para usar la nueva versión."
+ 
+ [settings]
++interface_style = "Estilo de interfaz"
+ light_mode = "Modo claro"
+ dark_mode = "Modo oscuro"
+ brightness = "Brillo"
+diff --git a/crates/skyward-ui/locales/fr.toml b/crates/skyward-ui/locales/fr.toml
+index c52c77b..40d3ea8 100644
+--- a/crates/skyward-ui/locales/fr.toml
++++ b/crates/skyward-ui/locales/fr.toml
+@@ -616,6 +616,7 @@ both_slots = "La nouvelle version est écrite dans la partition recovery du slot
+ reboot_to_use = "Une fois la mise à jour terminée, redémarrez en recovery pour utiliser la nouvelle version."
+ 
+ [settings]
++interface_style = "Style de l’interface"
+ light_mode = "Mode clair"
+ dark_mode = "Mode sombre"
+ brightness = "Luminosité"
+diff --git a/crates/skyward-ui/locales/id.toml b/crates/skyward-ui/locales/id.toml
+index 46c7fca..2176d2f 100644
+--- a/crates/skyward-ui/locales/id.toml
++++ b/crates/skyward-ui/locales/id.toml
+@@ -606,6 +606,7 @@ both_slots = "Versi baru ditulis ke partisi recovery slot yang digunakan pada bo
+ reboot_to_use = "Setelah diupdate, mulai ulang ke recovery untuk menggunakan versi baru."
+ 
+ [settings]
++interface_style = "Gaya antarmuka"
+ light_mode = "Mode terang"
+ dark_mode = "Mode gelap"
+ brightness = "Kecerahan"
+diff --git a/crates/skyward-ui/locales/it.toml b/crates/skyward-ui/locales/it.toml
+index 2d1fa41..7896286 100644
+--- a/crates/skyward-ui/locales/it.toml
++++ b/crates/skyward-ui/locales/it.toml
+@@ -616,6 +616,7 @@ both_slots = "La nuova versione viene scritta nella partizione recovery dello sl
+ reboot_to_use = "Dopo l'aggiornamento, riavvia in recovery per usare la nuova versione."
+ 
+ [settings]
++interface_style = "Stile interfaccia"
+ light_mode = "Modalità chiara"
+ dark_mode = "Modalità scura"
+ brightness = "Luminosità"
+diff --git a/crates/skyward-ui/locales/ja.toml b/crates/skyward-ui/locales/ja.toml
+index 9f72bef..350cef8 100644
+--- a/crates/skyward-ui/locales/ja.toml
++++ b/crates/skyward-ui/locales/ja.toml
+@@ -606,6 +606,7 @@ both_slots = "新しいバージョンは、次回起動するスロットの re
+ reboot_to_use = "アップデート後、リカバリモードへ再起動すると新しいバージョンを使用できます。"
+ 
+ [settings]
++interface_style = "インターフェースのスタイル"
+ light_mode = "ライトモード"
+ dark_mode = "ダークモード"
+ brightness = "明るさ"
+diff --git a/crates/skyward-ui/locales/pl.toml b/crates/skyward-ui/locales/pl.toml
+index 0dd4256..17aed85 100644
+--- a/crates/skyward-ui/locales/pl.toml
++++ b/crates/skyward-ui/locales/pl.toml
+@@ -621,6 +621,7 @@ both_slots = "Nowa wersja trafia na partycję recovery slotu, który uruchomi si
+ reboot_to_use = "Po aktualizacji zrestartuj do recovery, aby korzystać z nowej wersji."
+ 
+ [settings]
++interface_style = "Styl interfejsu"
+ light_mode = "Tryb jasny"
+ dark_mode = "Tryb ciemny"
+ brightness = "Jasność"
+diff --git a/crates/skyward-ui/locales/pt-BR.toml b/crates/skyward-ui/locales/pt-BR.toml
+index a86ac17..27f1010 100644
+--- a/crates/skyward-ui/locales/pt-BR.toml
++++ b/crates/skyward-ui/locales/pt-BR.toml
+@@ -616,6 +616,7 @@ both_slots = "A nova versão vai para a partição recovery do slot que inicia e
+ reboot_to_use = "Depois de atualizar, reinicie no recovery para usar a nova versão."
+ 
+ [settings]
++interface_style = "Estilo da interface"
+ light_mode = "Modo claro"
+ dark_mode = "Modo escuro"
+ brightness = "Brilho"
+diff --git a/crates/skyward-ui/locales/ru.toml b/crates/skyward-ui/locales/ru.toml
+index 2dd8f4d..f493be7 100644
+--- a/crates/skyward-ui/locales/ru.toml
++++ b/crates/skyward-ui/locales/ru.toml
+@@ -621,6 +621,7 @@ both_slots = "Новая версия записывается в раздел r
+ reboot_to_use = "После обновления перезагрузитесь в рекавери, чтобы использовать новую версию."
+ 
+ [settings]
++interface_style = "Стиль интерфейса"
+ light_mode = "Светлый режим"
+ dark_mode = "Тёмный режим"
+ brightness = "Яркость"
+diff --git a/crates/skyward-ui/locales/tr.toml b/crates/skyward-ui/locales/tr.toml
+index f9f9275..d2ecd98 100644
+--- a/crates/skyward-ui/locales/tr.toml
++++ b/crates/skyward-ui/locales/tr.toml
+@@ -611,6 +611,7 @@ both_slots = "Yeni sürüm, bir sonraki açılışta kullanılacak slotun recove
+ reboot_to_use = "Güncellemeden sonra yeni sürümü kullanmak için kurtarma moduna yeniden başlatın."
+ 
+ [settings]
++interface_style = "Arayüz stili"
+ light_mode = "Açık mod"
+ dark_mode = "Koyu mod"
+ brightness = "Parlaklık"
+diff --git a/crates/skyward-ui/locales/uk.toml b/crates/skyward-ui/locales/uk.toml
+index 0a54822..3d49dec 100644
+--- a/crates/skyward-ui/locales/uk.toml
++++ b/crates/skyward-ui/locales/uk.toml
+@@ -621,6 +621,7 @@ both_slots = "Нова версія записується в розділ recov
+ reboot_to_use = "Після оновлення перезапустіть телефон у режим відновлення, щоб користуватися новою версією."
+ 
+ [settings]
++interface_style = "Стиль інтерфейсу"
+ light_mode = "Світла тема"
+ dark_mode = "Темна тема"
+ brightness = "Яскравість"
+diff --git a/crates/skyward-ui/locales/vi.toml b/crates/skyward-ui/locales/vi.toml
+index 9fdec82..93c2958 100644
+--- a/crates/skyward-ui/locales/vi.toml
++++ b/crates/skyward-ui/locales/vi.toml
+@@ -611,6 +611,7 @@ both_slots = "Phiên bản mới được ghi vào phân vùng recovery của kh
+ reboot_to_use = "Sau khi cập nhật, hãy khởi động lại vào recovery để dùng phiên bản mới."
+ 
+ [settings]
++interface_style = "Kiểu giao diện"
+ light_mode = "Chế độ sáng"
+ dark_mode = "Chế độ tối"
+ brightness = "Độ sáng"
+diff --git a/crates/skyward-ui/locales/zh-Hans.toml b/crates/skyward-ui/locales/zh-Hans.toml
+index 6695b0d..dc886c1 100644
+--- a/crates/skyward-ui/locales/zh-Hans.toml
++++ b/crates/skyward-ui/locales/zh-Hans.toml
+@@ -606,6 +606,7 @@ both_slots = "新版本将写入下次启动所用槽位的 recovery 分区；
+ reboot_to_use = "更新完成后，重启到恢复模式即可使用新版本。"
+ 
+ [settings]
++interface_style = "界面风格"
+ light_mode = "浅色模式"
+ dark_mode = "深色模式"
+ brightness = "亮度"
+diff --git a/crates/skyward-ui/locales/zh-Hant.toml b/crates/skyward-ui/locales/zh-Hant.toml
+index 14b4f8f..f2d3fc0 100644
+--- a/crates/skyward-ui/locales/zh-Hant.toml
++++ b/crates/skyward-ui/locales/zh-Hant.toml
+@@ -606,6 +606,7 @@ both_slots = "新版本將寫入下次啟動所用槽位的 recovery 分割區
+ reboot_to_use = "更新完成後，重新啟動到復原模式即可使用新版本。"
+ 
+ [settings]
++interface_style = "介面風格"
+ light_mode = "淺色模式"
+ dark_mode = "深色模式"
+ brightness = "亮度"
+diff --git a/crates/skyward-ui/src/app/act.rs b/crates/skyward-ui/src/app/act.rs
+index d799ef9..7ca8e9d 100644
+--- a/crates/skyward-ui/src/app/act.rs
++++ b/crates/skyward-ui/src/app/act.rs
+@@ -39,6 +39,13 @@ impl App {
+                     self.refresh();
+                 }
+             }
++            Action::Style(style) => {
++                if self.state.style != style {
++                    self.state.style = style;
++                    self.settle_page();
++                    self.refresh();
++                }
++            }
+             // The switch moves at once; the runtime then tells how the WLAN
+             // came up, or went off.
+             Action::Toggle(Switch::Wlan) => {
+diff --git a/crates/skyward-ui/src/app/mod.rs b/crates/skyward-ui/src/app/mod.rs
+index 12ef594..06cf93a 100644
+--- a/crates/skyward-ui/src/app/mod.rs
++++ b/crates/skyward-ui/src/app/mod.rs
+@@ -21,7 +21,7 @@ use crate::search;
+ use crate::settings::Settings;
+ use crate::term::{self, Term, TermKey};
+ use crate::texts;
+-use crate::theme::Theme;
++use crate::theme::{Theme, UiStyle};
+ use crate::widgets::{self, Bar, Bolt, Cap, Layer, WlanMark};
+ use skyward_info::DeviceInfo;
+ use skyward_install::{Event, ImageKind, Outcome, Place as FlashPlace, Reflash, Refusal, Stage, Target as FlashTarget};
+@@ -241,6 +241,7 @@ pub enum Action {
+     OpenData,
+     Back,
+     Theme { dark: bool },
++    Style(UiStyle),
+     Toggle(Switch),
+     RebootTarget(usize),
+     /// Choose or leave out what the wipe page erases.
+@@ -1274,11 +1275,7 @@ impl App {
+     }
+ 
+     pub fn theme(&self) -> Theme {
+-        if self.state.dark {
+-            Theme::dark(self.w, self.h, self.px_per_dp)
+-        } else {
+-            Theme::light(self.w, self.h, self.px_per_dp)
+-        }
++        Theme::for_style(self.w, self.h, self.px_per_dp, self.state.dark, self.state.style)
+     }
+ 
+     pub fn screen(&self) -> Screen {
+diff --git a/crates/skyward-ui/src/app/prefs.rs b/crates/skyward-ui/src/app/prefs.rs
+index 2892995..6505495 100644
+--- a/crates/skyward-ui/src/app/prefs.rs
++++ b/crates/skyward-ui/src/app/prefs.rs
+@@ -429,6 +429,25 @@ mod tests {
+         assert!(!app.state.dark);
+     }
+ 
++    #[test]
++    fn the_style_picker_keeps_the_light_or_dark_choice() {
++        let (f, i) = (fonts(), info());
++        let mut app = App::new(Screen::Settings, W, H, PPD);
++        app.state.dark = true;
++        tap(&mut app, &f, &i, Action::Style(UiStyle::MaterialExpressive));
++        assert_eq!(app.theme().style, UiStyle::MaterialExpressive);
++        assert!(app.theme().dark);
++        assert_eq!(app.settings().style, UiStyle::MaterialExpressive);
++        let choice = app.frame(&f, &i).hits.iter()
++            .find(|hit| hit.action == Action::Style(UiStyle::Miuix)).unwrap().rect;
++        if choice.y + choice.h > H as f32 {
++            scroll_to(&mut app, &f, choice.y - H as f32 * 0.55, 100);
++        }
++        tap_at(&mut app, &f, &i, Action::Style(UiStyle::Miuix), 1000);
++        assert_eq!(app.theme().style, UiStyle::Miuix);
++        assert!(app.theme().dark);
++    }
++
+     #[test]
+     fn dragging_the_track_sets_brightness() {
+         let (f, i) = (fonts(), info());
+diff --git a/crates/skyward-ui/src/app/state.rs b/crates/skyward-ui/src/app/state.rs
+index f784e56..e9ce7fa 100644
+--- a/crates/skyward-ui/src/app/state.rs
++++ b/crates/skyward-ui/src/app/state.rs
+@@ -12,6 +12,7 @@ pub struct State {
+     /// start, where otherwise it is the one the system names.
+     pub language_chosen: bool,
+     pub dark: bool,
++    pub style: UiStyle,
+     pub brightness: f32,
+     /// How long the screen stays on with nothing touched, by its place in
+     /// [`SCREEN_OFF`].
+@@ -203,6 +204,7 @@ impl Default for State {
+             lang: Lang::Hans,
+             language_chosen: false,
+             dark: false,
++            style: UiStyle::default(),
+             brightness: SLIDER_START,
+             // Two minutes.
+             screen_off: 3,
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+index df4679e..c767cbf 100644
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -15,7 +15,7 @@ use crate::lang::{same, Lang, Text};
+ use crate::search;
+ use crate::term::{self, Term};
+ use crate::texts;
+-use crate::theme::Theme;
++use crate::theme::{Theme, UiStyle};
+ use crate::icons::{self, Icon};
+ use crate::widgets::{self, Caption, Detail, Fact, Outline, Row, Spec, SystemCard, SystemMark, Tone, Trail};
+ use skyward_info::{DeviceInfo, VERSION};
+@@ -349,7 +349,14 @@ pub fn settings(cx: &Ctx) -> Frame {
+     if let Some(r) = vibration.below {
+         out.push(Hit { rect: r, action: Action::Toggle(Switch::Vibrate) });
+     }
+-    y = widgets::section(&mut c, t, f, vibration.bottom, l.pick(texts::settings::GENERAL));
++    y = widgets::section(&mut c, t, f, vibration.bottom, l.pick(texts::settings::INTERFACE_STYLE));
++    let styles = [UiStyle::Miuix, UiStyle::MaterialExpressive];
++    let choices = widgets::list(&mut c, t, f, y, &[
++        Row::new("Miuix").trail(Trail::Check(s.style == styles[0])),
++        Row::new("Material 3 Expressive").trail(Trail::Check(s.style == styles[1])),
++    ]);
++    out.extend(hits(&choices.rows, &styles.map(Action::Style)));
++    y = widgets::section(&mut c, t, f, choices.bottom, l.pick(texts::settings::GENERAL));
+     let general = widgets::list(&mut c, t, f, y, &[
+         Row::new(l.pick(texts::page::LANGUAGE)).icon(BLUE, Icon::Globe).trail(Trail::Value(l.name())),
+         Row::new(l.pick(texts::page::TIME_ZONE)).icon(ORANGE, Icon::Clock).trail(Trail::Value(s.zone_name())),
+diff --git a/crates/skyward-ui/src/settings.rs b/crates/skyward-ui/src/settings.rs
+index f5edb27..5cf846d 100644
+--- a/crates/skyward-ui/src/settings.rs
++++ b/crates/skyward-ui/src/settings.rs
+@@ -6,6 +6,7 @@
+ //! name, so a later version that lists them otherwise reads them the same.
+ 
+ use crate::app::{Place, State, SystemZone, SCREEN_OFF, TIME_ZONES};
++use crate::theme::UiStyle;
+ use crate::Lang;
+ use anyhow::{Context, Result};
+ use serde::{Deserialize, Serialize};
+@@ -37,6 +38,7 @@ pub struct Settings {
+     /// names none, as fastboot's does.
+     pub spoken: Option<String>,
+     pub dark: bool,
++    pub style: UiStyle,
+     /// The brightness slider's place, from 0 at its left end to 1.
+     pub brightness: f32,
+     /// How long the screen stays on with nothing touched, in seconds; 0
+@@ -126,6 +128,7 @@ impl Settings {
+             language: state.language_chosen.then(|| state.lang.tag().to_string()),
+             spoken: Some(state.lang.tag().to_string()),
+             dark: state.dark,
++            style: state.style,
+             brightness: state.brightness,
+             screen_off: SCREEN_OFF[state.screen_off].map_or(0, |ms| ms / 1000),
+             follow_system_time_zone: state.follow_system_zone,
+@@ -178,6 +181,7 @@ impl Settings {
+             state.language_chosen = true;
+         }
+         state.dark = self.dark;
++        state.style = self.style;
+         if (0.0..=1.0).contains(&self.brightness) {
+             state.brightness = self.brightness;
+         }
+@@ -314,6 +318,17 @@ mod tests {
+         listed(tz).expect("a zone listed")
+     }
+ 
++    #[test]
++    fn old_and_future_styles_keep_the_other_settings() {
++        for text in [r#"{"dark":true}"#, r#"{"style":"future","dark":true}"#] {
++            let settings = Settings::read(text).unwrap();
++            assert_eq!(settings.style, UiStyle::Miuix);
++            assert!(settings.dark);
++        }
++        let settings = Settings { style: UiStyle::MaterialExpressive, ..Settings::default() };
++        assert_eq!(Settings::read(&settings.text()).unwrap(), settings);
++    }
++
+     #[test]
+     fn the_settings_go_round_through_their_file() {
+         let state = State {
+diff --git a/crates/skyward-ui/src/theme.rs b/crates/skyward-ui/src/theme.rs
+index 2c6a39c..2ace30e 100644
+--- a/crates/skyward-ui/src/theme.rs
++++ b/crates/skyward-ui/src/theme.rs
+@@ -1,5 +1,16 @@
+ use crate::color::{over, Rgba};
+ use crate::glow::{self, Glow};
++use serde::{Deserialize, Serialize};
++
++/// Visual style is independent of the light and dark preference.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(rename_all = "snake_case")]
++pub enum UiStyle {
++    MaterialExpressive,
++    #[default]
++    #[serde(other)]
++    Miuix,
++}
+ 
+ #[derive(Clone, Copy)]
+ pub struct Palette {
+@@ -153,16 +164,34 @@ pub struct Theme {
+     pub hero: Hero,
+     pub m: Metrics,
+     pub dark: bool,
++    pub style: UiStyle,
+ }
+ 
+ impl Theme {
+     /// `px_per_dp` is the panel density over 160, e.g. 3.0 at 480 dpi.
+     pub fn light(w: u32, h: u32, px_per_dp: f32) -> Self {
+-        Theme { pal: LIGHT, hero: LIGHT_HERO, m: metrics(w, h, px_per_dp), dark: false }
++        Theme { pal: LIGHT, hero: LIGHT_HERO, m: metrics(w, h, px_per_dp), dark: false, style: UiStyle::Miuix }
+     }
+ 
+     pub fn dark(w: u32, h: u32, px_per_dp: f32) -> Self {
+-        Theme { pal: DARK, hero: DARK_HERO, m: metrics(w, h, px_per_dp), dark: true }
++        Theme { pal: DARK, hero: DARK_HERO, m: metrics(w, h, px_per_dp), dark: true, style: UiStyle::Miuix }
++    }
++
++    pub fn for_style(w: u32, h: u32, px_per_dp: f32, dark: bool, style: UiStyle) -> Self {
++        let mut theme = if dark { Self::dark(w, h, px_per_dp) } else { Self::light(w, h, px_per_dp) };
++        if style == UiStyle::MaterialExpressive {
++            theme.style = style;
++            theme.pal = if dark { MATERIAL_DARK } else { MATERIAL_LIGHT };
++            let dp = |value| value * px_per_dp;
++            theme.m.margin = dp(16.0);
++            theme.m.card_radius = dp(24.0);
++            theme.m.row_h = dp(60.0);
++            theme.m.title_px = dp(36.0);
++            theme.m.title_x = dp(20.0);
++            theme.m.title_top = dp(94.0);
++            theme.m.content_top = dp(145.0);
++        }
++        theme
+     }
+ 
+     /// This theme with every card as it shows behind a row held down.
+@@ -353,3 +382,45 @@ const DARK_HERO: Hero = Hero {
+     value: Rgba::rgb(157, 161, 188),
+     chevron: Rgba::rgb(118, 122, 160),
+ };
++
++// Default Skyward colours for the Expressive style. Custom seeds will
++// replace the colour roles while using the same spacing and components.
++const MATERIAL_LIGHT: Palette = Palette {
++    bg: Rgba::rgb(250, 248, 255),
++    card: Rgba::rgb(244, 242, 252),
++    text: Rgba::rgb(26, 27, 36),
++    subtitle: Rgba::rgb(68, 71, 83),
++    value: Rgba::rgb(68, 71, 83),
++    section: Rgba::rgb(68, 71, 83),
++    chevron: Rgba::rgb(117, 119, 132),
++    accent: Rgba::rgb(56, 86, 146),
++    track: Rgba::rgb(220, 227, 248),
++    switch_off: Rgba::rgb(232, 231, 242),
++    search: Rgba::rgb(232, 231, 242),
++    search_icon: Rgba::rgb(68, 71, 83),
++    badge: Rgba::rgb(217, 226, 255),
++    round: Rgba::rgb(226, 226, 236),
++    round_mark: Rgba::rgb(68, 71, 83),
++    popup: Rgba::rgb(238, 237, 247),
++    ..LIGHT
++};
++
++const MATERIAL_DARK: Palette = Palette {
++    bg: Rgba::rgb(19, 20, 29),
++    card: Rgba::rgb(40, 42, 55),
++    text: Rgba::rgb(227, 226, 238),
++    subtitle: Rgba::rgb(197, 198, 210),
++    value: Rgba::rgb(197, 198, 210),
++    section: Rgba::rgb(197, 198, 210),
++    chevron: Rgba::rgb(143, 144, 158),
++    accent: Rgba::rgb(177, 197, 255),
++    track: Rgba::rgb(59, 70, 95),
++    switch_off: Rgba::rgb(52, 53, 64),
++    search: Rgba::rgb(41, 42, 52),
++    search_icon: Rgba::rgb(197, 198, 210),
++    badge: Rgba::rgb(41, 69, 120),
++    round: Rgba::rgb(52, 53, 64),
++    round_mark: Rgba::rgb(197, 198, 210),
++    popup: Rgba::rgb(41, 42, 52),
++    ..DARK
++};

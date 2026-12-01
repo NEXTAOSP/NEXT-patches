@@ -8,6 +8,27 @@
 | 流程对照 | **必读** [`20261001-kernelsu-jailbreak-flow-research.md`](20261001-kernelsu-jailbreak-flow-research.md)（GhostLock / DFRoot） |
 | 与内核关系 | **不**刷 boot/init_boot、**不**内嵌 CVE；只替代越狱链路里的「提权 + 放宽」两段，装模块仍走 `ksud late-load` |
 
+## 新版 uwuAOSP 迁移约束（2026-11-15 用户确认）
+
+**整体流程与逻辑全部按照旧版最终实现迁移。** 旧版设计已经过用户反复排障和实测，不再作为待重新选型的候选。2026-11-16 已按本节要求接入 uwuAOSP 源码树（`scripts/apply-aurora-ksu-grant.sh`）；2026-11-17 的 `uwu_cerro-cp2a-user` OTA 以 `uni -j10`、`MemorySwapMax=0` 构建通过。真机验收因手机在 sideload 47% 时掉线未完成，本节继续作为迁移约束保留。
+
+迁移以本目录保存的最终源码、本文及 [排障记录](../TROUBLESHOOTING.md) 的后续修订为依据，不能按早期说明恢复后来已经否决的方案。文档与代码有差异时先定位最终修订；不要默默选择较简单的实现。
+
+必须保留的行为：
+
+1. **授权入口与默认值。** 系统晚加载总开关默认开，保留开机和手动触发、设置状态展示及现有 Aurora/Plasma 兼容入口；关闭时不发起模块加载。保持旧版设置/属性同步与读取优先级，特别是管理器选择不能被旧 persist 值覆盖。
+2. **使用用户选定管理器的加载器。** 保留管理器单选、drop-file、crowned 记录，以及从所选管理器提取 `libksud.so` 的流程。最终脚本优先从 `/data/misc/auroraos/ksud` 执行并镜像到 `/data/adb/ksu/bin/ksud`，保留已有数据目录/手动拷贝的回退顺序；不重新预装系统 ksud，也不改为固定某个管理器。
+3. **init 与 SELinux 授权流程。** 保留 init 进入专用 `aurora_ksu_grant` permissive 域、kptr_restrict 的前后处理及对应 user 构建许可/compat 检查适配。不能退回 shell 域只有 uid 0 就直接加载，或忽略 kallsyms/上下文失败继续报成功；不得用 CVE 或要求修补 boot/init_boot 替代系统授权。
+4. **加载窗口应用管控。** 保留所选管理器图标和动画、不遮盖 Keyguard、ActivityStarter 禁启动、suspend 与 force-stop/kill 的组合，以及管理器/加载页例外。加载前同步清理第三方进程，加载期间继续执行旧版管控；不能简化成只显示加载动画或只暂停一次。
+5. **正确的解冻时机。** `lockdown=1` 时不得执行常规解冻。保留成功退出、already_loaded 修复、失败退出及 `clear_lockdown` / `freeze_test` 一次性诊断恢复路径；软重启前先清 lockdown，不能让 suspend 跨重启残留，也不能在 late-load 前提前解冻。
+6. **实际加载判据和管理器切换。** 保留旧版 `ksud late-load --allow-shell --kmi ... --package-name ...`、日志与有界存活轮询；不把父进程退出、busybox 或目录残留当成功。模块已存活且管理器一致时走 `already_loaded`，不再次软重启；切换管理器走 unload（不是 uninstall）、重新加载与 crowned 更新，失败时保留恢复原管理器的尝试和解冻逻辑。
+7. **加载成功后的顺序。** 保留 `module_live` 后启用并保存 `selinux_hide`，软重启选项默认开；清 lockdown 后等待约 1 秒，再按旧实现 soft-reboot 及其失败回退执行。关闭软重启时完成解冻并记录 `done_no_soft_reboot`；不能在 init 中强制覆盖该选项为 0。
+8. **原厂镜像恢复后的兼容处理。** 保留 boot/init_boot 修补检测、标记及旧 GKI symlink 残留识别；仅在旧版条件成立且模块未 live 时清理相关 KSU 用户态，保留 modules。模块已 live 时只清标记；不得改成每次未 live 就清数据。迁移和检查阶段不在主机或设备执行此清理。
+
+适配允许改动的范围是 uwuAOSP 的调用接口、构建/产品与设置接线、SELinux 编译检查及设备 KMI/路径等必要差异。它们必须保持上述流程和默认行为；不能以“新版重构”“多机型通用”或“简化”为由删减已验证环节。旧脚本的 `android14-6.1` KMI 回退与 arm64 路径是需要核对的设备参数，不代表其他内核自动受支持。
+
+迁移验收至少逐项记录：关闭、首次加载、已加载重复触发、切换管理器成功/失败恢复、缺管理器/缺 ksud、上下文或 KMI 不匹配、软重启开/关、加载窗内外应用状态、重启与镜像恢复残留。必须与旧版行为对照，功能接入、构建通过和逐机型实测分别报告。
+
 ## 目标
 
 对照 GhostLock / DFRoot 的越狱流水线：

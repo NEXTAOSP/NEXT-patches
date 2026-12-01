@@ -1,0 +1,71 @@
+{
+  "baseline": "uwuAOSP 17.0.182",
+  "projects": [
+    {
+      "path": "build/soong",
+      "revision": "9a3e1b932b2cef3b7859c005acb8d1de0f7b980c",
+      "patch": "build-soong.patch",
+      "baseline": true
+    },
+    {
+      "path": "build/make",
+      "revision": "abc5926e1c24200f1c489518c21039772dd8481a",
+      "patch": "build-make.patch",
+      "baseline": true
+    },
+    {
+      "path": "device/generic/common",
+      "revision": "813bf45a942bec76a77ecace0410179606d720aa",
+      "patch": "device-generic-common.patch",
+      "baseline": true
+    },
+    {
+      "path": "vendor/uwu",
+      "revision": "feebe7314d364c2542556ed799f577aa367b4de5",
+      "patch": "vendor-uwu.patch",
+      "baseline": true
+    },
+    {
+      "path": "frameworks/base",
+      "revision": "e993ce8fe2a1b184512a4e62142a87c4cba7075f",
+      "patch": "frameworks-base.patch",
+      "baseline": false
+    },
+    {
+      "path": "packages/apps/Settings",
+      "revision": "cdce3f1923125ef0915ee20fb35fa5261deefdae",
+      "patch": "settings.patch",
+      "baseline": false
+    },
+    {
+      "path": "packages/modules/Nfc/NfcNci",
+      "revision": "940212c440f57032a19cf0f90c7faa8eca48d546",
+      "patch": "nfc.patch",
+      "baseline": false
+    },
+    {
+      "path": "frameworks/native",
+      "revision": "fd15460643d03cafceba0fe39ccb180a10a47430",
+      "patch": "frameworks-native.patch",
+      "baseline": false
+    },
+    {
+      "path": "packages/apps/uwuPrism",
+      "revision": "5a477385f915d381e075ec5185262f1e9bbcda31",
+      "patch": "prism.patch",
+      "baseline": false
+    },
+    {
+      "path": "packages/apps/uwuSettingsExt",
+      "revision": "6e8e0d3a2c9197649308fb6e01fc03485603417f",
+      "patch": "settings-ext.patch",
+      "baseline": false
+    },
+    {
+      "path": "packages/apps/Launcher3",
+      "revision": "4f1431e699952cd5d2497621cc11428b0699521a",
+      "patch": "launcher3.patch",
+      "baseline": false
+    }
+  ]
+}

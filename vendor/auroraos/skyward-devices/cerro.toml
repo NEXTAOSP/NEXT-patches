@@ -1,0 +1,47 @@
+# Nubia Z60 Ultra (cerro / NX721J). Minimal pack config for AOSP recovery base.
+# Touch / WLAN / decrypt: fill incrementally from vendor + device bring-up.
+# Do not add Xiaomi [stock] package URLs — Aurora packs with local --stock.
+
+[device]
+codename = "cerro"
+brand = "nubia"
+model = "Z60 Ultra"
+ab = true
+soc = { hans = "第三代骁龙®8移动平台", hant = "Snapdragon® 8 Gen 3 行動平台", en = "Snapdragon® 8 Gen 3 Mobile Platform" }
+os_version_prop = "ro.build.display.id"
+
+[display]
+width = 1116
+height = 2480
+density = 460
+diagonal = 6.8
+
+[modules]
+sources = ["vendor_boot", "vendor_dlkm", "vendor", "system_dlkm"]
+# load = []  # e.g. touch driver modules once known on-device
+
+[partitions]
+mounted = ["persist"]
+
+# [firmware]
+# partition = "modem"
+
+# [[service]]
+# path = "/vendor/bin/sh"
+# args = ["/vendor/bin/init.kernel.post_boot.sh"]
+# libraries = ["/system/lib64", "/vendor/lib64"]
+# oneshot = true
+# user = "root"
+# groups = ["root", "system", "wakelock", "graphics"]
+
+# [wlan]
+# modules = []
+# interface = "wlan0"
+# supplicant = "/vendor/bin/hw/wpa_supplicant"
+# libraries = ["/system/lib64", "/vendor/lib64"]
+# service = "android.hardware.wifi.supplicant.ISupplicant/default"
+# probe = "http://connectivitycheck.gstatic.com/generate_204"
+
+# [haptics]
+# resonance = "/sys/class/qcom-haptics/lra_frequency_hz"
+# strength = { lightest = 0.25, strongest = 0.75 }

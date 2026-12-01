@@ -1,0 +1,852 @@
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
+index cdc5806..4e00025 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
+@@ -80,6 +80,7 @@ import android.provider.Settings;
+ import android.provider.Settings.Secure;
+ import android.util.Log;
+ import android.util.Pair;
++import android.view.Display;
+ import android.view.Gravity;
+ import android.view.Surface;
+ import android.view.View;
+@@ -517,6 +518,20 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+                 && mControllers.taskbarDesktopModeController.isInDesktopMode(getDisplayId());
+     }
+ 
++    /** The external display can show the DeX taskbar before the first app is launched. */
++    public boolean isDexDesktop() {
++        final Display display = getDisplay();
++        return display != null && display.getDisplayId() != Display.DEFAULT_DISPLAY
++                && (display.getFlags() & (Display.FLAG_TRUSTED | Display.FLAG_PRIVATE))
++                        == Display.FLAG_TRUSTED
++                && display.canHostTasks()
++                && (isInDesktopMode() || showDesktopTaskbarForFreeformDisplay())
++                && Settings.Secure.getInt(getContentResolver(),
++                        Settings.Secure.UWU_EXTERNAL_DESKTOP_ENABLED, 0) != 0
++                && Settings.Secure.getInt(getContentResolver(),
++                        Settings.Secure.MIRROR_BUILT_IN_DISPLAY, 0) == 0;
++    }
++
+     @Override
+     public boolean isTaskbarShowingDesktopTasks() {
+         return mControllers != null
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarBackgroundRenderer.kt b/quickstep/src/com/android/launcher3/taskbar/TaskbarBackgroundRenderer.kt
+index 8303bb8..59e89f8 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarBackgroundRenderer.kt
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarBackgroundRenderer.kt
+@@ -61,6 +61,7 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
+     var translationXForBubbleBar = 0f
+ 
+     private val transientBackgroundBounds = context.transientTaskbarBounds
++    private val dexDock = DexDock()
+ 
+     private val shadowAlpha: Float
+     private var shadowBlur = 0f
+@@ -150,6 +151,8 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
+         canvas.save()
+         if (!isTransientTaskbar || transientBackgroundBounds.isEmpty || isAnimatingPinning) {
+             drawPersistentBackground(canvas)
++        } else {
++            dexDock.hide()
+         }
+         canvas.restore()
+         canvas.save()
+@@ -160,6 +163,18 @@ class TaskbarBackgroundRenderer(private val context: TaskbarActivityContext) {
+     }
+ 
+     private fun drawPersistentBackground(canvas: Canvas) {
++        if (context.isDexDesktop &&
++            !isAnimatingPinning && !isAnimatingPersistentTaskbar &&
++            !transientBackgroundBounds.isEmpty) {
++            dexDock.draw(
++                canvas, context.dragLayer,
++                transientBackgroundBounds.left.toFloat(), transientBackgroundBounds.right.toFloat(),
++                min(maxPersistentTaskbarHeight, backgroundHeight),
++                paint.color, paint.alpha, context.resources.displayMetrics.density,
++            )
++            return
++        }
++        dexDock.hide()
+         if (isAnimatingPinning || isAnimatingPersistentTaskbar) {
+             val persistentTaskbarHeight = maxPersistentTaskbarHeight * backgroundProgress
+             canvas.translate(0f, canvas.height - persistentTaskbarHeight)
+diff --git a/quickstep/src/com/android/launcher3/taskbar/allapps/TaskbarAllAppsController.java b/quickstep/src/com/android/launcher3/taskbar/allapps/TaskbarAllAppsController.java
+index 56c18a0..8e57929 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/allapps/TaskbarAllAppsController.java
++++ b/quickstep/src/com/android/launcher3/taskbar/allapps/TaskbarAllAppsController.java
+@@ -20,6 +20,7 @@ import static com.android.launcher3.taskbar.TaskbarDesktopExperienceFlags.enable
+ 
+ import android.content.res.Resources;
+ import android.graphics.Rect;
++import android.provider.Settings;
+ import android.view.Gravity;
+ import android.view.View;
+ 
+@@ -31,6 +32,7 @@ import com.android.launcher3.DeviceProfile;
+ import com.android.launcher3.Flags;
+ import com.android.launcher3.LauncherModel;
+ import com.android.launcher3.R;
++import com.android.launcher3.allapps.AllAppsStore;
+ import com.android.launcher3.appprediction.PredictionRowView;
+ import com.android.launcher3.dragndrop.DragOptions.PreDragCondition;
+ import com.android.launcher3.model.data.AppInfo;
+@@ -64,6 +66,8 @@ public final class TaskbarAllAppsController {
+     private @Nullable TaskbarAllAppsSlideInView mSlideInView;
+     private @Nullable TaskbarAllAppsContainerView mAppsView;
+     private @Nullable TaskbarSearchSessionController mSearchSessionController;
++    private @Nullable DexLaunchpadView mDexLaunchpad;
++    private @Nullable Runnable mRemoveDexAppsListener;
+ 
+     // Application data models.
+     private @NonNull AppInfo[] mApps = EMPTY_ARRAY;
+@@ -99,7 +103,11 @@ public final class TaskbarAllAppsController {
+ 
+     /** Clean up the controller. */
+     public void onDestroy() {
+-        cleanUpOverlay();
++        if (mDexLaunchpad != null) {
++            mDexLaunchpad.close(false);
++        } else {
++            cleanUpOverlay();
++        }
+     }
+ 
+     /** Updates the current {@link AppInfo} instances. */
+@@ -151,7 +159,11 @@ public final class TaskbarAllAppsController {
+ 
+     private void toggle(boolean showKeyboard) {
+         if (isOpen()) {
+-            mSlideInView.close(true);
++            if (mDexLaunchpad != null) {
++                mDexLaunchpad.close(true);
++            } else {
++                mSlideInView.close(true);
++            }
+         } else {
+             mControllers.taskbarEduTooltipController.hide();
+             mControllers.taskbarPopupController.maybeCloseMultiInstanceMenu();
+@@ -172,7 +184,8 @@ public final class TaskbarAllAppsController {
+ 
+     /** Returns {@code true} if All Apps is open. */
+     public boolean isOpen() {
+-        return mSlideInView != null && mSlideInView.isOpen();
++        return (mDexLaunchpad != null && mDexLaunchpad.isOpen())
++                || (mSlideInView != null && mSlideInView.isOpen());
+     }
+ 
+     private void show(boolean animate) {
+@@ -186,7 +199,7 @@ public final class TaskbarAllAppsController {
+      * @param showKeyboard whether to show the keyboard when all apps is open
+      */
+     public void show(boolean animate, boolean showKeyboard) {
+-        if (mAppsView != null) {
++        if (mAppsView != null || mDexLaunchpad != null) {
+             return;
+         }
+         // Explicitly close the keyboard quick switch view to prevent it showing below the All
+@@ -194,6 +207,14 @@ public final class TaskbarAllAppsController {
+         mControllers.keyboardQuickSwitchController.closeQuickSwitchView();
+         mOverlayContext = mControllers.taskbarOverlayController.requestWindow();
+ 
++        var taskbar = mControllers.taskbarActivityContext;
++        if (taskbar.isDexDesktop()
++                && Settings.Secure.getInt(taskbar.getContentResolver(),
++                        "penguin_dex_launchpad", 1) != 0) {
++            showDexLaunchpad(animate, showKeyboard);
++            return;
++        }
++
+         // Initialize search session for All Apps.
+         mSearchSessionController = TaskbarSearchSessionController.newInstance(mOverlayContext);
+         mOverlayContext.setSearchSessionController(mSearchSessionController);
+@@ -256,6 +277,38 @@ public final class TaskbarAllAppsController {
+         mOverlayContext.getDragController().setDisallowLongClick(mDisallowLongClick);
+     }
+ 
++    private void showDexLaunchpad(boolean animate, boolean showKeyboard) {
++        var store = mControllers.taskbarActivityContext.getActivityComponent().getAppsStore();
++        mDexLaunchpad = DexLaunchpadView.show(
++                mOverlayContext, store.getApps(), animate, showKeyboard, this::onDexLaunchpadClosed);
++        var sharedState = mControllers.getSharedState();
++        if (sharedState != null) {
++            sharedState.allAppsVisible = true;
++        }
++        mTaskbarUiState.setTaskbarAllAppsOpen(true);
++        AllAppsStore.OnUpdateListener listener = () -> {
++            if (mDexLaunchpad != null) {
++                mDexLaunchpad.setApps(store.getApps());
++            }
++        };
++        store.addUpdateListener(listener);
++        mRemoveDexAppsListener = () -> store.removeUpdateListener(listener);
++    }
++
++    private void onDexLaunchpadClosed() {
++        if (mRemoveDexAppsListener != null) {
++            mRemoveDexAppsListener.run();
++            mRemoveDexAppsListener = null;
++        }
++        mDexLaunchpad = null;
++        mOverlayContext = null;
++        var sharedState = mControllers.getSharedState();
++        if (sharedState != null) {
++            sharedState.allAppsVisible = false;
++        }
++        mTaskbarUiState.setTaskbarAllAppsOpen(false);
++    }
++
+     private void cleanUpOverlay() {
+         if (Flags.allAppsSurface() && mControllers != null) {
+             mControllers.uiController.onTaskbarAllAppsClosed();
+diff --git a/quickstep/src/com/android/launcher3/taskbar/overlay/TaskbarOverlayDragLayer.java b/quickstep/src/com/android/launcher3/taskbar/overlay/TaskbarOverlayDragLayer.java
+index 6c203c8..5314154 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/overlay/TaskbarOverlayDragLayer.java
++++ b/quickstep/src/com/android/launcher3/taskbar/overlay/TaskbarOverlayDragLayer.java
+@@ -104,8 +104,9 @@ public class TaskbarOverlayDragLayer extends
+         }
+ 
+         // Reset the search and go back to the All Apps grid.
+-        if (!mContainer.getAppsView().getSearchUiManager().isSearchQueryEmpty()) {
+-            mContainer.getAppsView().getSearchUiManager().resetSearch();
++        var appsView = mContainer.getAppsView();
++        if (appsView != null && !appsView.getSearchUiManager().isSearchQueryEmpty()) {
++            appsView.getSearchUiManager().resetSearch();
+             return true;
+         }
+ 
+diff --git a/quickstep/res/values-zh-rCN/aurora_dex_launchpad_strings.xml b/quickstep/res/values-zh-rCN/aurora_dex_launchpad_strings.xml
+new file mode 100644
+index 0000000..00a8ef9
+--- /dev/null
++++ b/quickstep/res/values-zh-rCN/aurora_dex_launchpad_strings.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="penguin_dex_launchpad_search">搜索应用</string>
++</resources>
+diff --git a/quickstep/res/values/aurora_dex_launchpad_strings.xml b/quickstep/res/values/aurora_dex_launchpad_strings.xml
+new file mode 100644
+index 0000000..ac01d38
+--- /dev/null
++++ b/quickstep/res/values/aurora_dex_launchpad_strings.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     Copyright (C) 2026 The PenguinOS Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <!-- DeX Launchpad: the search field over the apps -->
++    <string name="penguin_dex_launchpad_search">Search</string>
++</resources>
+diff --git a/quickstep/src/com/android/launcher3/taskbar/DexDock.kt b/quickstep/src/com/android/launcher3/taskbar/DexDock.kt
+new file mode 100644
+index 0000000..0d94774
+--- /dev/null
++++ b/quickstep/src/com/android/launcher3/taskbar/DexDock.kt
+@@ -0,0 +1,104 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.launcher3.taskbar
++
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.Paint
++import android.graphics.Rect
++import android.graphics.RectF
++import android.view.View
++import android.view.WindowManager
++import com.android.internal.graphics.drawable.BackgroundBlurDrawable
++import kotlin.math.roundToInt
++
++/**
++ * A DeX desktop's dock, as a Mac's: a rounded shelf of frosted glass just around the apps,
++ * floating a little above the bottom of the screen, the desktop blurred behind it.
++ */
++internal class DexDock {
++    private val rect = RectF()
++    private val bounds = Rect()
++    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
++    private var blur: BackgroundBlurDrawable? = null
++
++    /**
++     * Draws the dock around the taskbar icons against the bottom of its window.
++     */
++    fun draw(
++        canvas: Canvas,
++        host: View,
++        left: Float,
++        right: Float,
++        height: Float,
++        color: Int,
++        alpha: Int,
++        density: Float,
++    ) {
++        val margin = MARGIN_DP * density
++        val padding = PADDING_DP * density
++        if (height <= 2 * margin) {
++            hide()
++            return
++        }
++        rect.set(
++            (left - padding).coerceAtLeast(0f),
++            canvas.height - height + margin,
++            (right + padding).coerceAtMost(canvas.width.toFloat()),
++            canvas.height - margin,
++        )
++        val radius = RADIUS_DP * density
++
++        val blur = blurFor(host, radius, density)
++        if (blur != null) {
++            rect.roundOut(bounds)
++            blur.setVisible(true, false)
++            blur.setBounds(bounds)
++            blur.alpha = alpha
++            blur.draw(canvas)
++        }
++
++        fill.color = color
++        fill.alpha = alpha * (if (blur != null) FILL_ALPHA else FALLBACK_ALPHA) / 255
++        canvas.drawRoundRect(rect, radius, radius, fill)
++        edge.strokeWidth = density
++        edge.color = Color.WHITE
++        edge.alpha = alpha * EDGE_ALPHA / 255
++        canvas.drawRoundRect(rect, radius, radius, edge)
++    }
++
++    fun hide() {
++        blur?.setVisible(false, false)
++    }
++
++    private fun blurFor(host: View, radius: Float, density: Float): BackgroundBlurDrawable? {
++        val windows = host.context.getSystemService(WindowManager::class.java)
++        if (windows == null || !windows.isCrossWindowBlurEnabled) {
++            hide()
++            return null
++        }
++        blur?.let { return it }
++        val viewRoot = host.viewRootImpl ?: return null
++        return viewRoot.createBackgroundBlurDrawable().apply {
++            setBlurRadius((BLUR_DP * density).roundToInt())
++            setCornerRadius(radius)
++            setColor(Color.TRANSPARENT)
++            blur = this
++        }
++    }
++
++    private companion object {
++        private const val MARGIN_DP = 4f
++        private const val PADDING_DP = 10f
++        private const val RADIUS_DP = 18f
++        private const val BLUR_DP = 30
++        // Lighter than the taskbar alone, so the blur shows through.
++        private const val FILL_ALPHA = 105
++        private const val FALLBACK_ALPHA = 190
++        private const val EDGE_ALPHA = 46
++    }
++}
+diff --git a/quickstep/src/com/android/launcher3/taskbar/allapps/DexLaunchpadView.java b/quickstep/src/com/android/launcher3/taskbar/allapps/DexLaunchpadView.java
+new file mode 100644
+index 0000000..76729a4
+--- /dev/null
++++ b/quickstep/src/com/android/launcher3/taskbar/allapps/DexLaunchpadView.java
+@@ -0,0 +1,107 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.launcher3.taskbar.allapps;
++
++import android.graphics.Rect;
++import android.os.Process;
++import android.view.MotionEvent;
++
++import com.android.launcher3.AbstractFloatingView;
++import com.android.launcher3.Insettable;
++import com.android.launcher3.model.data.AppInfo;
++import com.android.launcher3.taskbar.overlay.TaskbarOverlayContext;
++import com.android.launcher3.views.BaseDragLayer;
++
++import java.util.ArrayList;
++import java.util.List;
++
++import kotlin.Unit;
++
++/** Hosts PenguinDex's Launchpad, a DeX desktop's app drawer, in the taskbar's overlay window. */
++public class DexLaunchpadView extends AbstractFloatingView implements Insettable {
++
++    private final TaskbarOverlayContext mContext;
++    private final Launchpad mLaunchpad;
++    private final Runnable mOnClosed;
++    private boolean mClosing;
++
++    private DexLaunchpadView(TaskbarOverlayContext context, Runnable onClosed) {
++        super(context, null);
++        mContext = context;
++        mOnClosed = onClosed;
++        mLaunchpad = new Launchpad(context);
++        addView(mLaunchpad, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
++
++        mLaunchpad.setOnLaunch((app, view) -> {
++            // The taskbar launches what the view's tag names.
++            view.setTag(app.getTag());
++            context.getItemOnClickListener().onClick(view);
++            close(true);
++            return Unit.INSTANCE;
++        });
++        mLaunchpad.setOnDismiss(() -> {
++            close(true);
++            return Unit.INSTANCE;
++        });
++    }
++
++    void setApps(AppInfo[] apps) {
++        List<LaunchpadApp> items = new ArrayList<>(apps.length);
++        for (AppInfo app : apps) {
++            if (Process.myUserHandle().equals(app.user) && !app.isDisabled()
++                    && !app.isAppLockEnabled() && !app.isArchived() && !app.isPendingDownload()) {
++                items.add(new LaunchpadApp(app.title, app.newIcon(mContext), app));
++            }
++        }
++        mLaunchpad.setApps(items);
++    }
++
++    static DexLaunchpadView show(TaskbarOverlayContext context, AppInfo[] apps,
++            boolean animate, boolean showKeyboard, Runnable onClosed) {
++        DexLaunchpadView view = new DexLaunchpadView(context, onClosed);
++        view.setApps(apps);
++        BaseDragLayer.LayoutParams lp = new BaseDragLayer.LayoutParams(
++                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
++        context.getDragLayer().addView(view, lp);
++        view.mIsOpen = true;
++        view.mLaunchpad.open(animate, showKeyboard);
++        return view;
++    }
++
++    @Override
++    public void setInsets(Rect insets) {
++        mLaunchpad.setInsets(insets.top, insets.bottom);
++    }
++
++    @Override
++    protected void handleClose(boolean animate) {
++        if (mClosing && animate) return;
++        mIsOpen = false;
++        mClosing = true;
++        if (animate) {
++            mLaunchpad.animateOut(() -> mContext.getDragLayer().removeView(this));
++        } else {
++            mLaunchpad.animate().cancel();
++            mContext.getDragLayer().removeView(this);
++        }
++    }
++
++    @Override
++    protected void onDetachedFromWindow() {
++        super.onDetachedFromWindow();
++        mOnClosed.run();
++    }
++
++    @Override
++    protected boolean isOfType(int type) {
++        return (type & TYPE_TASKBAR_ALL_APPS) != 0;
++    }
++
++    @Override
++    public boolean onControllerInterceptTouchEvent(MotionEvent ev) {
++        return false;
++    }
++}
+diff --git a/quickstep/src/com/android/launcher3/taskbar/allapps/Launchpad.kt b/quickstep/src/com/android/launcher3/taskbar/allapps/Launchpad.kt
+new file mode 100644
+index 0000000..e77f762
+--- /dev/null
++++ b/quickstep/src/com/android/launcher3/taskbar/allapps/Launchpad.kt
+@@ -0,0 +1,381 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.launcher3.taskbar.allapps
++
++import android.animation.ValueAnimator
++import android.content.Context
++import android.graphics.Color
++import android.graphics.drawable.Drawable
++import android.graphics.drawable.GradientDrawable
++import android.graphics.drawable.StateListDrawable
++import android.text.Editable
++import android.text.TextUtils
++import android.text.TextWatcher
++import android.util.TypedValue
++import android.view.Gravity
++import android.view.MotionEvent
++import android.view.VelocityTracker
++import android.view.View
++import android.view.ViewConfiguration
++import android.view.ViewGroup
++import android.view.inputmethod.EditorInfo
++import android.view.animation.DecelerateInterpolator
++import android.widget.EditText
++import android.widget.FrameLayout
++import android.widget.ImageView
++import android.widget.LinearLayout
++import android.widget.TextView
++import com.android.launcher3.R
++import kotlin.math.abs
++import kotlin.math.roundToInt
++
++/** An app as the Launchpad shows it; [tag] is the host's own record of it. */
++class LaunchpadApp(val label: CharSequence, val icon: Drawable, val tag: Any?)
++
++/**
++ * A DeX desktop's app drawer, as a Mac's Launchpad: every app over the dimmed desktop, in pages
++ * of large icons a swipe or a scroll apart, with a search field above them.
++ */
++class Launchpad(context: Context) : FrameLayout(context) {
++
++    /** Called when an app is chosen, with the view it was chosen from. */
++    var onLaunch: ((LaunchpadApp, View) -> Unit)? = null
++
++    /** Called when the Launchpad should close: a tap on the desktop, or Escape. */
++    var onDismiss: (() -> Unit)? = null
++
++    private var apps: List<LaunchpadApp> = emptyList()
++    private var shown: List<LaunchpadApp> = emptyList()
++    private val content = LinearLayout(context)
++    private val search = EditText(context)
++    private val pager = Pager()
++    private val dots = LinearLayout(context)
++
++    init {
++        setBackgroundColor(SCRIM)
++        isFocusableInTouchMode = true
++        setOnClickListener { onDismiss?.invoke() }
++
++        content.orientation = LinearLayout.VERTICAL
++        addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
++
++        search.apply {
++            hint = context.getString(R.string.penguin_dex_launchpad_search)
++            setTextColor(Color.WHITE)
++            setHintTextColor(0x99FFFFFF.toInt())
++            textSize = 14f
++            gravity = Gravity.CENTER
++            isSingleLine = true
++            imeOptions = EditorInfo.IME_ACTION_GO
++            background =
++                GradientDrawable().apply {
++                    cornerRadius = dp(10f)
++                    setColor(0x33FFFFFF)
++                }
++            setPadding(dp(12), 0, dp(12), 0)
++            addTextChangedListener(
++                object : TextWatcher {
++                    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
++
++                    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
++
++                    override fun afterTextChanged(s: Editable?) = filter(s?.toString().orEmpty())
++                }
++            )
++            // Return opens the first app found, as on a Mac.
++            setOnEditorActionListener { view, _, _ ->
++                shown.firstOrNull()?.let { onLaunch?.invoke(it, view) }
++                true
++            }
++        }
++        content.addView(
++            search,
++            LinearLayout.LayoutParams(dp(260), dp(34)).apply {
++                gravity = Gravity.CENTER_HORIZONTAL
++                topMargin = dp(32)
++            },
++        )
++        content.addView(
++            pager,
++            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
++                topMargin = dp(24)
++            },
++        )
++        dots.gravity = Gravity.CENTER
++        content.addView(dots, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(28)))
++    }
++
++    /** Shows [apps], sorted by name. */
++    fun setApps(apps: List<LaunchpadApp>) {
++        this.apps = apps.sortedBy { it.label.toString().lowercase() }
++        filter(search.text?.toString().orEmpty())
++    }
++
++    /** Keeps clear of the status bar above and the dock below. */
++    fun setInsets(top: Int, bottom: Int) {
++        content.setPadding(0, top, 0, bottom)
++    }
++
++    fun open(animate: Boolean, showKeyboard: Boolean) {
++        if (showKeyboard) {
++            search.requestFocus()
++            search.post {
++                if (search.isAttachedToWindow && search.hasFocus()) {
++                    search.windowInsetsController?.show(android.view.WindowInsets.Type.ime())
++                }
++            }
++        } else {
++            requestFocus()
++        }
++        if (!animate) return
++        alpha = 0f
++        content.scaleX = 1.08f
++        content.scaleY = 1.08f
++        animate().alpha(1f).setDuration(ANIMATION_MS).start()
++        content.animate().scaleX(1f).scaleY(1f).setDuration(ANIMATION_MS)
++            .setInterpolator(DecelerateInterpolator()).start()
++    }
++
++    fun animateOut(end: Runnable) {
++        animate().alpha(0f).setDuration(ANIMATION_MS).withEndAction(end).start()
++        content.animate().scaleX(1.08f).scaleY(1.08f).setDuration(ANIMATION_MS).start()
++    }
++
++    private fun filter(query: String) {
++        shown =
++            if (query.isBlank()) apps
++            else apps.filter { it.label.toString().contains(query.trim(), ignoreCase = true) }
++        pager.setPages(shown.chunked(COLUMNS * ROWS).ifEmpty { listOf(emptyList()) })
++    }
++
++    private fun updateDots(current: Int, count: Int) {
++        dots.removeAllViews()
++        if (count < 2) return
++        repeat(count) { index ->
++            dots.addView(
++                View(context).apply {
++                    background =
++                        GradientDrawable().apply {
++                            shape = GradientDrawable.OVAL
++                            setColor(if (index == current) Color.WHITE else 0x66FFFFFF)
++                        }
++                },
++                LinearLayout.LayoutParams(dp(7), dp(7)).apply {
++                    leftMargin = dp(5)
++                    rightMargin = dp(5)
++                },
++            )
++        }
++    }
++
++    private fun page(apps: List<LaunchpadApp>): View =
++        LinearLayout(context).apply {
++            orientation = LinearLayout.VERTICAL
++            setPadding(dp(48), 0, dp(48), 0)
++            for (row in 0 until ROWS) {
++                val line = LinearLayout(context)
++                for (column in 0 until COLUMNS) {
++                    val app = apps.getOrNull(row * COLUMNS + column)
++                    line.addView(
++                        if (app != null) cell(app) else View(context),
++                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
++                    )
++                }
++                addView(line, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
++            }
++        }
++
++    private fun cell(app: LaunchpadApp): View =
++        LinearLayout(context).apply {
++            orientation = LinearLayout.VERTICAL
++            gravity = Gravity.CENTER
++            isClickable = true
++            isFocusable = true
++            // A Mac shows where the pointer is over the apps.
++            background =
++                StateListDrawable().apply {
++                    val lit =
++                        GradientDrawable().apply {
++                            cornerRadius = dp(14f)
++                            setColor(0x22FFFFFF)
++                        }
++                    addState(intArrayOf(android.R.attr.state_hovered), lit)
++                    addState(intArrayOf(android.R.attr.state_pressed), lit)
++                    addState(intArrayOf(android.R.attr.state_focused), lit)
++                }
++            setOnClickListener { onLaunch?.invoke(app, it) }
++            addView(
++                ImageView(context).apply { setImageDrawable(app.icon) },
++                LinearLayout.LayoutParams(dp(ICON_DP), dp(ICON_DP)),
++            )
++            addView(
++                TextView(context).apply {
++                    text = app.label
++                    setTextColor(Color.WHITE)
++                    textSize = 12f
++                    gravity = Gravity.CENTER
++                    maxLines = 1
++                    ellipsize = TextUtils.TruncateAt.END
++                    setShadowLayer(dp(3f), 0f, dp(1f), 0x99000000.toInt())
++                },
++                LinearLayout.LayoutParams(dp(110), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
++                    topMargin = dp(8)
++                },
++            )
++        }
++
++    private fun dp(value: Int) = dp(value.toFloat()).roundToInt()
++
++    private fun dp(value: Float) =
++        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, resources.displayMetrics)
++
++    /** The pages side by side, dragged or scrolled a page at a time. */
++    private inner class Pager : ViewGroup(context) {
++        private val slop = ViewConfiguration.get(context).scaledTouchSlop
++        private var current = 0
++        private var downX = 0f
++        private var downY = 0f
++        private var startScroll = 0
++        private var dragging = false
++        private var velocity: VelocityTracker? = null
++        private var settling: ValueAnimator? = null
++        private var lastWheel = 0L
++
++        fun setPages(pages: List<List<LaunchpadApp>>) {
++            settling?.cancel()
++            end()
++            removeAllViews()
++            pages.forEach { addView(page(it)) }
++            current = 0
++            scrollTo(0, 0)
++            updateDots(0, pages.size)
++        }
++
++        override fun onDetachedFromWindow() {
++            settling?.cancel()
++            end()
++            super.onDetachedFromWindow()
++        }
++
++        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
++            val width = MeasureSpec.getSize(widthMeasureSpec)
++            val height = MeasureSpec.getSize(heightMeasureSpec)
++            for (i in 0 until childCount) {
++                getChildAt(i).measure(
++                    MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
++                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
++                )
++            }
++            setMeasuredDimension(width, height)
++        }
++
++        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
++            val width = r - l
++            for (i in 0 until childCount) getChildAt(i).layout(i * width, 0, (i + 1) * width, b - t)
++            scrollTo(current * width, 0)
++        }
++
++        override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
++            when (event.actionMasked) {
++                MotionEvent.ACTION_DOWN -> begin(event)
++                MotionEvent.ACTION_MOVE -> {
++                    val dx = event.x - downX
++                    if (abs(dx) > slop && abs(dx) > abs(event.y - downY)) dragging = true
++                }
++            }
++            return dragging
++        }
++
++        override fun onTouchEvent(event: MotionEvent): Boolean {
++            if (velocity == null) velocity = VelocityTracker.obtain()
++            velocity?.addMovement(event)
++            when (event.actionMasked) {
++                MotionEvent.ACTION_DOWN -> begin(event)
++                MotionEvent.ACTION_MOVE -> {
++                    val dx = event.x - downX
++                    if (!dragging && abs(dx) > slop) dragging = true
++                    if (dragging) {
++                        val max = (childCount - 1) * width
++                        scrollTo((startScroll - dx).roundToInt().coerceIn(-width / 4, max + width / 4), 0)
++                    }
++                }
++                MotionEvent.ACTION_UP -> {
++                    if (dragging) {
++                        velocity?.computeCurrentVelocity(1000)
++                        val fling = velocity?.xVelocity ?: 0f
++                        val target =
++                            when {
++                                fling < -FLING -> current + 1
++                                fling > FLING -> current - 1
++                                width > 0 -> (scrollX.toFloat() / width).roundToInt()
++                                else -> current
++                            }
++                        settle(target)
++                    } else {
++                        // A tap between the apps closes the Launchpad, as on a Mac.
++                        onDismiss?.invoke()
++                    }
++                    end()
++                }
++                MotionEvent.ACTION_CANCEL -> {
++                    settle(current)
++                    end()
++                }
++            }
++            return true
++        }
++
++        override fun onGenericMotionEvent(event: MotionEvent): Boolean {
++            if (event.actionMasked != MotionEvent.ACTION_SCROLL) return super.onGenericMotionEvent(event)
++            // A wheel or a two finger swipe turns the page, once per gesture.
++            if (event.eventTime - lastWheel < WHEEL_MS) return true
++            val amount =
++                event.getAxisValue(MotionEvent.AXIS_HSCROLL).takeIf { it != 0f }
++                    ?: -event.getAxisValue(MotionEvent.AXIS_VSCROLL)
++            if (amount == 0f) return false
++            lastWheel = event.eventTime
++            settle(current + if (amount > 0) 1 else -1)
++            return true
++        }
++
++        private fun begin(event: MotionEvent) {
++            settling?.cancel()
++            downX = event.x
++            downY = event.y
++            startScroll = scrollX
++            dragging = false
++        }
++
++        private fun end() {
++            dragging = false
++            velocity?.recycle()
++            velocity = null
++        }
++
++        private fun settle(page: Int) {
++            current = page.coerceIn(0, (childCount - 1).coerceAtLeast(0))
++            updateDots(current, childCount)
++            settling?.cancel()
++            settling =
++                ValueAnimator.ofInt(scrollX, current * width).apply {
++                    duration = ANIMATION_MS
++                    interpolator = DecelerateInterpolator()
++                    addUpdateListener { scrollTo(it.animatedValue as Int, 0) }
++                    start()
++                }
++        }
++    }
++
++    private companion object {
++        const val COLUMNS = 7
++        const val ROWS = 5
++        const val ICON_DP = 64
++        const val ANIMATION_MS = 220L
++        const val WHEEL_MS = 350L
++        const val FLING = 900f
++        const val SCRIM = 0x80121216.toInt()
++    }
++}

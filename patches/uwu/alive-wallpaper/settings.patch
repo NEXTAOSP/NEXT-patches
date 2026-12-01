@@ -1,0 +1,919 @@
+diff --git a/res/values-zh-rCN/aurora_alive_wallpaper.xml b/res/values-zh-rCN/aurora_alive_wallpaper.xml
+new file mode 100644
+index 000000000..a11b8fc
+--- /dev/null
++++ b/res/values-zh-rCN/aurora_alive_wallpaper.xml
+@@ -0,0 +1,84 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="aurora_alive_openalive_studio_title">OpenAlive 壁纸与个性化中心</string>
++    <string name="aurora_alive_openalive_studio_summary">完整定制魅族 Alive 三段式相框/动态壁纸、Vivo AI 抠图/光栅/液态/闪卡、小米超级壁纸落地点预览与 Flyme 息屏通知光效</string>
++    <string name="aurora_alive_wallpaper_title">Alive 壁纸效果</string>
++    <string name="aurora_alive_wallpaper_category">静态壁纸</string>
++    <string name="aurora_alive_wallpaper_description">在锁屏、亮屏、解锁与桌面操作时为当前静态壁纸叠加转场、陀螺仪/重力感应和触摸涟漪。静止或黑屏时自动停止传感器与帧提交。</string>
++    <string name="aurora_alive_wallpaper_sensitivity_title">动效灵敏度</string>
++    <string name="aurora_alive_wallpaper_sensitivity_default">默认 (0)</string>
++    <string name="aurora_alive_wallpaper_sensitivity_disabled">开启壁纸效果后可调</string>
++    <string name="aurora_alive_wallpaper_reset_sensitivity_title">恢复默认灵敏度</string>
++    <string name="aurora_alive_wallpaper_reset_sensitivity_summary">将感应与交互响应恢复为默认值 (0)</string>
++    <string name="aurora_alive_wallpaper_aod_motion_title">息屏保持动态效果</string>
++    <string name="aurora_alive_wallpaper_aod_motion_summary">可见息屏壁纸下保留倾斜感应，设备静止或黑屏时自动暂停</string>
++    <string name="aurora_alive_wallpaper_aod_motion_unavailable">需先开启「始终显示」的息屏壁纸并选择 Alive 效果</string>
++    <string-array name="aurora_alive_wallpaper_entries">
++        <item>关闭</item>
++        <item>启航</item>
++        <item>留光相框</item>
++        <item>星月</item>
++        <item>轻启</item>
++        <item>山脉</item>
++        <item>银河</item>
++        <item>液态</item>
++        <item>光栅</item>
++        <item>闪卡</item>
++        <item>极光</item>
++        <item>视差</item>
++        <item>大漠</item>
++        <item>远海</item>
++        <item>浪流</item>
++        <item>深潜</item>
++        <item>涟漪</item>
++        <item>气泡</item>
++        <item>立体深度 V4</item>
++        <item>立体深度 V5</item>
++        <item>立体深度 V6</item>
++        <item>小米 · 月球</item>
++        <item>小米 · 雪山</item>
++        <item>小米 · 几何</item>
++        <item>小米 · 土星环</item>
++        <item>小米 · 地球</item>
++        <item>小米 · 火星</item>
++    </string-array>
++    <string name="aurora_alive_landing_title">3D 场景落地点</string>
++    <string-array name="aurora_alive_landing_entries">
++        <item>1</item>
++        <item>2</item>
++        <item>3</item>
++        <item>4</item>
++        <item>5</item>
++    </string-array>
++    <string name="aurora_alive_settings_title">Alive 壁纸</string>
++    <string name="aurora_alive_settings_summary">Alive 壁纸效果、息屏显示与 OpenAlive 壁纸中心</string>
++    <string name="aurora_alive_effects_category">静态壁纸效果</string>
++    <string name="aurora_alive_aod_category">息屏显示</string>
++    <string name="aurora_alive_aod_wallpaper_title">息屏显示壁纸</string>
++    <string name="aurora_alive_aod_wallpaper_summary">在息屏显示中渲染 Alive 壁纸</string>
++    <string name="aurora_alive_aod_wallpaper_needs_aod">请先开启息屏显示</string>
++    <string name="aurora_alive_aod_clock_title">Alive 息屏时钟</string>
++    <string name="aurora_alive_aod_clock_summary">使用 Alive 壁纸时显示 OpenAlive 样式息屏时钟</string>
++    <string name="aurora_alive_notification_title">息屏通知光效</string>
++    <string name="aurora_alive_notification_summary">新通知到达时的呼吸光环、边缘光效与短暂亮屏脉冲</string>
++    <string name="aurora_alive_openalive_category">OpenAlive</string>
++    <string name="aurora_alive_flyme_title">魅族 Alive 壁纸库</string>
++    <string name="aurora_alive_flyme_summary">浏览并应用魅族三段式动态壁纸</string>
++    <string name="aurora_alive_flyme_editor_title">魅族相框编辑器</string>
++    <string name="aurora_alive_flyme_editor_summary">自定义魅族三段式照片壁纸、相框裁切与时钟</string>
++    <string name="aurora_alive_vivo_title">Vivo Alive 壁纸库</string>
++    <string name="aurora_alive_vivo_summary">AI 抠图、光栅、液态与闪卡壁纸</string>
++    <string name="aurora_alive_xiaomi_title">小米超级壁纸库</string>
++    <string name="aurora_alive_xiaomi_summary">月球、雪山、几何、土星、地球、火星及落地点预览</string>
++    <string name="aurora_alive_xiaomi_desktop_title">小米桌面动效</string>
++    <string name="aurora_alive_xiaomi_desktop_summary">小米超级壁纸的滑动幅度与跟手度</string>
++    <string name="aurora_aod_auto_brightness_title">根据环境光自动调节息屏亮度</string>
++    <string name="aurora_aod_auto_brightness_summary">按当前环境光下桌面亮度的设定比例显示息屏，超时后平滑过渡至低亮常亮或熄屏</string>
++    <string name="aurora_aod_dim_percent_title">息屏亮度比例</string>
++    <string name="aurora_aod_dim_percent_summary">当前环境光对应桌面亮度的 %1$s（默认 33%%）</string>
++    <string name="aurora_aod_dim_percent_disabled">请先开启「根据环境光自动调节息屏亮度」</string>
++    <string name="aurora_aod_active_timeout_title">息屏高亮停留时间</string>
++    <string name="aurora_aod_active_timeout_value">%1$d 秒</string>
++    <string name="aurora_aod_lift_to_show_title">抬起手机显示息屏</string>
++    <string name="aurora_aod_lift_to_show_summary">抬起时平滑亮起至息屏目标亮度，无操作超时后过渡回常亮或熄屏</string>
++</resources>
+diff --git a/res/values/aurora_alive_wallpaper.xml b/res/values/aurora_alive_wallpaper.xml
+new file mode 100644
+index 000000000..64a2872
+--- /dev/null
++++ b/res/values/aurora_alive_wallpaper.xml
+@@ -0,0 +1,126 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="aurora_alive_openalive_studio_title">OpenAlive Wallpaper Studio</string>
++    <string name="aurora_alive_openalive_studio_summary">Customize Flyme Alive 3-state photo &amp; dynamic wallpapers, Vivo AI cutout/raster/liquid/flash wallpapers, Xiaomi Super Wallpapers, and AOD notification light effects</string>
++    <string name="aurora_alive_wallpaper_title">Alive wallpaper effects</string>
++    <string name="aurora_alive_wallpaper_category">Static wallpaper</string>
++    <string name="aurora_alive_wallpaper_description">Apply Alive transitions, tilt parallax, and touch ripples to your current still wallpaper. Sensors and frame rendering stop automatically when still or when the screen is off.</string>
++    <string name="aurora_alive_wallpaper_sensitivity_title">Motion sensitivity</string>
++    <string name="aurora_alive_wallpaper_sensitivity_low" translatable="false">-50</string>
++    <string name="aurora_alive_wallpaper_sensitivity_high" translatable="false">+50</string>
++    <string name="aurora_alive_wallpaper_sensitivity_default">Default (0)</string>
++    <string name="aurora_alive_wallpaper_sensitivity_disabled">Select an Alive effect first</string>
++    <string name="aurora_alive_wallpaper_reset_sensitivity_title">Reset motion sensitivity</string>
++    <string name="aurora_alive_wallpaper_reset_sensitivity_summary">Restore default motion response (0)</string>
++    <string name="aurora_alive_wallpaper_aod_motion_title">Keep motion on always-on display</string>
++    <string name="aurora_alive_wallpaper_aod_motion_summary">Allow tilt response while always-on wallpaper is visible; stops automatically when still or blanked</string>
++    <string name="aurora_alive_wallpaper_aod_motion_unavailable">Turn on always-on display wallpaper and an Alive effect to configure</string>
++    <string-array name="aurora_alive_wallpaper_entries">
++        <item>Off</item>
++        <item>Sail</item>
++        <item>Photo frame</item>
++        <item>Moon</item>
++        <item>Arch</item>
++        <item>Mountain ridge</item>
++        <item>Galaxy</item>
++        <item>Liquid</item>
++        <item>Light grating</item>
++        <item>Flash card</item>
++        <item>Aurora</item>
++        <item>Parallax</item>
++        <item>Dunes</item>
++        <item>Open sea</item>
++        <item>Stream</item>
++        <item>Undertow</item>
++        <item>Ripples</item>
++        <item>Bubbles</item>
++        <item>Stereo V4</item>
++        <item>Stereo V5</item>
++        <item>Stereo V6</item>
++        <item>Xiaomi · Moon</item>
++        <item>Xiaomi · Snow Mountain</item>
++        <item>Xiaomi · Geometry</item>
++        <item>Xiaomi · Saturn</item>
++        <item>Xiaomi · Earth</item>
++        <item>Xiaomi · Mars</item>
++    </string-array>
++    <string-array name="aurora_alive_wallpaper_values" translatable="false">
++        <item>0</item>
++        <item>1</item>
++        <item>2</item>
++        <item>3</item>
++        <item>4</item>
++        <item>5</item>
++        <item>6</item>
++        <item>7</item>
++        <item>8</item>
++        <item>9</item>
++        <item>10</item>
++        <item>11</item>
++        <item>12</item>
++        <item>13</item>
++        <item>14</item>
++        <item>15</item>
++        <item>16</item>
++        <item>17</item>
++        <item>18</item>
++        <item>19</item>
++        <item>20</item>
++        <item>21</item>
++        <item>22</item>
++        <item>23</item>
++        <item>24</item>
++        <item>25</item>
++        <item>26</item>
++    </string-array>
++    <string name="aurora_alive_landing_title">3D landing site</string>
++    <string-array name="aurora_alive_landing_entries">
++        <item>1</item>
++        <item>2</item>
++        <item>3</item>
++        <item>4</item>
++        <item>5</item>
++    </string-array>
++    <string-array name="aurora_alive_landing_values" translatable="false">
++        <item>0</item>
++        <item>1</item>
++        <item>2</item>
++        <item>3</item>
++        <item>4</item>
++    </string-array>
++    <string name="aurora_alive_settings_title">Alive wallpaper</string>
++    <string name="aurora_alive_settings_summary">Alive effects, always-on display and OpenAlive wallpaper studio</string>
++    <string name="aurora_alive_effects_category">Static wallpaper effects</string>
++    <string name="aurora_alive_aod_category">Always-on display</string>
++    <string name="aurora_alive_aod_wallpaper_title">Show wallpaper on always-on display</string>
++    <string name="aurora_alive_aod_wallpaper_summary">Render the Alive wallpaper in always-on display</string>
++    <string name="aurora_alive_aod_wallpaper_needs_aod">Turn on always-on display first</string>
++    <string name="aurora_alive_aod_clock_title">Alive always-on clock</string>
++    <string name="aurora_alive_aod_clock_summary">Use OpenAlive\'s always-on display clock style when Alive wallpaper is active</string>
++    <string name="aurora_alive_notification_title">Notification light effects</string>
++    <string name="aurora_alive_notification_summary">Breathing ring, edge glow and brief screen-on pulse for new notifications</string>
++    <string name="aurora_alive_openalive_category">OpenAlive</string>
++    <string name="aurora_alive_flyme_title">Flyme Alive wallpaper library</string>
++    <string name="aurora_alive_flyme_summary">Browse and apply Flyme 3-state dynamic wallpapers</string>
++    <string name="aurora_alive_flyme_editor_title">Flyme photo frame editor</string>
++    <string name="aurora_alive_flyme_editor_summary">Customize the Flyme 3-state photo wallpaper, frame crop and clock</string>
++    <string name="aurora_alive_vivo_title">Vivo Alive wallpaper library</string>
++    <string name="aurora_alive_vivo_summary">AI cutout, raster, liquid and flash-card wallpapers</string>
++    <string name="aurora_alive_xiaomi_title">Xiaomi Super Wallpaper library</string>
++    <string name="aurora_alive_xiaomi_summary">Moon, Snow Mountain, Geometry, Saturn, Earth and Mars with landing-site preview</string>
++    <string name="aurora_alive_xiaomi_desktop_title">Xiaomi desktop motion</string>
++    <string name="aurora_alive_xiaomi_desktop_summary">Swipe amplitude and follow response for Xiaomi Super Wallpapers</string>
++    <string name="aurora_aod_auto_brightness_title">Ambient-adaptive AOD brightness</string>
++    <string name="aurora_aod_auto_brightness_summary">Adjust always-on brightness from ambient light relative to desktop brightness, then smoothly dim or turn off</string>
++    <string name="aurora_aod_dim_percent_title">AOD brightness ratio</string>
++    <string name="aurora_aod_dim_percent_summary">%1$s of desktop brightness for the current ambient light</string>
++    <string name="aurora_aod_dim_percent_disabled">Enable ambient-adaptive AOD brightness first</string>
++    <string name="aurora_aod_dim_percent_low" translatable="false">10%</string>
++    <string name="aurora_aod_dim_percent_high" translatable="false">80%</string>
++    <string name="aurora_aod_active_timeout_title">Active AOD duration</string>
++    <string name="aurora_aod_active_timeout_value">%1$d s</string>
++    <string name="aurora_aod_active_timeout_low" translatable="false">3s</string>
++    <string name="aurora_aod_active_timeout_high" translatable="false">60s</string>
++    <string name="aurora_aod_lift_to_show_title">Lift to show AOD</string>
++    <string name="aurora_aod_lift_to_show_summary">Brighten to active AOD brightness when lifted, then return to resting AOD or screen off</string>
++</resources>
+diff --git a/res/xml/aurora_alive_settings.xml b/res/xml/aurora_alive_settings.xml
+new file mode 100644
+index 000000000..f0c68d6
+--- /dev/null
++++ b/res/xml/aurora_alive_settings.xml
+@@ -0,0 +1,134 @@
++<?xml version="1.0" encoding="utf-8"?>
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android" xmlns:settings="http://schemas.android.com/apk/res-auto"
++    android:title="@string/aurora_alive_settings_title">
++
++    <PreferenceCategory
++        android:key="aurora_alive_aod_category"
++        android:title="@string/aurora_alive_aod_category">
++
++        <SwitchPreferenceCompat
++            android:key="aurora_alive_aod_wallpaper"
++            android:title="@string/aurora_alive_aod_wallpaper_title"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.AuroraAliveAodWallpaperPreferenceController"/>
++
++        <SwitchPreferenceCompat
++            android:key="aurora_alive_aod_clock"
++            android:title="@string/aurora_alive_aod_clock_title"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.AuroraAliveAodClockPreferenceController"/>
++
++        <SwitchPreferenceCompat
++            android:key="aurora_aod_auto_brightness"
++            android:title="@string/aurora_aod_auto_brightness_title"
++            android:summary="@string/aurora_aod_auto_brightness_summary"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.AuroraAodAutoBrightnessPreferenceController"/>
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_aod_dim_percent"
++            android:title="@string/aurora_aod_dim_percent_title"
++            android:min="10"
++            android:max="80"
++            android:persistent="false"
++            settings:seekBarIncrement="1"
++            settings:textStart="@string/aurora_aod_dim_percent_low"
++            settings:textEnd="@string/aurora_aod_dim_percent_high"
++            settings:controller="com.android.settings.display.AuroraAodDimPercentPreferenceController"/>
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_aod_active_timeout_sec"
++            android:title="@string/aurora_aod_active_timeout_title"
++            android:min="3"
++            android:max="60"
++            android:persistent="false"
++            settings:seekBarIncrement="1"
++            settings:textStart="@string/aurora_aod_active_timeout_low"
++            settings:textEnd="@string/aurora_aod_active_timeout_high"
++            settings:controller="com.android.settings.display.AuroraAodActiveTimeoutPreferenceController"/>
++
++        <SwitchPreferenceCompat
++            android:key="aurora_aod_lift_to_show"
++            android:title="@string/aurora_aod_lift_to_show_title"
++            android:summary="@string/aurora_aod_lift_to_show_summary"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.AuroraAodLiftToShowPreferenceController"/>
++
++        <Preference
++            android:key="aurora_alive_notification_effects"
++            android:title="@string/aurora_alive_notification_title"
++            android:summary="@string/aurora_alive_notification_summary"
++            android:persistent="false">
++            <intent
++                android:targetPackage="org.aliveclean"
++                android:targetClass="org.aliveclean.NotificationSettingsActivity" />
++        </Preference>
++
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="aurora_alive_openalive_category"
++        android:title="@string/aurora_alive_openalive_category">
++
++        <Preference
++            android:key="aurora_alive_openalive_studio"
++            android:title="@string/aurora_alive_openalive_studio_title"
++            android:summary="@string/aurora_alive_openalive_studio_summary"
++            android:persistent="false">
++            <intent
++                android:targetPackage="org.aliveclean"
++                android:targetClass="org.aliveclean.HomeActivity" />
++        </Preference>
++
++        <Preference
++            android:key="aurora_alive_flyme_library"
++            android:title="@string/aurora_alive_flyme_title"
++            android:summary="@string/aurora_alive_flyme_summary"
++            android:persistent="false">
++            <intent
++                android:targetPackage="org.aliveclean"
++                android:targetClass="org.aliveclean.DynamicLibraryActivity" />
++        </Preference>
++
++        <Preference
++            android:key="aurora_alive_flyme_editor"
++            android:title="@string/aurora_alive_flyme_editor_title"
++            android:summary="@string/aurora_alive_flyme_editor_summary"
++            android:persistent="false">
++            <intent
++                android:targetPackage="org.aliveclean"
++                android:targetClass="org.aliveclean.MainActivity" />
++        </Preference>
++
++        <Preference
++            android:key="aurora_alive_vivo_library"
++            android:title="@string/aurora_alive_vivo_title"
++            android:summary="@string/aurora_alive_vivo_summary"
++            android:persistent="false">
++            <intent
++                android:targetPackage="org.aliveclean"
++                android:targetClass="org.aliveclean.VivoLibraryActivity" />
++        </Preference>
++
++        <Preference
++            android:key="aurora_alive_xiaomi_library"
++            android:title="@string/aurora_alive_xiaomi_title"
++            android:summary="@string/aurora_alive_xiaomi_summary"
++            android:persistent="false">
++            <intent
++                android:targetPackage="org.aliveclean"
++                android:targetClass="org.aliveclean.XiaomiLibraryActivity" />
++        </Preference>
++
++        <Preference
++            android:key="aurora_alive_xiaomi_desktop"
++            android:title="@string/aurora_alive_xiaomi_desktop_title"
++            android:summary="@string/aurora_alive_xiaomi_desktop_summary"
++            android:persistent="false">
++            <intent
++                android:targetPackage="org.aliveclean"
++                android:targetClass="org.aliveclean.XiaomiDesktopSettingsActivity" />
++        </Preference>
++
++    </PreferenceCategory>
++</PreferenceScreen>
+diff --git a/res/xml/display_settings.xml b/res/xml/display_settings.xml
+index 0000000..1111111 100644
+--- a/res/xml/display_settings.xml
++++ b/res/xml/display_settings.xml
+@@ -117,6 +117,13 @@
+         </Preference>
+     </PreferenceCategory>
+ 
++    <Preference
++        android:key="aurora_alive_settings_entry"
++        android:title="@string/aurora_alive_settings_title"
++        android:summary="@string/aurora_alive_settings_summary"
++        android:fragment="com.android.settings.display.AuroraAliveSettings"
++        android:order="-175" />
++
+     <PreferenceCategory
+         android:key="category_key_color"
+         android:title="@string/category_name_color"
+diff --git a/src/com/android/settings/display/AmbientDisplayAlwaysOnPreferenceScreen.kt b/src/com/android/settings/display/AmbientDisplayAlwaysOnPreferenceScreen.kt
+index 5f554b9..e498274 100644
+--- a/src/com/android/settings/display/AmbientDisplayAlwaysOnPreferenceScreen.kt
++++ b/src/com/android/settings/display/AmbientDisplayAlwaysOnPreferenceScreen.kt
+@@ -206,7 +206,7 @@ open class AmbientDisplayAlwaysOnPreferenceScreen(context: Context) :
+         const val PROP_AWARE_AVAILABLE = "ro.vendor.aware_available"
+ 
+         private val Context.isAmbientWallpaperOptionsAvailable: Boolean
+-            get() = resources.getBoolean(config_dozeSupportsAodWallpaper)
++            get() = AuroraAliveSettingsObserver.supportsAodWallpaper(this)
+ 
+         private val Context.isAmbientInactivityDetectionAvailable: Boolean
+             get() =
+diff --git a/src/com/android/settings/display/AuroraAliveAodWallpaperPreferenceController.java b/src/com/android/settings/display/AuroraAliveAodWallpaperPreferenceController.java
+new file mode 100644
+index 000000000..c3d4c4d
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraAliveAodWallpaperPreferenceController.java
+@@ -0,0 +1,52 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display;
++
++import android.content.Context;
++import android.provider.Settings;
++
++import androidx.preference.Preference;
++
++import com.android.settings.R;
++import com.android.settings.core.TogglePreferenceController;
++
++/** Toggles the always-on display wallpaper that Alive effects render into. */
++public class AuroraAliveAodWallpaperPreferenceController extends TogglePreferenceController {
++    public AuroraAliveAodWallpaperPreferenceController(Context context, String key) {
++        super(context, key);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AuroraAliveSettingsObserver.supportsAodWallpaper(mContext)
++                ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_display;
++    }
++
++    @Override
++    public boolean isChecked() {
++        return Settings.Secure.getInt(mContext.getContentResolver(),
++                Settings.Secure.DOZE_ALWAYS_ON_WALLPAPER_ENABLED, 1) == 1;
++    }
++
++    @Override
++    public boolean setChecked(boolean isChecked) {
++        return Settings.Secure.putInt(mContext.getContentResolver(),
++                Settings.Secure.DOZE_ALWAYS_ON_WALLPAPER_ENABLED, isChecked ? 1 : 0);
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        super.updateState(preference);
++        final boolean aod = Settings.Secure.getInt(mContext.getContentResolver(),
++                Settings.Secure.DOZE_ALWAYS_ON, 0) == 1;
++        preference.setEnabled(aod);
++        preference.setSummary(aod ? R.string.aurora_alive_aod_wallpaper_summary
++                : R.string.aurora_alive_aod_wallpaper_needs_aod);
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraAliveSettings.java b/src/com/android/settings/display/AuroraAliveSettings.java
+new file mode 100644
+index 000000000..814c5a6
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraAliveSettings.java
+@@ -0,0 +1,29 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display;
++
++import android.app.settings.SettingsEnums;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++
++/** Dedicated page for Aurora Alive wallpaper effects and OpenAlive features. */
++public class AuroraAliveSettings extends DashboardFragment {
++    private static final String TAG = "AuroraAliveSettings";
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.DISPLAY;
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.aurora_alive_settings;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraAliveSettingsObserver.java b/src/com/android/settings/display/AuroraAliveSettingsObserver.java
+new file mode 100644
+index 000000000..1b3503a
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraAliveSettingsObserver.java
+@@ -0,0 +1,116 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display;
++
++import android.app.WallpaperManager;
++import android.content.ContentResolver;
++import android.content.Context;
++import android.content.pm.PackageManager;
++import android.content.res.Resources;
++import android.database.ContentObserver;
++import android.os.Handler;
++import android.os.Looper;
++import android.provider.Settings;
++
++import java.util.List;
++
++/** Shared Secure-settings helper and observer for Aurora Alive & AOD controls. */
++final class AuroraAliveSettingsObserver extends ContentObserver {
++    static final String AOD_AUTO_BRIGHTNESS_KEY = "aurora_aod_auto_brightness";
++    static final String AOD_DIM_PERCENT_KEY = "aurora_aod_dim_percent";
++    static final String AOD_ACTIVE_TIMEOUT_KEY = "aurora_aod_active_timeout_sec";
++    static final String AOD_LIFT_TO_SHOW_KEY = "aurora_aod_lift_to_show";
++    static final String AOD_CLOCK_KEY = "aurora_alive_aod_clock_enabled";
++
++    static final int DEFAULT_AOD_DIM_PERCENT = 33;
++    static final int MIN_AOD_DIM_PERCENT = 10;
++    static final int MAX_AOD_DIM_PERCENT = 80;
++
++    static final int DEFAULT_AOD_TIMEOUT_SEC = 10;
++    static final int MIN_AOD_TIMEOUT_SEC = 3;
++    static final int MAX_AOD_TIMEOUT_SEC = 60;
++
++    private final ContentResolver mResolver;
++    private final Runnable mCallback;
++
++    AuroraAliveSettingsObserver(Context context, Runnable callback) {
++        super(new Handler(Looper.getMainLooper()));
++        mResolver = context.getContentResolver();
++        mCallback = callback;
++    }
++
++    void register() {
++        for (String key : List.of(
++                AOD_AUTO_BRIGHTNESS_KEY,
++                AOD_DIM_PERCENT_KEY,
++                AOD_ACTIVE_TIMEOUT_KEY,
++                AOD_LIFT_TO_SHOW_KEY,
++                AOD_CLOCK_KEY,
++                Settings.Secure.DOZE_ALWAYS_ON,
++                Settings.Secure.DOZE_ALWAYS_ON_WALLPAPER_ENABLED)) {
++            mResolver.registerContentObserver(Settings.Secure.getUriFor(key), false, this);
++        }
++    }
++
++    void unregister() {
++        mResolver.unregisterContentObserver(this);
++    }
++
++    @Override
++    public void onChange(boolean selfChange) {
++        mCallback.run();
++    }
++
++    static boolean isWallpaperSupported(Context context) {
++        final WallpaperManager manager = context.getSystemService(WallpaperManager.class);
++        return manager != null && manager.isWallpaperSupported();
++    }
++
++    static boolean isAutoAodBrightnessEnabled(Context context) {
++        return Settings.Secure.getInt(context.getContentResolver(), AOD_AUTO_BRIGHTNESS_KEY, 1) == 1;
++    }
++
++    static int getAodDimPercent(Context context) {
++        final int raw = Settings.Secure.getInt(
++                context.getContentResolver(), AOD_DIM_PERCENT_KEY, DEFAULT_AOD_DIM_PERCENT);
++        return Math.max(MIN_AOD_DIM_PERCENT, Math.min(MAX_AOD_DIM_PERCENT, raw));
++    }
++
++    static boolean setAodDimPercent(Context context, int percent) {
++        final int clamped = Math.max(MIN_AOD_DIM_PERCENT, Math.min(MAX_AOD_DIM_PERCENT, percent));
++        return Settings.Secure.putInt(context.getContentResolver(), AOD_DIM_PERCENT_KEY, clamped);
++    }
++
++    static int getAodActiveTimeoutSec(Context context) {
++        final int raw = Settings.Secure.getInt(
++                context.getContentResolver(), AOD_ACTIVE_TIMEOUT_KEY, DEFAULT_AOD_TIMEOUT_SEC);
++        return Math.max(MIN_AOD_TIMEOUT_SEC, Math.min(MAX_AOD_TIMEOUT_SEC, raw));
++    }
++
++    static boolean setAodActiveTimeoutSec(Context context, int seconds) {
++        final int clamped = Math.max(MIN_AOD_TIMEOUT_SEC, Math.min(MAX_AOD_TIMEOUT_SEC, seconds));
++        return Settings.Secure.putInt(context.getContentResolver(), AOD_ACTIVE_TIMEOUT_KEY, clamped);
++    }
++
++    static boolean isLiftToShowAodEnabled(Context context) {
++        return Settings.Secure.getInt(context.getContentResolver(), AOD_LIFT_TO_SHOW_KEY, 1) == 1;
++    }
++
++    static boolean supportsAodWallpaper(Context context) {
++        if (!isWallpaperSupported(context)) return false;
++        try {
++            final Resources sysui = context.getPackageManager()
++                    .getResourcesForApplication("com.android.systemui");
++            final int id = sysui.getIdentifier("config_dozeSupportsAodWallpaperOverride",
++                    "integer", "com.android.systemui");
++            if (id != 0) {
++                final int override = sysui.getInteger(id);
++                if (override == 0 || override == 1) return override == 1;
++            }
++        } catch (PackageManager.NameNotFoundException | Resources.NotFoundException ignored) {
++        }
++        return context.getResources().getBoolean(
++                com.android.internal.R.bool.config_dozeSupportsAodWallpaper);
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraAodActiveTimeoutPreferenceController.java b/src/com/android/settings/display/AuroraAodActiveTimeoutPreferenceController.java
+new file mode 100644
+index 000000000..39e09a9
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraAodActiveTimeoutPreferenceController.java
+@@ -0,0 +1,101 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display;
++
++import android.content.Context;
++
++import androidx.annotation.NonNull;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceScreen;
++
++import com.android.settings.R;
++import com.android.settings.core.SliderPreferenceController;
++import com.android.settingslib.core.lifecycle.LifecycleObserver;
++import com.android.settingslib.core.lifecycle.events.OnStart;
++import com.android.settingslib.core.lifecycle.events.OnStop;
++import com.android.settingslib.widget.SliderPreference;
++
++/** Configures how long active AOD stays bright before dimming to resting AOD or turning off. */
++public class AuroraAodActiveTimeoutPreferenceController extends SliderPreferenceController
++        implements LifecycleObserver, OnStart, OnStop {
++    private SliderPreference mPreference;
++    private final AuroraAliveSettingsObserver mObserver;
++
++    public AuroraAodActiveTimeoutPreferenceController(
++            @NonNull Context context, @NonNull String key) {
++        super(context, key);
++        mObserver = new AuroraAliveSettingsObserver(context, () -> {
++            if (mPreference != null) updateState(mPreference);
++        });
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AuroraAliveSettingsObserver.supportsAodWallpaper(mContext)
++                ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_display;
++    }
++
++    @Override
++    public void displayPreference(PreferenceScreen screen) {
++        super.displayPreference(screen);
++        mPreference = screen.findPreference(getPreferenceKey());
++        if (mPreference != null) {
++            mPreference.setMin(getMin());
++            mPreference.setMax(getMax());
++            mPreference.setSliderIncrement(1);
++            mPreference.setHapticFeedbackMode(SliderPreference.HAPTIC_FEEDBACK_MODE_ON_ENDS);
++        }
++    }
++
++    @Override
++    public void onStart() {
++        mObserver.register();
++    }
++
++    @Override
++    public void onStop() {
++        mObserver.unregister();
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        super.updateState(preference);
++        final int seconds = AuroraAliveSettingsObserver.getAodActiveTimeoutSec(mContext);
++        final String label = mContext.getString(R.string.aurora_aod_active_timeout_value, seconds);
++        preference.setSummary(label);
++        if (preference instanceof SliderPreference slider) {
++            slider.setSliderStateDescription(label);
++        }
++    }
++
++    @Override
++    public int getSliderPosition() {
++        return AuroraAliveSettingsObserver.getAodActiveTimeoutSec(mContext);
++    }
++
++    @Override
++    public boolean setSliderPosition(int position) {
++        final boolean saved = AuroraAliveSettingsObserver.setAodActiveTimeoutSec(
++                mContext, position);
++        if (saved && mPreference != null) {
++            updateState(mPreference);
++        }
++        return saved;
++    }
++
++    @Override
++    public int getMin() {
++        return AuroraAliveSettingsObserver.MIN_AOD_TIMEOUT_SEC;
++    }
++
++    @Override
++    public int getMax() {
++        return AuroraAliveSettingsObserver.MAX_AOD_TIMEOUT_SEC;
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraAodAutoBrightnessPreferenceController.java b/src/com/android/settings/display/AuroraAodAutoBrightnessPreferenceController.java
+new file mode 100644
+index 000000000..69f2b9f
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraAodAutoBrightnessPreferenceController.java
+@@ -0,0 +1,39 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display;
++
++import android.content.Context;
++import android.provider.Settings;
++
++import com.android.settings.R;
++import com.android.settings.core.TogglePreferenceController;
++
++/** Toggles ambient-light-adaptive AOD brightness calculation. */
++public class AuroraAodAutoBrightnessPreferenceController extends TogglePreferenceController {
++    public AuroraAodAutoBrightnessPreferenceController(Context context, String key) {
++        super(context, key);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AuroraAliveSettingsObserver.supportsAodWallpaper(mContext)
++                ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_display;
++    }
++
++    @Override
++    public boolean isChecked() {
++        return AuroraAliveSettingsObserver.isAutoAodBrightnessEnabled(mContext);
++    }
++
++    @Override
++    public boolean setChecked(boolean isChecked) {
++        return Settings.Secure.putInt(mContext.getContentResolver(),
++                AuroraAliveSettingsObserver.AOD_AUTO_BRIGHTNESS_KEY, isChecked ? 1 : 0);
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraAodDimPercentPreferenceController.java b/src/com/android/settings/display/AuroraAodDimPercentPreferenceController.java
+new file mode 100644
+index 000000000..4378432
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraAodDimPercentPreferenceController.java
+@@ -0,0 +1,103 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display;
++
++import android.content.Context;
++
++import androidx.annotation.NonNull;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceScreen;
++
++import com.android.settings.R;
++import com.android.settings.core.SliderPreferenceController;
++import com.android.settingslib.core.lifecycle.LifecycleObserver;
++import com.android.settingslib.core.lifecycle.events.OnStart;
++import com.android.settingslib.core.lifecycle.events.OnStop;
++import com.android.settingslib.widget.SliderPreference;
++
++/** Configures AOD brightness percentage relative to normal desktop brightness (10% - 80%). */
++public class AuroraAodDimPercentPreferenceController extends SliderPreferenceController
++        implements LifecycleObserver, OnStart, OnStop {
++    private SliderPreference mPreference;
++    private final AuroraAliveSettingsObserver mObserver;
++
++    public AuroraAodDimPercentPreferenceController(@NonNull Context context, @NonNull String key) {
++        super(context, key);
++        mObserver = new AuroraAliveSettingsObserver(context, () -> {
++            if (mPreference != null) updateState(mPreference);
++        });
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AuroraAliveSettingsObserver.supportsAodWallpaper(mContext)
++                ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_display;
++    }
++
++    @Override
++    public void displayPreference(PreferenceScreen screen) {
++        super.displayPreference(screen);
++        mPreference = screen.findPreference(getPreferenceKey());
++        if (mPreference != null) {
++            mPreference.setMin(getMin());
++            mPreference.setMax(getMax());
++            mPreference.setSliderIncrement(1);
++            mPreference.setHapticFeedbackMode(SliderPreference.HAPTIC_FEEDBACK_MODE_ON_ENDS);
++        }
++    }
++
++    @Override
++    public void onStart() {
++        mObserver.register();
++    }
++
++    @Override
++    public void onStop() {
++        mObserver.unregister();
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        super.updateState(preference);
++        final boolean enabled = AuroraAliveSettingsObserver.isAutoAodBrightnessEnabled(mContext);
++        preference.setEnabled(enabled);
++        final int percent = AuroraAliveSettingsObserver.getAodDimPercent(mContext);
++        final String label = percent + "%";
++        preference.setSummary(enabled
++                ? mContext.getString(R.string.aurora_aod_dim_percent_summary, label)
++                : mContext.getText(R.string.aurora_aod_dim_percent_disabled));
++        if (preference instanceof SliderPreference slider) {
++            slider.setSliderStateDescription(label);
++        }
++    }
++
++    @Override
++    public int getSliderPosition() {
++        return AuroraAliveSettingsObserver.getAodDimPercent(mContext);
++    }
++
++    @Override
++    public boolean setSliderPosition(int position) {
++        final boolean saved = AuroraAliveSettingsObserver.setAodDimPercent(mContext, position);
++        if (saved && mPreference != null) {
++            updateState(mPreference);
++        }
++        return saved;
++    }
++
++    @Override
++    public int getMin() {
++        return AuroraAliveSettingsObserver.MIN_AOD_DIM_PERCENT;
++    }
++
++    @Override
++    public int getMax() {
++        return AuroraAliveSettingsObserver.MAX_AOD_DIM_PERCENT;
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraAodLiftToShowPreferenceController.java b/src/com/android/settings/display/AuroraAodLiftToShowPreferenceController.java
+new file mode 100644
+index 000000000..e7711b8
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraAodLiftToShowPreferenceController.java
+@@ -0,0 +1,44 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.display;
++
++import android.content.Context;
++import android.hardware.Sensor;
++import android.hardware.SensorManager;
++import android.provider.Settings;
++
++import com.android.settings.R;
++import com.android.settings.core.TogglePreferenceController;
++
++/** Toggles lift-to-show AOD gesture with smooth brightness ramp and timeout return. */
++public class AuroraAodLiftToShowPreferenceController extends TogglePreferenceController {
++    public AuroraAodLiftToShowPreferenceController(Context context, String key) {
++        super(context, key);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        final SensorManager sm = mContext.getSystemService(SensorManager.class);
++        final boolean hasPickup = sm != null
++                && sm.getDefaultSensor(Sensor.TYPE_PICK_UP_GESTURE) != null;
++        return hasPickup && AuroraAliveSettingsObserver.supportsAodWallpaper(mContext)
++                ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_display;
++    }
++
++    @Override
++    public boolean isChecked() {
++        return AuroraAliveSettingsObserver.isLiftToShowAodEnabled(mContext);
++    }
++
++    @Override
++    public boolean setChecked(boolean isChecked) {
++        return Settings.Secure.putInt(mContext.getContentResolver(),
++                AuroraAliveSettingsObserver.AOD_LIFT_TO_SHOW_KEY, isChecked ? 1 : 0);
++    }
++}

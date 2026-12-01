@@ -5,6 +5,6 @@ android_test {
     platform_apis: true,
     certificate: "platform",
     static_libs: ["androidx.test.ext.junit", "androidx.test.runner"],
-    instrumentation_for: "AuroraInterconnect",
+    instrumentation_for: "AuroraZeroTier",
     test_suites: ["device-tests"],
 }

@@ -1,0 +1,17 @@
+{
+  "baseline": "uwuAOSP 17.0.182",
+  "projects": [
+    {
+      "path": "device/nubia/cerro",
+      "revision": "a7ed9a2ab78485804ed384c3fae089a3b291494b",
+      "patch": "cerro.patch",
+      "baseline": false
+    },
+    {
+      "path": "frameworks/base",
+      "revision": "e993ce8fe2a1b184512a4e62142a87c4cba7075f",
+      "patch": "frameworks-base.patch",
+      "baseline": false
+    }
+  ]
+}

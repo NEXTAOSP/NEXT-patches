@@ -52,14 +52,34 @@ final class MediaBackup {
             ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
             : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
     final String safeName = name.replaceAll("[/\\\\\\p{Cntrl}]", "_");
+    final String displayName =
+        safeName.isBlank() || safeName.startsWith(".") ? "Restored media" : safeName;
+    final String relDir =
+        (video ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_PICTURES) + "/Aurora";
+    final String[] projection =
+        new String[] {MediaStore.MediaColumns._ID, MediaStore.MediaColumns.SIZE};
+    final String selection =
+        MediaStore.MediaColumns.DISPLAY_NAME
+            + " = ? AND ("
+            + MediaStore.MediaColumns.RELATIVE_PATH
+            + " = ? OR "
+            + MediaStore.MediaColumns.RELATIVE_PATH
+            + " = ?)";
+    final String[] selectionArgs = new String[] {displayName, relDir, relDir + "/"};
+    try (var cursor = resolver.query(collection, projection, selection, selectionArgs, null)) {
+      if (cursor != null) {
+        final int sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE);
+        while (cursor.moveToNext()) {
+          if (sizeIdx >= 0 && cursor.getLong(sizeIdx) == staged.length()) {
+            return;
+          }
+        }
+      }
+    }
     final ContentValues values = new ContentValues();
-    values.put(
-        MediaStore.MediaColumns.DISPLAY_NAME,
-        safeName.isBlank() || safeName.startsWith(".") ? "Restored media" : safeName);
+    values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
     values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-    values.put(
-        MediaStore.MediaColumns.RELATIVE_PATH,
-        (video ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_PICTURES) + "/Aurora");
+    values.put(MediaStore.MediaColumns.RELATIVE_PATH, relDir);
     values.put(MediaStore.MediaColumns.IS_PENDING, 1);
     final Uri target = resolver.insert(collection, values);
     if (target == null) throw new IOException("Cannot create media item");

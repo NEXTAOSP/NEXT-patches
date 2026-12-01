@@ -118,3 +118,30 @@ class RebindSelectionTest(unittest.TestCase):
 
     def test_returns_none_when_the_interface_has_no_routable_address(self):
         self.assertIsNone(select_rebind_address("10.147.20.2", "zt0", {"zt0": ["127.0.0.1"]}))
+
+
+class FollowInterfaceTests(unittest.TestCase):
+    def test_listener_closes_during_address_loss_and_reopens_on_new_address(self):
+        from unittest.mock import Mock, call, patch
+        from server import serve_on_interface
+
+        original, replacement = Mock(), Mock()
+        create = Mock(side_effect=[original, replacement])
+        observations = [
+            {"zt0": ["10.5.0.2"]},
+            {"zt0": [], "eth0": ["10.5.0.9"]},
+            {"zt0": ["10.5.0.3"]},
+            KeyboardInterrupt(),
+        ]
+        with (
+            patch("server.interface_addresses", side_effect=observations),
+            patch("server.time.monotonic", side_effect=[0, 5, 10, 15]),
+            patch("server.time.sleep"),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            serve_on_interface(create, "10.5.0.2", "zt0")
+        self.assertEqual(create.call_args_list, [call("10.5.0.2"), call("10.5.0.3")])
+        original.handle_request.assert_called_once()
+        original.server_close.assert_called_once()
+        replacement.handle_request.assert_called_once()
+        replacement.server_close.assert_called_once()

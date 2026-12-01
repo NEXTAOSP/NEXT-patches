@@ -1,0 +1,355 @@
+diff --git a/crates/skyward-ui/src/app/act.rs b/crates/skyward-ui/src/app/act.rs
+index d219989..c01bb79 100644
+--- a/crates/skyward-ui/src/app/act.rs
++++ b/crates/skyward-ui/src/app/act.rs
+@@ -57,7 +57,7 @@ impl App {
+                 }
+             }
+             Action::Style(style) => self.set_style(style),
+-            Action::SelectTab(screen) => self.select_tab(screen),
++            Action::SelectTab(screen) => self.select_tab(screen, now),
+             // The switch moves at once; the runtime then tells how the WLAN
+             // came up, or went off.
+             Action::Toggle(Switch::Wlan) => {
+diff --git a/crates/skyward-ui/src/app/draw.rs b/crates/skyward-ui/src/app/draw.rs
+index 3b7785a..3afd891 100644
+--- a/crates/skyward-ui/src/app/draw.rs
++++ b/crates/skyward-ui/src/app/draw.rs
+@@ -80,7 +80,7 @@ impl App {
+             && self.state.style == UiStyle::MaterialExpressive
+             && tabs::TABS.contains(&screen)
+         {
+-            frame.dock = Some(tabs::dock(cx.t, cx.f, self.state.lang, screen));
++            frame.dock = Some(tabs::dock(cx.t, cx.f, self.state.lang, screen, None));
+             frame.back = false;
+         }
+         frame
+@@ -297,6 +297,10 @@ impl App {
+             row: self.row_press.map_or(0.0, |p| p.level(now)),
+             pressing: self.pressing(),
+         };
++        let tab_progress = self.tab_motion.as_ref().map(|motion| (motion.from, motion.progress(now)));
++        if tab_progress.is_some_and(|(_, progress)| progress >= 1.0) {
++            self.finish_tab_motion();
++        }
+         match slide {
+             Some((at, shift, dim)) => {
+                 // The page shown is drawn on its own canvas, once for as
+@@ -325,8 +329,34 @@ impl App {
+                 }
+             }
+             None => {
+-                self.layer = None;
+-                self.paint_page(out, &t, Some((f, info)), &view);
++                if self.tab_motion.is_some() {
++                    let mut page = self.layer.take().map(|(_, page)| page).unwrap_or_else(|| Canvas::new(out.w, out.h));
++                    self.paint_page(&mut page, &t, Some((f, info)), &view);
++                    let motion = self.tab_motion.as_ref().expect("tab motion is present");
++                    let direction = motion.direction;
++                    let shift = (out.w as f32 * (1.0 - motion.progress(now))).round() as i32 * direction;
++                    out.fill_rect(0.0, 0.0, out.w as f32, out.h as f32, t.pal.bg);
++                    out.lay(&motion.previous, shift - out.w as i32 * direction, 0, 1.0);
++                    out.lay(&page, shift, 0, 1.0);
++                    self.layer = Some((view, page));
++                } else {
++                    self.layer = None;
++                    self.paint_page(out, &t, Some((f, info)), &view);
++                }
++            }
++        }
++        if t.style == UiStyle::MaterialExpressive && tabs::TABS.contains(&screen) && self.stack.len() == 1 {
++            if let Some((_, progress)) = tab_progress {
++                let transition = tab_progress.filter(|_| progress < 1.0);
++                let dock = tabs::dock(&t, f, self.state.lang, screen, transition);
++                self.frame.as_mut().expect("rendered above").dock = Some(dock);
++                self.spots = None;
++            }
++            if let Some(dock) = self.frame.as_ref().and_then(|frame| frame.dock.as_ref()) {
++                out.lay(&dock.canvas, 0, (out.h - dock.canvas.h) as i32, 1.0);
++                if let Some((Group::Dock, r, radius, tint)) = view.light {
++                    out.fill_round_rect(r.x, r.y, r.w, r.h, radius, tint);
++                }
+             }
+         }
+         self.shown = Some(view);
+@@ -477,13 +507,10 @@ impl App {
+             out.put(&p.canvas, top.round() as i32);
+             shine(out, Group::Strip);
+         }
+-        if let Some(d) = &frame.dock {
+-            let y = (out.h - d.canvas.h) as i32;
+-            if self.state.style == UiStyle::MaterialExpressive && tabs::TABS.contains(&screen) {
+-                out.lay(&d.canvas, 0, y, 1.0);
+-            } else {
+-                out.put(&d.canvas, y);
+-            }
++        if let Some(d) = &frame.dock
++            && !(self.state.style == UiStyle::MaterialExpressive && tabs::TABS.contains(&screen))
++        {
++            out.put(&d.canvas, (out.h - d.canvas.h) as i32);
+             shine(out, Group::Dock);
+         }
+         if frame.back {
+diff --git a/crates/skyward-ui/src/app/input.rs b/crates/skyward-ui/src/app/input.rs
+index 66d7f07..5cc557c 100644
+--- a/crates/skyward-ui/src/app/input.rs
++++ b/crates/skyward-ui/src/app/input.rs
+@@ -94,6 +94,8 @@ impl App {
+                     Some(button)
+                 } else if let Some((d, top)) = on_dock {
+                     d.hits.iter().find(|h| h.rect.contains(x, y - top)).map(|h| (h.action, Rect { y: h.rect.y + top, ..h.rect }))
++                } else if self.tab_motion.is_some() {
++                    None
+                 } else if let Some((p, top)) = on_strip {
+                     p.hits.iter().find(|h| h.rect.contains(x, y - top)).map(|h| (h.action, Rect { y: h.rect.y + top, ..h.rect }))
+                 } else if self.bar.on && y < widgets::bar_bottom(&t) {
+diff --git a/crates/skyward-ui/src/app/mod.rs b/crates/skyward-ui/src/app/mod.rs
+index 892a16e..0ef7bf0 100644
+--- a/crates/skyward-ui/src/app/mod.rs
++++ b/crates/skyward-ui/src/app/mod.rs
+@@ -1081,6 +1081,7 @@ pub struct App {
+     /// scrolled and where the keys are on it.
+     stack: Vec<(Screen, f32, Focus)>,
+     tab_positions: [(f32, Focus); 4],
++    tab_motion: Option<tabs::TabMotion>,
+     material_palette: std::cell::Cell<Option<(u32, bool, crate::theme::Palette)>>,
+     frame: Option<Frame>,
+     /// The controls of the page drawn, in the order the keys go through
+@@ -1226,6 +1227,7 @@ impl App {
+             state: State::default(),
+             stack: vec![(start, 0.0, Focus::Unset)],
+             tab_positions: [(0.0, Focus::Unset); 4],
++            tab_motion: None,
+             material_palette: std::cell::Cell::new(None),
+             frame: None,
+             spots: None,
+@@ -1348,6 +1350,7 @@ impl App {
+                 || self.bar.moving(now)
+                 || self.morph.is_some()
+                 || self.turn.is_some()
++                || self.tab_motion.is_some()
+                 || self.row_press.is_some_and(|p| p.changing(now) || p.gone(now))
+                 || self.glowing());
+         // The content going dark or coming up, and the charging screen's
+@@ -1451,7 +1454,9 @@ impl App {
+             self.toast = None;
+             self.dirty = true;
+         }
+-        if self.blink_at(now).is_some_and(|(on, _)| on != self.caret_shown) || self.morph.is_some() || self.turn.is_some() {
++        if self.blink_at(now).is_some_and(|(on, _)| on != self.caret_shown) || self.morph.is_some()
++            || self.turn.is_some() || self.tab_motion.is_some()
++        {
+             self.dirty = true;
+         }
+         if let Some(p) = self.row_press {
+diff --git a/crates/skyward-ui/src/app/nav.rs b/crates/skyward-ui/src/app/nav.rs
+index 2e981f5..e91fb5a 100644
+--- a/crates/skyward-ui/src/app/nav.rs
++++ b/crates/skyward-ui/src/app/nav.rs
+@@ -9,6 +9,7 @@ const WAIT_OR_STOP: Text = texts::toast::back::WAIT_OR_STOP;
+ impl App {
+     /// Open `screen` over the page shown, sliding in over it.
+     pub(super) fn open(&mut self, screen: Screen) {
++        self.finish_tab_motion();
+         self.leave(false);
+         self.push(screen);
+     }
+@@ -81,6 +82,7 @@ impl App {
+     pub(super) fn back(&mut self, now: u64) -> Vec<Effect> {
+         let (l, mut fx) = (self.state.lang, Vec::new());
+         if self.stack.len() <= 1 {
++            self.finish_tab_motion();
+             return fx;
+         }
+         let morph = self.state.style == UiStyle::Miuix
+diff --git a/crates/skyward-ui/src/app/power.rs b/crates/skyward-ui/src/app/power.rs
+index 10fa2dd..d26de51 100644
+--- a/crates/skyward-ui/src/app/power.rs
++++ b/crates/skyward-ui/src/app/power.rs
+@@ -117,6 +117,7 @@ impl App {
+         self.pull = 0.0;
+         self.cue = None;
+         self.morph = None;
++        self.finish_tab_motion();
+         self.row_press = None;
+         self.row_art = None;
+         self.end_turn();
+diff --git a/crates/skyward-ui/src/app/tabs.rs b/crates/skyward-ui/src/app/tabs.rs
+index 87acf5d..5cb3bb5 100644
+--- a/crates/skyward-ui/src/app/tabs.rs
++++ b/crates/skyward-ui/src/app/tabs.rs
+@@ -16,7 +16,22 @@ pub(crate) fn title(screen: Screen, lang: Lang) -> &'static str {
+     })
+ }
+ 
+-pub(super) fn dock(t: &Theme, f: &Fonts, lang: Lang, selected: Screen) -> Dock {
++pub(super) struct TabMotion {
++    pub from: Screen,
++    pub direction: i32,
++    pub started: u64,
++    pub previous: Canvas,
++}
++
++const TAB_PERIOD: f32 = 0.26;
++
++impl TabMotion {
++    pub(super) fn progress(&self, now: u64) -> f32 {
++        motion::settle(now.saturating_sub(self.started), TAB_PERIOD)
++    }
++}
++
++pub(super) fn dock(t: &Theme, f: &Fonts, lang: Lang, selected: Screen, transition: Option<(Screen, f32)>) -> Dock {
+     let m = t.m;
+     let w = m.w as f32;
+     let h = m.dp(88.0);
+@@ -28,34 +43,42 @@ pub(super) fn dock(t: &Theme, f: &Fonts, lang: Lang, selected: Screen) -> Dock {
+     let inset = m.dp(8.0).min(outer * 0.03);
+     let inner = outer - inset * 2.0;
+     let minimum = m.dp(48.0).min(inner / 4.0);
+-    let label = title(selected, lang);
+     let font = m.dp(14.0);
+-    let (a, b) = f.strong.ink_span(label, font);
+-    let label_width = (b - a).ceil().max(0.0);
+-    let selected_width = (m.dp(64.0) + label_width).min(inner - 3.0 * minimum);
+-    let gap = (inner - selected_width - 3.0 * minimum) / 3.0;
++    let tabs = TABS.map(|screen| {
++        let label = title(screen, lang);
++        let (a, b) = f.strong.ink_span(label, font);
++        let expanded = (m.dp(64.0) + (b - a).ceil().max(0.0)).min(inner - 3.0 * minimum);
++        let change = match transition {
++            Some((from, q)) if from == screen => 1.0 - q,
++            Some((_, q)) if selected == screen => q,
++            _ => if selected == screen { 1.0 } else { 0.0 },
++        };
++        (screen, label, minimum + (expanded - minimum) * change, change)
++    });
++    let gap = ((inner - tabs.iter().map(|(_, _, width, _)| width).sum::<f32>()) / 3.0).max(0.0);
+     let mut c = Canvas::new(m.w, h.ceil() as u32);
+     c.fill_round_rect(x, y, outer, height, height / 2.0, t.pal.round);
+     let mut left = x + inset;
+     let cy = y + height / 2.0;
+     let mut hits = Vec::with_capacity(TABS.len());
+-    for (screen, icon) in TABS.into_iter().zip([Icon::Phone, Icon::Install, Icon::More, Icon::Gear]) {
+-        let active = screen == selected;
+-        let width = if active { selected_width } else { minimum };
++    for ((screen, label, width, change), icon) in tabs.into_iter().zip([Icon::Phone, Icon::Install, Icon::More, Icon::Gear]) {
+         let r = Rect::new(left, cy - minimum / 2.0, width, minimum);
+-        let ink = if active {
+-            c.fill_round_rect(r.x, r.y, r.w, r.h, r.h / 2.0, t.pal.accent);
+-            t.pal.on_accent
++        let ink = crate::color::mix(t.pal.subtitle, t.pal.on_accent, change);
++        if change > 0.0 {
++            c.fill_round_rect(r.x, r.y, r.w, r.h, r.h / 2.0, t.pal.accent.with_alpha((change * 255.0).round() as u8));
++        }
++        let compact_center = left + width / 2.0;
++        let glyph_x = if width > m.dp(60.0) {
++            compact_center + (left + m.dp(26.0) - compact_center) * change
+         } else {
+-            t.pal.subtitle
++            compact_center
+         };
+-        let show_label = active && width >= m.dp(66.0);
+-        let glyph_x = if show_label { left + m.dp(26.0) } else { left + width / 2.0 };
+         icons::glyph(&mut c, icon, glyph_x, cy, m.dp(23.0).min(minimum), ink);
+-        if show_label {
++        if width >= m.dp(66.0) {
+             let text_left = left + m.dp(45.0);
+             let available = width - m.dp(55.0);
+-            c.text_center_in(&f.strong, label, text_left + available / 2.0, cy, font, ink, available);
++            c.text_center_in(&f.strong, label, text_left + available / 2.0, cy, font,
++                ink.with_alpha((change * 255.0).round() as u8), available);
+         }
+         hits.push(Hit { rect: r, action: Action::SelectTab(screen) });
+         left += width + gap;
+@@ -64,7 +87,7 @@ pub(super) fn dock(t: &Theme, f: &Fonts, lang: Lang, selected: Screen) -> Dock {
+ }
+ 
+ impl App {
+-    pub(super) fn select_tab(&mut self, screen: Screen) {
++    pub(super) fn select_tab(&mut self, screen: Screen, now: u64) {
+         if self.state.style != UiStyle::MaterialExpressive || self.stack.len() != 1 {
+             return;
+         }
+@@ -73,6 +96,19 @@ impl App {
+         if from == to {
+             return;
+         }
++        if !self.state.appearance.reduce_motion {
++            self.leave(false);
++            if let Some(turn) = self.turn.take() {
++                self.tab_motion = Some(TabMotion {
++                    from: TABS[from],
++                    direction: if to > from { 1 } else { -1 },
++                    started: now,
++                    previous: turn.left,
++                });
++            } else {
++                self.finish_tab_motion();
++            }
++        }
+         let (_, scroll, focus) = *self.top();
+         self.tab_positions[from] = (scroll, focus);
+         let (scroll, focus) = self.tab_positions[to];
+@@ -81,10 +117,18 @@ impl App {
+         self.refresh();
+     }
+ 
++    pub(super) fn finish_tab_motion(&mut self) {
++        if let Some(motion) = self.tab_motion.take() {
++            self.backdrop = Some(motion.previous);
++            self.dirty = true;
++        }
++    }
++
+     pub(super) fn set_style(&mut self, style: UiStyle) {
+         if style == self.state.style {
+             return;
+         }
++        self.finish_tab_motion();
+         self.state.style = style;
+         self.tab_positions.fill((0.0, Focus::Unset));
+         // Choosing a style keeps Settings in view. Material Settings becomes
+@@ -106,6 +150,25 @@ mod tests {
+     use super::super::testing::*;
+     use super::*;
+ 
++    #[test]
++    fn a_tab_spring_moves_then_settles_or_skips_when_reduced() {
++        let (f, i) = (fonts(), info());
++        let mut app = App::new(Screen::Home, W, H, PPD);
++        let mut canvas = Canvas::new(W, H);
++        app.state.style = UiStyle::MaterialExpressive;
++        app.compose(&mut canvas, &f, &i, "12:00", 1);
++        tap_at(&mut app, &f, &i, Action::SelectTab(Screen::Regular), 50);
++        assert_eq!(app.tab_motion.as_ref().map(|motion| motion.from), Some(Screen::Home));
++        app.compose(&mut canvas, &f, &i, "12:00", 130);
++        assert!(app.tab_motion.is_some());
++        app.compose(&mut canvas, &f, &i, "12:00", 600);
++        assert!(app.tab_motion.is_none());
++        app.state.appearance.reduce_motion = true;
++        tap_at(&mut app, &f, &i, Action::SelectTab(Screen::Home), 700);
++        assert_eq!(app.screen(), Screen::Home);
++        assert!(app.tab_motion.is_none());
++    }
++
+     #[test]
+     fn material_tabs_reuse_the_existing_screens_and_dock_hits() {
+         let (f, i) = (fonts(), info());
+diff --git a/crates/skyward-ui/src/material_color.rs b/crates/skyward-ui/src/material_color.rs
+index 4478ac6..fc24668 100644
+--- a/crates/skyward-ui/src/material_color.rs
++++ b/crates/skyward-ui/src/material_color.rs
+@@ -26,11 +26,12 @@ pub struct Appearance {
+     pub manual_rgb: u32,
+     pub wallpaper_rgb: Option<u32>,
+     pub transparency: u8,
++    pub reduce_motion: bool,
+ }
+ 
+ impl Default for Appearance {
+     fn default() -> Self {
+-        Self { color_source: ColorSource::Default, manual_rgb: 0x7154a5, wallpaper_rgb: None, transparency: 15 }
++        Self { color_source: ColorSource::Default, manual_rgb: 0x7154a5, wallpaper_rgb: None, transparency: 15, reduce_motion: false }
+     }
+ }
+ 

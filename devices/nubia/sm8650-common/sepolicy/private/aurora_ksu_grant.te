@@ -1,0 +1,27 @@
+# AuroraOS: domain for KernelSU system late-load grant.
+# Copied into device sepolicy/private (system_ext CIL).
+#
+# init cannot execute_no_trans shell_exec while staying u:r:init:s0
+# (neverallow). Enter this domain via:
+#   exec u:r:aurora_ksu_grant:s0 root root -- /system/bin/sh ...
+#
+# Must be permissive on user builds: plat neverallows block setenforce and
+# proc_kallsyms for every domain. Same pattern as Voltage backuptool.te —
+# also whitelisted in system/sepolicy/Android.bp
+# permissive_domains_on_user_builds (see patch_sepolicy_android_bp.py).
+
+type aurora_ksu_grant, domain, coredomain;
+typeattribute aurora_ksu_grant mlstrustedsubject;
+
+permissive aurora_ksu_grant;
+
+# init setexeccon -> this domain (match su: neverallow blocks init *:process noatsecure)
+allow init aurora_ksu_grant:process transition;
+allow init aurora_ksu_grant:process { siginh rlimitinh };
+dontaudit init aurora_ksu_grant:process noatsecure;
+
+# entrypoint: /system/bin/sh
+allow aurora_ksu_grant shell_exec:file { getattr read open execute map entrypoint };
+# ksud + other system_ext bins labeled system_file
+allow aurora_ksu_grant system_file:file { getattr read open execute map execute_no_trans };
+allow aurora_ksu_grant toolbox_exec:file { getattr read open execute map execute_no_trans };

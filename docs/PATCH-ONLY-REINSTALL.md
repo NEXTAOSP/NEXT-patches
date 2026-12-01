@@ -19,33 +19,32 @@ AuroraAOSP/
 
 ## 换机后从零编译
 
+当前基线是 uwuAOSP，不是旧 ASCP/Voltage。旧 `apply-all.sh` / `apply-cerro-lunaris-build.sh` 会拒绝操作 uwu 树。
+
 ```bash
 # 0. 代理（按需）
 # 见 scripts/proxy-env.sh
 
-# 1. 安装 repo
-bash scripts/install-repo.sh
-
-# 2. 下载 ASCP sixteen-qpr2 + cerro 设备树
+# 1. 初始化并同步 uwuAOSP 基线
 bash scripts/init-source.sh
-# 中断可续: bash scripts/resume-sync.sh
-# 仅刷新上游: bash scripts/sync-ascp-upstream.sh
+# 或：bash scripts/init-uwu-source.sh init
+#     JOBS=4 bash scripts/init-uwu-source.sh sync
+#     bash scripts/init-uwu-source.sh verify
 
-# 3. uwuAOSP（跳转应用弹窗）
-bash scripts/clone-uwuaosp.sh
+# 2. 接入 cerro 设备树并 sync，再按官方 bringup 迁成 uwu_cerro
+bash scripts/prepare-uwu-cerro-manifest.sh
+# 然后在 source/ 中 repo sync，并：
+#   source build/envsetup.sh
+#   uwu product migrate lineage apply --device cerro --type phone --telephony
 
-# 4. 预装包
-# AGC: devices/nubia/cerro/prebuilts/apps/AGC/AGC8.7.250.apk
-bash scripts/fetch-gboard-prebuilt.sh
+# 3. 按需重放 uwu 补丁（例如 first-five），不要跑旧全量 apply 链
+# python3 scripts/apply-uwu-first-five.py apply
 
-# 5. 应用全部补丁（核心步骤）
-bash scripts/apply-all.sh
-
-# 6. 编译
-bash scripts/build-cerro.sh va
+# 4. 编译（用户级 systemd；默认 lunch uwu_cerro-cp2a-userdebug && uni otapackage）
+bash scripts/build-cerro.sh
+# 模块增量示例：
+# python3 scripts/start-uwu-build.py --product uwu_cerro-cp2a-userdebug SystemUI
 ```
-
-增量编译：`SKIP_APPLY=1 bash scripts/build-cerro.sh va`
 
 ## 补丁链覆盖的功能
 

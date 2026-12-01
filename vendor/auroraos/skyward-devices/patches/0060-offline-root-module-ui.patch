@@ -1,0 +1,303 @@
+diff --git a/crates/skyward-ui/src/app/mod.rs b/crates/skyward-ui/src/app/mod.rs
+--- a/crates/skyward-ui/src/app/mod.rs
++++ b/crates/skyward-ui/src/app/mod.rs
+@@ -82,11 +82,30 @@
+ pub use wipe::*;
+ pub use wlan::*;
+ 
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum ModuleChange {
++    Enable,
++    Disable,
++    Remove,
++    CancelRemoval,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct RootModule {
++    pub id: String,
++    pub properties: Vec<(String, String)>,
++    pub disabled: bool,
++    pub removing: bool,
++    pub pending_update: bool,
++}
++
+ /// The pages of the recovery.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub enum Screen {
+     Decrypt,
+     RecoveryLock,
++    RootModules,
++    RootModule,
+     ExtractPartitions,
+     ExtractDestination,
+     Home,
+@@ -238,6 +257,8 @@
+ /// What a control does when touched.
+ #[derive(Clone, Copy, Debug, PartialEq)]
+ pub enum Action {
++    OpenRootModule(usize),
++    RootModuleChange(ModuleChange),
+     ExtractToggle(usize),
+     ExtractChoose,
+     RecoveryLockEdit(Option<Keys>),
+@@ -499,6 +520,8 @@
+     /// did not open with [`App::unlock_failed`].
+     Unlock { user: u32, code: String },
+     ReadRecoveryLock,
++    ReadRootModules,
++    ChangeRootModule { id: String, change: ModuleChange },
+     ReadExtractPartitions,
+     ExtractPartitions { destination: String, names: Vec<String> },
+     ChangeRecoveryLock { old: String, new: Option<(Keys, String)> },
+diff --git a/crates/skyward-ui/src/app/state.rs b/crates/skyward-ui/src/app/state.rs
+--- a/crates/skyward-ui/src/app/state.rs
++++ b/crates/skyward-ui/src/app/state.rs
+@@ -121,6 +121,8 @@
+     pub recovery_lock_code: String,
+     pub data: Data,
+     pub recovery_credential: bool,
++    pub root_modules: Option<Result<Vec<RootModule>, String>>,
++    pub root_module: Option<String>,
+     pub extract_rows: Vec<(String, u64, bool)>,
+     pub extract_destination: String,
+     pub extract_busy: bool,
+@@ -265,6 +267,8 @@
+             recovery_lock_code: String::new(),
+             data: Data::Closed,
+             recovery_credential: false,
++            root_modules: None,
++            root_module: None,
+             extract_rows: Vec::new(),
+             extract_destination: String::new(),
+             extract_busy: false,
+diff --git a/crates/skyward-ui/src/app/nav.rs b/crates/skyward-ui/src/app/nav.rs
+--- a/crates/skyward-ui/src/app/nav.rs
++++ b/crates/skyward-ui/src/app/nav.rs
+@@ -322,6 +322,7 @@
+                 vec![Effect::ReadRecoveryLock]
+             }
+             Screen::ExtractPartitions => vec![Effect::ReadExtractPartitions],
++            Screen::RootModules => vec![Effect::ReadRootModules],
+             Screen::Decrypt if matches!(self.state.data, Data::Closed | Data::Failed(_)) => self.open_data(),
+             // As the stock updater does, the page asks the update server as
+             // it opens, once a network is joined and nothing has been heard.
+diff --git a/crates/skyward-ui/src/app/act.rs b/crates/skyward-ui/src/app/act.rs
+--- a/crates/skyward-ui/src/app/act.rs
++++ b/crates/skyward-ui/src/app/act.rs
+@@ -37,6 +37,19 @@
+             Action::ExtractChoose => {
+                 self.state.extract_result = None;
+                 self.open(Screen::ExtractDestination);
++            }
++            Action::OpenRootModule(index) => {
++                if let Some(module) = self.state.root_modules.as_ref().and_then(|modules| modules.as_ref().ok())
++                    .and_then(|modules| modules.get(index))
++                {
++                    self.state.root_module = Some(module.id.clone());
++                    self.open(Screen::RootModule);
++                }
++            }
++            Action::RootModuleChange(change) => {
++                if let Some(id) = self.state.root_module.clone() {
++                    return vec![Effect::ChangeRootModule { id, change }];
++                }
+             }
+             Action::OpenData => return self.open_data(),
+             Action::Skip => {
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -63,6 +63,8 @@
+     match screen {
+         Screen::Decrypt => decrypt(cx),
+         Screen::RecoveryLock => recovery_lock(cx),
++        Screen::RootModules => root_modules(cx, false),
++        Screen::RootModule => root_modules(cx, true),
+         Screen::ExtractPartitions => extract_partitions(cx),
+         Screen::ExtractDestination => extract_destination(cx),
+         Screen::Home if cx.t.style == UiStyle::MaterialExpressive => material_home(cx),
+@@ -2199,6 +2201,71 @@
+     Frame { caret: Some(caret), ..Frame::new(t, c, out, title, top) }
+ }
+ 
++fn root_modules(cx: &Ctx, detail: bool) -> Frame {
++    use crate::app::ModuleChange;
++    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
++    let zh = l == Lang::Hans;
++    let title = if zh { "Root 模块" } else { "Root modules" };
++    let top = t.m.content_top;
++    let mut c = long_page(cx);
++    let mut out = Vec::new();
++    let mut y = top;
++    match &s.root_modules {
++        None => {}
++        Some(Err(error)) => y = widgets::paragraph(&mut c, t, f, top, error),
++        Some(Ok(modules)) if detail => {
++            if let Some(module) = modules.iter().find(|module| Some(&module.id) == s.root_module.as_ref()) {
++                y = widgets::paragraph(&mut c, t, f, y, &module.id);
++                for (key, value) in &module.properties {
++                    y = widgets::paragraph(&mut c, t, f, y, &format!("{key}  {value}"));
++                }
++                if module.pending_update {
++                    let text = if zh { "待更新" } else { "Update staged" };
++                    y = widgets::paragraph(&mut c, t, f, y, text);
++                }
++                let mut choices = Vec::new();
++                if module.removing {
++                    choices.push((if zh { "取消移除" } else { "Cancel removal" }, ModuleChange::CancelRemoval));
++                } else {
++                    choices.push(if module.disabled {
++                        (if zh { "启用" } else { "Enable" }, ModuleChange::Enable)
++                    } else {
++                        (if zh { "停用" } else { "Disable" }, ModuleChange::Disable)
++                    });
++                    choices.push((if zh { "计划移除" } else { "Schedule removal" }, ModuleChange::Remove));
++                }
++                let rows: Vec<_> = choices.iter().map(|(label, _)| Row::new(*label)).collect();
++                let list = widgets::list(&mut c, t, f, y + t.m.card_gap, &rows);
++                y = list.bottom;
++                out.extend(list.rows.iter().zip(choices).map(|(&rect, (_, change))| Hit { rect, action: Action::RootModuleChange(change) }));
++            }
++        }
++        Some(Ok(modules)) => {
++            c = partition_sheet(cx, modules.len());
++            if modules.is_empty() {
++                y = widgets::paragraph(&mut c, t, f, y, if zh { "无已安装模块" } else { "No installed modules" });
++            } else {
++                let rows: Vec<_> = modules.iter().map(|module| {
++                    let status = match (module.removing, module.disabled, zh) {
++                        (true, _, true) => "待移除",
++                        (true, _, false) => "Pending removal",
++                        (_, true, true) => "已停用",
++                        (_, true, false) => "Disabled",
++                        (_, _, true) => "已启用",
++                        (_, _, false) => "Enabled",
++                    };
++                    let name = module.properties.iter().find(|(key, _)| key == "name").map_or(&module.id, |(_, name)| name);
++                    Row::new(name).subtitle(status)
++                }).collect();
++                let list = widgets::list(&mut c, t, f, y, &rows);
++                y = list.bottom;
++                out.extend(list.rows.iter().enumerate().map(|(index, &rect)| Hit { rect, action: Action::OpenRootModule(index) }));
++            }
++        }
++    }
++    Frame::new(t, fit(c, t, y), out, title, top)
++}
++
+ pub fn advanced(cx: &Ctx) -> Frame {
+     let (t, f, l) = (cx.t, cx.f, cx.state.lang);
+     let mut c = page(cx);
+@@ -2208,6 +2275,7 @@
+         Row::new(l.pick(texts::page::TERMINAL)).icon(SLATE, Icon::Terminal),
+         Row::new(if l == Lang::Hans { "Recovery 密码" } else { "Recovery credential" }).icon(PURPLE, Icon::Lock),
+         Row::new(if l == Lang::Hans { "提取分区" } else { "Extract partitions" }).icon(BLUE, Icon::Folder),
++        Row::new(if l == Lang::Hans { "Root 模块" } else { "Root modules" }).icon(PURPLE, Icon::Layers),
+         Row::new(l.pick(texts::page::RELABEL)).icon(PURPLE, Icon::Shield),
+         Row::new(l.pick(texts::page::FILESYSTEMS)).icon(RED, Icon::Mount),
+         Row::new(l.pick(texts::page::LOGS)).icon(ORANGE, Icon::Log),
+@@ -2218,6 +2286,7 @@
+         Action::Open(Screen::Terminal),
+         Action::Open(Screen::RecoveryLock),
+         Action::Open(Screen::ExtractPartitions),
++        Action::Open(Screen::RootModules),
+         Action::Open(Screen::Relabel),
+         Action::Open(Screen::Filesystems),
+         Action::Open(Screen::Logs),
+diff --git a/crates/skyward/src/maintenance.rs b/crates/skyward/src/maintenance.rs
+--- a/crates/skyward/src/maintenance.rs
++++ b/crates/skyward/src/maintenance.rs
+@@ -197,21 +197,57 @@
+     }
+ }
+ 
++pub fn module_catalog() -> Result<Vec<skyward_ui::app::RootModule>> {
++    use skyward_ui::app::RootModule;
++    ensure!(skyward_block::mount::is_mount_point(Path::new("/data"))?, "open /data first");
++    let root = Path::new("/data/adb/modules");
++    match root.symlink_metadata() {
++        Ok(metadata) => ensure!(metadata.is_dir(), "module directory is unavailable"),
++        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
++        Err(error) => return Err(error.into()),
++    }
++    let staging = root.with_file_name("modules_update");
++    let staged = staging.symlink_metadata().is_ok_and(|meta| meta.is_dir());
++    let mut modules = Vec::new();
++    for entry in fs::read_dir(root)? {
++        let entry = entry?;
++        let Ok(id) = entry.file_name().into_string() else { continue };
++        let Ok(module) = module_path(root, &id) else { continue };
++        modules.push(RootModule {
++            properties: module_properties(&module)?,
++            disabled: module.join("disable").symlink_metadata().is_ok(),
++            removing: module.join("remove").symlink_metadata().is_ok(),
++            pending_update: staged && module_path(&staging, &id).is_ok(),
++            id,
++        });
++    }
++    modules.sort_by(|a, b| a.id.cmp(&b.id));
++    Ok(modules)
++}
++
+ fn module_info(root: &Path, id: &str) -> Result<()> {
+     let module = module_path(root, id)?;
++    println!("id={id}");
++    println!("state={}", module_state(&module));
++    for (key, value) in module_properties(&module)? {
++        println!("{key}={value}");
++    }
++    Ok(())
++}
++
++fn module_properties(module: &Path) -> Result<Vec<(String, String)>> {
+     let property = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(module.join("module.prop"))?;
+     let mut contents = String::new();
+     property.take(65537).read_to_string(&mut contents)?;
+     ensure!(contents.len() <= 65536, "module metadata exceeds 64 KiB");
+-    println!("id={id}");
+-    println!("state={}", module_state(&module));
++    let mut properties = Vec::new();
+     for key in ["name", "version", "versionCode", "author", "description"] {
+         if let Some(value) = contents.lines().filter_map(|line| line.split_once('='))
+             .find_map(|(name, value)| (name.trim() == key).then_some(value.trim()))
+         {
+             let value: String = value.chars().filter(|ch| !ch.is_control()).collect();
+-            println!("{key}={value}");
+-        }
+-    }
+-    Ok(())
+-}
++            properties.push((key.to_string(), value));
++        }
++    }
++    Ok(properties)
++}
+diff --git a/crates/skyward/src/ui.rs b/crates/skyward/src/ui.rs
+--- a/crates/skyward/src/ui.rs
++++ b/crates/skyward/src/ui.rs
+@@ -2750,6 +2750,24 @@
+                     }
+                 }
+             }
++            Effect::ReadRootModules => {
++                self.app.state.root_modules = Some(crate::maintenance::module_catalog().map_err(|error| format!("{error:#}")));
++                self.app.refresh();
++            }
++            Effect::ChangeRootModule { id, change } => {
++                use crate::maintenance::ModuleAction;
++                use skyward_ui::app::ModuleChange;
++                let action = match change {
++                    ModuleChange::Enable => ModuleAction::Enable { id },
++                    ModuleChange::Disable => ModuleAction::Disable { id },
++                    ModuleChange::Remove => ModuleAction::Remove { id },
++                    ModuleChange::CancelRemoval => ModuleAction::CancelRemoval { id },
++                };
++                if let Err(error) = crate::maintenance::modules(action) {
++                    self.app.report(&format!("{error:#}"), now);
++                }
++                return Ok(vec![Effect::ReadRootModules]);
++            }
+             Effect::ReadRecoveryLock => {
+                 match crate::recovery_lock::Lock::load() {
+                     Ok(current) => {

@@ -1,0 +1,162 @@
+--- a/crates/skyward-config/src/lib.rs
++++ b/crates/skyward-config/src/lib.rs
+@@ -117,6 +117,12 @@
+     /// where the loader looks in a recovery.
+     #[serde(default)]
+     pub firmware: Vec<Firmware>,
++    /// Android post-fs-data writes needed before the driver registers.
++    #[serde(default)]
++    pub calibration: Vec<Write>,
++    /// BoardConfig's control parameter, which libwifi-hal writes as a C string.
++    #[serde(default)]
++    pub driver_state: Option<Write>,
+     /// The network interface the driver makes.
+     pub interface: String,
+     /// The phone's own wpa_supplicant.
+--- a/crates/skyward/src/wlan.rs
++++ b/crates/skyward/src/wlan.rs
+@@ -13,6 +13,7 @@
+ use skyward_net::wlan::{self, Joined, Link, Next, Power, Stage, Traffic, Wlan};
+ use skyward_sys::worker::{self, Teller};
+ use std::fs;
++use std::io::Write;
+ use std::net::Ipv4Addr;
+ use std::os::fd::RawFd;
+ use std::os::unix::fs::PermissionsExt;
+@@ -106,7 +107,7 @@
+         let (inbox, asked) = worker::telling().context("make the WLAN thread's inbox")?;
+         let back = inbox.clone();
+         let worker = worker::Worker::start("wlan", move |tell| {
+-            let mut s = Station { cfg, modules, libraries, servers, state: Wlan::default(), running: None, back, tell };
++            let mut s = Station { cfg, modules, libraries, servers, state: Wlan::default(), running: None, calibration_sent: false, back, tell };
+             s.run(&asked);
+         })?;
+         Ok(Worker { inbox, worker })
+@@ -200,6 +201,7 @@
+     servers: Servers,
+     state: Wlan,
+     running: Option<Running>,
++    calibration_sent: bool,
+     /// What a thread asking for an address, or looking how far the
+     /// network reaches, answers to: the thread's own inbox.
+     back: Teller<Inbox>,
+@@ -304,7 +306,7 @@
+                 self.cfg.interface = interface;
+             }
+         }
+-        bring_up(&self.cfg, &self.modules)?;
++        bring_up(&self.cfg, &self.modules, &mut self.calibration_sent)?;
+         let mac = iface::hardware_address(&self.cfg.interface)?;
+         let mut child = start_supplicant(&self.cfg, self.libraries.as_deref())?;
+         let socket = Path::new(HOME).join("sockets").join(&self.cfg.interface);
+@@ -628,7 +630,7 @@
+ 
+ /// Load the driver where its interface is not there yet, and bring the
+ /// interface up.
+-fn bring_up(cfg: &Config, modules: &[PathBuf]) -> Result<()> {
++fn bring_up(cfg: &Config, modules: &[PathBuf], calibration_sent: &mut bool) -> Result<()> {
+     let net = Path::new("/sys/class/net").join(&cfg.interface);
+     if !net.exists() {
+         for file in &cfg.firmware {
+@@ -640,13 +642,42 @@
+         for w in &cfg.writes {
+             fs::write(&w.path, &w.value).with_context(|| format!("write {} to {}", w.value, w.path))?;
+         }
+-        let until = Instant::now() + INTERFACE_WAIT;
+-        while !net.exists() {
+-            ensure!(Instant::now() < until, "the driver made no {} in {} seconds", cfg.interface, INTERFACE_WAIT.as_secs());
+-            thread::sleep(Duration::from_millis(100));
+-        }
+-    }
++        if cfg.calibration.iter().any(|write| Path::new(&write.path).exists()) {
++            if !*calibration_sent {
++                let data = Path::new("/data");
++                let until = Instant::now() + INTERFACE_WAIT;
++                while !skyward_block::mount::is_mount_point(data)? {
++                    ensure!(Instant::now() < until, "WLAN calibration is waiting for /data");
++                    thread::sleep(Duration::from_millis(100));
++                }
++                for write in &cfg.calibration {
++                    if Path::new(&write.path).exists() {
++                        fs::write(&write.path, &write.value)
++                            .with_context(|| format!("start WLAN calibration through {}", write.path))?;
++                    }
++                }
++                *calibration_sent = true;
++            }
++            wait_interface(&net)?;
++        }
++    }
++    if let Some(state) = &cfg.driver_state {
++        let value = std::ffi::CString::new(state.value.as_str())?;
++        fs::OpenOptions::new().write(true).open(&state.path)
++            .and_then(|mut file| file.write_all(value.as_bytes_with_nul()))
++            .with_context(|| format!("write {} to {}", state.value, state.path))?;
++    }
++    wait_interface(&net)?;
+     iface::set_up(&cfg.interface, true)
++}
++
++fn wait_interface(net: &Path) -> Result<()> {
++    let until = Instant::now() + INTERFACE_WAIT;
++    while !net.exists() {
++        ensure!(Instant::now() < until, "the driver made no {} in {} seconds", net.display(), INTERFACE_WAIT.as_secs());
++        thread::sleep(Duration::from_millis(100));
++    }
++    Ok(())
+ }
+ 
+ /// Put a file the driver asks for where the firmware loader looks. One the
+--- a/crates/skyward/src/haptics.rs
++++ b/crates/skyward/src/haptics.rs
+@@ -24,10 +24,10 @@
+ /// before taking them away brakes it.
+ const TICKS_REST: Duration = Duration::from_millis(40);
+ 
+-/// Optional settings for custom waveforms take precedence over evdev rumble.
++/// Optional settings for custom waveforms take precedence over standard force feedback.
+ pub enum Feedback {
+     Configured(Haptics),
+-    Standard { device: RawDevice, effect: Option<FFEffect>, rumble: bool },
++    Standard { device: RawDevice, effect: Option<FFEffect>, constant: bool },
+ }
+ 
+ impl Feedback {
+@@ -40,9 +40,11 @@
+         }
+         evdev::raw_stream::enumerate().find_map(|(_, device)| {
+             let ff = device.supported_ff()?;
+-            let rumble = ff.contains(FFEffectCode::FF_RUMBLE);
+-            (rumble || ff.contains(FFEffectCode::FF_CONSTANT))
+-                .then_some(Self::Standard { device, effect: None, rumble })
++            // ff-core can advertise rumble as an alias for a periodic sine wave.
++            // Prefer the native constant effect where the motor exposes one.
++            let constant = ff.contains(FFEffectCode::FF_CONSTANT);
++            (constant || ff.contains(FFEffectCode::FF_RUMBLE))
++                .then_some(Self::Standard { device, effect: None, constant })
+         })
+     }
+ 
+@@ -61,17 +63,17 @@
+     }
+ 
+     fn pulse(&mut self, ms: u16, strength: f32) -> Result<Duration> {
+-        let Self::Standard { device, effect, rumble } = self else { unreachable!() };
++        let Self::Standard { device, effect, constant } = self else { unreachable!() };
+         *effect = None;
+         let strength = strength.clamp(0.0, 1.0);
+-        let kind = if *rumble {
+-            let magnitude = (strength * f32::from(u16::MAX)).round() as u16;
+-            FFEffectKind::Rumble { strong_magnitude: magnitude, weak_magnitude: magnitude }
+-        } else {
++        let kind = if *constant {
+             FFEffectKind::Constant {
+                 level: (strength * f32::from(i16::MAX)).round() as i16,
+                 envelope: FFEnvelope { attack_length: 0, attack_level: 0, fade_length: 0, fade_level: 0 },
+             }
++        } else {
++            let magnitude = (strength * f32::from(u16::MAX)).round() as u16;
++            FFEffectKind::Rumble { strong_magnitude: magnitude, weak_magnitude: magnitude }
+         };
+         let mut next = device.upload_ff_effect(FFEffectData {
+             direction: 0,

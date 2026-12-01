@@ -207,7 +207,7 @@ final class CloudHttpsTransport implements CloudSnapshot.Transport {
             }
             final int status = connection.getResponseCode();
             if (status != success && status != alternateSuccess) {
-                throw new IOException("Vault returned HTTP " + status);
+                throw new CloudHttpException(status);
             }
             if (maxResponse == 0) return new Response(status, new byte[0]);
             try (var input = connection.getInputStream()) {
@@ -229,7 +229,9 @@ final class CloudHttpsTransport implements CloudSnapshot.Transport {
         final int port = mEndpoint.getPort() == -1 ? 443 : mEndpoint.getPort();
         final String routedHost = mDirectoryRoute == null ? host : mDirectoryRoute.address();
         final int routedPort = mDirectoryRoute == null ? port : mDirectoryRoute.port();
-        try (var socket = new ZeroTierTlsSocket(routedHost, routedPort);
+        try (java.net.Socket socket = ZeroTierSystemClient.enabled()
+                ? ZeroTierSystemClient.connect(routedHost, routedPort)
+                : new ZeroTierTlsSocket(routedHost, routedPort);
                 var tls = (SSLSocket) mTls.createSocket(socket, host, port, false)) {
             final var parameters = tls.getSSLParameters();
             if (mDirectoryRoute == null) {
@@ -257,7 +259,7 @@ final class CloudHttpsTransport implements CloudSnapshot.Transport {
             }
             final int status = Integer.parseInt(statusLine.substring(9, 12));
             if (status != success && status != alternateSuccess) {
-                throw new IOException("Vault returned HTTP " + status);
+                throw new CloudHttpException(status);
             }
             int size = -1;
             for (int i = 0; i < 64; i++) {

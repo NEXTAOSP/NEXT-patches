@@ -1,0 +1,955 @@
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 76ae803..0904d2b 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -160,6 +160,11 @@
+     <!-- LiveDisplay -->
+     <uses-permission android:name="lineageos.permission.MANAGE_LIVEDISPLAY" />
+ 
++    <queries>
++        <package android:name="org.kde.kdeconnect_tp" />
++        <package android:name="com.microsoft.appmanager" />
++    </queries>
++
+     <application
+             android:name=".SettingsApplication"
+             android:label="@string/settings_label"
+diff --git a/res/values/config.xml b/res/values/config.xml
+index e3c4548..8b1dd83 100644
+--- a/res/values/config.xml
++++ b/res/values/config.xml
+@@ -838,7 +838,7 @@
+     <bool name="config_battery_manager_consider_ac">false</bool>
+ 
+     <!-- Whether to display Cloned Apps page in Settings (Settings > Apps > Cloned Apps).-->
+-    <bool name="config_cloned_apps_page_enabled">false</bool>
++    <bool name="config_cloned_apps_page_enabled">true</bool>
+ 
+     <!-- Whether to initiate Account login during Private Space setup.-->
+     <bool name="config_privatespace_account_login_enabled">false</bool>
+diff --git a/res/xml/apps.xml b/res/xml/apps.xml
+index b687497..14daea8 100644
+--- a/res/xml/apps.xml
++++ b/res/xml/apps.xml
+@@ -75,6 +75,14 @@
+             android:targetPackage="${applicationId}"/>
+     </Preference>
+ 
++    <SwitchPreferenceCompat
++        android:key="pm_downgrade_allowed"
++        android:title="@string/aurora_allow_downgrade_title"
++        android:summary="@string/aurora_allow_downgrade_summary"
++        android:persistent="false"
++        android:order="19"
++        settings:controller="com.android.settings.aurora.AuroraTogglePreferenceController" />
++
+     <PreferenceCategory
+         android:key="dashboard_tile_placeholder"
+         android:order="10"/>
+diff --git a/res/xml/connected_devices.xml b/res/xml/connected_devices.xml
+index 5c5c4a7..63d14b8 100644
+--- a/res/xml/connected_devices.xml
++++ b/res/xml/connected_devices.xml
+@@ -76,6 +76,18 @@
+           android:title="@string/uwu_more_connection_settings_title"
+           settings:allowDividerAbove="true"
+           settings:controller="com.android.settings.connecteddevice.AdvancedConnectedDeviceController" />
++
++      <Preference
++          android:key="aurora_kde_connect"
++          android:title="@string/aurora_kde_connect_title"
++          android:summary="@string/aurora_kde_connect_summary"
++          settings:controller="com.android.settings.connecteddevice.CompanionAppPreferenceController" />
++
++      <Preference
++          android:key="aurora_link_to_windows"
++          android:title="@string/aurora_link_to_windows_title"
++          android:summary="@string/aurora_link_to_windows_summary"
++          settings:controller="com.android.settings.connecteddevice.CompanionAppPreferenceController" />
+     </com.android.settingslib.widget.UntitledPreferenceCategory>
+ 
+     <com.android.settingslib.widget.UntitledPreferenceCategory
+diff --git a/res/xml/display_settings.xml b/res/xml/display_settings.xml
+index 737fcac..f64a157 100644
+--- a/res/xml/display_settings.xml
++++ b/res/xml/display_settings.xml
+@@ -180,6 +180,13 @@
+             settings:keywords="@string/keywords_auto_rotate"
+             settings:controller="com.android.settings.display.DeviceStateAutoRotateOverviewController"/>
+ 
++        <SwitchPreferenceCompat
++            android:key="show_rotation_suggestions"
++            android:title="@string/aurora_rotation_suggestions_title"
++            android:summary="@string/aurora_rotation_suggestions_summary"
++            android:persistent="false"
++            settings:controller="com.android.settings.aurora.AuroraTogglePreferenceController" />
++
+         <Preference
+             android:key="screen_resolution"
+             android:title="@string/screen_resolution_title"
+@@ -240,6 +247,27 @@
+             android:title="@string/tap_to_wake"
+             android:summary="@string/tap_to_wake_summary"/>
+ 
++        <SwitchPreferenceCompat
++            android:key="clock_seconds"
++            android:title="@string/aurora_clock_seconds_title"
++            android:summary="@string/aurora_clock_seconds_summary"
++            android:persistent="false"
++            settings:controller="com.android.settings.aurora.AuroraTogglePreferenceController" />
++
++        <SwitchPreferenceCompat
++            android:key="aurora_hide_network_activity"
++            android:title="@string/aurora_hide_network_activity_title"
++            android:summary="@string/aurora_hide_network_activity_summary"
++            android:persistent="false"
++            settings:controller="com.android.settings.aurora.AuroraTogglePreferenceController" />
++
++        <SwitchPreferenceCompat
++            android:key="aurora_qs_glass"
++            android:title="@string/aurora_qs_glass_title"
++            android:summary="@string/aurora_qs_glass_summary"
++            android:persistent="false"
++            settings:controller="com.android.settings.aurora.AuroraTogglePreferenceController" />
++
+         <!-- Double tap to sleep -->
+         <com.android.settings.custom.preference.SecureSettingSwitchPreference
+             android:key="double_tap_to_sleep"
+diff --git a/res/xml/nfc_and_payment_settings.xml b/res/xml/nfc_and_payment_settings.xml
+index 2121edf..1beaea9 100644
+--- a/res/xml/nfc_and_payment_settings.xml
++++ b/res/xml/nfc_and_payment_settings.xml
+@@ -31,6 +31,13 @@
+         settings:lottie_rawRes="@drawable/nfc_detection_point"
+         settings:controller="com.android.settings.nfc.NfcDetectionPointController"/>
+ 
++    <SwitchPreferenceCompat
++        android:key="aurora_nfc_sounds_enabled"
++        android:title="@string/aurora_nfc_sounds_title"
++        android:summary="@string/aurora_nfc_sounds_summary"
++        android:persistent="false"
++        settings:controller="com.android.settings.aurora.AuroraTogglePreferenceController" />
++
+     <PreferenceCategory
+         android:key="nfc_payment_category"
+         android:title="@string/nfc_payment_settings_title">
+diff --git a/res/xml/volume_button_music_control_gesture_settings.xml b/res/xml/volume_button_music_control_gesture_settings.xml
+index 79150bb..c66a065 100644
+--- a/res/xml/volume_button_music_control_gesture_settings.xml
++++ b/res/xml/volume_button_music_control_gesture_settings.xml
+@@ -32,4 +32,31 @@
+         android:summary="@string/volume_button_music_control_summary"
+         app:controller="com.android.settings.gestures.VolumeButtonMusicControlPreferenceController" />
+ 
++    <com.android.settings.custom.preference.SystemSettingListPreference
++        android:key="aurora_volume_up_hold"
++        android:title="@string/aurora_volume_up_hold_title"
++        android:entries="@array/aurora_volume_hold_actions"
++        android:entryValues="@array/aurora_volume_hold_values"
++        android:defaultValue="0"
++        android:dependency="volume_button_music_control" />
++
++    <com.android.settings.custom.preference.SystemSettingListPreference
++        android:key="aurora_volume_down_hold"
++        android:title="@string/aurora_volume_down_hold_title"
++        android:entries="@array/aurora_volume_hold_actions"
++        android:entryValues="@array/aurora_volume_hold_values"
++        android:defaultValue="0"
++        android:dependency="volume_button_music_control" />
++
++    <com.android.settings.custom.preference.SystemSettingSwitchPreference
++        android:key="aurora_volume_hold_haptic"
++        android:title="@string/aurora_volume_hold_haptic_title"
++        android:defaultValue="false"
++        android:dependency="volume_button_music_control" />
++
++    <com.android.settings.custom.preference.SystemSettingSwitchPreference
++        android:key="aurora_volume_hold_sound"
++        android:title="@string/aurora_volume_hold_sound_title"
++        android:defaultValue="false"
++        android:dependency="volume_button_music_control" />
+ </PreferenceScreen>
+diff --git a/src/com/android/settings/applications/AppStateClonedAppsBridge.java b/src/com/android/settings/applications/AppStateClonedAppsBridge.java
+index de0251d..7eece4c 100644
+--- a/src/com/android/settings/applications/AppStateClonedAppsBridge.java
++++ b/src/com/android/settings/applications/AppStateClonedAppsBridge.java
+@@ -16,20 +16,20 @@
+ 
+ package com.android.settings.applications;
+ 
+-import static android.content.pm.PackageManager.GET_ACTIVITIES;
++import static android.content.pm.ApplicationInfo.FLAG_INSTALLED;
+ 
+ import static com.android.settingslib.applications.ApplicationsState.AppEntry;
+ import static com.android.settingslib.applications.ApplicationsState.AppFilter;
+ 
+ import android.content.Context;
++import android.os.UserHandle;
+ import android.util.Log;
+ 
+ import com.android.settings.Utils;
+ import com.android.settingslib.applications.ApplicationsState;
+ 
+-import java.util.ArrayList;
+-import java.util.Arrays;
+ import java.util.List;
++import java.util.Set;
+ 
+ /**
+  * Filter to display only allowlisted apps on Cloned Apps page.
+@@ -39,31 +39,22 @@ public class AppStateClonedAppsBridge extends AppStateBaseBridge{
+     private static final String TAG = "ClonedAppsBridge";
+ 
+     private final Context mContext;
+-    private final List<String> mAllowedApps;
+-    private List<String> mCloneProfileApps = new ArrayList<>();
+-    private int mCloneUserId;
++    private Set<String> mAllowedApps;
++    private Set<String> mCloneProfileApps = Set.of();
++    private int mCloneUserId = -1;
+ 
+     public AppStateClonedAppsBridge(Context context, ApplicationsState appState,
+             Callback callback) {
+         super(appState, callback);
+         mContext = context;
+-        mAllowedApps = Arrays.asList(mContext.getResources()
+-                .getStringArray(com.android.internal.R.array.cloneable_apps));
++        mAllowedApps = Set.of();
+     }
+ 
+     @Override
+     protected void loadAllExtraInfo() {
++        mAllowedApps = CloneableApps.installedCandidates(mContext);
+         mCloneUserId = Utils.getCloneUserId(mContext);
+-        if (mCloneUserId != -1) {
+-            mCloneProfileApps = mContext.getPackageManager()
+-                    .getInstalledPackagesAsUser(GET_ACTIVITIES,
+-                            mCloneUserId).stream().map(x -> x.packageName).toList();
+-        } else if (!mCloneProfileApps.isEmpty()) {
+-            // In case we remove clone profile (mCloneUserId becomes -1), the bridge state should
+-            // reflect the same by setting cloneProfileApps as empty, without building the entire
+-            // page.
+-            mCloneProfileApps = new ArrayList<>();
+-        }
++        mCloneProfileApps = CloneableApps.installedClones(mContext, mCloneUserId, mAllowedApps);
+ 
+         final List<ApplicationsState.AppEntry> allApps = mAppSession.getAllApps();
+         for (int i = 0; i < allApps.size(); i++) {
+@@ -74,14 +65,12 @@ public class AppStateClonedAppsBridge extends AppStateBaseBridge{
+ 
+     @Override
+     protected void updateExtraInfo(AppEntry app, String pkg, int uid) {
+-        // Display package if allowlisted but not yet cloned.
+-        // Or if the app is present in clone profile alongwith being in allowlist.
+-        if (mAllowedApps.contains(pkg)
+-                && ((!mCloneProfileApps.contains(pkg) || (app.isClonedProfile())))) {
+-            app.extraInfo = Boolean.TRUE;
+-        } else {
+-            app.extraInfo = Boolean.FALSE;
+-        }
++        final int userId = UserHandle.getUserId(uid);
++        app.extraInfo = userId == mCloneUserId
++                ? mCloneProfileApps.contains(pkg)
++                : userId == UserHandle.myUserId() && app.info.enabled
++                        && (app.info.flags & FLAG_INSTALLED) != 0
++                        && mAllowedApps.contains(pkg) && !mCloneProfileApps.contains(pkg);
+     }
+ 
+     public static final AppFilter FILTER_APPS_CLONE =
+diff --git a/src/com/android/settings/applications/ClonedAppsPreferenceController.java b/src/com/android/settings/applications/ClonedAppsPreferenceController.java
+index d134cec..1973287 100644
+--- a/src/com/android/settings/applications/ClonedAppsPreferenceController.java
++++ b/src/com/android/settings/applications/ClonedAppsPreferenceController.java
+@@ -22,6 +22,7 @@ import android.content.Context;
+ import android.os.AsyncTask;
+ import android.os.Bundle;
+ import android.os.UserHandle;
++import android.os.UserManager;
+ import android.provider.DeviceConfig;
+ 
+ import androidx.lifecycle.Lifecycle;
+@@ -35,8 +36,8 @@ import com.android.settings.Utils;
+ import com.android.settings.core.BasePreferenceController;
+ import com.android.settings.dashboard.profileselector.ProfileSelectFragment;
+ 
+-import java.util.Arrays;
+ import java.util.List;
++import java.util.Set;
+ 
+ /**
+  * A preference controller handling the logic for updating the summary of cloned apps.
+@@ -53,9 +54,16 @@ public class ClonedAppsPreferenceController extends BasePreferenceController
+ 
+     @Override
+     public int getAvailabilityStatus() {
++        final UserManager users = mContext.getSystemService(UserManager.class);
++        if (users == null || users.isProfile() || users.isGuestUser()) {
++            return DISABLED_FOR_USER;
++        }
+         return DeviceConfig.getBoolean(DeviceConfig.NAMESPACE_APP_CLONING,
+                 PROPERTY_CLONED_APPS_ENABLED, true)
+                 && mContext.getResources().getBoolean(R.bool.config_cloned_apps_page_enabled)
++                && (Utils.getCloneUserId(mContext) != -1
++                        || users.canAddMoreProfilesToUser(
++                                UserManager.USER_TYPE_PROFILE_CLONE, UserHandle.myUserId()))
+                 ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
+     }
+ 
+@@ -80,30 +88,19 @@ public class ClonedAppsPreferenceController extends BasePreferenceController
+ 
+             @Override
+             protected Integer[] doInBackground(Void... unused) {
+-                // Get list of allowlisted cloneable apps.
+-                List<String> cloneableApps = Arrays.asList(
+-                        mContext.getResources().getStringArray(
+-                                com.android.internal.R.array.cloneable_apps));
++                final Set<String> cloneableApps = CloneableApps.installedCandidates(mContext);
+                 List<String> primaryUserApps = mContext.getPackageManager()
+                         .getInstalledPackagesAsUser(/* flags*/ 0, UserHandle.myUserId()).stream()
+-                        .map(x -> x.packageName).toList();
+-                // Count number of installed apps in system user.
+-                int availableAppsCount = (int) cloneableApps.stream()
+-                        .filter(x -> primaryUserApps.contains(x)).count();
+-
+-                int cloneUserId = Utils.getCloneUserId(mContext);
+-                if (cloneUserId == -1) {
+-                    return new Integer[]{0, availableAppsCount};
+-                }
+-                // Get all apps in clone profile if present.
+-                List<String> cloneProfileApps = mContext.getPackageManager()
+-                        .getInstalledPackagesAsUser(/* flags*/ 0, cloneUserId).stream()
+-                        .map(x -> x.packageName).toList();
+-                // Count number of allowlisted app present in clone profile.
+-                int clonedAppsCount = (int) cloneableApps.stream()
+-                        .filter(x -> cloneProfileApps.contains(x)).count();
+-
+-                return new Integer[]{clonedAppsCount, availableAppsCount - clonedAppsCount};
++                        .filter(info -> info.applicationInfo != null
++                                && info.applicationInfo.enabled)
++                        .map(info -> info.packageName).toList();
++                final Set<String> cloneProfileApps = CloneableApps.installedClones(
++                        mContext, Utils.getCloneUserId(mContext), cloneableApps);
++                final int availableClones = (int) cloneableApps.stream()
++                        .filter(pkg -> primaryUserApps.contains(pkg)
++                                && !cloneProfileApps.contains(pkg))
++                        .count();
++                return new Integer[]{cloneProfileApps.size(), availableClones};
+             }
+ 
+             @Override
+@@ -114,8 +111,10 @@ public class ClonedAppsPreferenceController extends BasePreferenceController
+     }
+ 
+     private void updateSummary(int clonedAppsCount, int availableAppsCount) {
+-        mPreference.setSummary(mContext.getResources().getString(
+-                R.string.cloned_apps_summary, clonedAppsCount, availableAppsCount));
++        if (mPreference != null) {
++            mPreference.setSummary(mContext.getResources().getString(
++                    R.string.cloned_apps_summary, clonedAppsCount, availableAppsCount));
++        }
+     }
+ 
+     @Override
+diff --git a/src/com/android/settings/applications/manageapplications/ApplicationViewHolder.java b/src/com/android/settings/applications/manageapplications/ApplicationViewHolder.java
+index cd3fd6b..f479b7a 100644
+--- a/src/com/android/settings/applications/manageapplications/ApplicationViewHolder.java
++++ b/src/com/android/settings/applications/manageapplications/ApplicationViewHolder.java
+@@ -276,7 +276,7 @@ public class ApplicationViewHolder extends RecyclerView.ViewHolder {
+                                 mAddIcon.setVisibility(View.VISIBLE);
+ 
+                                 if (res != CloneBackend.SUCCESS) {
+-                                    setSummary(null);
++                                    setSummary(R.string.aurora_clone_install_failed);
+                                     return;
+                                 }
+ 
+diff --git a/src/com/android/settings/applications/manageapplications/CloneBackend.java b/src/com/android/settings/applications/manageapplications/CloneBackend.java
+index 406c930..f46ef1a 100644
+--- a/src/com/android/settings/applications/manageapplications/CloneBackend.java
++++ b/src/com/android/settings/applications/manageapplications/CloneBackend.java
+@@ -17,7 +17,7 @@
+ package com.android.settings.applications.manageapplications;
+ 
+ import static android.content.pm.PackageManager.INSTALL_ALL_WHITELIST_RESTRICTED_PERMISSIONS;
+-import static android.content.pm.PackageManager.INSTALL_FAILED_INVALID_URI;
++import static android.content.pm.PackageManager.INSTALL_SUCCEEDED;
+ import static android.content.pm.PackageManager.INSTALL_REASON_USER;
+ import static android.os.UserManager.USER_TYPE_PROFILE_CLONE;
+ 
+@@ -35,6 +35,7 @@ import android.util.Log;
+ import androidx.fragment.app.FragmentActivity;
+ 
+ import com.android.settings.Utils;
++import com.android.settings.applications.CloneableApps;
+ 
+ import java.util.HashSet;
+ 
+@@ -91,10 +92,13 @@ public class CloneBackend {
+      * @param packageName
+      * @return error/success code
+      */
+-    public int installCloneApp(String packageName) {
++    public synchronized int installCloneApp(String packageName) {
++        mCloneUserId = Utils.getCloneUserId(mContext);
++        if (!CloneableApps.installedCandidates(mContext).contains(packageName)) {
++            return ERROR_CLONING_PACKAGE;
++        }
+         String userName = "cloneUser";
+         UserHandle cloneUserHandle = null;
+-        boolean newlyCreated = false;
+ 
+         // Create clone user if not already exists.
+         if (mCloneUserId == -1) {
+@@ -111,7 +115,6 @@ public class CloneBackend {
+ 
+             if (cloneUserHandle != null) {
+                 mCloneUserId = cloneUserHandle.getIdentifier();
+-                newlyCreated = true;
+                 if (ManageApplications.DEBUG) {
+                     Log.d(TAG, "Created clone user " + mCloneUserId);
+                 }
+@@ -120,40 +123,30 @@ public class CloneBackend {
+             }
+         }
+ 
+-        if (mCloneUserId > 0) {
+-            // If clone user is newly created for the first time, then start this user.
+-            if (newlyCreated) {
+-                IActivityManager am = ActivityManagerNative.getDefault();
+-                try {
+-                    am.startProfile(mCloneUserId);
+-                } catch (RemoteException e) {
+-                    if (ManageApplications.DEBUG) {
+-                        Log.e(TAG, "Error starting clone user " + e.getMessage());
+-                    }
+-                    return ERROR_STARTING_CLONE_USER;
+-                }
+-            }
+-
+-            // Install given app in clone user
+-            int res = 0;
+-            try {
+-                res = AppGlobals.getPackageManager().installExistingPackageAsUser(
+-                        packageName, mCloneUserId,
+-                        INSTALL_ALL_WHITELIST_RESTRICTED_PERMISSIONS, INSTALL_REASON_USER, null);
+-            } catch (RemoteException e) {
+-                if (ManageApplications.DEBUG) {
+-                    Log.e(TAG, "Error installing package" + packageName + " in clone user."
+-                            + e.getMessage());
+-                }
+-                return ERROR_CLONING_PACKAGE;
++        if (mCloneUserId <= 0) {
++            return ERROR_CREATING_CLONE_USER;
++        }
++        // Starting an already running profile is safe and lets a failed start be retried.
++        try {
++            IActivityManager am = ActivityManagerNative.getDefault();
++            if (!am.startProfile(mCloneUserId)) {
++                return ERROR_STARTING_CLONE_USER;
+             }
+-
+-            if (res == INSTALL_FAILED_INVALID_URI) {
+-                if (ManageApplications.DEBUG) {
+-                    Log.e(TAG, "Package " + packageName + " doesn't exist.");
+-                }
++        } catch (RemoteException | SecurityException | IllegalArgumentException e) {
++            Log.w(TAG, "Could not start clone profile", e);
++            return ERROR_STARTING_CLONE_USER;
++        }
++        try {
++            final int result = AppGlobals.getPackageManager().installExistingPackageAsUser(
++                    packageName, mCloneUserId,
++                    INSTALL_ALL_WHITELIST_RESTRICTED_PERMISSIONS, INSTALL_REASON_USER, null);
++            if (result != INSTALL_SUCCEEDED) {
++                Log.w(TAG, "Clone install failed with status " + result);
+                 return ERROR_CLONING_PACKAGE;
+             }
++        } catch (RemoteException | SecurityException | IllegalArgumentException e) {
++            Log.w(TAG, "Could not install clone", e);
++            return ERROR_CLONING_PACKAGE;
+         }
+ 
+         if (ManageApplications.DEBUG) {
+diff --git a/tests/robotests/src/com/android/settings/applications/ClonedAppsPreferenceControllerTest.java b/tests/robotests/src/com/android/settings/applications/ClonedAppsPreferenceControllerTest.java
+index 56117d1..1c8be6a 100644
+--- a/tests/robotests/src/com/android/settings/applications/ClonedAppsPreferenceControllerTest.java
++++ b/tests/robotests/src/com/android/settings/applications/ClonedAppsPreferenceControllerTest.java
+@@ -22,11 +22,14 @@ import static com.android.settings.core.BasePreferenceController.AVAILABLE;
+ 
+ import static com.google.common.truth.Truth.assertThat;
+ 
++import static org.mockito.Mockito.mock;
+ import static org.mockito.Mockito.spy;
+ import static org.mockito.Mockito.when;
+ 
+ import android.content.Context;
+ import android.content.res.Resources;
++import android.os.UserHandle;
++import android.os.UserManager;
+ import android.provider.DeviceConfig;
+ 
+ import androidx.test.core.app.ApplicationProvider;
+@@ -41,6 +44,8 @@ import org.junit.runner.RunWith;
+ import org.robolectric.RobolectricTestRunner;
+ import org.robolectric.annotation.Config;
+ 
++import java.util.List;
++
+ @RunWith(RobolectricTestRunner.class)
+ @Config(shadows = {ShadowDeviceConfig.class})
+ public class ClonedAppsPreferenceControllerTest {
+@@ -56,6 +61,11 @@ public class ClonedAppsPreferenceControllerTest {
+ 
+         mResources = spy(mContext.getResources());
+         when(mContext.getResources()).thenReturn(mResources);
++        UserManager userManager = mock(UserManager.class);
++        when(mContext.getSystemService(Context.USER_SERVICE)).thenReturn(userManager);
++        when(userManager.getUserProfiles()).thenReturn(List.of());
++        when(userManager.canAddMoreProfilesToUser(UserManager.USER_TYPE_PROFILE_CLONE,
++                UserHandle.myUserId())).thenReturn(true);
+ 
+         mController = new ClonedAppsPreferenceController(mContext, KEY);
+     }
+diff --git a/res/values-zh-rCN/aurora_strings.xml b/res/values-zh-rCN/aurora_strings.xml
+new file mode 100644
+index 0000000..b35ec5b
+--- /dev/null
++++ b/res/values-zh-rCN/aurora_strings.xml
+@@ -0,0 +1,32 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Copyright (C) 2026 AuroraAOSP. SPDX-License-Identifier: Apache-2.0 -->
++<resources>
++    <string name="aurora_clone_install_failed">无法创建应用分身，请重试。</string>
++    <string name="aurora_rotation_suggestions_title">旋转建议按钮</string>
++    <string name="aurora_rotation_suggestions_summary">关闭自动旋转时，显示屏幕旋转建议按钮</string>
++    <string name="aurora_allow_downgrade_title">允许应用降级</string>
++    <string name="aurora_allow_downgrade_summary">允许用旧版本覆盖已安装的应用。旧版本可能崩溃或损坏应用数据。此设置影响所有用户；签名校验和系统预装版本下限仍然有效。</string>
++    <string name="aurora_clock_seconds_title">状态栏时钟显秒</string>
++    <string name="aurora_clock_seconds_summary">在状态栏时钟中显示秒数</string>
++    <string name="aurora_hide_network_activity_title">隐藏网络流量箭头</string>
++    <string name="aurora_hide_network_activity_summary">隐藏状态栏中的 WLAN 和移动数据流量箭头</string>
++    <string name="aurora_nfc_sounds_title">NFC 提示音</string>
++    <string name="aurora_nfc_sounds_summary">读取 NFC 标签成功或失败时播放提示音。不影响其他应用自行播放的声音。</string>
++    <string name="aurora_qs_glass_title">快捷设置液态玻璃</string>
++    <string name="aurora_qs_glass_summary">在快捷设置面板的边缘折射后方画面</string>
++    <string name="aurora_volume_up_hold_title">长按音量加</string>
++    <string name="aurora_volume_down_hold_title">长按音量减</string>
++    <string name="aurora_volume_hold_haptic_title">执行动作后振动</string>
++    <string name="aurora_volume_hold_sound_title">执行动作后播放提示音</string>
++    <string-array name="aurora_volume_hold_actions">
++        <item>默认</item>
++        <item>下一曲</item>
++        <item>上一曲</item>
++        <item>播放或暂停</item>
++    </string-array>
++    <string name="aurora_kde_connect_title">KDE Connect</string>
++    <string name="aurora_kde_connect_summary">使用 KDE Connect 与电脑配对</string>
++    <string name="aurora_link_to_windows_title">连接至 Windows</string>
++    <string name="aurora_link_to_windows_summary">与电脑上的手机连接配对</string>
++    <string name="aurora_companion_unavailable">没有应用可以打开安装页面</string>
++</resources>
+diff --git a/res/values/aurora_strings.xml b/res/values/aurora_strings.xml
+new file mode 100644
+index 0000000..a42cae7
+--- /dev/null
++++ b/res/values/aurora_strings.xml
+@@ -0,0 +1,38 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Copyright (C) 2026 AuroraAOSP. SPDX-License-Identifier: Apache-2.0 -->
++<resources>
++    <string name="aurora_clone_install_failed">Could not create app clone. Try again.</string>
++    <string name="aurora_rotation_suggestions_title">Rotation suggestion button</string>
++    <string name="aurora_rotation_suggestions_summary">Suggest rotating the screen when auto-rotate is off</string>
++    <string name="aurora_allow_downgrade_title">Allow app downgrades</string>
++    <string name="aurora_allow_downgrade_summary">Allow installing older versions over installed apps. Older versions may crash or damage app data. Applies to all users; signature and system image version checks remain in effect.</string>
++    <string name="aurora_clock_seconds_title">Show clock seconds</string>
++    <string name="aurora_clock_seconds_summary">Show seconds in the status bar clock</string>
++    <string name="aurora_hide_network_activity_title">Hide network activity arrows</string>
++    <string name="aurora_hide_network_activity_summary">Hide Wi-Fi and mobile data traffic arrows in the status bar</string>
++    <string name="aurora_nfc_sounds_title">NFC feedback sounds</string>
++    <string name="aurora_nfc_sounds_summary">Play sounds when NFC tag reading succeeds or fails. Does not change sounds played by other apps.</string>
++    <string name="aurora_qs_glass_title">Quick Settings glass</string>
++    <string name="aurora_qs_glass_summary">Refract the background along the edge of Quick Settings</string>
++    <string name="aurora_volume_up_hold_title">Hold volume up</string>
++    <string name="aurora_volume_down_hold_title">Hold volume down</string>
++    <string name="aurora_volume_hold_haptic_title">Vibrate after the action</string>
++    <string name="aurora_volume_hold_sound_title">Play a sound after the action</string>
++    <string-array name="aurora_volume_hold_actions">
++        <item>Default</item>
++        <item>Next track</item>
++        <item>Previous track</item>
++        <item>Play or pause</item>
++    </string-array>
++    <string-array name="aurora_volume_hold_values" translatable="false">
++        <item>0</item>
++        <item>1</item>
++        <item>2</item>
++        <item>3</item>
++    </string-array>
++    <string name="aurora_kde_connect_title">KDE Connect</string>
++    <string name="aurora_kde_connect_summary">Pair with a computer using KDE Connect</string>
++    <string name="aurora_link_to_windows_title">Link to Windows</string>
++    <string name="aurora_link_to_windows_summary">Pair with Phone Link on your PC</string>
++    <string name="aurora_companion_unavailable">No app can open the installation page</string>
++</resources>
+diff --git a/src/com/android/settings/applications/CloneableApps.java b/src/com/android/settings/applications/CloneableApps.java
+new file mode 100644
+index 0000000..25bf4b9
+--- /dev/null
++++ b/src/com/android/settings/applications/CloneableApps.java
+@@ -0,0 +1,49 @@
++// SPDX-License-Identifier: Apache-2.0
++
++package com.android.settings.applications;
++
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.PackageManager;
++import android.os.UserHandle;
++
++import java.util.Arrays;
++import java.util.HashSet;
++import java.util.Set;
++
++/** Keep the app picker and its summary on the same eligibility policy. */
++public final class CloneableApps {
++    private CloneableApps() {}
++
++    public static Set<String> installedCandidates(Context context) {
++        return installedCandidates(context, UserHandle.myUserId(), 0);
++    }
++
++    static Set<String> installedClones(Context context, int userId, Set<String> candidates) {
++        if (userId < 0) {
++            return Set.of();
++        }
++        final Set<String> packages = installedCandidates(context, userId,
++                PackageManager.MATCH_DISABLED_COMPONENTS);
++        packages.addAll(candidates);
++        packages.retainAll(context.getPackageManager().getInstalledPackagesAsUser(0, userId)
++                .stream().map(info -> info.packageName).toList());
++        return packages;
++    }
++
++    private static Set<String> installedCandidates(Context context, int userId, int flags) {
++        final Set<String> packages = new HashSet<>(Arrays.asList(context.getResources()
++                .getStringArray(com.android.internal.R.array.cloneable_apps)));
++        final Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
++        for (var result : context.getPackageManager()
++                .queryIntentActivitiesAsUser(launcher, flags, userId)) {
++            final ApplicationInfo info = result.activityInfo.applicationInfo;
++            if (UserHandle.getUserId(info.uid) == userId
++                    && (info.flags & ApplicationInfo.FLAG_SYSTEM) == 0 && !info.isInstantApp()) {
++                packages.add(info.packageName);
++            }
++        }
++        return packages;
++    }
++}
+diff --git a/src/com/android/settings/aurora/AuroraTogglePreferenceController.java b/src/com/android/settings/aurora/AuroraTogglePreferenceController.java
+new file mode 100644
+index 0000000..1989c25
+--- /dev/null
++++ b/src/com/android/settings/aurora/AuroraTogglePreferenceController.java
+@@ -0,0 +1,105 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.settings.aurora;
++
++import android.app.ActivityManager;
++import android.content.Context;
++import android.content.pm.PackageManager;
++import android.os.UserManager;
++import android.provider.Settings;
++
++import com.android.internal.view.RotationPolicy;
++import com.android.settings.R;
++import com.android.settings.core.TogglePreferenceController;
++
++/** Small settings backed by existing platform stores; no separate preference copy. */
++public class AuroraTogglePreferenceController extends TogglePreferenceController {
++    static final String ROTATION = "show_rotation_suggestions";
++    static final String DOWNGRADE = "pm_downgrade_allowed";
++    static final String CLOCK_SECONDS = "clock_seconds";
++    static final String HIDE_ACTIVITY = "aurora_hide_network_activity";
++    static final String NFC_SOUNDS = "aurora_nfc_sounds_enabled";
++    static final String QS_GLASS = "aurora_qs_glass";
++
++    public AuroraTogglePreferenceController(Context context, String key) {
++        super(context, key);
++        switch (key) {
++            case ROTATION:
++            case DOWNGRADE:
++            case CLOCK_SECONDS:
++            case HIDE_ACTIVITY:
++            case NFC_SOUNDS:
++            case QS_GLASS:
++                break;
++            default:
++                throw new IllegalArgumentException("Unknown Aurora toggle: " + key);
++        }
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        UserManager users = mContext.getSystemService(UserManager.class);
++        // System UI and NFC track the foreground user, not a managed profile's settings.
++        if (users != null && users.isManagedProfile()) {
++            return DISABLED_FOR_USER;
++        }
++        switch (getPreferenceKey()) {
++            case ROTATION:
++                return RotationPolicy.isRotationSupported(mContext)
++                        && !ActivityManager.isLowRamDeviceStatic()
++                        ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
++            case DOWNGRADE:
++                return users != null && users.isAdminUser()
++                        && !users.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS)
++                        && !users.hasUserRestriction(UserManager.DISALLOW_DEBUGGING_FEATURES)
++                        ? AVAILABLE : DISABLED_FOR_USER;
++            case NFC_SOUNDS:
++                return mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_NFC)
++                        ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
++            case QS_GLASS:
++                return android.view.CrossWindowBlurListeners.CROSS_WINDOW_BLUR_SUPPORTED
++                        && ActivityManager.isHighEndGfx() ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
++            default:
++                return AVAILABLE;
++        }
++    }
++
++    @Override
++    public boolean isChecked() {
++        if (DOWNGRADE.equals(getPreferenceKey())) {
++            return Settings.Global.getInt(mContext.getContentResolver(), DOWNGRADE, 0) != 0;
++        }
++        return Settings.Secure.getInt(mContext.getContentResolver(), getPreferenceKey(),
++                defaultValue()) != 0;
++    }
++
++    @Override
++    public boolean setChecked(boolean checked) {
++        if (getAvailabilityStatus() != AVAILABLE) {
++            return false;
++        }
++        if (DOWNGRADE.equals(getPreferenceKey())) {
++            return Settings.Global.putInt(mContext.getContentResolver(), DOWNGRADE, checked ? 1 : 0);
++        }
++        return Settings.Secure.putInt(mContext.getContentResolver(), getPreferenceKey(),
++                checked ? 1 : 0);
++    }
++
++    private int defaultValue() {
++        return ROTATION.equals(getPreferenceKey()) || NFC_SOUNDS.equals(getPreferenceKey()) ? 1 : 0;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        switch (getPreferenceKey()) {
++            case DOWNGRADE:
++                return R.string.menu_key_apps;
++            case NFC_SOUNDS:
++                return R.string.menu_key_connected_devices;
++            default:
++                return R.string.menu_key_display;
++        }
++    }
++}
+diff --git a/src/com/android/settings/connecteddevice/CompanionAppPreferenceController.java b/src/com/android/settings/connecteddevice/CompanionAppPreferenceController.java
+new file mode 100644
+index 0000000..aedc954
+--- /dev/null
++++ b/src/com/android/settings/connecteddevice/CompanionAppPreferenceController.java
+@@ -0,0 +1,62 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.settings.connecteddevice;
++
++import android.content.ActivityNotFoundException;
++import android.content.Context;
++import android.content.Intent;
++import android.net.Uri;
++import android.widget.Toast;
++
++import androidx.preference.Preference;
++
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++
++/** Opens the selected desktop companion or its official installation instructions. */
++public final class CompanionAppPreferenceController extends BasePreferenceController {
++    private static final String KDE_KEY = "aurora_kde_connect";
++    private static final String WINDOWS_KEY = "aurora_link_to_windows";
++
++    public CompanionAppPreferenceController(Context context, String preferenceKey) {
++        super(context, preferenceKey);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return KDE_KEY.equals(getPreferenceKey()) || WINDOWS_KEY.equals(getPreferenceKey())
++                ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
++    }
++
++    @Override
++    public boolean handlePreferenceTreeClick(Preference preference) {
++        if (!getPreferenceKey().equals(preference.getKey())
++                || getAvailabilityStatus() != AVAILABLE) {
++            return false;
++        }
++        final boolean kde = KDE_KEY.equals(getPreferenceKey());
++        final String packageName = kde ? "org.kde.kdeconnect_tp" : "com.microsoft.appmanager";
++        final Intent launch = mContext.getPackageManager().getLaunchIntentForPackage(packageName);
++        if (launch != null && startActivity(launch)) {
++            return true;
++        }
++
++        final String page = kde ? "https://kdeconnect.kde.org/download.html"
++                : "https://play.google.com/store/apps/details?id=com.microsoft.appmanager";
++        final Intent download = new Intent(Intent.ACTION_VIEW, Uri.parse(page))
++                .addCategory(Intent.CATEGORY_BROWSABLE);
++        if (!startActivity(download)) {
++            Toast.makeText(mContext, R.string.aurora_companion_unavailable, Toast.LENGTH_SHORT)
++                    .show();
++        }
++        return true;
++    }
++
++    private boolean startActivity(Intent intent) {
++        try {
++            mContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
++            return true;
++        } catch (ActivityNotFoundException | SecurityException e) {
++            return false;
++        }
++    }
++}
+diff --git a/tests/robotests/src/com/android/settings/aurora/AuroraTogglePreferenceControllerTest.java b/tests/robotests/src/com/android/settings/aurora/AuroraTogglePreferenceControllerTest.java
+new file mode 100644
+index 0000000..a24f2f9
+--- /dev/null
++++ b/tests/robotests/src/com/android/settings/aurora/AuroraTogglePreferenceControllerTest.java
+@@ -0,0 +1,121 @@
++/* Copyright (C) 2026 AuroraAOSP. SPDX-License-Identifier: Apache-2.0 */
++package com.android.settings.aurora;
++
++import static com.google.common.truth.Truth.assertThat;
++import static org.junit.Assert.assertThrows;
++import static org.mockito.Mockito.doReturn;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.spy;
++import static org.mockito.Mockito.when;
++
++import android.content.Context;
++import android.content.pm.PackageManager;
++import android.os.UserManager;
++import android.provider.Settings;
++
++import com.android.settings.core.BasePreferenceController;
++
++import org.junit.Before;
++import org.junit.Test;
++import org.junit.runner.RunWith;
++import org.robolectric.RobolectricTestRunner;
++import org.robolectric.RuntimeEnvironment;
++
++@RunWith(RobolectricTestRunner.class)
++public class AuroraTogglePreferenceControllerTest {
++    private Context mContext;
++    private UserManager mUsers;
++    private PackageManager mPackages;
++
++    @Before
++    public void setUp() {
++        mContext = spy(RuntimeEnvironment.getApplication());
++        mUsers = mock(UserManager.class);
++        mPackages = mock(PackageManager.class);
++        doReturn(mUsers).when(mContext).getSystemService(UserManager.class);
++        doReturn(mPackages).when(mContext).getPackageManager();
++        for (String key : new String[] {"clock_seconds", "aurora_hide_network_activity",
++                "show_rotation_suggestions", "aurora_nfc_sounds_enabled"}) {
++            Settings.Secure.putString(mContext.getContentResolver(), key, null);
++        }
++        Settings.Global.putString(mContext.getContentResolver(), "pm_downgrade_allowed", null);
++    }
++
++    @Test
++    public void unsetValues_keepPlatformDefaults() {
++        assertThat(controller("show_rotation_suggestions").isChecked()).isTrue();
++        assertThat(controller("aurora_nfc_sounds_enabled").isChecked()).isTrue();
++        assertThat(controller("clock_seconds").isChecked()).isFalse();
++        assertThat(controller("aurora_hide_network_activity").isChecked()).isFalse();
++        assertThat(controller("pm_downgrade_allowed").isChecked()).isFalse();
++    }
++
++    @Test
++    public void statusBarToggles_persistAndRestore_withoutSeparatePreferences() {
++        for (String key : new String[] {"clock_seconds", "aurora_hide_network_activity"}) {
++            assertThat(controller(key).setChecked(true)).isTrue();
++            assertThat(controller(key).isChecked()).isTrue();
++            assertThat(Settings.Secure.getInt(mContext.getContentResolver(), key, 0)).isEqualTo(1);
++            assertThat(controller(key).setChecked(false)).isTrue();
++            assertThat(controller(key).isChecked()).isFalse();
++        }
++    }
++
++    @Test
++    public void downgrade_rejectsNonAdminAndRestrictedUser() {
++        AuroraTogglePreferenceController controller = controller("pm_downgrade_allowed");
++        assertThat(controller.setChecked(true)).isFalse();
++        assertThat(controller.isChecked()).isFalse();
++        when(mUsers.isAdminUser()).thenReturn(true);
++        when(mUsers.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS)).thenReturn(true);
++        assertThat(controller.setChecked(true)).isFalse();
++        when(mUsers.hasUserRestriction(UserManager.DISALLOW_INSTALL_APPS)).thenReturn(false);
++        when(mUsers.hasUserRestriction(UserManager.DISALLOW_DEBUGGING_FEATURES)).thenReturn(true);
++        assertThat(controller.setChecked(true)).isFalse();
++    }
++
++    @Test
++    public void managedProfile_cannotWriteForegroundUserPreferences() {
++        when(mUsers.isManagedProfile()).thenReturn(true);
++        when(mUsers.isAdminUser()).thenReturn(true);
++        for (String key : new String[] {"clock_seconds", "aurora_hide_network_activity",
++                "show_rotation_suggestions", "aurora_nfc_sounds_enabled", "pm_downgrade_allowed"}) {
++            assertThat(controller(key).getAvailabilityStatus()).isEqualTo(
++                    BasePreferenceController.DISABLED_FOR_USER);
++            assertThat(controller(key).setChecked(true)).isFalse();
++        }
++    }
++
++    @Test
++    public void downgrade_adminRoundTrip_usesGlobalStore() {
++        when(mUsers.isAdminUser()).thenReturn(true);
++        AuroraTogglePreferenceController controller = controller("pm_downgrade_allowed");
++        assertThat(controller.setChecked(true)).isTrue();
++        assertThat(Settings.Global.getInt(mContext.getContentResolver(),
++                "pm_downgrade_allowed", 0)).isEqualTo(1);
++        assertThat(controller.setChecked(false)).isTrue();
++        assertThat(controller.isChecked()).isFalse();
++    }
++
++    @Test
++    public void nfcCapability_isRequired_andSoundDefaultCanBeRestored() {
++        AuroraTogglePreferenceController controller = controller("aurora_nfc_sounds_enabled");
++        assertThat(controller.getAvailabilityStatus()).isEqualTo(
++                BasePreferenceController.UNSUPPORTED_ON_DEVICE);
++        assertThat(controller.setChecked(false)).isFalse();
++        when(mPackages.hasSystemFeature(PackageManager.FEATURE_NFC)).thenReturn(true);
++        assertThat(controller.setChecked(false)).isTrue();
++        assertThat(controller.isChecked()).isFalse();
++        assertThat(controller.setChecked(true)).isTrue();
++        assertThat(controller.isChecked()).isTrue();
++    }
++
++    @Test
++    public void unknownKey_failsExplicitly() {
++        assertThrows(IllegalArgumentException.class, () -> controller("unknown"));
++    }
++
++    private AuroraTogglePreferenceController controller(String key) {
++        return new AuroraTogglePreferenceController(mContext, key);
++    }
++}

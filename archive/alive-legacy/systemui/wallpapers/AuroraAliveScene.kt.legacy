@@ -1,0 +1,223 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package com.android.systemui.wallpapers
+
+import android.graphics.RectF
+import android.os.Handler
+import android.view.View
+import android.view.ViewTreeObserver
+import com.android.systemui.Flags
+import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.dagger.qualifiers.Background
+import com.android.systemui.dagger.qualifiers.Main
+import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor
+import com.android.systemui.keyguard.domain.interactor.BiometricUnlockInteractor
+import com.android.systemui.keyguard.domain.interactor.BurnInInteractor
+import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
+import com.android.systemui.keyguard.shared.model.BiometricUnlockMode
+import com.android.systemui.keyguard.shared.model.BurnInModel
+import com.android.systemui.keyguard.shared.model.Edge
+import com.android.systemui.keyguard.shared.model.KeyguardState.GONE
+import com.android.systemui.plugins.keyguard.ui.clocks.ClockViewIds
+import com.android.systemui.power.domain.interactor.PowerInteractor
+import com.android.systemui.res.R
+import com.android.systemui.scene.shared.flag.SceneContainerFlag
+import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.wallpapers.data.repository.WallpaperRepository
+import java.util.function.Consumer
+import javax.inject.Provider
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.scan
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.launch
+
+/** Selects the wallpaper pose from system state. Engines own visibility and frame scheduling. */
+@SysUISingleton
+class AuroraAliveScene
+@Inject
+constructor(
+    @param:Background private val scope: CoroutineScope,
+    deviceEntry: DeviceEntryInteractor,
+    transitions: KeyguardTransitionInteractor,
+    power: PowerInteractor,
+    biometricUnlock: BiometricUnlockInteractor,
+    private val burnIn: BurnInInteractor,
+    @param:Main private val mainHandler: Handler,
+    private val wallpaperRepository: Provider<WallpaperRepository>,
+) {
+    enum class Mode(val wireValue: Int) {
+        AOD(0),
+        LOCKSCREEN(1),
+        HOME(2),
+    }
+
+    private var sailOwner: Any? = null
+    private var sailUser = -1
+    private var sailReady = false
+    private val sailAnimatingUser = MutableStateFlow(-1)
+
+    @Synchronized
+    fun setSailOwner(owner: Any, user: Int, enabled: Boolean) {
+        if (enabled && (sailOwner !== owner || sailUser != user)) {
+            sailOwner = owner
+            sailUser = user
+            sailReady = false
+            sailAnimatingUser.value = -1
+        } else if (!enabled && sailOwner === owner) {
+            sailOwner = null
+            sailUser = -1
+            sailReady = false
+            sailAnimatingUser.value = -1
+        }
+    }
+
+    @Synchronized
+    fun setSailFrameReady(owner: Any, ready: Boolean) {
+        if (sailOwner === owner) sailReady = ready
+    }
+
+    @Synchronized
+    fun isWaitingForSailFrame(user: Int): Boolean = sailOwner != null && sailUser == user && !sailReady
+
+    @Synchronized
+    fun setSailAnimating(owner: Any, animate: Boolean) {
+        if (sailOwner === owner) sailAnimatingUser.value = if (animate) sailUser else -1
+    }
+
+    fun shouldKeepSailDisplayActive(user: Int): Boolean = sailAnimatingUser.value == user
+
+    fun observeSailDisplayActivity(onChange: Runnable): Runnable {
+        val job = scope.launch { sailAnimatingUser.collect { mainHandler.post(onChange) } }
+        return Runnable { job.cancel(); mainHandler.removeCallbacks(onChange) }
+    }
+
+    private data class SceneInputs(val asleep: Boolean? = null, val home: Boolean? = null)
+
+    private val asleepEvents =
+        (if (Flags.wakefulnessEventsSharedFlow()) {
+                power.detailedWakefulnessEvents
+            } else {
+                power.detailedWakefulness
+            })
+            .map { it.isAsleep() }
+            .distinctUntilChanged()
+
+    private val homeEvents =
+        combine(
+            if (SceneContainerFlag.isEnabled) {
+                deviceEntry.isDeviceEntered
+            } else {
+                transitions.isCurrentlyIn(scene = Scenes.Gone, stateWithoutSceneContainer = GONE)
+            },
+            transitions.isInTransition(
+                edge = Edge.create(to = Scenes.Gone),
+                edgeWithoutSceneContainer = Edge.create(to = GONE),
+            ),
+            biometricUnlock.unlockState,
+        ) { entered, goingToHome, _ -> entered || goingToHome }
+
+    // Fold wakefulness edges individually; combine can coalesce a quick sleep and wake.
+    private val modes =
+        merge(asleepEvents.map { SceneInputs(asleep = it) }, homeEvents.map { SceneInputs(home = it) })
+            .scan(SceneInputs()) { previous, next ->
+                SceneInputs(next.asleep ?: previous.asleep, next.home ?: previous.home)
+            }
+            .map { (asleep, home) ->
+                if (asleep == null || home == null) return@map null
+                // Read the controller's latest decision even if power wakes before the
+                // biometric event is collected by the coroutine.
+                val wakeAndDismiss =
+                    BiometricUnlockMode.isWakeAndDismiss(biometricUnlock.unlockState.value.mode)
+                when {
+                    asleep -> Mode.AOD
+                    home || wakeAndDismiss -> Mode.HOME
+                    else -> Mode.LOCKSCREEN
+                }
+            }
+            .filterNotNull()
+            .distinctUntilChanged()
+            .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+
+    fun observe(onMode: Consumer<Mode>): Runnable {
+        val job = scope.launch { modes.collect { onMode.accept(it) } }
+        return Runnable { job.cancel() }
+    }
+
+    fun observeBurnIn(onOffset: Consumer<BurnInModel>): Runnable {
+        val job = scope.launch {
+            burnIn.burnIn(R.dimen.burn_in_prevention_offset_x, R.dimen.burn_in_prevention_offset_y)
+                .collect { onOffset.accept(it) }
+        }
+        return Runnable { job.cancel() }
+    }
+
+    /** Normalized occupied clock area from the active SystemUI window. */
+    fun observeSailClockBounds(onBounds: Consumer<RectF?>): Runnable {
+        var observer: ViewTreeObserver? = null
+        var previous: RectF? = null
+        var attempts = 0
+        val rootLocation = IntArray(2)
+        val location = IntArray(2)
+        val clockIds = intArrayOf(
+            ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE,
+            ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL,
+        )
+        var root: View? = null
+        val listener = ViewTreeObserver.OnPreDrawListener {
+            val view = root
+            if (view != null && view.width > 0 && view.height > 0) {
+                view.getLocationOnScreen(rootLocation)
+                val occupied = RectF()
+                for (id in clockIds) {
+                    val clock = view.findViewById<View>(id) ?: continue
+                    if (!clock.isShown || clock.alpha <= .1f || clock.width == 0 ||
+                        clock.height == 0) continue
+                    clock.getLocationOnScreen(location)
+                    val x = (location[0] - rootLocation[0]).toFloat()
+                    val y = (location[1] - rootLocation[1]).toFloat()
+                    occupied.union(x, y, x + clock.width * clock.scaleX, y + clock.height * clock.scaleY)
+                }
+                val bounds = if (occupied.isEmpty) null else RectF(
+                    (occupied.left / view.width).coerceIn(0f, 1f),
+                    (occupied.top / view.height).coerceIn(0f, 1f),
+                    (occupied.right / view.width).coerceIn(0f, 1f),
+                    (occupied.bottom / view.height).coerceIn(0f, 1f),
+                )
+                if (bounds != previous) {
+                    previous = bounds
+                    onBounds.accept(bounds)
+                }
+            }
+            true
+        }
+        val attach = object : Runnable {
+            override fun run() {
+                val view = wallpaperRepository.get().rootView
+                if (view?.isAttachedToWindow != true) {
+                    if (++attempts < 12) mainHandler.postDelayed(this, 250)
+                    return
+                }
+                root = view
+                observer = view.viewTreeObserver
+                observer?.addOnPreDrawListener(listener)
+                listener.onPreDraw()
+            }
+        }
+        mainHandler.post(attach)
+        return Runnable {
+            mainHandler.post {
+                mainHandler.removeCallbacks(attach)
+                observer?.takeIf { it.isAlive }?.removeOnPreDrawListener(listener)
+            }
+        }
+    }
+}

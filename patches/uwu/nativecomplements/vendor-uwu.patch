@@ -1,0 +1,16 @@
+diff --git a/config/common.mk b/config/common.mk
+index 74f72b0..216c812 100644
+--- a/config/common.mk
++++ b/config/common.mk
+@@ -46,6 +46,11 @@ PRODUCT_COPY_FILES += \
+     frameworks/base/data/sounds/effects/ogg/KeypressInvalid.ogg:$(TARGET_COPY_OUT_PRODUCT)/media/audio/ui/KeypressInvalid.ogg \
+     frameworks/base/data/sounds/effects/ogg/Trusted.ogg:$(TARGET_COPY_OUT_PRODUCT)/media/audio/ui/Trusted.ogg
+ 
++# Aurora Native Complements management app.
++ifneq ($(wildcard vendor/aurora-nativecomplements/Android.bp),)
++PRODUCT_PACKAGES += AuroraNativeComplements
++endif
++
+ # Mobile apps
+ PRODUCT_PACKAGES += \
+     Launcher3Overlay

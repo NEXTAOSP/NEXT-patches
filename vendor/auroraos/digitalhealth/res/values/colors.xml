@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="prompt_scrim">#E6101115</color>
+    <color name="surface">#FF1C1B1F</color>
+    <color name="on_surface">#FFE6E1E5</color>
+    <color name="on_surface_variant">#FFCAC4D0</color>
+    <color name="primary">#FFD0BCFF</color>
+    <color name="on_primary">#FF381E72</color>
+    <color name="chip_bg">#E61C1B1F</color>
+    <color name="chip_stroke">#66D0BCFF</color>
+    <color name="settings_bg">#FF141218</color>
+</resources>

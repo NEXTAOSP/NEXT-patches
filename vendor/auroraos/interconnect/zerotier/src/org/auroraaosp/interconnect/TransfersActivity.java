@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.auroraaosp.interconnect;
 
-import android.app.Activity;
 import android.os.Build;
 import android.content.pm.PackageManager;
 import android.Manifest;
@@ -12,7 +11,6 @@ import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.IOException;
 import java.util.List;
@@ -20,7 +18,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Persistent file upload queue. No transfer lifetime is tied to this Activity. */
-public final class TransfersActivity extends Activity {
+public final class TransfersActivity extends InterconnectActivity {
   private static final int SELECT = 1;
   private static final int SELECT_PLAN = 2;
   private static final int SAVE_DOWNLOAD = 3;
@@ -44,14 +42,14 @@ public final class TransfersActivity extends Activity {
   protected void onCreate(Bundle state) {
     super.onCreate(state);
     setTitle(R.string.transfer_title);
+    if (state != null) pendingSaveTask = state.getString("pending_save_task");
     queue = new TransferQueue(this);
-    final LinearLayout content = new LinearLayout(this);
-    content.setOrientation(LinearLayout.VERTICAL);
-    final int pad = (int) (20 * getResources().getDisplayMetrics().density);
-    content.setPadding(pad, pad, pad, pad);
+    final LinearLayout content = column();
+    final LinearLayout actions = section(content, R.string.ui_transfer_actions);
+    final LinearLayout plans = section(content, R.string.ui_plans);
     add =
         button(
-            content,
+            actions,
             R.string.transfer_add,
             () ->
                 startActivityForResult(
@@ -64,7 +62,7 @@ public final class TransfersActivity extends Activity {
                     SELECT));
     plan =
         button(
-            content,
+            plans,
             R.string.backup_plan_add,
             () ->
                 startActivityForResult(
@@ -75,13 +73,13 @@ public final class TransfersActivity extends Activity {
                             Intent.FLAG_GRANT_READ_URI_PERMISSION
                                 | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),
                     SELECT_PLAN));
-    generatedPlan = button(content, R.string.backup_plan_generated, this::chooseGeneratedPlan);
-    mediaPlan = button(content, R.string.backup_plan_media_enable, this::toggleMediaPlan);
-    appPlan = button(content, R.string.backup_plan_apps, this::chooseAppPlan);
-    refresh = button(content, R.string.transfer_refresh, this::refresh);
+    generatedPlan = button(plans, R.string.backup_plan_generated, this::chooseGeneratedPlan);
+    mediaPlan = button(plans, R.string.backup_plan_media_enable, this::toggleMediaPlan);
+    appPlan = button(plans, R.string.backup_plan_apps, this::chooseAppPlan);
+    refresh = button(actions, R.string.transfer_refresh, this::refresh);
     clear =
         button(
-            content,
+            actions,
             R.string.transfer_clear,
             () ->
                 run(
@@ -89,14 +87,19 @@ public final class TransfersActivity extends Activity {
                       queue.clearFinished(this);
                     }));
     status = new TextView(this);
+    statusText(status);
     content.addView(status);
     rows = new LinearLayout(this);
     rows.setOrientation(LinearLayout.VERTICAL);
     content.addView(rows);
-    final ScrollView scroll = new ScrollView(this);
-    scroll.addView(content);
-    setContentView(scroll);
+    showPage(content);
     refresh();
+  }
+
+  @Override
+  protected void onSaveInstanceState(Bundle state) {
+    super.onSaveInstanceState(state);
+    state.putString("pending_save_task", pendingSaveTask);
   }
 
   @Override
@@ -108,6 +111,7 @@ public final class TransfersActivity extends Activity {
 
   private Button button(LinearLayout parent, int label, Runnable action) {
     final Button button = new Button(this);
+    styleButton(button);
     button.setText(label);
     button.setOnClickListener(v -> action.run());
     parent.addView(button);
@@ -278,6 +282,7 @@ public final class TransfersActivity extends Activity {
             : R.string.backup_plan_media_enable);
     for (var plan : plans) {
       final Button row = new Button(this);
+      styleButton(row);
       final String next =
           plan.enabled()
               ? getString(
@@ -318,6 +323,7 @@ public final class TransfersActivity extends Activity {
     }
     for (var task : tasks) {
       final Button row = new Button(this);
+      styleButton(row);
       row.setText(task.name() + "\n" + getString(stateLabel(task)));
       row.setOnClickListener(
           v -> {

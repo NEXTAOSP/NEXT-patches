@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">数字健康</string>
+    <string name="service_label">打开应用前提问</string>
+    <string name="service_description">打开你选定的应用前先询问要做什么，确认后应用才继续使用，并把这件事显示在可拖动的悬浮窗上。</string>
+    <string name="master_toggle">打开选定应用前先询问用途</string>
+    <string name="master_toggle_summary">列表中的应用来到前台时，先写下这次要做什么。未确认前会挡住应用界面。</string>
+    <string name="watched_apps">选定的应用</string>
+    <string name="add_apps">选择应用</string>
+    <string name="pick_apps">选择应用</string>
+    <string name="no_apps">还没有选定应用</string>
+    <string name="remove_app">移除</string>
+    <string name="prompt_title">这次打开要做什么？</string>
+    <string name="prompt_subtitle">写下打开%1$s的原因，确认后才会继续。</string>
+    <string name="prompt_hint">例如：只回一条消息</string>
+    <string name="prompt_confirm">打开</string>
+    <string name="prompt_cancel">先不用</string>
+    <string name="chip_close">隐藏提醒</string>
+    <string name="save">保存</string>
+    <string name="search_apps">搜索应用</string>
+    <string name="accessibility_needed">打开后才能在应用启动时提问。不会改动你已启用的其他无障碍服务。</string>
+</resources>

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.auroraaosp.interconnect;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.WallpaperManager;
 import android.content.ActivityNotFoundException;
@@ -20,7 +19,6 @@ import android.text.InputType;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -51,7 +49,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.Executors;
 
-public final class CloudActivity extends Activity {
+public final class CloudActivity extends InterconnectActivity {
     private static final int CERTIFICATE = 1;
     private static final int UPLOAD = 2;
     private static final int SAVE = 3;
@@ -62,6 +60,8 @@ public final class CloudActivity extends Activity {
     private static final int UPLOAD_WALLPAPER = 8;
     private static final int DISCOVER_VAULT = 9;
     private static final int DIRECTORY_WRITE = 10;
+    private static final int SCAN_QR = 11;
+    private static final int CAPTURE_PERMISSION = 12;
     private static final String CAPTURE_STATE = "pairingCapture";
     private static final int TEXT = InputType.TYPE_CLASS_TEXT;
     private static final int SECRET = TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
@@ -118,53 +118,59 @@ public final class CloudActivity extends Activity {
                 mCameraCapture = new File(captureDirectory(), name);
             }
         }
-        final LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        final ScrollView scroll = new ScrollView(this);
-        scroll.addView(content);
-        setContentView(scroll);
+        final LinearLayout content = column();
         setTitle(R.string.cloud_title);
-        mEndpoint = field(content, R.string.cloud_endpoint, TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        mToken = field(content, R.string.cloud_token, SECRET);
-        mRecoveryKey = field(content, R.string.cloud_key, SECRET);
-        mFingerprint = field(content, R.string.cloud_fingerprint, TEXT);
+        final LinearLayout connection = section(content, R.string.ui_connection);
+        mEndpoint = field(connection, R.string.cloud_endpoint, TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        mToken = field(connection, R.string.cloud_token, SECRET);
+        mRecoveryKey = field(connection, R.string.cloud_key, SECRET);
+        mFingerprint = field(connection, R.string.cloud_fingerprint, TEXT);
         mUseZeroTier = new Switch(this);
         mUseZeroTier.setText(R.string.cloud_use_zerotier);
         mUseZeroTier.setChecked(true);
-        content.addView(mUseZeroTier);
+        connection.addView(mUseZeroTier);
         mStatus = new TextView(this);
+        statusText(mStatus);
         mStatus.setTextIsSelectable(true);
-        content.addView(mStatus);
-        button(content, R.string.cloud_pair, () -> openDocument(PAIR));
-        button(content, R.string.cloud_capture_qr, this::captureQr);
-        button(content, R.string.cloud_pair_qr, () -> openDocument(PAIR_QR));
-        button(content, R.string.cloud_certificate, () -> openDocument(CERTIFICATE));
-        button(content, R.string.cloud_pair_directory, () -> openDocument(DISCOVER_VAULT));
-        button(content, R.string.cloud_find_vault, () -> discoverVault(true));
-        button(content, R.string.cloud_forget_directory, this::confirmForgetDirectory);
-        button(content, R.string.cloud_pair_directory_write, () -> openDocument(DIRECTORY_WRITE));
-        button(content, R.string.cloud_register_device, this::registerThisDevice);
-        button(content, R.string.cloud_browse_devices, this::browseDevices);
-        button(content, R.string.cloud_forget_directory_write, this::confirmForgetDirectoryWrite);
-        button(content, R.string.cloud_upload, () -> {
+        connection.addView(mStatus);
+        final LinearLayout pair = section(content, R.string.ui_pair);
+        button(pair, R.string.cloud_pair, () -> openDocument(PAIR));
+        button(pair, R.string.cloud_scan_qr, () ->
+                startActivityForResult(new Intent(this, PairingScannerActivity.class), SCAN_QR));
+        button(pair, R.string.cloud_capture_qr, this::captureQr);
+        button(pair, R.string.cloud_pair_qr, () -> openDocument(PAIR_QR));
+        button(pair, R.string.cloud_certificate, () -> openDocument(CERTIFICATE));
+        final LinearLayout devices = section(content, R.string.ui_devices);
+        button(devices, R.string.cloud_pair_directory, () -> openDocument(DISCOVER_VAULT));
+        button(devices, R.string.cloud_find_vault, () -> discoverVault(true));
+        button(devices, R.string.cloud_forget_directory, this::confirmForgetDirectory);
+        button(devices, R.string.cloud_pair_directory_write, () -> openDocument(DIRECTORY_WRITE));
+        button(devices, R.string.cloud_register_device, this::registerThisDevice);
+        button(devices, R.string.cloud_browse_devices, this::browseDevices);
+        button(devices, R.string.cloud_forget_directory_write, this::confirmForgetDirectoryWrite);
+        final LinearLayout backup = section(content, R.string.ui_backup);
+        button(backup, R.string.cloud_upload, () -> {
             if (mCertificate == null && mPairedCertificate == null) {
                 mStatus.setText(R.string.cloud_missing_certificate);
                 return;
             }
             openDocument(UPLOAD);
         });
-        button(content, R.string.cloud_backup_media, () -> openDocument(UPLOAD_MEDIA));
-        button(content, R.string.cloud_backup_current_wallpaper, this::backupCurrentWallpaper);
-        button(content, R.string.cloud_backup_wallpaper, () -> openDocument(UPLOAD_WALLPAPER));
-        button(content, R.string.cloud_backup_settings, this::backupSettings);
-        button(content, R.string.cloud_backup_apps, this::chooseApplicationBackups);
-        button(content, R.string.cloud_browse, this::browse);
+        button(backup, R.string.cloud_backup_media, () -> openDocument(UPLOAD_MEDIA));
+        button(backup, R.string.cloud_backup_current_wallpaper, this::backupCurrentWallpaper);
+        button(backup, R.string.cloud_backup_wallpaper, () -> openDocument(UPLOAD_WALLPAPER));
+        button(backup, R.string.cloud_backup_settings, this::backupSettings);
+        button(backup, R.string.cloud_backup_apps, this::chooseApplicationBackups);
+        final LinearLayout restore = section(content, R.string.ui_restore);
+        button(restore, R.string.cloud_browse, this::browse);
         final TextView restoreHint = new TextView(this);
         restoreHint.setText(R.string.cloud_restore_resume_hint);
-        content.addView(restoreHint);
-        button(content, R.string.cloud_clear_downloads, this::confirmClearDownloads);
-        button(content, R.string.transfer_title, this::openTransfers);
-        button(content, R.string.cloud_forget_pairing, this::confirmForgetPairing);
+        statusText(restoreHint);
+        restore.addView(restoreHint);
+        button(restore, R.string.cloud_clear_downloads, this::confirmClearDownloads);
+        button(restore, R.string.transfer_title, this::openTransfers);
+        button(pair, R.string.cloud_forget_pairing, this::confirmForgetPairing);
+        showPage(content);
         mPairings = new VaultPairingStore(this);
         mDirectories = new VaultPairingStore(this, VaultPairingStore.Kind.DIRECTORY);
         mDirectoryWrites = new VaultPairingStore(this, VaultPairingStore.Kind.DIRECTORY_WRITE);
@@ -188,6 +194,7 @@ public final class CloudActivity extends Activity {
 
     private void button(LinearLayout parent, int label, Runnable action) {
         final Button button = new Button(this);
+        styleButton(button);
         button.setText(label);
         button.setOnClickListener(view -> action.run());
         mButtons.add(button);
@@ -216,7 +223,23 @@ public final class CloudActivity extends Activity {
                 getPackageName() + ".vault.capture", file);
     }
 
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] result) {
+        super.onRequestPermissionsResult(request, permissions, result);
+        if (request != CAPTURE_PERMISSION) return;
+        if (result.length > 0 && result[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            captureQr();
+        } else {
+            mStatus.setText(R.string.cloud_camera_failed);
+        }
+    }
+
     private void captureQr() {
+        if (checkSelfPermission(android.Manifest.permission.CAMERA)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.CAMERA}, CAPTURE_PERMISSION);
+            return;
+        }
         final File directory = captureDirectory();
         try {
             if (!directory.isDirectory() && !directory.mkdir()) {
@@ -246,6 +269,13 @@ public final class CloudActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SCAN_QR) {
+            if (result == RESULT_OK && data != null) {
+                final byte[] json = data.getByteArrayExtra(PairingScannerActivity.PAYLOAD);
+                if (json != null) runJob(() -> pairingConfirmation(json));
+            }
+            return;
+        }
         if (request == CAPTURE_QR) {
             final File photo = mCameraCapture;
             mCameraCapture = null;
@@ -350,20 +380,25 @@ public final class CloudActivity extends Activity {
             } finally {
                 if (cleanup != null) cleanup.delete();
             }
-            final CloudPairing pairing = CloudPairing.parse(json, "vault");
-            return () -> {
-                if (isDestroyed() || isFinishing()) return;
-                new AlertDialog.Builder(this).setTitle(R.string.cloud_pair)
-                        .setMessage(getString(R.string.cloud_confirm_pair,
-                                pairing.endpoint().toString(), pairing.fingerprint()))
-                        .setPositiveButton(android.R.string.ok, (dialog, which) -> runJob(() -> {
-                            mPairings.save(json);
-                            return () -> applyPairing(pairing);
-                        }))
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show();
-            };
+            return pairingConfirmation(json);
         });
+    }
+
+    private Runnable pairingConfirmation(byte[] json)
+            throws IOException, JSONException, GeneralSecurityException {
+        final CloudPairing pairing = CloudPairing.parse(json, "vault");
+        return () -> {
+            if (isDestroyed() || isFinishing()) return;
+            new AlertDialog.Builder(this).setTitle(R.string.cloud_pair)
+                    .setMessage(getString(R.string.cloud_confirm_pair,
+                            pairing.endpoint().toString(), pairing.fingerprint()))
+                    .setPositiveButton(android.R.string.ok, (dialog, which) -> runJob(() -> {
+                        mPairings.save(json);
+                        return () -> applyPairing(pairing);
+                    }))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        };
     }
 
     private byte[] readPairingFile(Uri uri) throws IOException {

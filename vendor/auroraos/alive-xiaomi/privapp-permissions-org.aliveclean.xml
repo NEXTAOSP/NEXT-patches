@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<permissions>
+    <privapp-permissions package="org.aliveclean">
+        <permission name="android.permission.SET_WALLPAPER"/>
+        <permission name="android.permission.SET_WALLPAPER_COMPONENT"/>
+        <permission name="android.permission.AMBIENT_WALLPAPER"/>
+        <permission name="android.permission.WRITE_SECURE_SETTINGS"/>
+        <permission name="android.permission.STATUS_BAR"/>
+        <permission name="android.permission.BIND_WALLPAPER"/>
+        <permission name="org.prismengine.permission.READ_ACTIVE_THEME"/>
+    </privapp-permissions>
+</permissions>

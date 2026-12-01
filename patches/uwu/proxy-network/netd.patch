@@ -1,0 +1,88 @@
+diff --git a/include/Fwmark.h b/include/Fwmark.h
+index 6f1e740..83bb9b8 100644
+--- a/include/Fwmark.h
++++ b/include/Fwmark.h
+@@ -30,13 +30,20 @@ union Fwmark {
+         bool protectedFromVpn   :  1;
+         Permission permission   :  2;
+         bool uidBillingDone     :  1;
+-        unsigned reserved       :  8;
++        unsigned reserved       :  7;
++        bool auroraProxy        :  1;  // bit 28: Aurora transparent proxy, never set by apps
+         unsigned vendor         :  2;  // reserved for vendor
+         bool ingress_cpu_wakeup :  1;  // reserved for config_networkWakeupPacketMark/Mask
+     };
+-    // LINT.ThenChange(//packages/modules/Connectivity/test/cts/net/src/android/net/cts/NetworkAgentTest.kt)
++    // LINT.ThenChange(//packages/modules/Connectivity/tests/cts/net/src/android/net/cts/NetworkAgentTest.kt)
+     constexpr Fwmark() : intValue(0) {}
+ 
++    static inline uint32_t getAuroraProxyMask() {
++        Fwmark m;
++        m.auroraProxy = true;
++        return m.intValue;
++    }
++
+     static inline uint32_t getUidBillingMask() {
+         Fwmark m;
+         m.uidBillingDone = true;
+diff --git a/server/RouteController.h b/server/RouteController.h
+index d8393e7..4b1ab14 100644
+--- a/server/RouteController.h
++++ b/server/RouteController.h
+@@ -30,6 +30,13 @@
+ 
+ namespace android::net {
+ 
++// Aurora's routing owner reserves tables below the interface-derived table range.
++// The worker additionally checks live kernel state before claiming a table/priority.
++constexpr uint32_t AURORA_PROXY_TABLE_MIN = 900;
++constexpr uint32_t AURORA_PROXY_TABLE_MAX = 931;
++constexpr int32_t AURORA_PROXY_PRIORITY_MIN = 9000;
++constexpr int32_t AURORA_PROXY_PRIORITY_MAX = 9031;
++
+ // clang-format off
+ constexpr int32_t RULE_PRIORITY_VPN_OVERRIDE_SYSTEM               = 10000;
+ constexpr int32_t RULE_PRIORITY_VPN_OVERRIDE_OIF                  = 11000;
+@@ -94,6 +101,9 @@ public:
+     };
+ 
+     static const int ROUTE_TABLE_OFFSET_FROM_INDEX = 1000;
++    static_assert(AURORA_PROXY_TABLE_MIN > 255 &&
++                  AURORA_PROXY_TABLE_MAX < ROUTE_TABLE_OFFSET_FROM_INDEX);
++    static_assert(AURORA_PROXY_PRIORITY_MAX < RULE_PRIORITY_VPN_OVERRIDE_SYSTEM);
+     // Offset for the table of virtual local network created from the physical interface.
+     static const int ROUTE_TABLE_OFFSET_FROM_INDEX_FOR_LOCAL = 1000000000;
+ 
+diff --git a/tests/netd_client_test.cpp b/tests/netd_client_test.cpp
+index 844616b..9d18ea0 100644
+--- a/tests/netd_client_test.cpp
++++ b/tests/netd_client_test.cpp
+@@ -24,6 +24,7 @@
+ #include <gtest/gtest.h>
+ 
+ #include "NetdClient.h"
++#include "Fwmark.h"
+ 
+ #define SKIP_IF_NO_NETWORK_CONNECTIVITY                                                          \
+     do {                                                                                         \
+@@ -108,3 +109,20 @@ TEST(NetdClientIntegrationTest, setAllowNetworkingForProcess) {
+     setAllowNetworkingForProcess(true);
+     expectHasNetworking();
+ }
++
++TEST(AuroraProxyFwmarkTest, maskPreservesAllOtherNetworkBits) {
++    EXPECT_EQ(0x10000000u, Fwmark::getAuroraProxyMask());
++    Fwmark mark;
++    mark.intValue = 0xffffffffu;
++    mark.auroraProxy = false;
++    EXPECT_EQ(0xefffffffu, mark.intValue);
++    EXPECT_EQ(0xffffu, mark.netId);
++    EXPECT_TRUE(mark.explicitlySelected);
++    EXPECT_TRUE(mark.protectedFromVpn);
++    EXPECT_EQ(3u, static_cast<unsigned>(mark.permission));
++    EXPECT_TRUE(mark.uidBillingDone);
++    EXPECT_EQ(3u, mark.vendor);
++    EXPECT_TRUE(mark.ingress_cpu_wakeup);
++    mark.auroraProxy = true;
++    EXPECT_EQ(0xffffffffu, mark.intValue);
++}

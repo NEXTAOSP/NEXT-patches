@@ -1,0 +1,292 @@
+diff --git a/libc/Android.bp b/libc/Android.bp
+index 73cda9a..1ebd128 100644
+--- a/libc/Android.bp
++++ b/libc/Android.bp
+@@ -909,6 +909,7 @@ cc_library_static {
+         "bionic/assert.cpp",
+         "bionic/atexit.cpp",
+         "bionic/atof.cpp",
++        "bionic/aurora_custom_rom_hide.cpp",
+         "bionic/bionic_allocator.cpp",
+         "bionic/bionic_arc4random.cpp",
+         "bionic/bionic_elf_tls.cpp",
+diff --git a/libc/bionic/aurora_custom_rom_hide.cpp b/libc/bionic/aurora_custom_rom_hide.cpp
+new file mode 100644
+index 0000000..b79d147
+--- /dev/null
++++ b/libc/bionic/aurora_custom_rom_hide.cpp
+@@ -0,0 +1,39 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#include "private/aurora_custom_rom_hide.h"
++
++#include <stdatomic.h>
++
++// Process-private. Never stored in zygote preload. fork-without-exec inherits
++// the current value; exec starts a new image with the default (off).
++static atomic_bool g_aurora_custom_rom_hide_authorized = false;
++
++void aurora_custom_rom_hide_set_authorized(bool authorized) {
++  atomic_store_explicit(&g_aurora_custom_rom_hide_authorized, authorized,
++                        memory_order_release);
++}
++
++bool aurora_custom_rom_hide_is_authorized(void) {
++  return atomic_load_explicit(&g_aurora_custom_rom_hide_authorized, memory_order_acquire);
++}
++
++bool aurora_custom_rom_hide_should_rewrite(void) {
++  // Consult the authorization so hooked entries have a live gate, but do not
++  // rewrite any content in this step.
++  (void)aurora_custom_rom_hide_is_authorized();
++  return false;
++}
+diff --git a/libc/bionic/dirent.cpp b/libc/bionic/dirent.cpp
+index 8921ca0..1dc4efa 100644
+--- a/libc/bionic/dirent.cpp
++++ b/libc/bionic/dirent.cpp
+@@ -38,6 +38,7 @@
+ 
+ #include <android/fdsan.h>
+ 
++#include "private/aurora_custom_rom_hide.h"
+ #include "private/bionic_fortify.h"
+ #include "private/ErrnoRestorer.h"
+ #include "private/ScopedPthreadMutexLocker.h"
+@@ -86,6 +87,7 @@ int dirfd(DIR* d) {
+ }
+ 
+ DIR* fdopendir(int fd) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   // Is 'fd' actually a directory?
+   struct stat sb;
+   if (fstat(fd, &sb) == -1) {
+@@ -100,6 +102,7 @@ DIR* fdopendir(int fd) {
+ }
+ 
+ DIR* opendir(const char* path) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   int fd = open(path, O_CLOEXEC | O_DIRECTORY | O_RDONLY);
+   return (fd != -1) ? __allocate_DIR(fd) : nullptr;
+ }
+@@ -130,6 +133,7 @@ static dirent* __readdir_locked(DIR* d) {
+ }
+ 
+ dirent* readdir(DIR* d) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   CHECK_DIR(d);
+   ScopedPthreadMutexLocker locker(&d->mutex_);
+   return __readdir_locked(d);
+diff --git a/libc/bionic/lstat.cpp b/libc/bionic/lstat.cpp
+index 84d17e2..d8d8205 100644
+--- a/libc/bionic/lstat.cpp
++++ b/libc/bionic/lstat.cpp
+@@ -31,7 +31,10 @@
+ #include <sys/types.h>
+ #include <unistd.h>
+ 
++#include "private/aurora_custom_rom_hide.h"
++
+ int lstat(const char* path, struct stat* sb) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   return fstatat(AT_FDCWD, path, sb, AT_SYMLINK_NOFOLLOW);
+ }
+ __strong_alias(lstat64, lstat);
+diff --git a/libc/bionic/open.cpp b/libc/bionic/open.cpp
+index bd8685a..7f83362 100644
+--- a/libc/bionic/open.cpp
++++ b/libc/bionic/open.cpp
+@@ -31,6 +31,7 @@
+ #include <stdlib.h>
+ #include <unistd.h>
+ 
++#include "private/aurora_custom_rom_hide.h"
+ #include "private/bionic_fdtrack.h"
+ #include "private/bionic_fortify.h"
+ 
+@@ -54,6 +55,7 @@ int creat(const char* pathname, mode_t mode) {
+ __strong_alias(creat64, creat);
+ 
+ int open(const char* pathname, int flags, ...) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   mode_t mode = 0;
+ 
+   if (needs_mode(flags)) {
+@@ -68,11 +70,13 @@ int open(const char* pathname, int flags, ...) {
+ __strong_alias(open64, open);
+ 
+ int __open_2(const char* pathname, int flags) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   if (needs_mode(flags)) __fortify_fatal("open: called with O_CREAT/O_TMPFILE but no mode");
+   return FDTRACK_CREATE_NAME("open", __openat(AT_FDCWD, pathname, force_O_LARGEFILE(flags), 0));
+ }
+ 
+ int openat(int fd, const char *pathname, int flags, ...) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   mode_t mode = 0;
+ 
+   if (needs_mode(flags)) {
+@@ -87,6 +91,7 @@ int openat(int fd, const char *pathname, int flags, ...) {
+ __strong_alias(openat64, openat);
+ 
+ int __openat_2(int fd, const char* pathname, int flags) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   if (needs_mode(flags)) __fortify_fatal("open: called with O_CREAT/O_TMPFILE but no mode");
+   return FDTRACK_CREATE_NAME("openat", __openat(fd, pathname, force_O_LARGEFILE(flags), 0));
+ }
+diff --git a/libc/bionic/readlink.cpp b/libc/bionic/readlink.cpp
+index 3bb7bc1..d1e120e 100644
+--- a/libc/bionic/readlink.cpp
++++ b/libc/bionic/readlink.cpp
+@@ -31,6 +31,9 @@
+ #include <sys/types.h>
+ #include <unistd.h>
+ 
++#include "private/aurora_custom_rom_hide.h"
++
+ ssize_t readlink(const char* path, char* buf, size_t size) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   return readlinkat(AT_FDCWD, path, buf, size);
+ }
+diff --git a/libc/bionic/stat.cpp b/libc/bionic/stat.cpp
+index e71d9d4..d17f574 100644
+--- a/libc/bionic/stat.cpp
++++ b/libc/bionic/stat.cpp
+@@ -31,7 +31,10 @@
+ #include <sys/types.h>
+ #include <unistd.h>
+ 
++#include "private/aurora_custom_rom_hide.h"
++
+ int stat(const char* path, struct stat* sb) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   return fstatat(AT_FDCWD, path, sb, 0);
+ }
+ __strong_alias(stat64, stat);
+diff --git a/libc/bionic/system_property_api.cpp b/libc/bionic/system_property_api.cpp
+index 34438e7..7afd829 100644
+--- a/libc/bionic/system_property_api.cpp
++++ b/libc/bionic/system_property_api.cpp
+@@ -32,6 +32,7 @@
+ #include <system_properties/prop_area.h>
+ #include <system_properties/system_properties.h>
+ 
++#include "private/aurora_custom_rom_hide.h"
+ #include "private/bionic_defs.h"
+ 
+ static SystemProperties system_properties;
+@@ -66,11 +67,13 @@ uint32_t __system_property_area_serial() {
+ 
+ __BIONIC_WEAK_FOR_NATIVE_BRIDGE
+ const prop_info* __system_property_find(const char* name) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   return system_properties.Find(name);
+ }
+ 
+ __BIONIC_WEAK_FOR_NATIVE_BRIDGE
+ int __system_property_read(const prop_info* pi, char* name, char* value) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   return system_properties.Read(pi, name, value);
+ }
+ 
+@@ -79,11 +82,13 @@ void __system_property_read_callback(const prop_info* pi,
+                                      void (*callback)(void* cookie, const char* name,
+                                                       const char* value, uint32_t serial),
+                                      void* cookie) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   return system_properties.ReadCallback(pi, callback, cookie);
+ }
+ 
+ __BIONIC_WEAK_FOR_NATIVE_BRIDGE
+ int __system_property_get(const char* name, char* value) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   return system_properties.Get(name, value);
+ }
+ 
+@@ -122,11 +127,13 @@ bool __system_property_wait(const prop_info* pi, uint32_t old_serial, uint32_t*
+ 
+ __BIONIC_WEAK_FOR_NATIVE_BRIDGE
+ const prop_info* __system_property_find_nth(unsigned n) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   return system_properties.FindNth(n);
+ }
+ 
+ __BIONIC_WEAK_FOR_NATIVE_BRIDGE
+ int __system_property_foreach(void (*propfn)(const prop_info* pi, void* cookie), void* cookie) {
++  AURORA_CUSTOM_ROM_HIDE_GATE();
+   return system_properties.Foreach(propfn, cookie);
+ }
+ 
+diff --git a/libc/libc.map.txt b/libc/libc.map.txt
+index b0633eb..8cb7bf9 100644
+--- a/libc/libc.map.txt
++++ b/libc/libc.map.txt
+@@ -1609,6 +1609,7 @@ LIBC_V { # introduced=35
+     tzfree;
+     wcsrtombs_l;
+     __system_properties_zygote_reload; # apex
++    aurora_custom_rom_hide_set_authorized; # apex
+ } LIBC_U;
+ 
+ LIBC_36 { # introduced=36
+diff --git a/libc/private/aurora_custom_rom_hide.h b/libc/private/aurora_custom_rom_hide.h
+new file mode 100644
+index 0000000..faa48d8
+--- /dev/null
++++ b/libc/private/aurora_custom_rom_hide.h
+@@ -0,0 +1,40 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#pragma once
++
++#include <stdbool.h>
++#include <sys/cdefs.h>
++
++__BEGIN_DECLS
++
++/*
++ * Private libc authorization for per-app Custom ROM Hide.
++ * Default is off. Only a system-confirmed Zygote specialization may turn it on.
++ * After exec the new image starts off again.
++ *
++ * Step 2 of the plan: the gate exists, but should_rewrite() is always false
++ * because content filters are not implemented yet.
++ */
++void aurora_custom_rom_hide_set_authorized(bool authorized);
++bool aurora_custom_rom_hide_is_authorized(void);
++bool aurora_custom_rom_hide_should_rewrite(void);
++
++__END_DECLS
++
++// Hooked libc entries call this so the authorization bit is consulted.
++// The rewrite branch is reserved for a later filter step.
++#define AURORA_CUSTOM_ROM_HIDE_GATE() \
++  ((void)aurora_custom_rom_hide_should_rewrite())

@@ -1,0 +1,1573 @@
+/*
+ * Copyright (C) 2009 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.systemui.wallpapers;
+
+import static android.app.WallpaperManager.FLAG_LOCK;
+import static android.app.WallpaperManager.FLAG_SYSTEM;
+import static android.app.WallpaperManager.SetWallpaperFlags;
+
+import android.animation.ValueAnimator;
+import android.annotation.Nullable;
+import android.app.KeyguardManager;
+import android.app.WallpaperColors;
+import android.app.WallpaperManager;
+import android.content.Context;
+import android.content.res.Configuration;
+import android.database.ContentObserver;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.RecordingCanvas;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.DisplayManager.DisplayListener;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.os.Trace;
+import android.os.UserHandle;
+import android.provider.Settings;
+import android.service.wallpaper.WallpaperService;
+import android.util.Log;
+import android.view.Choreographer;
+import android.view.Display;
+import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+
+import androidx.annotation.NonNull;
+
+import com.android.internal.annotations.VisibleForTesting;
+import com.android.systemui.dagger.qualifiers.LongRunning;
+import com.android.systemui.settings.UserTracker;
+import com.android.systemui.util.concurrency.DelayableExecutor;
+import com.android.systemui.utils.windowmanager.WindowManagerProvider;
+
+import java.io.FileDescriptor;
+import java.io.PrintWriter;
+import java.util.List;
+
+import dagger.Lazy;
+
+import javax.inject.Inject;
+
+/**
+ * Default built-in wallpaper that simply shows a static image.
+ */
+@SuppressWarnings({"UnusedDeclaration"})
+public class ImageWallpaper extends WallpaperService {
+
+    private static final String TAG = ImageWallpaper.class.getSimpleName();
+    private static final boolean DEBUG = false;
+
+    // keep track of the number of pages of the launcher for local color extraction purposes
+    private volatile int mPages = 1;
+    private boolean mPagesComputed = false;
+
+    private final UserTracker mUserTracker;
+    private final WindowManagerProvider mWindowManagerProvider;
+    private final Lazy<AuroraAliveScene> mAliveScene;
+
+    // used to handle WallpaperService messages (e.g. DO_ATTACH, MSG_UPDATE_SURFACE)
+    // and to receive WallpaperService callbacks (e.g. onCreateEngine, onSurfaceRedrawNeeded)
+    private HandlerThread mWorker;
+    private AuroraAliveXiaomi mAliveXiaomi;
+
+    // used for most tasks (call canvas.drawBitmap, load/unload the bitmap)
+    @LongRunning
+    private final DelayableExecutor mLongExecutor;
+
+    // wait at least this duration before unloading the bitmap
+    private static final int DELAY_UNLOAD_BITMAP = 2000;
+
+    @Inject
+    public ImageWallpaper(@LongRunning DelayableExecutor longExecutor, UserTracker userTracker,
+            WindowManagerProvider windowManagerProvider, Lazy<AuroraAliveScene> aliveScene) {
+        super();
+        mLongExecutor = longExecutor;
+        mUserTracker = userTracker;
+        mWindowManagerProvider = windowManagerProvider;
+        mAliveScene = aliveScene;
+    }
+
+    @Override
+    public Looper onProvideEngineLooper() {
+        // Receive messages on mWorker thread instead of SystemUI's main handler.
+        // All other wallpapers have their own process, and they can receive messages on their own
+        // main handler without any delay. But since ImageWallpaper lives in SystemUI, performance
+        // of the image wallpaper could be negatively affected when SystemUI's main handler is busy.
+        return mWorker != null ? mWorker.getLooper() : super.onProvideEngineLooper();
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        mWorker = new HandlerThread(TAG);
+        mWorker.start();
+        mAliveXiaomi = new AuroraAliveXiaomi(this, new Handler(mWorker.getLooper()));
+    }
+
+    @Override
+    public Engine onCreateEngine() {
+        return new CanvasEngine();
+    }
+
+    class CanvasEngine extends WallpaperService.Engine implements DisplayListener {
+        private WallpaperManager mWallpaperManager;
+        private final ImageWallpaperColorExtractor mColorExtractor;
+        private SurfaceHolder mSurfaceHolder;
+        private boolean mDrawn = false;
+        @VisibleForTesting
+        static final int MIN_SURFACE_WIDTH = 128;
+        @VisibleForTesting
+        static final int MIN_SURFACE_HEIGHT = 128;
+        private Bitmap mBitmap;
+        private boolean mWideColorGamut = false;
+
+        /*
+         * Counter to unload the bitmap as soon as possible.
+         * Before any bitmap operation, this is incremented.
+         * After an operation completion, this is decremented (synchronously),
+         * and if the count is 0, unload the bitmap
+         */
+        private int mBitmapUsages = 0;
+
+        /**
+         * Main lock for long operations (loading the bitmap or processing colors).
+         */
+        private final Object mLock = new Object();
+
+        /**
+         * Lock for SurfaceHolder operations. Should only be acquired after the main lock.
+         */
+        private final Object mSurfaceLock = new Object();
+
+        // Alive rendering and physics state is serialized with bitmap lifetime on mLongExecutor / mLock.
+        private final AuroraAliveRenderer mAliveRenderer = new AuroraAliveRenderer();
+        private final AuroraAliveDepthRenderer mAliveDepth = new AuroraAliveDepthRenderer();
+        private int mAliveXiaomiLand;
+        private float mAliveXiaomiOffset = 50f;
+        private final AuroraAliveMotion mAliveMotion = new AuroraAliveMotion();
+        private Handler mAliveWorkerHandler;
+        private Choreographer mAliveChoreographer;
+        private ContentObserver mAliveObserver;
+        private UserTracker.Callback mAliveUserCallback;
+        private SensorEventListener mAliveSensorListener;
+        private boolean mAliveSensorRegistered;
+        private boolean mAliveUsingGyroscope;
+        private boolean mAliveVsyncPosted;
+        private boolean mAliveRenderQueued;
+        private boolean mColorExtractorWantsOffsets;
+        private boolean mAliveWantsOffsets;
+        private boolean mAliveWantsTouch;
+        private Runnable mStopAliveScene;
+        private int mAliveSceneGeneration;
+        private boolean mAliveSceneInitialized;
+        private Runnable mCancelAliveOneShot;
+        private Runnable mCancelAliveUnpin;
+        private boolean mAliveBitmapPinned;
+        private boolean mMiniBitmapInitialized;
+        private AuroraAliveRenderer.Style mAliveStyle = AuroraAliveRenderer.Style.OFF;
+        private boolean mAliveDestroyed;
+        private boolean mAliveVisible;
+        private boolean mAliveUnlocked;
+        private boolean mAliveAmbient;
+        private volatile boolean mAliveAmbientEnabled;
+        private boolean mAliveAodMotionEnabled = true;
+        private boolean mAliveNeedsDraw;
+        private boolean mAliveFramePosted;
+        private int mAliveDisplayWidth;
+        private int mAliveDisplayHeight;
+        private volatile int mAliveDisplayRotation;
+        private float mAliveLock;
+        private float mAliveDim;
+        private float mAliveTransitionMotion;
+        private float mAliveFromLock;
+        private float mAliveFromDim;
+        private float mAliveFromMotion;
+        private float mAliveToLock;
+        private float mAliveToDim;
+        private long mAliveStart;
+        private long mAliveDuration;
+        private static final float SAIL_SETTLE_SECONDS = 3f;
+        private static final float SAIL_RADIANS_PER_SECOND = (float) Math.toRadians(40);
+        private static final float SAIL_FULL_TURN_RADIANS = (float) (2 * Math.PI);
+        private long mSailLastFrame;
+        private float mSailElapsed;
+        private float mSailPhase;
+        private float mSailRefraction;
+        private float mSailBlur;
+        private float mSailDecoration;
+        private float mSailFromRefraction;
+        private float mSailFromBlur;
+        private float mSailFromDecoration;
+        private long mSailEnteredUptime;
+        private long mSailFirstFrameUptime;
+        private long mSailSettledFrameUptime;
+        private long mSailLastFrameUptime;
+        private int mSailOffsetX;
+        private int mSailOffsetY;
+        private int mSailBurnInGeneration;
+        private int mSailDisplayState = Display.STATE_UNKNOWN;
+        private boolean mOwnsSailHandoff;
+        private boolean mSailLayoutFramePending;
+        private int mSailLayoutFrameGeneration;
+        private Runnable mCancelSailLayoutFrameTimeout;
+        private Runnable mStopSailBurnIn;
+        private Runnable mStopSailClockBounds;
+        private RectF mSailClockBounds;
+
+        private final Choreographer.FrameCallback mAliveVsyncCallback = frameTimeNanos -> {
+            mAliveVsyncPosted = false;
+            if (mAliveDestroyed || mAliveRenderQueued) return;
+            mAliveRenderQueued = true;
+            mLongExecutor.execute(() -> drawAliveFrame(frameTimeNanos));
+        };
+
+        CanvasEngine() {
+            super();
+            setFixedSizeAllowed(true);
+            setShowForAllUsers(true);
+            mColorExtractor = new ImageWallpaperColorExtractor(
+                    mLongExecutor,
+                    mLock,
+                    new ImageWallpaperColorExtractor.ImageWallpaperColorExtractorCallback() {
+
+                        @Override
+                        public void onColorsProcessed() {
+                            CanvasEngine.this.notifyColorsChanged();
+                        }
+
+                        @Override
+                        public void onColorsProcessed(List<RectF> regions,
+                                List<WallpaperColors> colors) {
+                            CanvasEngine.this.onColorsProcessed(regions, colors);
+                        }
+
+                        @Override
+                        public void onMiniBitmapUpdated() {
+                            CanvasEngine.this.onMiniBitmapUpdated();
+                        }
+
+                        @Override
+                        public void onActivated() {
+                            setColorExtractorOffsetNotifications(true);
+                        }
+
+                        @Override
+                        public void onDeactivated() {
+                            setColorExtractorOffsetNotifications(false);
+                        }
+                    });
+
+            // if the number of pages is already computed, transmit it to the color extractor
+            if (mPagesComputed) {
+                mColorExtractor.onPageChanged(mPages);
+            }
+        }
+
+        private boolean mAliveSurfaceIsDisplaySized;
+
+        private void updateSurfaceSizeOnWorker(boolean displaySized) {
+            if (mSurfaceHolder == null) return;
+            if (displaySized) {
+                mAliveSurfaceIsDisplaySized = true;
+                mSurfaceHolder.setSizeFromLayout();
+            } else {
+                mAliveSurfaceIsDisplaySized = false;
+                Rect dimensions = mWallpaperManager.peekBitmapDimensionsAsUser(getSourceFlag(),
+                        true, mUserTracker.getUserId());
+                int width = Math.max(MIN_SURFACE_WIDTH, dimensions.width());
+                int height = Math.max(MIN_SURFACE_HEIGHT, dimensions.height());
+                mSurfaceHolder.setFixedSize(width, height);
+            }
+        }
+
+        @Override
+        public void onCreate(SurfaceHolder surfaceHolder) {
+            Trace.beginSection("ImageWallpaper.CanvasEngine#onCreate");
+            if (DEBUG) {
+                Log.d(TAG, "onCreate");
+            }
+            mWallpaperManager = getDisplayContext().getSystemService(WallpaperManager.class);
+            mSurfaceHolder = surfaceHolder;
+            final int initialStyle = !isPreview()
+                    && getDisplayContext().getDisplayId() == Display.DEFAULT_DISPLAY
+                    ? Settings.Secure.getIntForUser(
+                            getDisplayContext().getContentResolver(),
+                            AuroraAliveMotion.STYLE_SETTING, 0, mUserTracker.getUserId()) : 0;
+            mAliveStyle = AuroraAliveRenderer.Style.fromId(initialStyle);
+            updateSurfaceSizeOnWorker(mAliveStyle != AuroraAliveRenderer.Style.OFF);
+
+            getDisplayContext().getSystemService(DisplayManager.class)
+                    .registerDisplayListener(this, null);
+            getDisplaySizeAndUpdateColorExtractor();
+            if (mWorker != null && !isPreview()
+                    && getDisplayContext().getDisplayId() == Display.DEFAULT_DISPLAY) {
+                observeAliveSettings();
+            }
+            Trace.endSection();
+        }
+
+        @Override
+        public void onDestroy() {
+            if (mAliveObserver != null) {
+                getDisplayContext().getContentResolver().unregisterContentObserver(mAliveObserver);
+                mAliveObserver = null;
+                if (mAliveUserCallback != null) {
+                    mUserTracker.removeCallback(mAliveUserCallback);
+                    mAliveUserCallback = null;
+                }
+                if (mAliveWorkerHandler != null) {
+                    mAliveWorkerHandler.post(() -> {
+                        stopAliveVsyncOnWorker();
+                        setAliveSensorRegisteredOnWorker(false);
+                        mAliveXiaomi.detach(this);
+                    });
+                }
+                mLongExecutor.execute(() -> {
+                    synchronized (mLock) {
+                        mAliveDestroyed = true;
+                        mAliveDepth.clear();
+                        cancelAliveOneShotLocked();
+                        stopAliveSceneLocked();
+                        releaseAliveBitmapPinImmediateLocked();
+                    }
+                });
+            }
+            Context context = getDisplayContext();
+            if (context != null) {
+                DisplayManager displayManager = context.getSystemService(DisplayManager.class);
+                if (displayManager != null) displayManager.unregisterDisplayListener(this);
+            }
+            mColorExtractor.cleanUp();
+        }
+
+        @Override
+        public boolean shouldZoomOutWallpaper() {
+            return mAliveStyle == AuroraAliveRenderer.Style.OFF;
+        }
+
+        @Override
+        public boolean shouldWaitForEngineShown() {
+            return true;
+        }
+
+        @Override
+        public void onSurfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+            if (DEBUG) {
+                Log.d(TAG, "onSurfaceChanged: width=" + width + ", height=" + height);
+            }
+            if (mAliveObserver != null && mAliveStyle != AuroraAliveRenderer.Style.OFF) {
+                mLongExecutor.execute(() -> {
+                    synchronized (mLock) {
+                        if (!mAliveDestroyed) {
+                            syncAliveWorkerInputsLocked();
+                            requestAliveFrameLocked();
+                        }
+                    }
+                });
+            }
+        }
+
+        @Override
+        public void onSurfaceDestroyed(SurfaceHolder holder) {
+            if (DEBUG) {
+                Log.i(TAG, "onSurfaceDestroyed");
+            }
+            synchronized (mSurfaceLock) {
+                mSurfaceHolder = null;
+            }
+            if (mAliveObserver != null) {
+                if (mAliveWorkerHandler != null) {
+                    mAliveWorkerHandler.post(() -> {
+                        stopAliveVsyncOnWorker();
+                        setAliveSensorRegisteredOnWorker(false);
+                    });
+                }
+                mLongExecutor.execute(() -> {
+                    synchronized (mLock) {
+                        cancelAliveOneShotLocked();
+                        syncAliveWorkerInputsLocked();
+                        mAliveMotion.pauseSensors();
+                        mAliveNeedsDraw |= mAliveStyle != AuroraAliveRenderer.Style.OFF;
+                    }
+                });
+            }
+        }
+
+        @Override
+        public void onSurfaceCreated(SurfaceHolder holder) {
+            if (DEBUG) {
+                Log.i(TAG, "onSurfaceCreated");
+            }
+            synchronized (mSurfaceLock) {
+                if (mSurfaceHolder != holder) {
+                    mSurfaceHolder = holder;
+                    mDrawn = false;
+                }
+            }
+        }
+
+        @Override
+        public void onSurfaceRedrawNeeded(SurfaceHolder holder) {
+            if (DEBUG) {
+                Log.d(TAG, "onSurfaceRedrawNeeded");
+            }
+            drawFrame();
+            if (mAliveWorkerHandler != null) {
+                mLongExecutor.execute(() -> {
+                    synchronized (mLock) {
+                        syncAliveWorkerInputsLocked();
+                    }
+                });
+            }
+        }
+
+        private void drawFrame() {
+            mLongExecutor.execute(this::drawFrameSynchronized);
+        }
+
+        private void drawFrameSynchronized() {
+            synchronized (mLock) {
+                synchronized (mSurfaceLock) {
+                    if (mDrawn && mAliveStyle == AuroraAliveRenderer.Style.OFF
+                            && !mAliveNeedsDraw) return;
+                }
+                drawFrameInternal();
+            }
+        }
+
+        private void drawFrameInternal() {
+            // load the wallpaper if not already done
+            if (!isBitmapLoaded()) {
+                loadWallpaperAndDrawFrameInternal();
+            } else {
+                synchronized (mSurfaceLock) {
+                    if (mSurfaceHolder == null) {
+                        Log.i(TAG, "Surface released before the image could be drawn");
+                        return;
+                    }
+                    mBitmapUsages++;
+                    drawFrameOnCanvas(mBitmap);
+                    reportEngineShown(false);
+                    unloadBitmapIfNotUsedInternal();
+                }
+            }
+        }
+
+        @VisibleForTesting
+        void drawFrameOnCanvas(Bitmap bitmap) {
+            Trace.beginSection("ImageWallpaper.CanvasEngine#drawFrame");
+            try {
+                drawFrameToSurface(bitmap);
+            } finally {
+                Trace.endSection();
+            }
+        }
+
+        private void drawFrameToSurface(Bitmap bitmap) {
+            mAliveFramePosted = false;
+            Surface surface = mSurfaceHolder.getSurface();
+            Canvas canvas = null;
+            try {
+                canvas = mWideColorGamut
+                        ? surface.lockHardwareWideColorGamutCanvas()
+                        : surface.lockHardwareCanvas();
+            } catch (IllegalStateException e) {
+                Log.w(TAG, "Unable to lock canvas", e);
+            }
+            if (canvas != null) {
+                final boolean hardwareCanvas = canvas.isHardwareAccelerated();
+                Rect dest = mSurfaceHolder.getSurfaceFrame();
+                boolean posted = false;
+                try {
+                    try {
+                        final int stereo = mAliveStyle.stereoVersion();
+                        if (stereo != 0 && canvas.isHardwareAccelerated()) {
+                            final boolean darkMode = (getDisplayContext().getResources()
+                                    .getConfiguration().uiMode
+                                    & Configuration.UI_MODE_NIGHT_MASK)
+                                    == Configuration.UI_MODE_NIGHT_YES;
+                            mAliveDepth.draw(getDisplayContext().getAssets(), canvas, dest, stereo,
+                                    mAliveLock, mAliveDim, mAliveMotion.tiltX(),
+                                    mAliveMotion.tiltY(), mAliveTransitionMotion, darkMode);
+                        } else if (mAliveStyle == AuroraAliveRenderer.Style.SAIL) {
+                            mAliveRenderer.drawSail(canvas, bitmap, dest, mAliveDim,
+                                    mAliveTransitionMotion, mSailPhase,
+                                    mSailOffsetX, mSailOffsetY, mSailClockBounds,
+                                    mSailRefraction, mSailBlur, mSailDecoration);
+                        } else if (mAliveStyle.xiaomiFamily() != null) {
+                            mAliveRenderer.drawCenterCropBitmap(canvas, bitmap, dest, null);
+                        } else {
+                            mAliveRenderer.draw(canvas, bitmap, dest, mAliveStyle, mAliveLock,
+                                    mAliveDim, mAliveTransitionMotion, mAliveMotion,
+                                    mAliveDisplayWidth, mAliveDisplayHeight);
+                        }
+                    } catch (RuntimeException e) {
+                        Log.w(TAG, "Alive effect could not be drawn", e);
+                        mAliveDepth.clear();
+                        mAliveStyle = AuroraAliveRenderer.Style.OFF;
+                        mAliveDuration = 0;
+                        mAliveMotion.snapToRest();
+                        stopAliveSceneLocked();
+                        syncAliveWorkerInputsLocked();
+                        canvas.drawBitmap(bitmap, null, dest, null);
+                    }
+                } finally {
+                    try {
+                        surface.unlockCanvasAndPost(canvas);
+                        posted = true;
+                    } catch (IllegalStateException e) {
+                        Log.w(TAG, "Wallpaper surface unavailable during frame submission", e);
+                    }
+                }
+                if (!posted) {
+                    mAliveNeedsDraw = true;
+                    return;
+                }
+                mDrawn = true;
+                mAliveFramePosted = true;
+                mAliveNeedsDraw = false;
+                if (mAliveStyle == AuroraAliveRenderer.Style.SAIL && mSailLayoutFramePending) {
+                    finishSailLayoutFrameLocked();
+                }
+                if (hardwareCanvas && mAliveStyle == AuroraAliveRenderer.Style.SAIL
+                        && drawsInAliveAmbientLocked()) {
+                    final long submitted = SystemClock.uptimeMillis();
+                    if (mSailFirstFrameUptime == 0) mSailFirstFrameUptime = submitted;
+                    mSailLastFrameUptime = submitted;
+                    if (mAliveDim >= 1f && mAliveDuration == 0 && mSailSettledFrameUptime == 0) {
+                        mSailSettledFrameUptime = submitted;
+                        mAliveScene.get().setSailFrameReady(this, true);
+                    }
+                }
+            }
+        }
+
+        private void setColorExtractorOffsetNotifications(boolean enabled) {
+            if (mAliveWorkerHandler != null) {
+                mAliveWorkerHandler.post(() -> {
+                    mColorExtractorWantsOffsets = enabled;
+                    setOffsetNotificationsEnabled(mColorExtractorWantsOffsets || mAliveWantsOffsets);
+                });
+            } else {
+                setOffsetNotificationsEnabled(enabled);
+            }
+        }
+
+        private void observeAliveSettings() {
+            mAliveWorkerHandler = new Handler(mWorker.getLooper());
+            mAliveObserver = new ContentObserver(mAliveWorkerHandler) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    refreshAliveSettings();
+                }
+            };
+            final var resolver = getDisplayContext().getContentResolver();
+            for (String key : List.of(
+                    AuroraAliveMotion.STYLE_SETTING,
+                    AuroraAliveMotion.SENSITIVITY_SETTING,
+                    AuroraAliveXiaomi.LAND_SETTING,
+                    AuroraAliveMotion.AOD_MOTION_SETTING,
+                    Settings.Secure.DOZE_ALWAYS_ON,
+                    Settings.Secure.DOZE_ALWAYS_ON_WALLPAPER_ENABLED)) {
+                resolver.registerContentObserver(Settings.Secure.getUriFor(key), false,
+                        mAliveObserver, UserHandle.USER_ALL);
+            }
+            mAliveUserCallback = new UserTracker.Callback() {
+                @Override
+                public void onUserChanged(int newUser, @NonNull Context userContext) {
+                    refreshAliveSettings();
+                }
+            };
+            mUserTracker.addCallback(mAliveUserCallback, mLongExecutor);
+            refreshAliveSettings();
+        }
+
+        private void refreshAliveSettings() {
+            mLongExecutor.execute(() -> {
+                synchronized (mLock) {
+                    if (mAliveDestroyed) return;
+                    final Context context = getDisplayContext();
+                    final var resolver = context.getContentResolver();
+                    final int user = mUserTracker.getUserId();
+                    final var style = AuroraAliveRenderer.Style.fromId(
+                            Settings.Secure.getIntForUser(resolver,
+                                    AuroraAliveMotion.STYLE_SETTING, 0, user));
+                    final int sensitivity = Settings.Secure.getIntForUser(
+                            resolver, AuroraAliveMotion.SENSITIVITY_SETTING, 0, user);
+                    final boolean aodMotion = Settings.Secure.getIntForUser(
+                            resolver, AuroraAliveMotion.AOD_MOTION_SETTING, 1, user) == 1;
+                    final boolean ambientEnabled = style != AuroraAliveRenderer.Style.OFF
+                            && Settings.Secure.getIntForUser(
+                                    resolver, Settings.Secure.DOZE_ALWAYS_ON, 0, user) == 1
+                            && Settings.Secure.getIntForUser(resolver,
+                                    Settings.Secure.DOZE_ALWAYS_ON_WALLPAPER_ENABLED, 1, user) == 1
+                            && supportsAliveAmbient(context);
+                    final boolean styleChanged = style != mAliveStyle;
+                    final boolean ambientChanged = ambientEnabled != mAliveAmbientEnabled;
+                    final boolean aodMotionChanged = aodMotion != mAliveAodMotionEnabled;
+                    if (styleChanged) {
+                        mAliveDepth.clear();
+                        resetSailClockLocked();
+                        snapSailOpticsLocked(mAliveDim);
+                    }
+                    if (aodMotionChanged) resetSailClockLocked();
+                    mAliveStyle = style;
+                    mAliveXiaomiLand = Settings.Secure.getIntForUser(resolver,
+                            AuroraAliveXiaomi.LAND_SETTING, 0, user);
+                    mAliveAmbientEnabled = ambientEnabled;
+                    mAliveAodMotionEnabled = aodMotion;
+                    final boolean motionWoke = mAliveMotion.configure(
+                            sensitivity, aodMotion, mAliveAmbient);
+
+                    if (style == AuroraAliveRenderer.Style.OFF) {
+                        mAliveMotion.snapToRest();
+                        stopAliveSceneLocked();
+                        holdAliveBitmapLocked(false);
+                    } else if (mStopAliveScene == null) {
+                        mAliveUnlocked = !context.getSystemService(KeyguardManager.class)
+                                .isKeyguardLocked();
+                        final int generation = ++mAliveSceneGeneration;
+                        mStopAliveScene = mAliveScene.get().observe(mode ->
+                                mLongExecutor.execute(() -> applyAliveScene(mode, generation)));
+                    }
+                    syncSailBurnInLocked();
+                    syncAliveWorkerInputsLocked();
+                    if (styleChanged) {
+                        updateAliveTargetLocked(false);
+                    } else if (ambientChanged) {
+                        updateAliveTargetLocked(true);
+                    }
+                    if (styleChanged || motionWoke || (aodMotionChanged && mAliveAmbient)) {
+                        requestAliveFrameLocked();
+                    }
+                }
+            });
+        }
+
+        private boolean supportsAliveAmbient(Context context) {
+            final var resources = context.getResources();
+            final int override = resources.getInteger(
+                    com.android.systemui.res.R.integer.config_dozeSupportsAodWallpaperOverride);
+            if (override == 0 || override == 1) return override == 1;
+            return resources.getBoolean(com.android.internal.R.bool.config_dozeSupportsAodWallpaper);
+        }
+
+        private void stopAliveSceneLocked() {
+            if (mStopAliveScene != null) {
+                ++mAliveSceneGeneration;
+                mAliveSceneInitialized = false;
+                mAliveAmbient = false;
+                syncSailBurnInLocked();
+                mAliveMotion.setInAmbient(false);
+                mStopAliveScene.run();
+                mStopAliveScene = null;
+            }
+        }
+
+        private boolean isDisplayInVisibleDoze() {
+            final Display display = getDisplayContext().getDisplay();
+            return display != null && display.getCommittedState() == Display.STATE_DOZE;
+        }
+
+        private boolean shouldRegisterAliveSensorLocked() {
+            if (mAliveDestroyed || !mAliveStyle.usesSensor
+                    || !ValueAnimator.areAnimatorsEnabled()) {
+                return false;
+            }
+            synchronized (mSurfaceLock) {
+                if (mSurfaceHolder == null) return false;
+            }
+            if (mAliveVisible && !mAliveAmbient) return true;
+            return drawsInAliveAmbientLocked() && mAliveAodMotionEnabled && isDisplayInVisibleDoze();
+        }
+
+        private void syncAliveWorkerInputsLocked() {
+            if (mAliveWorkerHandler == null) return;
+            final boolean wantOffsets = !mAliveDestroyed
+                    && mAliveStyle != AuroraAliveRenderer.Style.OFF;
+            final boolean wantTouch = !mAliveDestroyed && mAliveStyle.usesTouch;
+            final boolean wantSensor = shouldRegisterAliveSensorLocked();
+            final boolean wantDisplaySize = !mAliveDestroyed
+                    && mAliveStyle != AuroraAliveRenderer.Style.OFF;
+            syncAliveXiaomiLocked();
+            if (!wantSensor) {
+                mAliveMotion.pauseSensors();
+            }
+            mAliveWorkerHandler.post(() -> {
+                if (mAliveSurfaceIsDisplaySized != wantDisplaySize) {
+                    updateSurfaceSizeOnWorker(wantDisplaySize);
+                }
+                if (mAliveWantsOffsets != wantOffsets) {
+                    mAliveWantsOffsets = wantOffsets;
+                    setOffsetNotificationsEnabled(mColorExtractorWantsOffsets || mAliveWantsOffsets);
+                }
+                if (mAliveWantsTouch != wantTouch) {
+                    mAliveWantsTouch = wantTouch;
+                    setTouchEventsEnabled(wantTouch);
+                }
+                setAliveSensorRegisteredOnWorker(wantSensor);
+            });
+        }
+
+        private void syncAliveXiaomiLocked() {
+            final String family = mAliveStyle.xiaomiFamily();
+            final int mode = mAliveAmbient ? 0 : mAliveUnlocked ? 2 : 1;
+            final int flags = getWallpaperFlags();
+            final boolean ownsScene = !mAliveDestroyed && family != null
+                    && (flags & (mode == 2 ? FLAG_SYSTEM : FLAG_LOCK)) != 0;
+            final Rect frame;
+            synchronized (mSurfaceLock) {
+                if (!ownsScene || mSurfaceHolder == null) {
+                    frame = new Rect();
+                } else if (mAliveDisplayWidth > 0 && mAliveDisplayHeight > 0) {
+                    frame = new Rect(0, 0, mAliveDisplayWidth, mAliveDisplayHeight);
+                } else {
+                    frame = new Rect(mSurfaceHolder.getSurfaceFrame());
+                }
+            }
+            final Display display = getDisplayContext().getDisplay();
+            final int state = display == null ? Display.STATE_UNKNOWN : display.getCommittedState();
+            final boolean visibleOnDisplay = mAliveVisible && Display.isOnState(state);
+            final boolean running = mode == 0
+                    ? drawsInAliveAmbientLocked()
+                            && (visibleOnDisplay || state == Display.STATE_DOZE)
+                    : visibleOnDisplay;
+            final float refresh = display == null ? 60f : display.getRefreshRate();
+            final int user = mUserTracker.getUserId();
+            final boolean night = (getDisplayContext().getResources().getConfiguration().uiMode
+                    & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            final boolean freeze = mode == 0 && (!mAliveAodMotionEnabled
+                    || !ValueAnimator.areAnimatorsEnabled());
+            final float offset = mAliveXiaomiOffset;
+            final int land = mAliveXiaomiLand;
+            mAliveWorkerHandler.post(() -> mAliveXiaomi.update(this, ownsScene ? family : null,
+                    ownsScene ? getRenderingSurfaceControl() : null, frame, user, mode,
+                    running, freeze, night, refresh, offset, land));
+        }
+
+        private void setAliveSensorRegisteredOnWorker(boolean enabled) {
+            if (mAliveSensorRegistered == enabled) return;
+            final SensorManager manager = getDisplayContext().getSystemService(SensorManager.class);
+            if (manager == null) return;
+            if (!enabled) {
+                if (mAliveSensorListener != null) {
+                    manager.unregisterListener(mAliveSensorListener);
+                }
+                mAliveSensorRegistered = false;
+                return;
+            }
+            Sensor sensor = manager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+            mAliveUsingGyroscope = sensor != null;
+            if (sensor == null) {
+                sensor = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+            }
+            if (sensor == null) return;
+            if (mAliveSensorListener == null) {
+                mAliveSensorListener = new SensorEventListener() {
+                    @Override
+                    public void onSensorChanged(SensorEvent event) {
+                        if (!mAliveSensorRegistered || event.values.length < 3) return;
+                        final float x = event.values[0];
+                        final float y = event.values[1];
+                        final float z = event.values[2];
+                        final long ts = event.timestamp;
+                        final boolean isGyro = event.sensor.getType() == Sensor.TYPE_GYROSCOPE;
+                        final int rotation = mAliveDisplayRotation;
+                        mLongExecutor.execute(() -> {
+                            synchronized (mLock) {
+                                if (mAliveDestroyed || !shouldRegisterAliveSensorLocked()) return;
+                                final boolean woke = isGyro
+                                        ? mAliveMotion.onGyroscope(x, y, z, ts, rotation)
+                                        : mAliveMotion.onAccelerometer(x, y, z, ts, rotation);
+                                if (woke) requestAliveFrameLocked();
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onAccuracyChanged(Sensor s, int accuracy) {
+                    }
+                };
+            }
+            mAliveSensorRegistered = manager.registerListener(
+                    mAliveSensorListener, sensor, SensorManager.SENSOR_DELAY_UI,
+                    mAliveWorkerHandler);
+        }
+
+        private void postAliveVsyncOnWorker() {
+            if (mAliveDestroyed || mAliveVsyncPosted) return;
+            if (mAliveChoreographer == null) {
+                mAliveChoreographer = Choreographer.getInstance();
+            }
+            mAliveVsyncPosted = true;
+            mAliveChoreographer.postFrameCallback(mAliveVsyncCallback);
+        }
+
+        private void stopAliveVsyncOnWorker() {
+            if (mAliveChoreographer != null && mAliveVsyncPosted) {
+                mAliveChoreographer.removeFrameCallback(mAliveVsyncCallback);
+            }
+            mAliveVsyncPosted = false;
+        }
+
+        @Override
+        public void onVisibilityChanged(boolean visible) {
+            if (mAliveObserver == null) return;
+            if (!visible && mAliveWorkerHandler != null) {
+                mAliveWorkerHandler.post(this::stopAliveVsyncOnWorker);
+            }
+            mLongExecutor.execute(() -> {
+                synchronized (mLock) {
+                    if (mAliveDestroyed || mAliveVisible == visible) return;
+                    mAliveVisible = visible;
+                    mSailLastFrame = 0;
+                    mAliveMotion.resetVsync();
+                    syncAliveWorkerInputsLocked();
+                    if (!visible) {
+                        cancelAliveOneShotLocked();
+                        if (!shouldRegisterAliveSensorLocked()) {
+                            mAliveMotion.snapToRest();
+                        }
+                        holdAliveBitmapLocked(false);
+                        if (mAliveNeedsDraw && canDrawAliveFrameLocked()) {
+                            requestAliveFrameLocked();
+                        }
+                    } else if (mAliveStyle != AuroraAliveRenderer.Style.OFF || mAliveNeedsDraw) {
+                        updateAliveTargetLocked(true);
+                        if (mAliveNeedsDraw || shouldContinueAliveFramesLocked()) {
+                            requestAliveFrameLocked();
+                        }
+                    }
+                }
+            });
+        }
+
+        private void applyAliveScene(AuroraAliveScene.Mode mode, int generation) {
+            synchronized (mLock) {
+                if (mAliveDestroyed || generation != mAliveSceneGeneration) return;
+                final boolean animate = mAliveSceneInitialized;
+                final boolean wasAmbient = mAliveAmbient;
+                mAliveSceneInitialized = true;
+                mAliveAmbient = mode == AuroraAliveScene.Mode.AOD;
+                if (mAliveAmbient != wasAmbient) resetSailClockLocked();
+                mAliveUnlocked = mode == AuroraAliveScene.Mode.HOME;
+                syncSailBurnInLocked();
+                mAliveMotion.setInAmbient(mAliveAmbient);
+                mAliveMotion.resetVsync();
+                syncAliveWorkerInputsLocked();
+                // A display that was blanked may have skipped the AOD pose.
+                if (animate && wasAmbient && !mAliveAmbient && !mAliveUnlocked && mAliveDim == 0f
+                        && (getWallpaperFlags() & FLAG_LOCK) != 0
+                        && ValueAnimator.areAnimatorsEnabled()) {
+                    mAliveTransitionMotion = Math.max(mAliveTransitionMotion, .32f);
+                }
+                updateAliveTargetLocked(animate);
+            }
+        }
+
+        @Override
+        public void onWallpaperFlagsChanged(int which) {
+            if (mAliveObserver == null) return;
+            mLongExecutor.execute(() -> {
+                synchronized (mLock) {
+                    if (!mAliveDestroyed && mAliveStyle != AuroraAliveRenderer.Style.OFF) {
+                        syncSailBurnInLocked();
+                        syncAliveWorkerInputsLocked();
+                        updateAliveTargetLocked(false);
+                    }
+                }
+            });
+        }
+
+        @Override
+        public void onTouchEvent(MotionEvent event) {
+            super.onTouchEvent(event);
+            if (mAliveObserver == null || event == null) return;
+            final int action = event.getActionMasked();
+            if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_MOVE) return;
+            final float x = event.getX();
+            final float y = event.getY();
+            final long eventTime = event.getEventTime();
+            mLongExecutor.execute(() -> {
+                synchronized (mLock) {
+                    if (mAliveDestroyed || !mAliveVisible || mAliveAmbient
+                            || !mAliveStyle.usesTouch || !ValueAnimator.areAnimatorsEnabled()) {
+                        return;
+                    }
+                    final float w = mAliveDisplayWidth > 0 ? mAliveDisplayWidth : 1080f;
+                    final float h = mAliveDisplayHeight > 0 ? mAliveDisplayHeight : 2400f;
+                    if (mAliveMotion.onTouch(action, x / w, y / h, eventTime)) {
+                        requestAliveFrameLocked();
+                    }
+                }
+            });
+        }
+
+        @Override
+        protected boolean supportsAmbientVisibility() {
+            return mAliveAmbientEnabled && (getWallpaperFlags() & FLAG_LOCK) != 0;
+        }
+
+        private boolean drawsInAliveAmbientLocked() {
+            return mAliveAmbient && mAliveAmbientEnabled && (getWallpaperFlags() & FLAG_LOCK) != 0;
+        }
+
+        private boolean canDrawAliveFrameLocked() {
+            if (!mSailLayoutFramePending && mAliveVisible) return true;
+            if (!drawsInAliveAmbientLocked()) return mAliveVisible;
+            final Display display = getDisplayContext().getDisplay();
+            if (display == null) return mAliveVisible && !mSailLayoutFramePending;
+            final int state = display.getCommittedState();
+            if (mSailLayoutFramePending && state == Display.STATE_DOZE_SUSPEND) return false;
+            return mAliveVisible || Display.isDozeState(state);
+        }
+
+        private boolean canAnimateVsyncLocked() {
+            if (!ValueAnimator.areAnimatorsEnabled()
+                    || mAliveStyle == AuroraAliveRenderer.Style.OFF) {
+                return false;
+            }
+            if (mAliveVisible && !mAliveAmbient) return true;
+            if (!drawsInAliveAmbientLocked()) return false;
+            final Display display = getDisplayContext().getDisplay();
+            if (display == null) return false;
+            final int state = display.getCommittedState();
+            if (mAliveDuration > 0 && (Display.isOnState(state) || Display.isDozeState(state))) {
+                return true;
+            }
+            return state == Display.STATE_DOZE
+                    && (mAliveAodMotionEnabled || sailIsMovingLocked());
+        }
+
+        private boolean shouldContinueAliveFramesLocked() {
+            return canAnimateVsyncLocked()
+                    && (mAliveDuration > 0 || mAliveMotion.isActive() || sailIsMovingLocked());
+        }
+
+        private void syncSailBurnInLocked() {
+            final boolean eligible = !mAliveDestroyed
+                    && mAliveStyle == AuroraAliveRenderer.Style.SAIL
+                    && supportsAmbientVisibility()
+                    && getDisplayContext().getDisplayId() == Display.DEFAULT_DISPLAY;
+            if (eligible || mOwnsSailHandoff) {
+                mAliveScene.get().setSailOwner(this, mUserTracker.getUserId(), eligible);
+                mOwnsSailHandoff = eligible;
+            }
+            if (eligible && !mAliveAmbient) mAliveScene.get().setSailFrameReady(this, false);
+            final boolean active = eligible && mAliveAmbient;
+            updateSailDisplayActivityLocked();
+            if (active && mStopSailBurnIn == null) {
+                mSailEnteredUptime = SystemClock.uptimeMillis();
+                mSailFirstFrameUptime = 0;
+                mSailSettledFrameUptime = 0;
+                mSailLastFrameUptime = 0;
+                mAliveScene.get().setSailFrameReady(this, false);
+                final int generation = ++mSailBurnInGeneration;
+                mStopSailBurnIn = mAliveScene.get().observeBurnIn(offset ->
+                        mLongExecutor.execute(() -> {
+                            synchronized (mLock) {
+                                if (mAliveDestroyed || generation != mSailBurnInGeneration) return;
+                                if (mSailOffsetX == offset.getTranslationX()
+                                        && mSailOffsetY == offset.getTranslationY()) return;
+                                mSailOffsetX = offset.getTranslationX();
+                                mSailOffsetY = offset.getTranslationY();
+                                requestSailLayoutFrameLocked();
+                            }
+                        }));
+                mStopSailClockBounds = mAliveScene.get().observeSailClockBounds(bounds ->
+                        mLongExecutor.execute(() -> {
+                            synchronized (mLock) {
+                                if (mAliveDestroyed || generation != mSailBurnInGeneration) return;
+                                mSailClockBounds = bounds;
+                                requestSailLayoutFrameLocked();
+                            }
+                        }));
+            } else if (!active && mStopSailBurnIn != null) {
+                ++mSailBurnInGeneration;
+                finishSailLayoutFrameLocked();
+                mStopSailBurnIn.run();
+                mStopSailBurnIn = null;
+                mStopSailClockBounds.run();
+                mStopSailClockBounds = null;
+            }
+        }
+
+        private void requestSailLayoutFrameLocked() {
+            if (!mSailLayoutFramePending) {
+                mSailLayoutFramePending = true;
+                final int generation = ++mSailLayoutFrameGeneration;
+                mCancelSailLayoutFrameTimeout = mLongExecutor.executeDelayed(() -> {
+                    synchronized (mLock) {
+                        if (generation != mSailLayoutFrameGeneration) return;
+                        mCancelSailLayoutFrameTimeout = null;
+                        finishSailLayoutFrameLocked();
+                    }
+                }, 800);
+                updateSailDisplayActivityLocked();
+            }
+            requestAliveFrameLocked();
+        }
+
+        private void finishSailLayoutFrameLocked() {
+            ++mSailLayoutFrameGeneration;
+            mSailLayoutFramePending = false;
+            if (mCancelSailLayoutFrameTimeout != null) {
+                mCancelSailLayoutFrameTimeout.run();
+                mCancelSailLayoutFrameTimeout = null;
+            }
+            updateSailDisplayActivityLocked();
+        }
+
+        private void updateSailDisplayActivityLocked() {
+            if (mOwnsSailHandoff) {
+                mAliveScene.get().setSailAnimating(this,
+                        drawsInAliveAmbientLocked() && (mSailLayoutFramePending
+                                || (ValueAnimator.areAnimatorsEnabled() && sailIsMovingLocked())));
+            }
+        }
+
+        private boolean sailIsMovingLocked() {
+            return mAliveStyle == AuroraAliveRenderer.Style.SAIL && drawsInAliveAmbientLocked()
+                    && (mAliveAodMotionEnabled || mSailElapsed < SAIL_SETTLE_SECONDS);
+        }
+
+        private void resetSailClockLocked() {
+            mSailLastFrame = 0;
+            mSailElapsed = 0f;
+        }
+
+        private void advanceSailLocked(long frameTimeNanos) {
+            if (frameTimeNanos == 0 || !sailIsMovingLocked()) {
+                mSailLastFrame = 0;
+                return;
+            }
+            if (mSailLastFrame != 0 && frameTimeNanos > mSailLastFrame) {
+                final float delta = (frameTimeNanos - mSailLastFrame) / 1e9f;
+                final float next = Math.min(SAIL_SETTLE_SECONDS, mSailElapsed + delta);
+                final float phaseDelta = mAliveAodMotionEnabled ? delta :
+                        (next - mSailElapsed) * (1f - (next + mSailElapsed)
+                                / (2f * SAIL_SETTLE_SECONDS));
+                mSailPhase = (mSailPhase - phaseDelta * SAIL_RADIANS_PER_SECOND)
+                        % SAIL_FULL_TURN_RADIANS;
+                mSailElapsed = next;
+            }
+            mSailLastFrame = frameTimeNanos;
+        }
+
+        private void snapSailOpticsLocked(float pose) {
+            mSailRefraction = pose;
+            mSailBlur = pose;
+            mSailDecoration = pose;
+        }
+
+        private void advanceSailOpticsLocked(float progress) {
+            final boolean collapsing = mAliveToDim > mAliveFromDim;
+            final boolean toLock = mAliveToLock > .5f;
+            mSailRefraction = android.util.MathUtils.lerp(mSailFromRefraction, mAliveToDim,
+                    AuroraAliveRenderer.sailRefractionProgress(progress, collapsing, toLock));
+            mSailBlur = android.util.MathUtils.lerp(mSailFromBlur, mAliveToDim,
+                    AuroraAliveRenderer.sailBlurProgress(progress, collapsing, toLock));
+            mSailDecoration = android.util.MathUtils.lerp(mSailFromDecoration, mAliveToDim,
+                    AuroraAliveRenderer.sailDecorationProgress(progress, collapsing, toLock));
+        }
+
+        private void updateAliveTargetLocked(boolean animate) {
+            final boolean enabled = mAliveStyle != AuroraAliveRenderer.Style.OFF;
+            final boolean ambient = enabled && drawsInAliveAmbientLocked();
+            final float dim = ambient ? 1f : 0f;
+            final float lock = enabled && (getWallpaperFlags() & FLAG_LOCK) != 0
+                    && (ambient || !mAliveUnlocked) ? 1f : 0f;
+            if (animate && lock == mAliveToLock && dim == mAliveToDim
+                    && mAliveDuration > 0) return;
+            if (lock == mAliveLock && dim == mAliveDim && mAliveTransitionMotion == 0f) {
+                mAliveDuration = 0;
+                mAliveToLock = lock;
+                mAliveToDim = dim;
+                snapSailOpticsLocked(dim);
+                if (mAliveMotion.isActive()) requestAliveFrameLocked();
+                return;
+            }
+
+            mAliveFromLock = mAliveLock;
+            mAliveFromDim = mAliveDim;
+            mAliveFromMotion = mAliveTransitionMotion;
+            mSailFromRefraction = mSailRefraction;
+            mSailFromBlur = mSailBlur;
+            mSailFromDecoration = mSailDecoration;
+            mAliveToLock = lock;
+            mAliveToDim = dim;
+            mAliveStart = SystemClock.uptimeMillis();
+            final int duration = mAliveStyle == AuroraAliveRenderer.Style.SAIL
+                    ? AuroraAliveRenderer.sailTransitionDuration(
+                            mAliveFromDim, dim, mAliveFromLock > .5f, lock > .5f)
+                    : mAliveStyle.duration;
+            mAliveDuration = animate && enabled
+                    && ValueAnimator.areAnimatorsEnabled()
+                    ? Math.min(2500L, Math.round(duration
+                            * ValueAnimator.getDurationScale())) : 0L;
+            if (mAliveDuration == 0) {
+                mAliveLock = lock;
+                mAliveDim = dim;
+                snapSailOpticsLocked(dim);
+                mAliveTransitionMotion = 0f;
+            }
+            requestAliveFrameLocked();
+        }
+
+        private void requestAliveFrameLocked() {
+            mAliveNeedsDraw = true;
+            if (!canDrawAliveFrameLocked()) return;
+            if (shouldContinueAliveFramesLocked() && mAliveWorkerHandler != null) {
+                mAliveWorkerHandler.post(this::postAliveVsyncOnWorker);
+            } else if (mCancelAliveOneShot == null && !mAliveRenderQueued) {
+                mCancelAliveOneShot = mLongExecutor.executeDelayed(() -> drawAliveFrame(0L), 0);
+            }
+        }
+
+        private void drawAliveFrame(long frameTimeNanos) {
+            synchronized (mLock) {
+                mAliveRenderQueued = false;
+                if (frameTimeNanos == 0L) {
+                    mCancelAliveOneShot = null;
+                }
+                if (mAliveDestroyed || !canDrawAliveFrameLocked()) {
+                    holdAliveBitmapLocked(false);
+                    return;
+                }
+                synchronized (mSurfaceLock) {
+                    if (mSurfaceHolder == null || !mSurfaceHolder.getSurface().isValid()) {
+                        holdAliveBitmapLocked(false);
+                        return;
+                    }
+                }
+                if (frameTimeNanos > 0L && !mAliveMotion.dueVsync(frameTimeNanos)) {
+                    if (shouldContinueAliveFramesLocked() && mAliveWorkerHandler != null) {
+                        mAliveWorkerHandler.post(this::postAliveVsyncOnWorker);
+                    }
+                    return;
+                }
+
+                final long uptimeMs = SystemClock.uptimeMillis();
+                final boolean animatorsEnabled = ValueAnimator.areAnimatorsEnabled();
+                if (!animatorsEnabled && (mAliveDuration > 0 || mAliveMotion.isActive())) {
+                    mAliveDuration = 0;
+                    mAliveLock = mAliveToLock;
+                    mAliveDim = mAliveToDim;
+                    snapSailOpticsLocked(mAliveToDim);
+                    mAliveTransitionMotion = 0f;
+                    mAliveMotion.snapToRest();
+                } else {
+                    if (mAliveDuration > 0) {
+                        final float t = Math.min(1f,
+                                (float) (uptimeMs - mAliveStart) / mAliveDuration);
+                        final float p = AuroraAliveRenderer.ease(t);
+                        mAliveLock = mAliveFromLock + (mAliveToLock - mAliveFromLock) * p;
+                        final boolean sail = mAliveStyle == AuroraAliveRenderer.Style.SAIL;
+                        final float geometry = sail ? AuroraAliveRenderer.sailGeometryProgress(t,
+                                mAliveToDim > mAliveFromDim, mAliveToLock > .5f) : p;
+                        mAliveDim = mAliveFromDim + (mAliveToDim - mAliveFromDim) * geometry;
+                        if (sail) advanceSailOpticsLocked(t);
+                        mAliveTransitionMotion = mAliveFromMotion * (1f - p)
+                                + (1f - mAliveFromMotion) * 4f * p * (1f - p);
+                        if (t == 1f) {
+                            mAliveDuration = 0;
+                            mAliveTransitionMotion = 0f;
+                        }
+                    }
+                    mAliveMotion.advance(frameTimeNanos, uptimeMs,
+                            ValueAnimator.getDurationScale());
+                    if (animatorsEnabled) advanceSailLocked(frameTimeNanos);
+                }
+                final boolean keepAnimating = shouldContinueAliveFramesLocked();
+                holdAliveBitmapLocked(keepAnimating);
+                mAliveFramePosted = false;
+                drawFrameInternal();
+                updateSailDisplayActivityLocked();
+                if (mAliveFramePosted && keepAnimating && mAliveWorkerHandler != null) {
+                    mAliveWorkerHandler.post(this::postAliveVsyncOnWorker);
+                }
+            }
+        }
+
+        private void cancelAliveOneShotLocked() {
+            if (mCancelAliveOneShot != null) {
+                mCancelAliveOneShot.run();
+                mCancelAliveOneShot = null;
+            }
+        }
+
+        private void holdAliveBitmapLocked(boolean active) {
+            if (active) {
+                if (mCancelAliveUnpin != null) {
+                    mCancelAliveUnpin.run();
+                    mCancelAliveUnpin = null;
+                }
+                if (!mAliveBitmapPinned) {
+                    mAliveBitmapPinned = true;
+                    mBitmapUsages++;
+                }
+            } else if (mAliveBitmapPinned && mCancelAliveUnpin == null) {
+                mCancelAliveUnpin = mLongExecutor.executeDelayed(
+                        this::releaseAliveBitmapPin, DELAY_UNLOAD_BITMAP);
+            }
+        }
+
+        private void releaseAliveBitmapPin() {
+            synchronized (mLock) {
+                mCancelAliveUnpin = null;
+                if (mAliveBitmapPinned) {
+                    mAliveBitmapPinned = false;
+                    unloadBitmapIfNotUsedInternal();
+                }
+            }
+        }
+
+        private void releaseAliveBitmapPinImmediateLocked() {
+            if (mCancelAliveUnpin != null) {
+                mCancelAliveUnpin.run();
+                mCancelAliveUnpin = null;
+            }
+            if (mAliveBitmapPinned) {
+                mAliveBitmapPinned = false;
+                unloadBitmapIfNotUsedInternal();
+            }
+        }
+
+        @VisibleForTesting
+        boolean isBitmapLoaded() {
+            return mBitmap != null && !mBitmap.isRecycled();
+        }
+
+        private void unloadBitmapIfNotUsed() {
+            mLongExecutor.execute(this::unloadBitmapIfNotUsedSynchronized);
+        }
+
+        private void unloadBitmapIfNotUsedSynchronized() {
+            synchronized (mLock) {
+                unloadBitmapIfNotUsedInternal();
+            }
+        }
+
+        private void unloadBitmapIfNotUsedInternal() {
+            mBitmapUsages -= 1;
+            if (mBitmapUsages <= 0) {
+                mBitmapUsages = 0;
+                unloadBitmapInternal();
+            }
+        }
+
+        private void unloadBitmapInternal() {
+            Trace.beginSection("ImageWallpaper.CanvasEngine#unloadBitmap");
+            mAliveRenderer.onBitmapUnloaded();
+            mAliveDepth.clear();
+            if (mBitmap != null) {
+                mBitmap.recycle();
+            }
+            mBitmap = null;
+            synchronized (mSurfaceLock) {
+                if (mSurfaceHolder != null) mSurfaceHolder.getSurface().hwuiDestroy();
+            }
+            mWallpaperManager.forgetLoadedWallpaper();
+            Trace.endSection();
+        }
+
+        private void loadWallpaperAndDrawFrameInternal() {
+            Trace.beginSection("WPMS.ImageWallpaper.CanvasEngine#loadWallpaper");
+            boolean loadSuccess = false;
+            Bitmap bitmap;
+            try {
+                Trace.beginSection("WPMS.getBitmapAsUser");
+                bitmap = mWallpaperManager.getBitmapAsUser(
+                        mUserTracker.getUserId(), false, getSourceFlag(), true);
+                if (bitmap != null
+                        && bitmap.getByteCount() > RecordingCanvas.MAX_BITMAP_SIZE) {
+                    throw new RuntimeException("Wallpaper is too large to draw!");
+                }
+            } catch (RuntimeException | OutOfMemoryError exception) {
+
+                // Note that if we do fail at this, and the default wallpaper can't
+                // be loaded, we will go into a cycle. Don't do a build where the
+                // default wallpaper can't be loaded.
+                Log.w(TAG, "Unable to load wallpaper!", exception);
+                Trace.beginSection("WPMS.clearWallpaper");
+                mWallpaperManager.clearWallpaper(getWallpaperFlags(), mUserTracker.getUserId());
+                Trace.endSection();
+
+                try {
+                    Trace.beginSection("WPMS.getBitmapAsUser_defaultWallpaper");
+                    bitmap = mWallpaperManager.getBitmapAsUser(
+                            mUserTracker.getUserId(), false, getSourceFlag(), true);
+                } catch (RuntimeException | OutOfMemoryError e) {
+                    Log.w(TAG, "Unable to load default wallpaper!", e);
+                    bitmap = null;
+                } finally {
+                    Trace.endSection();
+                }
+            } finally {
+                Trace.endSection();
+            }
+
+            if (bitmap == null) {
+                Log.w(TAG, "Could not load bitmap");
+            } else if (bitmap.isRecycled()) {
+                Log.e(TAG, "Attempt to load a recycled bitmap");
+            } else if (mBitmap == bitmap) {
+                Log.e(TAG, "Loaded a bitmap that was already loaded");
+            } else {
+                // at this point, loading is done correctly.
+                loadSuccess = true;
+                // recycle the previously loaded bitmap
+                if (mBitmap != null) {
+                    Trace.beginSection("WPMS.mBitmap.recycle");
+                    mBitmap.recycle();
+                    Trace.endSection();
+                }
+                mBitmap = bitmap;
+                Trace.beginSection("WPMS.wallpaperSupportsWcg");
+                mWideColorGamut = mWallpaperManager.wallpaperSupportsWcg(getSourceFlag());
+                Trace.endSection();
+
+                if (!mMiniBitmapInitialized) {
+                    mMiniBitmapInitialized = true;
+                    // +2 usages for the color extraction and the delayed unload.
+                    mBitmapUsages += 2;
+                    Trace.beginSection("WPMS.recomputeColorExtractorMiniBitmap");
+                    recomputeColorExtractorMiniBitmap();
+                    Trace.endSection();
+                } else {
+                    // Reloading the same engine's bitmap for an animation: keep existing colors.
+                    mBitmapUsages += 1;
+                }
+                Trace.beginSection("WPMS.drawFrameInternal");
+                drawFrameInternal();
+                Trace.endSection();
+
+                /*
+                 * after loading, the bitmap will be unloaded after all these conditions:
+                 *   - the frame is redrawn
+                 *   - the mini bitmap from color extractor is recomputed
+                 *   - the DELAY_UNLOAD_BITMAP has passed
+                 */
+                mLongExecutor.executeDelayed(
+                        this::unloadBitmapIfNotUsedSynchronized, DELAY_UNLOAD_BITMAP);
+            }
+            // even if the bitmap cannot be loaded, call reportEngineShown
+            if (!loadSuccess) reportEngineShown(false);
+            Trace.endSection();
+        }
+
+        private void onColorsProcessed(List<RectF> regions, List<WallpaperColors> colors) {
+            try {
+                notifyLocalColorsChanged(regions, colors);
+            } catch (RuntimeException e) {
+                Log.e(TAG, e.getMessage(), e);
+            }
+        }
+
+        /**
+         * Helper to return the flag from where the source bitmap is from.
+         * Similar to {@link #getWallpaperFlags()}, but returns (FLAG_SYSTEM) instead of
+         * (FLAG_LOCK | FLAG_SYSTEM) if this engine is used for both lock screen & home screen.
+         */
+        private @SetWallpaperFlags int getSourceFlag() {
+            return getWallpaperFlags() == FLAG_LOCK ? FLAG_LOCK : FLAG_SYSTEM;
+        }
+
+        @VisibleForTesting
+        void recomputeColorExtractorMiniBitmap() {
+            mColorExtractor.onBitmapChanged(mBitmap);
+        }
+
+        @VisibleForTesting
+        void onMiniBitmapUpdated() {
+            unloadBitmapIfNotUsed();
+        }
+
+        @Override
+        public @Nullable WallpaperColors onComputeColors() {
+            return mColorExtractor.onComputeColors();
+        }
+
+        @Override
+        public @Nullable WallpaperColors computeColorsWithDim(float dimAmount) {
+            return mColorExtractor.onComputeColorsWithDim(dimAmount);
+        }
+
+        @Override
+        public boolean supportsLocalColorExtraction() {
+            return true;
+        }
+
+        @Override
+        public void addLocalColorsAreas(@NonNull List<RectF> regions) {
+            // this call will activate the offset notifications
+            // if no colors were being processed before
+            mColorExtractor.addLocalColorsAreas(regions);
+        }
+
+        @Override
+        public void removeLocalColorsAreas(@NonNull List<RectF> regions) {
+            // this call will deactivate the offset notifications
+            // if we are no longer processing colors
+            mColorExtractor.removeLocalColorAreas(regions);
+        }
+
+        @Override
+        public void onOffsetsChanged(float xOffset, float yOffset,
+                float xOffsetStep, float yOffsetStep,
+                int xPixelOffset, int yPixelOffset) {
+            final int pages;
+            if (xOffsetStep > 0 && xOffsetStep <= 1) {
+                pages = Math.round(1 / xOffsetStep) + 1;
+            } else {
+                pages = 1;
+            }
+            if (pages != mPages || !mPagesComputed) {
+                mPages = pages;
+                mPagesComputed = true;
+                mColorExtractor.onPageChanged(mPages);
+            }
+            if (mAliveObserver != null) {
+                mLongExecutor.execute(() -> {
+                    synchronized (mLock) {
+                        if (mAliveDestroyed || mAliveStyle == AuroraAliveRenderer.Style.OFF) {
+                            return;
+                        }
+                        // Alive scenes are screen-locked: launcher page changes must never pan
+                        // or shift them, so the page offset is intentionally not forwarded.
+                    }
+                });
+            }
+        }
+
+        @Override
+        public void onDimAmountChanged(float dimAmount) {
+            mColorExtractor.onDimAmountChanged(dimAmount);
+        }
+
+        @Override
+        public void onDisplayAdded(int displayId) {
+
+        }
+
+        @Override
+        public void onDisplayRemoved(int displayId) {
+
+        }
+
+        @Override
+        public void onDisplayChanged(int displayId) {
+            Trace.beginSection("ImageWallpaper.CanvasEngine#onDisplayChanged");
+            try {
+                // changes the display in the color extractor
+                // the new display dimensions will be used in the next color computation
+                if (displayId == getDisplayContext().getDisplayId()) {
+                    getDisplaySizeAndUpdateColorExtractor();
+                }
+            } finally {
+                Trace.endSection();
+            }
+        }
+
+        private void getDisplaySizeAndUpdateColorExtractor() {
+            final Context context = getDisplayContext();
+            Rect window = mWindowManagerProvider.getWindowManager(context)
+                    .getCurrentWindowMetrics()
+                    .getBounds();
+            final Display display = context.getDisplay();
+            if (display != null) {
+                mAliveDisplayRotation = display.getRotation();
+            }
+            mColorExtractor.setDisplayDimensions(window.width(), window.height());
+            if (mWorker != null) {
+                mLongExecutor.execute(() -> {
+                    synchronized (mLock) {
+                        boolean resized = mAliveDisplayWidth != window.width()
+                                || mAliveDisplayHeight != window.height();
+                        mAliveDisplayWidth = window.width();
+                        mAliveDisplayHeight = window.height();
+                        if (!mAliveDestroyed) {
+                            syncAliveWorkerInputsLocked();
+                            final int state = display == null ? Display.STATE_UNKNOWN
+                                    : display.getCommittedState();
+                            if (state != mSailDisplayState) {
+                                mSailDisplayState = state;
+                                mSailLastFrame = 0;
+                            }
+                            if (shouldContinueAliveFramesLocked() && mAliveWorkerHandler != null) {
+                                mAliveWorkerHandler.post(this::postAliveVsyncOnWorker);
+                            }
+                            if (mAliveNeedsDraw
+                                    || resized && mAliveStyle != AuroraAliveRenderer.Style.OFF) {
+                                requestAliveFrameLocked();
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        @Override
+        protected void dump(String prefix, FileDescriptor fd, PrintWriter out, String[] args) {
+            super.dump(prefix, fd, out, args);
+            out.print(prefix); out.print("Engine="); out.println(this);
+            out.print(prefix); out.print("valid surface=");
+            out.println(getSurfaceHolder() != null && getSurfaceHolder().getSurface() != null
+                    ? getSurfaceHolder().getSurface().isValid()
+                    : "null");
+
+            out.print(prefix); out.print("surface frame=");
+            out.println(getSurfaceHolder() != null ? getSurfaceHolder().getSurfaceFrame() : "null");
+
+            out.print(prefix); out.print("bitmap=");
+            out.println(mBitmap == null ? "null"
+                    : mBitmap.isRecycled() ? "recycled"
+                    : mBitmap.getWidth() + "x" + mBitmap.getHeight());
+
+            out.print(prefix); out.print("alive=");
+            out.print("style="); out.print(mAliveStyle);
+            out.print(",sens="); out.print(mAliveMotion.sensitivity());
+            out.print(",aodMotion="); out.print(mAliveAodMotionEnabled);
+            out.print(",sensor="); out.print(mAliveSensorRegistered
+                    ? (mAliveUsingGyroscope ? "gyro" : "accel") : "off");
+            out.print(",active="); out.print(mAliveMotion.isActive() || mAliveDuration > 0);
+            out.print(",pinned="); out.println(mAliveBitmapPinned);
+
+            synchronized (mLock) {
+                if (mSailEnteredUptime != 0) {
+                    out.print(prefix); out.print("sail=");
+                    out.print("enteredUptimeMs="); out.print(mSailEnteredUptime);
+                    out.print(",firstFrameUptimeMs="); out.print(mSailFirstFrameUptime);
+                    out.print(",settledFrameUptimeMs="); out.print(mSailSettledFrameUptime);
+                    out.print(",lastFrameUptimeMs="); out.print(mSailLastFrameUptime);
+                    out.print(",phase="); out.print(mSailPhase);
+                    out.print(",elapsedSeconds="); out.println(mSailElapsed);
+                }
+            }
+
+            mColorExtractor.dump(prefix, fd, out, args);
+        }
+    }
+}

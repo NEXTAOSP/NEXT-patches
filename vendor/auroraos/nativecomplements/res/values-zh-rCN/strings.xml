@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">类原生补全计划</string>
+    <string name="home_screen">桌面</string>
+    <string name="workspace_double_tap">双击息屏</string>
+    <string name="workspace_double_tap_summary">在内置桌面的空白网格上双击</string>
+    <string name="appearance">外观与控制</string>
+    <string name="status_bar_offset">状态栏位置</string>
+    <string name="status_bar_offset_summary">在状态栏内上下移动图标</string>
+    <string name="status_bar_notification_size">通知图标大小</string>
+    <string name="status_bar_system_icon_size">系统状态图标大小</string>
+    <string name="status_bar_default">恢复状态栏默认外观</string>
+    <string name="save_failed">无法保存设置</string>
+    <string name="status_bar_offset_value">%1$d dp</string>
+</resources>

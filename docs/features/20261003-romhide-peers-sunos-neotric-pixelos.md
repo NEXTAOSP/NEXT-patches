@@ -141,3 +141,7 @@
 | Plasma | `vendor/auroraos/bionic/custom_rom_hide.cpp`；`settings/patches/patch_settingsprovider_spoof_dev.py` |
 
 本地镜像：`neo-reference/` 目前是刷机镜像，**不是** frameworks 源码树；本次以 GitHub 公开树为准。
+
+## 7. 2026-11-22 续：相对当前 uwu 17.0.182
+
+完整对照、Keybox/PIF 利弊与证据边界见 [20261122-uwu-neoteric-aospa-hide-compare.md](20261122-uwu-neoteric-aospa-hide-compare.md)。结论摘要：uwu 环境隐藏不少 Neoteric/shadedark 的 HideDeveloper；Keybox/PIF 保留 uwu 整链实现；产品侧补 HideDeveloper，不移植 HideAppList/游戏机型表/libc rom-hide。

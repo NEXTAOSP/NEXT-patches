@@ -1,0 +1,41 @@
+diff --git a/crates/skyward/src/maintenance.rs b/crates/skyward/src/maintenance.rs
+--- a/crates/skyward/src/maintenance.rs
++++ b/crates/skyward/src/maintenance.rs
+@@ -218,8 +218,6 @@
+         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+         Err(error) => return Err(error.into()),
+     }
+-    let staging = root.with_file_name("modules_update");
+-    let staged = staging.symlink_metadata().is_ok_and(|meta| meta.is_dir());
+     let mut modules = Vec::new();
+     for entry in fs::read_dir(root)? {
+         let entry = entry?;
+@@ -229,18 +227,27 @@
+             properties: module_properties(&module)?,
+             disabled: module.join("disable").symlink_metadata().is_ok(),
+             removing: module.join("remove").symlink_metadata().is_ok(),
+-            pending_update: staged && module_path(&staging, &id).is_ok(),
++            pending_update: pending_update(root, &module, &id),
+             id,
+         });
+     }
+     modules.sort_by(|a, b| a.id.cmp(&b.id));
+     Ok(modules)
++}
++
++fn pending_update(root: &Path, module: &Path, id: &str) -> bool {
++    if module.join("update").symlink_metadata().is_ok_and(|meta| meta.is_file()) {
++        return true;
++    }
++    let staging = root.with_file_name("modules_update");
++    staging.symlink_metadata().is_ok_and(|meta| meta.is_dir()) && module_path(&staging, id).is_ok()
+ }
+ 
+ fn module_info(root: &Path, id: &str) -> Result<()> {
+     let module = module_path(root, id)?;
+     println!("id={id}");
+     println!("state={}", module_state(&module));
++    println!("pending_update={}", pending_update(root, &module, id));
+     for (key, value) in module_properties(&module)? {
+         println!("{key}={value}");
+     }

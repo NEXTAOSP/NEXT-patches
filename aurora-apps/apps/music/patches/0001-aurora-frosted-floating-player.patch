@@ -1,0 +1,980 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 2d94a70..5a4b0af 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -78,7 +78,7 @@ android {
+     }
+ 
+     defaultConfig {
+-        applicationId = "com.lostf1sh.pixelplayeross"
++        applicationId = "org.auroraos.music"
+         minSdk = 30
+         targetSdk = 37
+         versionCode = (project.findProperty("APP_VERSION_CODE") as? String)?.toInt() ?: 1
+@@ -199,6 +199,8 @@ dependencies {
+     implementation(libs.androidx.profileinstaller)
+     "baselineProfile"(project(":baselineprofile"))
+ 
++    implementation(libs.haze)
++    implementation(libs.haze.materials)
+     implementation(libs.androidx.core.ktx)
+     implementation(libs.androidx.lifecycle.runtime.ktx)
+     implementation(libs.androidx.lifecycle.runtime.compose)
+diff --git a/app/src/debug/res/values/strings.xml b/app/src/debug/res/values/strings.xml
+index a37fa4c..1ed3ecb 100644
+--- a/app/src/debug/res/values/strings.xml
++++ b/app/src/debug/res/values/strings.xml
+@@ -1,4 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">PixelPlayerOSS [D]</string>
++    <string name="app_name">Music</string>
+ </resources>
+diff --git a/app/src/main/java/com/lostf1sh/pixelplayeross/MainActivity.kt b/app/src/main/java/com/lostf1sh/pixelplayeross/MainActivity.kt
+index 3535c47..efd8166 100644
+--- a/app/src/main/java/com/lostf1sh/pixelplayeross/MainActivity.kt
++++ b/app/src/main/java/com/lostf1sh/pixelplayeross/MainActivity.kt
+@@ -120,6 +120,11 @@ import com.lostf1sh.pixelplayeross.presentation.components.CrashReportDialog
+ import com.lostf1sh.pixelplayeross.presentation.components.DismissUndoBar
+ import com.lostf1sh.pixelplayeross.presentation.components.DrawerDestination
+ import com.lostf1sh.pixelplayeross.presentation.components.MiniPlayerBottomSpacer
++import com.lostf1sh.pixelplayeross.ui.auroraHaze
++import com.lostf1sh.pixelplayeross.ui.auroraHazeSource
++import com.lostf1sh.pixelplayeross.ui.rememberAuroraHazeState
++import com.lostf1sh.pixelplayeross.ui.LocalAuroraMonetColor
++import com.lostf1sh.pixelplayeross.ui.LocalAuroraGlassConfig
+ import com.lostf1sh.pixelplayeross.presentation.components.MiniPlayerHeight
+ import com.lostf1sh.pixelplayeross.presentation.components.PlayerInternalNavigationBar
+ import com.lostf1sh.pixelplayeross.presentation.components.PlayerNavigationRail
+@@ -726,6 +731,9 @@ class MainActivity : ComponentActivity() {
+         } else {
+             0.dp
+         }
++        val auroraHazeState = rememberAuroraHazeState() // AuroraOS: frosted glass
++        val auroraGlassConfig by playerViewModel.auroraGlassConfig.collectAsStateWithLifecycle() // AuroraOS
++        val auroraMonetColor = MaterialTheme.colorScheme.primary // AuroraOS: 莫奈取色染色源
+         val animatedBottomBarPadding by animateDpAsState(
+             targetValue = if (navBarStyle == NavBarStyle.FULL_WIDTH) 0.dp else systemNavBarInset,
+             animationSpec = tween(400),
+@@ -905,8 +913,11 @@ class MainActivity : ComponentActivity() {
+                                         shape = navBarShapeCache.get(this, topDp.toPx(), bottomDp.toPx(), useSmoothCorners)
+                                         clip = true
+                                         shadowElevation = navBarElevationPx
+-                                    },
+-                                color = NavigationBarDefaults.containerColor
++                                    }
++                                    .auroraHaze(auroraHazeState, NavigationBarDefaults.containerColor, auroraMonetColor, auroraGlassConfig) // AuroraOS: frost
++                                ,
++                                color = if (auroraGlassConfig.blurDp > 0) NavigationBarDefaults.containerColor.copy(alpha = 0.32f)
++                                        else NavigationBarDefaults.containerColor
+                             ) {
+                                 PlayerInternalNavigationBar(
+                                     navController = navController,
+@@ -955,16 +966,23 @@ class MainActivity : ComponentActivity() {
+                         )
+ 
+                         Box(
+-                            modifier = Modifier.fillMaxSize()
++                            modifier = Modifier
++                                .fillMaxSize()
++                                .auroraHazeSource(auroraHazeState) // AuroraOS: frost source
+                         ) {
+-                            AppNavigation(
++                            CompositionLocalProvider(
++                                LocalAuroraGlassConfig provides auroraGlassConfig,
++                                LocalAuroraMonetColor provides auroraMonetColor
++                            ) {
++                                AppNavigation(
+                                 playerViewModel = playerViewModel,
+                                 navController = navController,
+                                 paddingValues = innerPadding,
+                                 userPreferencesRepository = userPreferencesRepository,
+                                 onSearchBarActiveChange = { isSearchBarActive = it },
+                                 onOpenSidebar = { scope.launch { drawerState.open() } }
+-                            )
++                                )
++                            }
+                         }
+ 
+                         val isExpandedOrExpanding by remember {
+@@ -996,6 +1014,9 @@ class MainActivity : ComponentActivity() {
+ 
+                         UnifiedPlayerSheetV2(
+                             playerViewModel = playerViewModel,
++                            auroraHazeState = auroraHazeState,
++                            auroraGlass = auroraGlassConfig,
++                            auroraMonetColor = auroraMonetColor,
+                             sheetCollapsedTargetY = sheetCollapsedTargetY,
+                             collapsedStateHorizontalPadding = horizontalPadding,
+                             hideMiniPlayer = shouldHideMiniPlayer,
+@@ -1035,6 +1056,9 @@ class MainActivity : ComponentActivity() {
+                                     .fillMaxWidth()
+                                     .height(MiniPlayerHeight)
+                                     .padding(horizontal = 14.dp),
++                                auroraHazeState = auroraHazeState,
++                                auroraGlass = auroraGlassConfig,
++                                auroraMonetColor = auroraMonetColor,
+                                 onUndo = onUndoDismissPlaylist,
+                                 onClose = onCloseDismissUndoBar,
+                                 durationMillis = dismissUndoBarSlice.durationMillis
+diff --git a/app/src/main/java/com/lostf1sh/pixelplayeross/data/preferences/UserPreferencesRepository.kt b/app/src/main/java/com/lostf1sh/pixelplayeross/data/preferences/UserPreferencesRepository.kt
+index 31a03f7..b4608a4 100644
+--- a/app/src/main/java/com/lostf1sh/pixelplayeross/data/preferences/UserPreferencesRepository.kt
++++ b/app/src/main/java/com/lostf1sh/pixelplayeross/data/preferences/UserPreferencesRepository.kt
+@@ -57,6 +57,23 @@ const val MAX_NAV_BAR_CORNER_RADIUS = 60
+ internal fun sanitizeNavBarCornerRadius(radius: Int): Int =
+         radius.coerceIn(MIN_NAV_BAR_CORNER_RADIUS, MAX_NAV_BAR_CORNER_RADIUS)
+ 
++// AuroraOS: frosted glass config（模糊/透明度/亮度/莫奈取色）
++data class AuroraGlassConfig(
++    val blurDp: Int = 28,
++    val transparency: Int = 40,
++    val brightness: Int = 5,
++    val monet: Int = 65,
++)
++
++internal fun sanitizeAuroraGlassConfig(
++    blurDp: Int, transparency: Int, brightness: Int, monet: Int
++) = AuroraGlassConfig(
++    blurDp = blurDp.coerceIn(0, 48),
++    transparency = transparency.coerceIn(0, 100),
++    brightness = brightness.coerceIn(-50, 50),
++    monet = monet.coerceIn(0, 100),
++)
++
+ /**
+  * Album art quality settings for developer options.
+  * Controls maximum resolution for album artwork in player view.
+@@ -126,6 +143,10 @@ constructor(
+         val LAST_LIBRARY_TAB_INDEX =
+                 intPreferencesKey("last_library_tab_index")
+         val LAST_STORAGE_FILTER = stringPreferencesKey("last_storage_filter")
++        val AURORA_GLASS_BLUR = intPreferencesKey("aurora_glass_blur_v1")
++        val AURORA_GLASS_TRANSPARENCY = intPreferencesKey("aurora_glass_transparency_v1")
++        val AURORA_GLASS_BRIGHTNESS = intPreferencesKey("aurora_glass_brightness_v1")
++        val AURORA_GLASS_MONET = intPreferencesKey("aurora_glass_monet_v1")
+         val MOCK_GENRES_ENABLED = booleanPreferencesKey("mock_genres_enabled")
+         val LAST_DAILY_MIX_UPDATE = longPreferencesKey("last_daily_mix_update")
+         val DAILY_MIX_SONG_IDS = stringPreferencesKey("daily_mix_song_ids")
+@@ -1317,6 +1338,26 @@ constructor(
+         }
+     }
+ 
++    // AuroraOS: frosted glass config
++    val auroraGlassConfigFlow: Flow<AuroraGlassConfig> =
++            dataStore.data.map { preferences ->
++                sanitizeAuroraGlassConfig(
++                    preferences[PreferencesKeys.AURORA_GLASS_BLUR] ?: 28,
++                    preferences[PreferencesKeys.AURORA_GLASS_TRANSPARENCY] ?: 40,
++                    preferences[PreferencesKeys.AURORA_GLASS_BRIGHTNESS] ?: 5,
++                    preferences[PreferencesKeys.AURORA_GLASS_MONET] ?: 65,
++                )
++            }
++
++    suspend fun setAuroraGlassConfig(config: AuroraGlassConfig) {
++        dataStore.edit { preferences ->
++            preferences[PreferencesKeys.AURORA_GLASS_BLUR] = config.blurDp
++            preferences[PreferencesKeys.AURORA_GLASS_TRANSPARENCY] = config.transparency
++            preferences[PreferencesKeys.AURORA_GLASS_BRIGHTNESS] = config.brightness
++            preferences[PreferencesKeys.AURORA_GLASS_MONET] = config.monet
++        }
++    }
++
+     val libraryNavigationModeFlow: Flow<String> =
+             dataStore.data.map { preferences ->
+                 preferences[PreferencesKeys.LIBRARY_NAVIGATION_MODE]
+diff --git a/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/components/DismissUndoBar.kt b/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/components/DismissUndoBar.kt
+index 5319aeb..56421b1 100644
+--- a/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/components/DismissUndoBar.kt
++++ b/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/components/DismissUndoBar.kt
+@@ -28,6 +28,11 @@ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import com.lostf1sh.pixelplayeross.ui.auroraHaze
++import dev.chrisbanes.haze.HazeState
++import com.lostf1sh.pixelplayeross.data.preferences.AuroraGlassConfig
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.unit.dp
+ import com.lostf1sh.pixelplayeross.R
+@@ -38,6 +43,9 @@ import androidx.compose.ui.text.style.TextOverflow
+ @Composable
+ fun DismissUndoBar(
+     modifier: Modifier = Modifier,
++    auroraHazeState: HazeState? = null,
++    auroraGlass: AuroraGlassConfig = AuroraGlassConfig(),
++    auroraMonetColor: Color = Color.Unspecified,
+     onUndo: () -> Unit,
+     onClose: () -> Unit,
+     durationMillis: Long
+@@ -55,10 +63,23 @@ fun DismissUndoBar(
+         )
+     }
+ 
++    // AuroraOS: 用户可调毛玻璃
++    val auroraFrost = auroraHazeState != null && auroraGlass.blurDp > 0
+     Surface(
+-        modifier = modifier,
++        modifier = modifier
++            .then(
++                if (auroraFrost) Modifier.clip(CircleShape) else Modifier
++            )
++            .then(
++                if (auroraFrost) {
++                    Modifier.auroraHaze(auroraHazeState!!, MaterialTheme.colorScheme.surfaceContainerHigh, auroraMonetColor, auroraGlass)
++                } else {
++                    Modifier
++                }
++            ),
+         shape = CircleShape,
+-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
++        color = if (auroraFrost) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.35f)
++                else MaterialTheme.colorScheme.surfaceContainerHigh,
+         shadowElevation = 4.dp
+     ) {
+         Box(modifier = Modifier.fillMaxSize()) {
+diff --git a/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/components/GradientTopBar.kt b/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/components/GradientTopBar.kt
+index a85f645..7586956 100644
+--- a/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/components/GradientTopBar.kt
++++ b/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/components/GradientTopBar.kt
+@@ -3,7 +3,10 @@ package com.lostf1sh.pixelplayeross.presentation.components
+ import androidx.compose.animation.core.animateFloatAsState
+ import androidx.compose.animation.core.tween
+ import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.ui.draw.clip
+ import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+@@ -40,6 +43,10 @@ import androidx.compose.ui.unit.dp
+ import com.lostf1sh.pixelplayeross.BuildConfig
+ import com.lostf1sh.pixelplayeross.R
+ import com.lostf1sh.pixelplayeross.ui.theme.RoundedSans
++import com.lostf1sh.pixelplayeross.ui.LocalAuroraMonetColor
++import com.lostf1sh.pixelplayeross.ui.LocalAuroraGlassConfig
++import com.lostf1sh.pixelplayeross.ui.auroraHaze
++import dev.chrisbanes.haze.HazeState
+ import com.lostf1sh.pixelplayeross.ui.theme.PixelPlayerStatusBarStyle
+ import androidx.compose.ui.res.stringResource
+ 
+@@ -105,6 +112,7 @@ fun HomeGradientTopBar(
+     onStreamingClick: () -> Unit,
+     onMenuClick: () -> Unit = {},
+     isScrolled: Boolean = false,
++    auroraHazeState: HazeState? = null,
+ ) {
+     val surfaceContainerHigh = MaterialTheme.colorScheme.surfaceContainerHighest
+ 
+@@ -116,6 +124,23 @@ fun HomeGradientTopBar(
+         label = "topbar_alpha_transition"
+     )
+ 
++    // AuroraOS: 用户可调毛玻璃（按钮浮在滚动内容上）
++    val auroraGlass = LocalAuroraGlassConfig.current
++    val auroraMonet = LocalAuroraMonetColor.current
++    val auroraFrost = auroraHazeState != null && auroraGlass.blurDp > 0
++    val frostModifier: Modifier = if (auroraFrost) {
++        Modifier
++            .clip(CircleShape)
++            .auroraHaze(auroraHazeState!!, surfaceContainerHigh, auroraMonet, auroraGlass)
++    } else {
++        Modifier
++    }
++    val frostContainer: Color = if (auroraFrost) {
++        surfaceContainerHigh.copy(alpha = (100 - auroraGlass.transparency) / 100f * 0.9f)
++    } else {
++        surfaceContainerHigh
++    }
++
+     TopAppBar(
+         modifier = Modifier.background(surfaceContainerHigh.copy(alpha = animatedAlpha)),
+         title = { },
+@@ -125,15 +150,14 @@ fun HomeGradientTopBar(
+                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                 modifier = Modifier.padding(start = 12.dp)
+             ) {
+-                FilledTonalButton(
+-                    modifier = Modifier.padding(start = 4.dp),
+-                    shape = CircleShape,
+-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+-                    colors = ButtonDefaults.filledTonalButtonColors(
+-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+-                        contentColor = MaterialTheme.colorScheme.onSurface
+-                    ),
+-                    onClick = onBetaClick
++                // AuroraOS: 调试版胶囊（自绘玻璃，玻璃=视觉尺寸）
++                Box(
++                    modifier = Modifier
++                        .padding(start = 4.dp)
++                        .background(frostContainer, CircleShape)
++                        .then(frostModifier)
++                        .clickable(onClick = onBetaClick)
++                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                 ) {
+                     Text(
+                         text = when (BuildConfig.BUILD_TYPE) {
+@@ -150,38 +174,33 @@ fun HomeGradientTopBar(
+         actions = {
+             Row(
+                 verticalAlignment = Alignment.CenterVertically,
++                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                 modifier = Modifier.padding(end = 14.dp)
+             ) {
+-                FilledIconButton(
+-                    colors = IconButtonDefaults.filledIconButtonColors(
+-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+-                        contentColor = MaterialTheme.colorScheme.onSurface
+-                    ),
+-                    onClick = onStreamingClick
++                AuroraGlassIconButton(
++                    onClick = onStreamingClick,
++                    frostContainer = frostContainer,
++                    frostModifier = frostModifier
+                 ) {
+                     Icon(
+-                          imageVector = Icons.Rounded.Cloud,
+-                          contentDescription = stringResource(R.string.presentation_batch_g_streaming_title)
++                        imageVector = Icons.Rounded.Cloud,
++                        contentDescription = stringResource(R.string.presentation_batch_g_streaming_title)
+                     )
+                 }
+-                FilledIconButton(
+-                    colors = IconButtonDefaults.filledIconButtonColors(
+-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+-                        contentColor = MaterialTheme.colorScheme.onSurface
+-                    ),
+-                    onClick = onMoreOptionsClick
++                AuroraGlassIconButton(
++                    onClick = onMoreOptionsClick,
++                    frostContainer = frostContainer,
++                    frostModifier = frostModifier
+                 ) {
+                     Icon(
+                         painter = painterResource(R.drawable.round_newspaper_24),
+                         contentDescription = stringResource(R.string.presentation_batch_g_topbar_cd_changelog)
+                     )
+                 }
+-                FilledIconButton(
+-                    colors = IconButtonDefaults.filledIconButtonColors(
+-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+-                        contentColor = MaterialTheme.colorScheme.onSurface
+-                    ),
+-                    onClick = onNavigationIconClick
++                AuroraGlassIconButton(
++                    onClick = onNavigationIconClick,
++                    frostContainer = frostContainer,
++                    frostModifier = frostModifier
+                 ) {
+                     Icon(
+                         painter = painterResource(R.drawable.rounded_settings_24),
+@@ -195,3 +214,23 @@ fun HomeGradientTopBar(
+         )
+     )
+ }
++
++// AuroraOS: 圆形玻璃图标按钮（固定 40dp = 图标24 + padding8，玻璃与视觉严格同尺寸）
++@Composable
++private fun AuroraGlassIconButton(
++    onClick: () -> Unit,
++    frostContainer: Color,
++    frostModifier: Modifier,
++    content: @Composable () -> Unit,
++) {
++    Box(
++        modifier = Modifier
++            .background(frostContainer, CircleShape)
++            .then(frostModifier)
++            .clickable(onClick = onClick)
++            .padding(8.dp),
++        contentAlignment = Alignment.Center
++    ) {
++        content()
++    }
++}
+diff --git a/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/components/UnifiedPlayerSheetV2.kt b/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/components/UnifiedPlayerSheetV2.kt
+index dbf501d..ebb1751 100644
+--- a/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/components/UnifiedPlayerSheetV2.kt
++++ b/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/components/UnifiedPlayerSheetV2.kt
+@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.offset
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Surface
++import dev.chrisbanes.haze.HazeState
++import com.lostf1sh.pixelplayeross.data.preferences.AuroraGlassConfig
++import com.lostf1sh.pixelplayeross.ui.auroraHaze
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.LaunchedEffect
+@@ -110,7 +113,10 @@ fun UnifiedPlayerSheetV2(
+     collapsedStateHorizontalPadding: Dp = 12.dp,
+     navController: NavHostController,
+     hideMiniPlayer: Boolean = false,
+-    isNavBarHidden: Boolean = false
++    isNavBarHidden: Boolean = false,
++    auroraHazeState: HazeState? = null,
++    auroraGlass: AuroraGlassConfig = AuroraGlassConfig(),
++    auroraMonetColor: Color = Color.Unspecified
+ ) {
+     val context = LocalContext.current
+     val lifecycleOwner = LocalLifecycleOwner.current
+@@ -555,6 +561,10 @@ fun UnifiedPlayerSheetV2(
+             (infrequentPlayerState.currentSong?.title ?: "")
+     }
+ 
++    // AuroraOS: 折叠态（迷你播放器）磨砂；展开态保持实底；参数用户可调
++    val isAuroraFrost = currentSheetContentState == PlayerSheetState.COLLAPSED &&
++        auroraHazeState != null && auroraGlass.blurDp > 0
++
+     Surface(
+         modifier = Modifier
+             .fillMaxWidth()
+@@ -608,10 +618,18 @@ fun UnifiedPlayerSheetV2(
+                                 clip = false
+                             )
+                             .background(
+-                                color = playerAreaBackground,
++                                color = if (isAuroraFrost) playerAreaBackground.copy(alpha = 0.35f)
++                                else playerAreaBackground,
+                                 shape = sheetInteractionState.playerShadowShape
+                             )
+                             .clip(sheetInteractionState.playerShadowShape)
++                            .then(
++                                if (isAuroraFrost) {
++                                    Modifier.auroraHaze(auroraHazeState!!, playerAreaBackground, auroraMonetColor, auroraGlass)
++                                } else {
++                                    Modifier
++                                }
++                            )
+                             .layout { measurable, constraints ->
+                                 val targetContentHeightPx = containerHeight.roundToPx()
+                                 val placeable = measurable.measure(
+diff --git a/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/screens/HomeScreen.kt b/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/screens/HomeScreen.kt
+index ce26a05..6a85e69 100644
+--- a/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/screens/HomeScreen.kt
++++ b/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/screens/HomeScreen.kt
+@@ -81,6 +81,8 @@ import androidx.lifecycle.Lifecycle
+ import androidx.lifecycle.LifecycleEventObserver
+ import androidx.lifecycle.compose.LocalLifecycleOwner
+ import com.lostf1sh.pixelplayeross.R
++import com.lostf1sh.pixelplayeross.ui.rememberAuroraHazeState
++import com.lostf1sh.pixelplayeross.ui.auroraHazeSource
+ import com.lostf1sh.pixelplayeross.data.model.Song
+ import com.lostf1sh.pixelplayeross.data.preferences.CollagePattern
+ import com.lostf1sh.pixelplayeross.presentation.components.AlbumArtCollage
+@@ -290,10 +292,13 @@ fun HomeScreen(
+     Box(
+         modifier = Modifier.fillMaxSize()
+     ) {
++        val topBarHazeState = rememberAuroraHazeState() // AuroraOS: 顶栏按钮毛玻璃
++
+         Scaffold(
+             modifier = Modifier.fillMaxSize(),
+             topBar = {
+                 HomeGradientTopBar(
++                    auroraHazeState = topBarHazeState,
+                     onNavigationIconClick = {
+                         navController.navigateSafely(Screen.Settings.route)
+                     },
+@@ -316,7 +321,8 @@ fun HomeScreen(
+                 state = listState,
+                 modifier = Modifier
+                     .fillMaxSize()
+-                    .background(MaterialTheme.colorScheme.background),
++                    .background(MaterialTheme.colorScheme.background)
++                    .auroraHazeSource(topBarHazeState),
+                 contentPadding = PaddingValues(
+                     top = innerPadding.calculateTopPadding(),
+                     bottom = paddingValuesParent.calculateBottomPadding()
+diff --git a/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/screens/NavBarCornerRadiusScreen.kt b/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/screens/NavBarCornerRadiusScreen.kt
+index aedcb20..4230de3 100644
+--- a/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/screens/NavBarCornerRadiusScreen.kt
++++ b/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/screens/NavBarCornerRadiusScreen.kt
+@@ -1,6 +1,7 @@
+ package com.lostf1sh.pixelplayeross.presentation.screens
+ 
+ import androidx.compose.foundation.background
++import androidx.compose.foundation.gestures.detectDragGestures
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.offset
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.shape.CircleShape
+@@ -20,6 +22,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+ import androidx.compose.material.icons.rounded.Check
+ import androidx.compose.material.icons.rounded.Refresh
+ import androidx.compose.material.icons.rounded.RoundedCorner
++import androidx.compose.material.icons.rounded.BlurOn
++import androidx.compose.material.icons.rounded.Palette
++import androidx.compose.material.icons.rounded.Settings
++import androidx.compose.material.icons.rounded.Brightness6
++import androidx.compose.material.icons.rounded.Tonality
+ import androidx.compose.material.icons.rounded.Smartphone
+ import androidx.compose.material3.Button
+ import androidx.compose.material3.ButtonDefaults
+@@ -46,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.runtime.mutableLongStateOf
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+@@ -53,18 +61,27 @@ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+ import androidx.compose.ui.platform.LocalHapticFeedback
++import androidx.compose.ui.input.pointer.pointerInput
+ import androidx.compose.ui.res.painterResource
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.IntOffset
+ import androidx.compose.ui.unit.sp
++import kotlin.math.roundToInt
+ import androidx.compose.ui.zIndex
+ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+ import androidx.navigation.NavController
+ import com.lostf1sh.pixelplayeross.R
+ import com.lostf1sh.pixelplayeross.data.preferences.MAX_NAV_BAR_CORNER_RADIUS
++import com.lostf1sh.pixelplayeross.data.preferences.AuroraGlassConfig
++import com.lostf1sh.pixelplayeross.ui.rememberAuroraHazeState
++import com.lostf1sh.pixelplayeross.ui.auroraHazeSource
++import com.lostf1sh.pixelplayeross.ui.auroraHaze
+ import com.lostf1sh.pixelplayeross.data.preferences.MIN_NAV_BAR_CORNER_RADIUS
+ import com.lostf1sh.pixelplayeross.presentation.viewmodel.SettingsViewModel
+ import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
+@@ -82,9 +99,13 @@ fun NavBarCornerRadiusScreen(
+     val uiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+     val isFullWidth = uiState.navBarStyle == NavBarStyle.FULL_WIDTH
+     
++    val auroraGlass by settingsViewModel.auroraGlassConfig.collectAsStateWithLifecycle()
++
+     NavBarCornerRadiusContent(
+         initialRadius = uiState.navBarCornerRadius.toFloat(),
+         onRadiusChange = { settingsViewModel.setNavBarCornerRadius(it) },
++        glass = auroraGlass,
++        onGlassChange = { settingsViewModel.setAuroraGlassConfig(it) },
+         onDone = { navController.popBackStack() },
+         onBack = { navController.popBackStack() },
+         isFullWidth = isFullWidth,
+@@ -100,16 +121,27 @@ fun NavBarCornerRadiusContent(
+     onDone: () -> Unit,
+     onBack: () -> Unit,
+     isFullWidth: Boolean,
+-    isCompactMode: Boolean = false
++    isCompactMode: Boolean = false,
++    glass: AuroraGlassConfig = AuroraGlassConfig(),
++    onGlassChange: (AuroraGlassConfig) -> Unit = {}
+ ) {
+     fun Float.safeRadius(): Float =
+         coerceIn(MIN_NAV_BAR_CORNER_RADIUS.toFloat(), MAX_NAV_BAR_CORNER_RADIUS.toFloat())
+ 
++    var glassLocal by remember { mutableStateOf(glass) }
++    LaunchedEffect(glass) { glassLocal = glass }
++
+     var sliderValue by remember { mutableFloatStateOf(initialRadius.safeRadius()) }
+     var hasBeenAdjusted by remember { mutableStateOf(sliderValue != DEFAULT_NAV_BAR_CORNER_RADIUS) }
+ 
+     val haptic = LocalHapticFeedback.current
+ 
++    // AuroraOS: 可拖动毛玻璃预览
++    val pageHazeState = rememberAuroraHazeState()
++    val previewMonet = MaterialTheme.colorScheme.primary
++    val previewContainer = MaterialTheme.colorScheme.surfaceContainerHigh
++    var glassDrag by remember { mutableStateOf(Offset(60f, 420f)) }
++
+     LaunchedEffect(initialRadius) {
+         sliderValue = initialRadius.safeRadius()
+     }
+@@ -174,6 +206,7 @@ fun NavBarCornerRadiusContent(
+             Column(
+                 modifier = Modifier
+                     .fillMaxSize()
++                    .auroraHazeSource(pageHazeState) // AuroraOS: 悬浮预览取景源
+                     .padding(horizontal = 24.dp),
+                 horizontalAlignment = Alignment.CenterHorizontally
+             ) {
+@@ -309,6 +342,63 @@ fun NavBarCornerRadiusContent(
+                     }
+                 }
+ 
++                // AuroraOS: 毛玻璃配置（模糊/透明度/亮度/莫奈取色）
++                Card(
++                    modifier = Modifier
++                        .fillMaxWidth()
++                        .padding(horizontal = 12.dp)
++                        .padding(bottom = 16.dp),
++                    colors = CardDefaults.cardColors(
++                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
++                    ),
++                    shape = RoundedCornerShape(24.dp)
++                ) {
++                    Column(
++                        modifier = Modifier.padding(14.dp),
++                        verticalArrangement = Arrangement.spacedBy(2.dp)
++                    ) {
++                        AuroraGlassSliderRow(
++                            icon = { Icon(Icons.Rounded.BlurOn, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
++                            label = stringResource(R.string.aurora_glass_blur),
++                            valueText = if (glassLocal.blurDp == 0) stringResource(R.string.aurora_glass_off)
++                                        else stringResource(R.string.aurora_glass_dp_format, glassLocal.blurDp),
++                            value = glassLocal.blurDp.toFloat(),
++                            range = 0f..48f,
++                            onChange = { glassLocal = glassLocal.copy(blurDp = it.toInt()) },
++                            onFinished = { onGlassChange(glassLocal) }
++                        )
++                        AuroraGlassSliderRow(
++                            icon = { Icon(Icons.Rounded.Tonality, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
++                            label = stringResource(R.string.aurora_glass_transparency),
++                            valueText = stringResource(R.string.aurora_glass_percent_format, glassLocal.transparency),
++                            value = glassLocal.transparency.toFloat(),
++                            range = 0f..100f,
++                            onChange = { glassLocal = glassLocal.copy(transparency = it.toInt()) },
++                            onFinished = { onGlassChange(glassLocal) }
++                        )
++                        AuroraGlassSliderRow(
++                            icon = { Icon(Icons.Rounded.Brightness6, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
++                            label = stringResource(R.string.aurora_glass_brightness),
++                            valueText = if (glassLocal.brightness > 0) "+" + glassLocal.brightness.toString()
++                                        else glassLocal.brightness.toString(),
++                            value = glassLocal.brightness.toFloat(),
++                            range = -50f..50f,
++                            onChange = { glassLocal = glassLocal.copy(brightness = it.toInt()) },
++                            onFinished = { onGlassChange(glassLocal) }
++                        )
++                        AuroraGlassSliderRow(
++                            icon = { Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
++                            label = stringResource(R.string.aurora_glass_monet),
++                            valueText = stringResource(R.string.aurora_glass_percent_format, glassLocal.monet),
++                            value = glassLocal.monet.toFloat(),
++                            range = 0f..100f,
++                            onChange = { glassLocal = glassLocal.copy(monet = it.toInt()) },
++                            onFinished = { onGlassChange(glassLocal) }
++                        )
++                    }
++                }
++
++                // 圆角半径预览（导航栏形状）
+                 val bottomPadding = paddingValues.calculateBottomPadding()
+                 val previewHeight = resolveNavBarSurfaceHeight(
+                     navBarStyle = if (isFullWidth) NavBarStyle.FULL_WIDTH else NavBarStyle.DEFAULT,
+@@ -348,6 +438,94 @@ fun NavBarCornerRadiusContent(
+ 
+                 }
+             }
++
++                // AuroraOS: 可拖动毛玻璃预览（悬浮于整页之上，拖到哪模糊哪）
++                val previewFrost = glassLocal.blurDp > 0
++                Box(
++                    modifier = Modifier
++                        .offset { IntOffset(glassDrag.x.roundToInt(), glassDrag.y.roundToInt()) }
++                        .size(width = 240.dp, height = 56.dp)
++                        .clip(RoundedCornerShape(18.dp))
++                        .then(
++                            if (previewFrost) {
++                                Modifier.auroraHaze(pageHazeState, previewContainer, previewMonet, glassLocal)
++                            } else {
++                                Modifier
++                            }
++                        )
++                        .background(
++                            if (previewFrost) previewContainer.copy(alpha = (100 - glassLocal.transparency) / 100f * 0.9f)
++                            else previewContainer,
++                            RoundedCornerShape(18.dp)
++                        )
++                        .pointerInput(Unit) {
++                            detectDragGestures { change, dragAmount ->
++                                change.consume()
++                                glassDrag = Offset(
++                                    (glassDrag.x + dragAmount.x).coerceIn(0f, 1000f),
++                                    (glassDrag.y + dragAmount.y).coerceIn(0f, 2100f)
++                                )
++                            }
++                        }
++                        .padding(horizontal = 16.dp),
++                    contentAlignment = Alignment.CenterStart
++                ) {
++                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                        Box(Modifier.size(12.dp).background(Color(0xFFE53935), CircleShape))
++                        Box(Modifier.size(12.dp).background(Color(0xFF43A047), CircleShape))
++                        Box(Modifier.size(12.dp).background(Color(0xFF1E88E5), CircleShape))
++                        Box(Modifier.size(12.dp).background(Color(0xFFFB8C00), CircleShape))
++                        Spacer(Modifier.width(4.dp))
++                        Text(
++                            text = "毛玻璃预览 Glass · 拖动我",
++                            style = MaterialTheme.typography.titleSmall,
++                            color = MaterialTheme.colorScheme.onSurface
++                        )
++                    }
++                }
+         }
+     }
+ }
++
++// AuroraOS: 毛玻璃参数滑杆行
++@Composable
++private fun AuroraGlassSliderRow(
++    icon: @Composable () -> Unit,
++    label: String,
++    valueText: String,
++    value: Float,
++    range: ClosedFloatingPointRange<Float>,
++    onChange: (Float) -> Unit,
++    onFinished: () -> Unit
++) {
++    Row(
++        verticalAlignment = Alignment.CenterVertically,
++        horizontalArrangement = Arrangement.spacedBy(10.dp)
++    ) {
++        icon()
++        Text(
++            text = label,
++            style = MaterialTheme.typography.bodyMedium,
++            color = MaterialTheme.colorScheme.onSurface
++        )
++        Slider(
++            value = value,
++            onValueChange = onChange,
++            onValueChangeFinished = onFinished,
++            valueRange = range,
++            colors = SliderDefaults.colors(
++                thumbColor = MaterialTheme.colorScheme.primary,
++                activeTrackColor = MaterialTheme.colorScheme.primary,
++                inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
++            ),
++            modifier = Modifier.weight(1f)
++        )
++        Text(
++            modifier = Modifier.width(64.dp),
++            text = valueText,
++            textAlign = TextAlign.Center,
++            style = MaterialTheme.typography.labelLarge,
++            color = MaterialTheme.colorScheme.onSurface
++        )
++    }
++}
+diff --git a/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/viewmodel/PlayerViewModel.kt b/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/viewmodel/PlayerViewModel.kt
+index 94e5baf..6efe5ab 100644
+--- a/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/viewmodel/PlayerViewModel.kt
++++ b/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/viewmodel/PlayerViewModel.kt
+@@ -52,6 +52,7 @@ import com.lostf1sh.pixelplayeross.data.model.SortOption
+ import com.lostf1sh.pixelplayeross.data.model.toLibraryTabIdOrNull
+ import com.lostf1sh.pixelplayeross.data.provider.SharedArtworkContentProvider
+ import com.lostf1sh.pixelplayeross.data.preferences.CarouselStyle
++import com.lostf1sh.pixelplayeross.data.preferences.AuroraGlassConfig
+ import com.lostf1sh.pixelplayeross.data.preferences.LibraryNavigationMode
+ import com.lostf1sh.pixelplayeross.data.preferences.NavBarStyle
+ import com.lostf1sh.pixelplayeross.data.preferences.FullPlayerLoadingTweaks
+@@ -418,6 +419,9 @@ class PlayerViewModel @Inject constructor(
+ 
+     val navBarCornerRadius: StateFlow<Int> = userPreferencesRepository.navBarCornerRadiusFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 32)
+ 
++    // AuroraOS: frosted glass config
++    val auroraGlassConfig: StateFlow<AuroraGlassConfig> = userPreferencesRepository.auroraGlassConfigFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AuroraGlassConfig())
++
+     val navBarStyle: StateFlow<String> = userPreferencesRepository.navBarStyleFlow
+         .stateIn(
+             scope = viewModelScope,
+diff --git a/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/viewmodel/SettingsViewModel.kt b/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/viewmodel/SettingsViewModel.kt
+index 2f5c7c2..5a46269 100644
+--- a/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/viewmodel/SettingsViewModel.kt
++++ b/app/src/main/java/com/lostf1sh/pixelplayeross/presentation/viewmodel/SettingsViewModel.kt
+@@ -16,6 +16,7 @@ import com.lostf1sh.pixelplayeross.data.backup.model.RestoreResult
+ import com.lostf1sh.pixelplayeross.data.backup.model.ValidationError
+ import com.lostf1sh.pixelplayeross.data.model.AudioOutputMode
+ import com.lostf1sh.pixelplayeross.data.preferences.AppLanguage
++import com.lostf1sh.pixelplayeross.data.preferences.AuroraGlassConfig
+ import com.lostf1sh.pixelplayeross.data.preferences.AppThemeMode
+ import com.lostf1sh.pixelplayeross.data.preferences.CarouselStyle
+ import com.lostf1sh.pixelplayeross.data.preferences.LibraryNavigationMode
+@@ -881,6 +882,15 @@ class SettingsViewModel @Inject constructor(
+     fun setNavBarCornerRadius(radius: Int) {
+         viewModelScope.launch { userPreferencesRepository.setNavBarCornerRadius(radius) }
+     }
++
++    // AuroraOS: frosted glass config
++    val auroraGlassConfig: StateFlow<AuroraGlassConfig> = userPreferencesRepository.auroraGlassConfigFlow.stateIn(
++        viewModelScope, SharingStarted.WhileSubscribed(5000), AuroraGlassConfig()
++    )
++
++    fun setAuroraGlassConfig(value: AuroraGlassConfig) {
++        viewModelScope.launch { userPreferencesRepository.setAuroraGlassConfig(value) }
++    }
+     /**
+      * Triggers a test crash to verify the crash handler is working correctly.
+      * This should only be used for testing in Developer Options.
+diff --git a/app/src/main/java/com/lostf1sh/pixelplayeross/ui/AuroraGlass.kt b/app/src/main/java/com/lostf1sh/pixelplayeross/ui/AuroraGlass.kt
+new file mode 100644
+index 0000000..df67431
+--- /dev/null
++++ b/app/src/main/java/com/lostf1sh/pixelplayeross/ui/AuroraGlass.kt
+@@ -0,0 +1,71 @@
++/*
++ * AuroraOS: frosted glass wrapper (AuroraKit mirror).
++ *
++ * 语义与 aurora-apps/AuroraKit/.../GlassSurface.kt 保持一致：
++ * Haze API 只允许出现在本文件，升级 Haze / 改参数只动这里。
++ *
++ * 全部外观参数由 AuroraGlassConfig 驱动（用户可在
++ * 设置 > 外观 > 导航栏圆角 页调节）：
++ * - blurDp        模糊半径（0 = 关闭毛玻璃）
++ * - transparency  透明度 %（越高越透）
++ * - brightness    亮度 -50..50（正=提亮/白，负=压暗/黑）
++ * - monet         莫奈动态取色染色强度 %（0=中性表面色染色）
++ */
++package com.lostf1sh.pixelplayeross.ui
++
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.compositionLocalOf
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.lerp
++import androidx.compose.ui.unit.dp
++import com.lostf1sh.pixelplayeross.data.preferences.AuroraGlassConfig
++import dev.chrisbanes.haze.HazeState
++import dev.chrisbanes.haze.HazeStyle
++import dev.chrisbanes.haze.HazeTint
++import dev.chrisbanes.haze.hazeEffect
++import dev.chrisbanes.haze.hazeSource
++import dev.chrisbanes.haze.rememberHazeState
++
++/** 当前毛玻璃配置（MainActivity 提供，所有悬浮控件读取）。 */
++val LocalAuroraGlassConfig = compositionLocalOf { AuroraGlassConfig() }
++
++/** 当前莫奈取色染色源（一般 colorScheme.primary）。 */
++val LocalAuroraMonetColor = compositionLocalOf { Color.Unspecified }
++
++@Composable
++fun rememberAuroraHazeState(): HazeState = rememberHazeState()
++
++/** 背景内容（列表/首页）标记为毛玻璃取景源。 */
++fun Modifier.auroraHazeSource(state: HazeState): Modifier = hazeSource(state)
++
++/**
++ * 表面应用毛玻璃。container = 该表面原 containerColor（中性基色），
++ * monetColor = 动态取色强调色（一般 colorScheme.primary）。
++ * config.blurDp <= 0 时无效果（调用方应同时回退实底背景）。
++ */
++@Composable
++fun Modifier.auroraHaze(
++    state: HazeState,
++    container: Color,
++    monetColor: Color,
++    config: AuroraGlassConfig,
++): Modifier {
++    if (config.blurDp <= 0) return this
++    val tintBase = lerp(container, monetColor, config.monet / 100f)
++    val tints = buildList {
++        add(HazeTint(tintBase.copy(alpha = (100 - config.transparency) / 100f * 0.9f)))
++        val b = config.brightness / 100f
++        if (b > 0f) add(HazeTint(Color.White.copy(alpha = b)))
++        if (b < 0f) add(HazeTint(Color.Black.copy(alpha = -b)))
++    }
++    val style = HazeStyle(
++        backgroundColor = Color.Unspecified,
++        tints = tints,
++        blurRadius = config.blurDp.dp,
++        noiseFactor = 0.08f,
++    )
++    return hazeEffect(state = state) {
++        this.style = style
++    }
++}
+diff --git a/app/src/main/res/values-zh-rCN/strings.xml b/app/src/main/res/values-zh-rCN/strings.xml
+index 986658a..2220f2f 100644
+--- a/app/src/main/res/values-zh-rCN/strings.xml
++++ b/app/src/main/res/values-zh-rCN/strings.xml
+@@ -1,7 +1,14 @@
+ <resources>
+-<string name="app_name">PixelPlayerOSS</string>
++<string name="app_name">音乐</string>
++    <string name="aurora_glass_blur">毛玻璃 · 模糊半径</string>
++    <string name="aurora_glass_transparency">毛玻璃 · 透明度</string>
++    <string name="aurora_glass_brightness">毛玻璃 · 亮度</string>
++    <string name="aurora_glass_monet">毛玻璃 · 莫奈取色</string>
++    <string name="aurora_glass_off">关闭</string>
++    <string name="aurora_glass_percent_format">%1$d%%</string>
++    <string name="aurora_glass_dp_format">%1$d dp</string>
+ <string name="app_name_change_title">应用名称已变更</string>
+-<string name="app_name_change_message">本应用现已更名为 PixelPlayerOSS！开启你的音乐之旅吧！</string>
++<string name="app_name_change_message">本应用现已更名为 Music（AuroraOS）！开启你的音乐之旅吧！</string>
+ <string name="do_not_show_again">不再提示</string>
+ <string name="dismiss">关闭</string>
+ <string name="all_files_access_title">需要特殊权限</string>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index b0727cd..d53ff88 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -1,7 +1,14 @@
+ <resources xmlns:tools="http://schemas.android.com/tools">
+-    <string name="app_name">PixelPlayerOSS</string>
++    <string name="app_name">Music</string>
++    <string name="aurora_glass_blur">Blur radius</string>
++    <string name="aurora_glass_transparency">Transparency</string>
++    <string name="aurora_glass_brightness">Brightness</string>
++    <string name="aurora_glass_monet">Monet tint</string>
++    <string name="aurora_glass_off">Off</string>
++    <string name="aurora_glass_percent_format">%1$d%%</string>
++    <string name="aurora_glass_dp_format">%1$d dp</string>
+     <string name="app_name_change_title">App Name Change</string>
+-    <string name="app_name_change_message">This app is now PixelPlayerOSS. Keep playing!</string>
++    <string name="app_name_change_message">This app is now Music (AuroraOS). Keep playing!</string>
+     <string name="do_not_show_again">Do not show again</string>
+     <string name="dismiss">Dismiss</string>
+     <string name="all_files_access_title">Special Permission Required</string>
+diff --git a/gradle/gradle-daemon-jvm.properties b/gradle/gradle-daemon-jvm.properties
+deleted file mode 100644
+index 293a647..0000000
+--- a/gradle/gradle-daemon-jvm.properties
++++ /dev/null
+@@ -1,13 +0,0 @@
+-#This file is generated by updateDaemonJvm
+-toolchainUrl.FREE_BSD.AARCH64=https\://api.foojay.io/disco/v3.0/ids/536afcd1dff540251f85e5d2c80458cf/redirect
+-toolchainUrl.FREE_BSD.X86_64=https\://api.foojay.io/disco/v3.0/ids/67a0fee3c4236b6397dcbe8575ca2011/redirect
+-toolchainUrl.LINUX.AARCH64=https\://api.foojay.io/disco/v3.0/ids/536afcd1dff540251f85e5d2c80458cf/redirect
+-toolchainUrl.LINUX.X86_64=https\://api.foojay.io/disco/v3.0/ids/67a0fee3c4236b6397dcbe8575ca2011/redirect
+-toolchainUrl.MAC_OS.AARCH64=https\://api.foojay.io/disco/v3.0/ids/10fc3bf1ee0001078a473afe6e43cfdb/redirect
+-toolchainUrl.MAC_OS.X86_64=https\://api.foojay.io/disco/v3.0/ids/658299a896470fbb3103ba3a430ee227/redirect
+-toolchainUrl.UNIX.AARCH64=https\://api.foojay.io/disco/v3.0/ids/536afcd1dff540251f85e5d2c80458cf/redirect
+-toolchainUrl.UNIX.X86_64=https\://api.foojay.io/disco/v3.0/ids/67a0fee3c4236b6397dcbe8575ca2011/redirect
+-toolchainUrl.WINDOWS.AARCH64=https\://api.foojay.io/disco/v3.0/ids/39846e8427e64a3824c13e399d7d813c/redirect
+-toolchainUrl.WINDOWS.X86_64=https\://api.foojay.io/disco/v3.0/ids/ac151d55def6b6a9a159dc4cb4642851/redirect
+-toolchainVendor=JETBRAINS
+-toolchainVersion=21
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index 9890e99..2362962 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -84,6 +84,8 @@ baselineprofile = "1.5.0-beta01"
+ profileinstaller = "1.4.1"
+ 
+ 
++haze = "1.6.10"
++
+ [libraries]
+ accompanist-drawablepainter = { module = "com.google.accompanist:accompanist-drawablepainter", version.ref = "accompanistDrawablepainter" }
+ 
+@@ -206,6 +208,9 @@ jose4j = { module = "org.bitbucket.b_c:jose4j", version.ref = "jose4j" }
+ apache-httpclient = { module = "org.apache.httpcomponents:httpclient", version.ref = "httpclient" }
+ 
+ 
++haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
++haze-materials = { group = "dev.chrisbanes.haze", name = "haze-materials", version.ref = "haze" }
++
+ [plugins]
+ android-application = { id = "com.android.application", version.ref = "agp" }
+ jetbrains-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }

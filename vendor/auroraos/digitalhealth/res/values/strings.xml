@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Digital Health</string>
+    <string name="service_label">App purpose reminder</string>
+    <string name="service_description">Asks why you are opening selected apps, then keeps that purpose on a draggable overlay.</string>
+    <string name="master_toggle">Ask before opening selected apps</string>
+    <string name="master_toggle_summary">When a listed app comes to the front, write what you intend to do. The app stays covered until you confirm.</string>
+    <string name="watched_apps">Selected apps</string>
+    <string name="add_apps">Choose apps</string>
+    <string name="pick_apps">Choose apps</string>
+    <string name="no_apps">No apps selected</string>
+    <string name="remove_app">Remove</string>
+    <string name="prompt_title">What do you want to do?</string>
+    <string name="prompt_subtitle">Write the reason for opening %1$s. Confirm to continue.</string>
+    <string name="prompt_hint">For example: reply to one message</string>
+    <string name="prompt_confirm">Open</string>
+    <string name="prompt_cancel">Not now</string>
+    <string name="chip_close">Hide reminder</string>
+    <string name="save">Save</string>
+    <string name="search_apps">Search apps</string>
+    <string name="accessibility_needed">Turn this on to watch app opens. Other accessibility services stay as they are.</string>
+</resources>

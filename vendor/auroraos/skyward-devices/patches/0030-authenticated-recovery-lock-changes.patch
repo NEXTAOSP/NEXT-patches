@@ -1,0 +1,104 @@
+diff --git a/crates/skyward/src/recovery_lock.rs b/crates/skyward/src/recovery_lock.rs
+--- a/crates/skyward/src/recovery_lock.rs
++++ b/crates/skyward/src/recovery_lock.rs
+@@ -71,22 +71,8 @@
+         Ok(Attempt::Unlocked)
+     }
+ 
+-    /// The caller authenticates with the existing credential before replacement.
+-    #[cfg(target_os = "android")]
+-    pub fn set(kind: Kind, credential: &[u8]) -> Result<()> {
+-        let lock = Self { verifier: Verifier::new(kind, credential)?, failures: 0, next_try: Instant::now() };
+-        lock.write()
+-    }
+-
+-    /// The caller authenticates with the existing credential before disabling.
+-    #[cfg(target_os = "android")]
+-    pub fn disable() -> Result<()> {
+-        write_metadata(|| {
+-            let path = Path::new(FILE);
+-            fs::remove_file(path)?;
+-            File::open(path.parent().context("recovery lock directory missing")?)?.sync_all()?;
+-            Ok(())
+-        })
++    fn new(kind: Kind, credential: &[u8]) -> Result<Self> {
++        Ok(Self { verifier: Verifier::new(kind, credential)?, failures: 0, next_try: Instant::now() })
+     }
+ 
+     #[cfg(target_os = "android")]
+@@ -105,6 +91,53 @@
+         File::open(parent)?.sync_all()?;
+         Ok(())
+     }
++}
++
++pub enum Change<'a> {
++    Set { kind: Kind, credential: &'a [u8] },
++    Disable,
++}
++
++/// Own the settings screen's copy while it is open so repeated submissions
++/// use the same monotonic deadline. A load error must prevent editing.
++#[cfg(target_os = "android")]
++pub fn change(current: &mut Option<Lock>, previous: &[u8], desired: Change<'_>) -> Result<Attempt> {
++    change_with(current, previous, desired, |state| {
++        write_metadata(|| save_to(Path::new(FILE), state))
++    })
++}
++
++fn change_with(
++    current: &mut Option<Lock>,
++    previous: &[u8],
++    desired: Change<'_>,
++    save: impl Fn(Option<&Lock>) -> Result<()>,
++) -> Result<Attempt> {
++    if let Some(lock) = current {
++        match lock.check(previous, |lock| save(Some(lock)))? {
++            Attempt::Unlocked => {}
++            rejected => return Ok(rejected),
++        }
++    } else {
++        ensure!(previous.is_empty(), "there is no recovery credential to verify");
++    }
++    let replacement = match desired {
++        Change::Set { kind, credential } => Some(Lock::new(kind, credential)?),
++        Change::Disable if current.is_none() => return Ok(Attempt::Unlocked),
++        Change::Disable => None,
++    };
++    save(replacement.as_ref())?;
++    *current = replacement;
++    Ok(Attempt::Unlocked)
++}
++
++fn save_to(path: &Path, lock: Option<&Lock>) -> Result<()> {
++    if let Some(lock) = lock {
++        return lock.write_to(path);
++    }
++    fs::remove_file(path)?;
++    File::open(path.parent().context("recovery lock directory missing")?)?.sync_all()?;
++    Ok(())
+ }
+ 
+ #[cfg(target_os = "android")]
+@@ -146,4 +179,21 @@
+         fs::write(&path, []).unwrap();
+         assert!(Lock::read(&path).is_err());
+     }
++
++    #[test]
++    fn a_lock_can_only_be_changed_or_disabled_with_the_current_credential() {
++        let dir = tempfile::tempdir().unwrap();
++        let path = dir.path().join("recovery.lock");
++        let save = |state: Option<&Lock>| save_to(&path, state);
++        let mut lock = None;
++        let set = |credential| Change::Set { kind: Kind::Pin, credential };
++        assert!(matches!(change_with(&mut lock, b"", set(b"123456"), save).unwrap(), Attempt::Unlocked));
++        assert!(matches!(change_with(&mut lock, b"", Change::Disable, save).unwrap(), Attempt::Wrong));
++        assert!(Lock::read(&path).unwrap().is_some());
++        assert!(matches!(change_with(&mut lock, b"123456", set(b"654321"), save).unwrap(), Attempt::Unlocked));
++        assert!(matches!(change_with(&mut lock, b"123456", Change::Disable, save).unwrap(), Attempt::Wrong));
++        assert!(matches!(change_with(&mut lock, b"654321", Change::Disable, save).unwrap(), Attempt::Unlocked));
++        assert!(Lock::read(&path).unwrap().is_none());
++    }
++
+ }

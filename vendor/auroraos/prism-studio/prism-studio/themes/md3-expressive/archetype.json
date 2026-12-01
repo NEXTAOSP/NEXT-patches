@@ -1,0 +1,159 @@
+{
+  "shell": "bottom_bar",
+  "collection": "grouped_cards",
+  "byRole": {
+    "Details": "vertical_list"
+  },
+  "slots": {
+    "Toggle": {
+      "type": "Row",
+      "children": [
+        {
+          "type": "@icon",
+          "size": 24
+        },
+        {
+          "type": "Column",
+          "children": [
+            {
+              "type": "@title"
+            },
+            {
+              "type": "@subtitle"
+            },
+            {
+              "type": "@metric"
+            }
+          ],
+          "weight": 1,
+          "gap": 3
+        },
+        {
+          "type": "@control"
+        }
+      ],
+      "padding": 12,
+      "gap": 12
+    },
+    "Action": {
+      "type": "Row",
+      "children": [
+        {
+          "type": "@icon",
+          "size": 24
+        },
+        {
+          "type": "Column",
+          "children": [
+            {
+              "type": "@title"
+            },
+            {
+              "type": "@subtitle"
+            },
+            {
+              "type": "@value"
+            },
+            {
+              "type": "@metric"
+            }
+          ],
+          "weight": 1,
+          "gap": 3
+        }
+      ],
+      "padding": 12,
+      "gap": 12
+    },
+    "Slider": {
+      "type": "Row",
+      "children": [
+        {
+          "type": "@icon",
+          "size": 24
+        },
+        {
+          "type": "Column",
+          "children": [
+            {
+              "type": "@title"
+            },
+            {
+              "type": "@subtitle"
+            },
+            {
+              "type": "@control"
+            },
+            {
+              "type": "@metric"
+            }
+          ],
+          "weight": 1,
+          "gap": 3
+        }
+      ],
+      "padding": 12,
+      "gap": 12
+    },
+    "Choice": {
+      "type": "Row",
+      "children": [
+        {
+          "type": "@icon",
+          "size": 24
+        },
+        {
+          "type": "Column",
+          "children": [
+            {
+              "type": "@title"
+            },
+            {
+              "type": "@subtitle"
+            },
+            {
+              "type": "@control"
+            },
+            {
+              "type": "@metric"
+            }
+          ],
+          "weight": 1,
+          "gap": 3
+        }
+      ],
+      "padding": 12,
+      "gap": 12
+    },
+    "Metric": {
+      "type": "Row",
+      "children": [
+        {
+          "type": "@icon",
+          "size": 24
+        },
+        {
+          "type": "Column",
+          "children": [
+            {
+              "type": "@title"
+            },
+            {
+              "type": "@subtitle"
+            },
+            {
+              "type": "@value"
+            },
+            {
+              "type": "@metric"
+            }
+          ],
+          "weight": 1,
+          "gap": 3
+        }
+      ],
+      "padding": 12,
+      "gap": 12
+    }
+  }
+}

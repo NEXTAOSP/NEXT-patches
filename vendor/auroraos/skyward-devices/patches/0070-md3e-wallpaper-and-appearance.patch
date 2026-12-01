@@ -1,0 +1,1510 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 35950c3..7cb38e1 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -362,6 +362,12 @@ version = "1.5.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
+ 
++[[package]]
++name = "byteorder-lite"
++version = "0.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
++
+ [[package]]
+ name = "bytes"
+ version = "1.12.1"
+@@ -1385,6 +1391,32 @@ dependencies = [
+  "icu_properties",
+ ]
+ 
++[[package]]
++name = "image"
++version = "0.25.10"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
++dependencies = [
++ "bytemuck",
++ "byteorder-lite",
++ "image-webp",
++ "moxcms",
++ "num-traits",
++ "png 0.18.1",
++ "zune-core",
++ "zune-jpeg",
++]
++
++[[package]]
++name = "image-webp"
++version = "0.2.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "525e9ff3e1a4be2fbea1fdf0e98686a6d98b4d8f937e1bf7402245af1909e8c3"
++dependencies = [
++ "byteorder-lite",
++ "quick-error",
++]
++
+ [[package]]
+ name = "indexmap"
+ version = "2.14.2"
+@@ -1737,6 +1769,16 @@ dependencies = [
+  "simd-adler32",
+ ]
+ 
++[[package]]
++name = "moxcms"
++version = "0.8.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
++dependencies = [
++ "num-traits",
++ "pxfm",
++]
++
+ [[package]]
+ name = "nix"
+ version = "0.29.0"
+@@ -1945,6 +1987,19 @@ dependencies = [
+  "miniz_oxide 0.8.9",
+ ]
+ 
++[[package]]
++name = "png"
++version = "0.18.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61"
++dependencies = [
++ "bitflags 2.13.2",
++ "crc32fast",
++ "fdeflate",
++ "flate2",
++ "miniz_oxide 0.8.9",
++]
++
+ [[package]]
+ name = "polycool"
+ version = "0.4.0"
+@@ -2088,6 +2143,18 @@ dependencies = [
+  "syn 2.0.119",
+ ]
+ 
++[[package]]
++name = "pxfm"
++version = "0.1.30"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
++
++[[package]]
++name = "quick-error"
++version = "2.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
++
+ [[package]]
+ name = "quote"
+ version = "1.0.47"
+@@ -2807,7 +2874,7 @@ name = "skyward-preview"
+ version = "0.5.1"
+ dependencies = [
+  "anyhow",
+- "png",
++ "png 0.17.16",
+  "serde",
+  "skyward-config",
+  "skyward-info",
+@@ -2886,10 +2953,11 @@ dependencies = [
+  "icu_casemap",
+  "icu_locale_core",
+  "icu_plurals",
++ "image",
+  "jiff",
+  "libc",
+  "material-color-utils",
+- "png",
++ "png 0.17.16",
+  "proc-macro2",
+  "quote",
+  "serde",
+@@ -3797,3 +3865,18 @@ dependencies = [
+  "cc",
+  "pkg-config",
+ ]
++
++[[package]]
++name = "zune-core"
++version = "0.5.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d56377fd46368984a170bc5aac5567e52ca5da874caa60bea39fcbca78fb658b"
++
++[[package]]
++name = "zune-jpeg"
++version = "0.5.15"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296"
++dependencies = [
++ "zune-core",
++]
+diff --git a/crates/skyward-ui/Cargo.toml b/crates/skyward-ui/Cargo.toml
+index 7bfeabc..62cb703 100644
+--- a/crates/skyward-ui/Cargo.toml
++++ b/crates/skyward-ui/Cargo.toml
+@@ -10,6 +10,7 @@ workspace = true
+ [dependencies]
+ anyhow = { workspace = true }
+ material-color-utils = { version = "=0.1.3", default-features = false }
++image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+ ab_glyph = "0.2.32"
+ # The stock status bar's outlines are filled as glyphs are.
+ ab_glyph_rasterizer = "0.1.10"
+diff --git a/crates/skyward-ui/locales/de.toml b/crates/skyward-ui/locales/de.toml
+index 5a1ba19..4707b5b 100644
+--- a/crates/skyward-ui/locales/de.toml
++++ b/crates/skyward-ui/locales/de.toml
+@@ -1385,3 +1385,19 @@ none = "Hier gibt es nichts zu installieren"
+ no_usb_drive = "Kein USB-Stick"
+ connect_usb_drive = "Schließe einen USB-Stick über OTG an, um seine Dateien hier zu sehen."
+ usb_drive_format = "Nutze einen USB-Stick, der mit FAT32 oder exFAT formatiert ist. {why}"
++
++[appearance]
++title = "Darstellung"
++color_source = "Farbquelle"
++default_color = "Standardfarben"
++manual = "Eigene Grundfarbe"
++wallpaper_color = "Farben aus dem Hintergrund"
++wallpaper = "Hintergrundbild"
++no_storage = "USB-Laufwerk anschließen oder internen Speicher entsperren."
++transparency = "Kartentransparenz"
++reduce_motion = "Animationen reduzieren"
++reset = "Standardfarben und Hintergrund wiederherstellen"
++hex_hint = "Sechs Hexadezimalziffern eingeben, zum Beispiel 547AD1."
++imported = "Hintergrundbild importiert"
++transparency_keys = "Transparenz mit den Lautstärketasten einstellen."
++remove_wallpaper = "Hintergrund entfernen"
+diff --git a/crates/skyward-ui/locales/en.toml b/crates/skyward-ui/locales/en.toml
+index 06f8a7d..5b46be1 100644
+--- a/crates/skyward-ui/locales/en.toml
++++ b/crates/skyward-ui/locales/en.toml
+@@ -1551,3 +1551,19 @@ none = "Nothing here to install"
+ no_usb_drive = "No USB drive"
+ connect_usb_drive = "Connect a USB drive through OTG to see its files here."
+ usb_drive_format = "Use a USB drive formatted as FAT32 or exFAT. {why}"
++
++[appearance]
++title = "Appearance"
++color_source = "Color source"
++default_color = "Default colors"
++manual = "Manual seed color"
++wallpaper_color = "Wallpaper colors"
++wallpaper = "Wallpaper"
++no_storage = "Connect a USB drive or open internal storage."
++transparency = "Card transparency"
++reduce_motion = "Reduce motion"
++reset = "Restore default colors and wallpaper"
++hex_hint = "Enter six hexadecimal digits, for example 547AD1."
++imported = "Wallpaper imported"
++transparency_keys = "Use the volume keys to adjust transparency."
++remove_wallpaper = "Remove wallpaper"
+diff --git a/crates/skyward-ui/locales/es.toml b/crates/skyward-ui/locales/es.toml
+index 812bae6..1e86dfa 100644
+--- a/crates/skyward-ui/locales/es.toml
++++ b/crates/skyward-ui/locales/es.toml
+@@ -1392,3 +1392,19 @@ none = "Aquí no hay nada que instalar"
+ no_usb_drive = "Sin unidad USB"
+ connect_usb_drive = "Conecta una unidad USB por OTG para ver aquí sus archivos."
+ usb_drive_format = "Usa una unidad USB con formato FAT32 o exFAT. {why}"
++
++[appearance]
++title = "Apariencia"
++color_source = "Origen de los colores"
++default_color = "Colores predeterminados"
++manual = "Color base personalizado"
++wallpaper_color = "Colores del fondo"
++wallpaper = "Fondo de pantalla"
++no_storage = "Conecta una unidad USB o desbloquea el almacenamiento interno."
++transparency = "Transparencia de las tarjetas"
++reduce_motion = "Reducir animaciones"
++reset = "Restaurar los colores y el fondo predeterminados"
++hex_hint = "Introduce seis dígitos hexadecimales, por ejemplo 547AD1."
++imported = "Fondo importado"
++transparency_keys = "Ajusta la transparencia con las teclas de volumen."
++remove_wallpaper = "Quitar fondo"
+diff --git a/crates/skyward-ui/locales/fr.toml b/crates/skyward-ui/locales/fr.toml
+index d5e6706..633efa1 100644
+--- a/crates/skyward-ui/locales/fr.toml
++++ b/crates/skyward-ui/locales/fr.toml
+@@ -1392,3 +1392,19 @@ none = "Rien à installer ici"
+ no_usb_drive = "Aucune clé USB"
+ connect_usb_drive = "Connectez une clé USB via OTG pour voir ses fichiers ici."
+ usb_drive_format = "Utilisez une clé USB formatée en FAT32 ou exFAT. {why}"
++
++[appearance]
++title = "Apparence"
++color_source = "Source des couleurs"
++default_color = "Couleurs par défaut"
++manual = "Couleur de base personnalisée"
++wallpaper_color = "Couleurs du fond d’écran"
++wallpaper = "Fond d’écran"
++no_storage = "Connectez une clé USB ou déverrouillez le stockage interne."
++transparency = "Transparence des cartes"
++reduce_motion = "Réduire les animations"
++reset = "Rétablir les couleurs et le fond d’écran par défaut"
++hex_hint = "Saisissez six chiffres hexadécimaux, par exemple 547AD1."
++imported = "Fond d’écran importé"
++transparency_keys = "Réglez la transparence avec les touches de volume."
++remove_wallpaper = "Supprimer le fond d’écran"
+diff --git a/crates/skyward-ui/locales/id.toml b/crates/skyward-ui/locales/id.toml
+index 2226f13..68d6a9b 100644
+--- a/crates/skyward-ui/locales/id.toml
++++ b/crates/skyward-ui/locales/id.toml
+@@ -1378,3 +1378,19 @@ none = "Tidak ada yang dapat diinstal di sini"
+ no_usb_drive = "Tidak ada drive USB"
+ connect_usb_drive = "Hubungkan drive USB melalui OTG untuk melihat filenya di sini."
+ usb_drive_format = "Gunakan drive USB berformat FAT32 atau exFAT. {why}"
++
++[appearance]
++title = "Tampilan"
++color_source = "Sumber warna"
++default_color = "Warna bawaan"
++manual = "Warna dasar kustom"
++wallpaper_color = "Warna dari wallpaper"
++wallpaper = "Wallpaper"
++no_storage = "Sambungkan drive USB atau buka kunci penyimpanan internal."
++transparency = "Transparansi kartu"
++reduce_motion = "Kurangi animasi"
++reset = "Pulihkan warna dan wallpaper bawaan"
++hex_hint = "Masukkan enam digit heksadesimal, misalnya 547AD1."
++imported = "Wallpaper diimpor"
++transparency_keys = "Gunakan tombol volume untuk mengatur transparansi."
++remove_wallpaper = "Hapus wallpaper"
+diff --git a/crates/skyward-ui/locales/it.toml b/crates/skyward-ui/locales/it.toml
+index 73eec19..e9d2fbb 100644
+--- a/crates/skyward-ui/locales/it.toml
++++ b/crates/skyward-ui/locales/it.toml
+@@ -1392,3 +1392,19 @@ none = "Qui non c'è nulla da installare"
+ no_usb_drive = "Nessuna unità USB"
+ connect_usb_drive = "Collega un'unità USB tramite OTG per vederne qui i file."
+ usb_drive_format = "Usa un'unità USB formattata in FAT32 o exFAT. {why}"
++
++[appearance]
++title = "Aspetto"
++color_source = "Origine dei colori"
++default_color = "Colori predefiniti"
++manual = "Colore base personalizzato"
++wallpaper_color = "Colori dello sfondo"
++wallpaper = "Sfondo"
++no_storage = "Collega un’unità USB o sblocca la memoria interna."
++transparency = "Trasparenza delle schede"
++reduce_motion = "Riduci le animazioni"
++reset = "Ripristina i colori e lo sfondo predefiniti"
++hex_hint = "Inserisci sei cifre esadecimali, ad esempio 547AD1."
++imported = "Sfondo importato"
++transparency_keys = "Usa i tasti del volume per regolare la trasparenza."
++remove_wallpaper = "Rimuovi lo sfondo"
+diff --git a/crates/skyward-ui/locales/ja.toml b/crates/skyward-ui/locales/ja.toml
+index 7dc1f90..a2aa289 100644
+--- a/crates/skyward-ui/locales/ja.toml
++++ b/crates/skyward-ui/locales/ja.toml
+@@ -1378,3 +1378,19 @@ none = "インストールできるファイルなし"
+ no_usb_drive = "USB ドライブなし"
+ connect_usb_drive = "OTG で USB ドライブを接続すると、ここにファイルが表示されます。"
+ usb_drive_format = "FAT32 または exFAT でフォーマットした USB ドライブを使用してください。{why}"
++
++[appearance]
++title = "外観"
++color_source = "色の取得元"
++default_color = "既定の配色"
++manual = "シード色を指定"
++wallpaper_color = "壁紙から色を抽出"
++wallpaper = "壁紙"
++no_storage = "USB ドライブを接続するか、内部ストレージのロックを解除してください。"
++transparency = "カードの透明度"
++reduce_motion = "アニメーションを減らす"
++reset = "既定の配色と壁紙に戻す"
++hex_hint = "547AD1 のような 6 桁の 16 進数を入力してください。"
++imported = "壁紙を読み込みました"
++transparency_keys = "音量キーで透明度を調整します。"
++remove_wallpaper = "壁紙を削除"
+diff --git a/crates/skyward-ui/locales/pl.toml b/crates/skyward-ui/locales/pl.toml
+index 0d20740..2595992 100644
+--- a/crates/skyward-ui/locales/pl.toml
++++ b/crates/skyward-ui/locales/pl.toml
+@@ -1399,3 +1399,19 @@ none = "Brak plików do instalacji"
+ no_usb_drive = "Brak dysku USB"
+ connect_usb_drive = "Podłącz dysk USB przez OTG, aby zobaczyć tutaj jego pliki."
+ usb_drive_format = "Użyj dysku USB sformatowanego jako FAT32 lub exFAT. {why}"
++
++[appearance]
++title = "Wygląd"
++color_source = "Źródło kolorów"
++default_color = "Kolory domyślne"
++manual = "Własny kolor bazowy"
++wallpaper_color = "Kolory z tapety"
++wallpaper = "Tapeta"
++no_storage = "Podłącz nośnik USB lub odblokuj pamięć wewnętrzną."
++transparency = "Przezroczystość kart"
++reduce_motion = "Ogranicz animacje"
++reset = "Przywróć domyślne kolory i tapetę"
++hex_hint = "Wpisz sześć cyfr szesnastkowych, na przykład 547AD1."
++imported = "Zaimportowano tapetę"
++transparency_keys = "Ustaw przezroczystość klawiszami głośności."
++remove_wallpaper = "Usuń tapetę"
+diff --git a/crates/skyward-ui/locales/pt-BR.toml b/crates/skyward-ui/locales/pt-BR.toml
+index c124bbf..581e790 100644
+--- a/crates/skyward-ui/locales/pt-BR.toml
++++ b/crates/skyward-ui/locales/pt-BR.toml
+@@ -1392,3 +1392,19 @@ none = "Nada para instalar aqui"
+ no_usb_drive = "Nenhum drive USB"
+ connect_usb_drive = "Conecte um drive USB por OTG para ver os arquivos dele aqui."
+ usb_drive_format = "Use um drive USB formatado em FAT32 ou exFAT. {why}"
++
++[appearance]
++title = "Aparência"
++color_source = "Origem das cores"
++default_color = "Cores padrão"
++manual = "Cor base personalizada"
++wallpaper_color = "Cores do papel de parede"
++wallpaper = "Papel de parede"
++no_storage = "Conecte uma unidade USB ou desbloqueie o armazenamento interno."
++transparency = "Transparência dos cartões"
++reduce_motion = "Reduzir animações"
++reset = "Restaurar as cores e o papel de parede padrão"
++hex_hint = "Digite seis dígitos hexadecimais, por exemplo 547AD1."
++imported = "Papel de parede importado"
++transparency_keys = "Use as teclas de volume para ajustar a transparência."
++remove_wallpaper = "Remover papel de parede"
+diff --git a/crates/skyward-ui/locales/ru.toml b/crates/skyward-ui/locales/ru.toml
+index 6cadbf0..5882172 100644
+--- a/crates/skyward-ui/locales/ru.toml
++++ b/crates/skyward-ui/locales/ru.toml
+@@ -1399,3 +1399,19 @@ none = "Здесь нечего устанавливать"
+ no_usb_drive = "Нет USB-накопителя"
+ connect_usb_drive = "Подключите USB-накопитель через OTG, чтобы увидеть здесь его файлы."
+ usb_drive_format = "Используйте USB-накопитель, отформатированный в FAT32 или exFAT. {why}"
++
++[appearance]
++title = "Внешний вид"
++color_source = "Источник цветов"
++default_color = "Цвета по умолчанию"
++manual = "Свой базовый цвет"
++wallpaper_color = "Цвета обоев"
++wallpaper = "Обои"
++no_storage = "Подключите USB-накопитель или разблокируйте внутреннюю память."
++transparency = "Прозрачность карточек"
++reduce_motion = "Уменьшить анимацию"
++reset = "Восстановить цвета и обои по умолчанию"
++hex_hint = "Введите шесть шестнадцатеричных цифр, например 547AD1."
++imported = "Обои импортированы"
++transparency_keys = "Настройте прозрачность клавишами громкости."
++remove_wallpaper = "Удалить обои"
+diff --git a/crates/skyward-ui/locales/tr.toml b/crates/skyward-ui/locales/tr.toml
+index e339d59..c1c4af4 100644
+--- a/crates/skyward-ui/locales/tr.toml
++++ b/crates/skyward-ui/locales/tr.toml
+@@ -1385,3 +1385,19 @@ none = "Burada yüklenecek bir şey yok"
+ no_usb_drive = "USB bellek yok"
+ connect_usb_drive = "Dosyalarını burada görmek için OTG ile bir USB bellek bağlayın."
+ usb_drive_format = "FAT32 veya exFAT olarak biçimlendirilmiş bir USB bellek kullanın. {why}"
++
++[appearance]
++title = "Görünüm"
++color_source = "Renk kaynağı"
++default_color = "Varsayılan renkler"
++manual = "Özel temel renk"
++wallpaper_color = "Duvar kâğıdı renkleri"
++wallpaper = "Duvar kâğıdı"
++no_storage = "Bir USB sürücüsü bağlayın veya dahili depolamanın kilidini açın."
++transparency = "Kart saydamlığı"
++reduce_motion = "Animasyonları azalt"
++reset = "Varsayılan renkleri ve duvar kâğıdını geri yükle"
++hex_hint = "547AD1 gibi altı onaltılık basamak girin."
++imported = "Duvar kâğıdı içe aktarıldı"
++transparency_keys = "Saydamlığı ses tuşlarıyla ayarlayın."
++remove_wallpaper = "Duvar kâğıdını kaldır"
+diff --git a/crates/skyward-ui/locales/uk.toml b/crates/skyward-ui/locales/uk.toml
+index 0c415b2..2c49647 100644
+--- a/crates/skyward-ui/locales/uk.toml
++++ b/crates/skyward-ui/locales/uk.toml
+@@ -1399,3 +1399,19 @@ none = "Тут немає чого встановлювати"
+ no_usb_drive = "USB-накопичувача немає"
+ connect_usb_drive = "Під’єднайте USB-накопичувач через OTG, щоб побачити тут його файли."
+ usb_drive_format = "Використовуйте USB-накопичувач, відформатований у FAT32 або exFAT. {why}"
++
++[appearance]
++title = "Вигляд"
++color_source = "Джерело кольорів"
++default_color = "Типові кольори"
++manual = "Власний базовий колір"
++wallpaper_color = "Кольори шпалер"
++wallpaper = "Шпалери"
++no_storage = "Під’єднайте USB-накопичувач або розблокуйте внутрішню пам’ять."
++transparency = "Прозорість карток"
++reduce_motion = "Зменшити анімацію"
++reset = "Відновити типові кольори та шпалери"
++hex_hint = "Введіть шість шістнадцяткових цифр, наприклад 547AD1."
++imported = "Шпалери імпортовано"
++transparency_keys = "Налаштуйте прозорість клавішами гучності."
++remove_wallpaper = "Видалити шпалери"
+diff --git a/crates/skyward-ui/locales/vi.toml b/crates/skyward-ui/locales/vi.toml
+index 47369ea..2e71805 100644
+--- a/crates/skyward-ui/locales/vi.toml
++++ b/crates/skyward-ui/locales/vi.toml
+@@ -1385,3 +1385,19 @@ none = "Không có gì để cài ở đây"
+ no_usb_drive = "Không có ổ USB"
+ connect_usb_drive = "Kết nối ổ USB qua OTG để xem các tệp của nó tại đây."
+ usb_drive_format = "Hãy dùng ổ USB định dạng FAT32 hoặc exFAT. {why}"
++
++[appearance]
++title = "Giao diện"
++color_source = "Nguồn màu"
++default_color = "Màu mặc định"
++manual = "Màu gốc tùy chỉnh"
++wallpaper_color = "Màu từ hình nền"
++wallpaper = "Hình nền"
++no_storage = "Kết nối ổ USB hoặc mở khóa bộ nhớ trong."
++transparency = "Độ trong suốt của thẻ"
++reduce_motion = "Giảm chuyển động"
++reset = "Khôi phục màu và hình nền mặc định"
++hex_hint = "Nhập sáu chữ số thập lục phân, ví dụ 547AD1."
++imported = "Đã nhập hình nền"
++transparency_keys = "Dùng phím âm lượng để chỉnh độ trong suốt."
++remove_wallpaper = "Xóa hình nền"
+diff --git a/crates/skyward-ui/locales/zh-Hans.toml b/crates/skyward-ui/locales/zh-Hans.toml
+index 069fe1e..2ef74aa 100644
+--- a/crates/skyward-ui/locales/zh-Hans.toml
++++ b/crates/skyward-ui/locales/zh-Hans.toml
+@@ -1378,3 +1378,19 @@ none = "暂无可安装的文件"
+ no_usb_drive = "未连接 U 盘"
+ connect_usb_drive = "通过 OTG 连接 U 盘后，将在此显示其中的文件。"
+ usb_drive_format = "请使用 FAT32 或 exFAT 格式的 U 盘。{why}"
++
++[appearance]
++title = "外观"
++color_source = "取色来源"
++default_color = "默认配色"
++manual = "自定义种子色"
++wallpaper_color = "壁纸自动取色"
++wallpaper = "壁纸"
++no_storage = "请连接 U 盘或解锁内部存储。"
++transparency = "卡片透明度"
++reduce_motion = "减少动态效果"
++reset = "恢复默认取色和壁纸"
++hex_hint = "输入六位十六进制颜色，例如 547AD1。"
++imported = "壁纸已导入"
++transparency_keys = "使用音量键调节透明度。"
++remove_wallpaper = "移除壁纸"
+diff --git a/crates/skyward-ui/locales/zh-Hant.toml b/crates/skyward-ui/locales/zh-Hant.toml
+index bb35868..fee4730 100644
+--- a/crates/skyward-ui/locales/zh-Hant.toml
++++ b/crates/skyward-ui/locales/zh-Hant.toml
+@@ -1378,3 +1378,19 @@ none = "沒有可安裝的檔案"
+ no_usb_drive = "未連接 USB 隨身碟"
+ connect_usb_drive = "透過 OTG 連接 USB 隨身碟後，將在此顯示其中的檔案。"
+ usb_drive_format = "請使用 FAT32 或 exFAT 格式的 USB 隨身碟。{why}"
++
++[appearance]
++title = "外觀"
++color_source = "色彩來源"
++default_color = "預設色彩"
++manual = "自訂種子色"
++wallpaper_color = "從桌布取色"
++wallpaper = "桌布"
++no_storage = "請連接 USB 隨身碟或解鎖內部儲存空間。"
++transparency = "卡片透明度"
++reduce_motion = "減少動態效果"
++reset = "還原預設色彩與桌布"
++hex_hint = "輸入六位十六進位色碼，例如 547AD1。"
++imported = "桌布已匯入"
++transparency_keys = "使用音量鍵調整透明度。"
++remove_wallpaper = "移除桌布"
+diff --git a/crates/skyward-ui/src/app/act.rs b/crates/skyward-ui/src/app/act.rs
+index d8c9983..0ba248b 100644
+--- a/crates/skyward-ui/src/app/act.rs
++++ b/crates/skyward-ui/src/app/act.rs
+@@ -8,6 +8,10 @@ impl App {
+         let l = self.state.lang;
+         match action {
+             Action::Open(s) => {
++                if s == Screen::ManualColor {
++                    self.state.manual_color.clear();
++                    self.state.layer = Layer::Letters;
++                }
+                 if s == Screen::Search && self.screen() == Screen::Home && self.state.style == UiStyle::Miuix {
+                     // The bar moves up from where it stands unfolded: a
+                     // page easing there for the keys gets there at once.
+@@ -94,6 +98,17 @@ impl App {
+                 }
+             }
+             Action::Style(style) => self.set_style(style),
++            Action::ColorSource(source) => self.change_color_source(source),
++            Action::WallpaperBrowse(place) => {
++                if self.state.place_open(place) {
++                    self.state.wallpaper_browsing = true;
++                    let screen = Screen::Choose(place);
++                    self.open(screen);
++                    return self.arrive_at(screen);
++                }
++            }
++            Action::ResetAppearance => return vec![Effect::ResetAppearance],
++            Action::RemoveWallpaper => return vec![Effect::RemoveWallpaper],
+             Action::SelectTab(screen) => self.select_tab(screen, now),
+             // The switch moves at once; the runtime then tells how the WLAN
+             // came up, or went off.
+@@ -124,6 +139,7 @@ impl App {
+                     Switch::Signature => &mut self.state.check_signature,
+                     Switch::KeepRecovery => &mut self.state.keep_recovery,
+                     Switch::ShowPassword => &mut self.state.show_password,
++                    Switch::ReduceMotion => &mut self.state.appearance.reduce_motion,
+                     Switch::Wlan | Switch::SystemTimeZone => unreachable!("the switch is turned above"),
+                 };
+                 *on = !*on;
+@@ -469,6 +485,9 @@ impl App {
+                         return vec![Effect::ReadPlace(place, path)];
+                     }
+                     FileKind::File | FileKind::Link { folder: false, .. } => {
++                        if self.state.wallpaper_browsing {
++                            return vec![Effect::ImportWallpaper(place, path)];
++                        }
+                         if !self.state.extract_browsing {
+                             return self.install_file(place, path, entry.size, now);
+                         }
+@@ -669,6 +688,7 @@ impl App {
+             Screen::RecoveryLock => &mut self.state.recovery_lock_code,
+             Screen::Rename => &mut self.state.new_name,
+             Screen::ExtractDestination => &mut self.state.extract_destination,
++            Screen::ManualColor => &mut self.state.manual_color,
+             Screen::WlanPassword => &mut self.state.password,
+             Screen::WlanAdd => {
+                 let a = self.state.adding.as_mut().expect("the page adds a network");
+@@ -687,6 +707,11 @@ impl App {
+         let (l, layer) = (self.state.lang, self.state.layer);
+         match cap {
+             Cap::Char(ch) => {
++                if self.screen() == Screen::ManualColor
++                    && (!ch.is_ascii_hexdigit() || self.state.manual_color.len() >= 6)
++                {
++                    return Vec::new();
++                }
+                 let shifted = self.state.layer == Layer::Shifted;
+                 self.typing().push(if shifted { ch.to_ascii_uppercase() } else { ch });
+                 self.edits += 1;
+@@ -695,6 +720,9 @@ impl App {
+                 }
+             }
+             Cap::Space => {
++                if self.screen() == Screen::ManualColor {
++                    return Vec::new();
++                }
+                 self.typing().push(' ');
+                 self.edits += 1;
+             }
+@@ -745,6 +773,15 @@ impl App {
+                     self.refresh();
+                     return vec![Effect::ChangeRecoveryLock { old, new }];
+                 }
++                Screen::ManualColor => {
++                    let input = &self.state.manual_color;
++                    if input.len() == 6 && let Ok(rgb) = u32::from_str_radix(input, 16) {
++                        self.state.appearance.manual_rgb = rgb;
++                        self.change_color_source(crate::material_color::ColorSource::Manual);
++                        return self.back(now);
++                    }
++                    self.say(l.pick(texts::appearance::HEX_HINT), now);
++                }
+                 Screen::ExtractDestination if !self.state.extract_busy => {
+                     let destination = self.state.extract_destination.trim().to_string();
+                     let names: Vec<_> = self.state.extract_rows.iter()
+diff --git a/crates/skyward-ui/src/app/draw.rs b/crates/skyward-ui/src/app/draw.rs
+index 3afd891..1432f36 100644
+--- a/crates/skyward-ui/src/app/draw.rs
++++ b/crates/skyward-ui/src/app/draw.rs
+@@ -266,6 +266,7 @@ impl App {
+             // quarter of the screen more each frame, so it is drawn across
+             // early in the slide; all of it once a row of it is held.
+             let wide = match (slide, &self.turn) {
++                _ if t.wallpaper => self.w,
+                 (Some((at, _, _)), Some(turn)) if !turn.back && self.row_press.is_none() => {
+                     (self.w - at.clamp(0, self.w as i32) as u32).max(self.cols + self.w / 4)
+                 }
+@@ -430,16 +431,34 @@ impl App {
+             let h = out.h as f32;
+             let span = frame.rows.as_ref().map(|r| ((r.edges[0] - offset).clamp(0.0, h), (r.bottom() - offset).clamp(0.0, h)));
+             let (list_top, list_end) = span.unwrap_or((h, h));
++            if t.wallpaper && let Some(wallpaper) = &self.wallpaper {
++                let color = t.pal.bg;
++                if self.wallpaper_tinted.as_ref().is_none_or(|(ink, _)| *ink != color) {
++                    let mut shaded = self.wallpaper_tinted.take().map(|(_, c)| c).unwrap_or_else(|| Canvas::new(out.w, out.h));
++                    shaded.put(wallpaper, 0);
++                    shaded.tint(color, if t.dark { 0.62 } else { 0.68 });
++                    self.wallpaper_tinted = Some((color, shaded));
++                }
++                if let Some((_, shaded)) = &self.wallpaper_tinted {
++                    out.put(shaded, 0);
++                }
++            }
+             let first = (-offset).clamp(0.0, h) as usize;
+             let last = (frame.canvas.h as f32 - offset).clamp(first as f32, list_top) as usize;
+             if first < last {
+                 let from = offset as i32 + first as i32;
+-                out.put_rows(&frame.canvas, from, from + (last - first) as i32, first as i32);
++                if t.wallpaper {
++                    out.lay_rows(&frame.canvas, from, from + (last - first) as i32, first as i32);
++                } else {
++                    out.put_rows(&frame.canvas, from, from + (last - first) as i32, first as i32);
++                }
++            }
++            if !t.wallpaper {
++                out.fill_rect(0.0, 0.0, out.w as f32, first as f32, frame.bg);
++                out.fill_rect(0.0, last as f32, out.w as f32, list_top - last as f32, frame.bg);
++                let below = list_end.max(last as f32);
++                out.fill_rect(0.0, below, out.w as f32, h - below, frame.bg);
+             }
+-            out.fill_rect(0.0, 0.0, out.w as f32, first as f32, frame.bg);
+-            out.fill_rect(0.0, last as f32, out.w as f32, list_top - last as f32, frame.bg);
+-            let below = list_end.max(last as f32);
+-            out.fill_rect(0.0, below, out.w as f32, h - below, frame.bg);
+             if let Some(rows) = &frame.rows {
+                 // A long list's rows on screen, each drawn when it first
+                 // shows. Those more than half a screen away are let go, and
+diff --git a/crates/skyward-ui/src/app/keys.rs b/crates/skyward-ui/src/app/keys.rs
+index 050394b..857daa9 100644
+--- a/crates/skyward-ui/src/app/keys.rs
++++ b/crates/skyward-ui/src/app/keys.rs
+@@ -18,6 +18,7 @@ impl App {
+                     let said = match which {
+                         Slider::Brightness => texts::toast::BRIGHTNESS_KEYS,
+                         Slider::Vibration => texts::toast::VIBRATION_KEYS,
++                        Slider::Transparency => texts::appearance::TRANSPARENCY_KEYS,
+                     };
+                     self.say(l.pick(said), now);
+                 }
+diff --git a/crates/skyward-ui/src/app/manager.rs b/crates/skyward-ui/src/app/manager.rs
+index 7aa2de4..f1aa57d 100644
+--- a/crates/skyward-ui/src/app/manager.rs
++++ b/crates/skyward-ui/src/app/manager.rs
+@@ -293,6 +293,14 @@ impl App {
+     /// a file to install in, with what it holds that may be installed.
+     pub fn set_place(&mut self, place: Place, folder: String, files: Result<Vec<FileRow>, String>, listed: i64) {
+         let files = files.map(|entries| entries.into_iter().filter(|entry| {
++            if self.state.wallpaper_browsing {
++                return !entry.name.starts_with('.') && match entry.kind {
++                    FileKind::Folder { .. } => true,
++                    FileKind::File => std::path::Path::new(&entry.name).extension().is_some_and(|ext|
++                        ["png", "jpg", "jpeg", "webp"].iter().any(|kind| ext.eq_ignore_ascii_case(kind))),
++                    _ => false,
++                };
++            }
+             installable(entry) && (!self.state.extract_browsing
+                 || matches!(entry.kind, FileKind::Folder { .. } | FileKind::Link { folder: true, .. }))
+         }).collect());
+diff --git a/crates/skyward-ui/src/app/mod.rs b/crates/skyward-ui/src/app/mod.rs
+index 0b95108..422e1a5 100644
+--- a/crates/skyward-ui/src/app/mod.rs
++++ b/crates/skyward-ui/src/app/mod.rs
+@@ -111,6 +111,8 @@ pub enum Screen {
+     Home,
+     Regular,
+     Settings,
++    Appearance,
++    ManualColor,
+     Reboot,
+     Wipe,
+     /// Mounting and unmounting the slot's partitions.
+@@ -274,6 +276,10 @@ pub enum Action {
+     Back,
+     Theme { dark: bool },
+     Style(UiStyle),
++    ColorSource(crate::material_color::ColorSource),
++    WallpaperBrowse(Place),
++    ResetAppearance,
++    RemoveWallpaper,
+     SelectTab(Screen),
+     Toggle(Switch),
+     RebootTarget(usize),
+@@ -456,6 +462,9 @@ pub enum Shot {
+ /// Work the runtime carries out on the UI's behalf.
+ #[derive(Clone, Debug, PartialEq)]
+ pub enum Effect {
++    ImportWallpaper(Place, String),
++    ResetAppearance,
++    RemoveWallpaper,
+     Reboot(Target),
+     /// A short tap of the vibration motor.
+     Haptic,
+@@ -1108,6 +1117,8 @@ pub struct App {
+     stack: Vec<(Screen, f32, Focus)>,
+     tab_positions: [(f32, Focus); 4],
+     tab_motion: Option<tabs::TabMotion>,
++    wallpaper: Option<Canvas>,
++    wallpaper_tinted: Option<(crate::color::Rgba, Canvas)>,
+     material_palette: std::cell::Cell<Option<(u32, bool, crate::theme::Palette)>>,
+     frame: Option<Frame>,
+     /// The controls of the page drawn, in the order the keys go through
+@@ -1254,6 +1265,8 @@ impl App {
+             stack: vec![(start, 0.0, Focus::Unset)],
+             tab_positions: [(0.0, Focus::Unset); 4],
+             tab_motion: None,
++            wallpaper: None,
++            wallpaper_tinted: None,
+             material_palette: std::cell::Cell::new(None),
+             frame: None,
+             spots: None,
+@@ -1339,9 +1352,48 @@ impl App {
+                 }
+             };
+         }
++        theme.wallpaper = style == UiStyle::MaterialExpressive
++            && self.wallpaper.is_some()
++            && (tabs::TABS.contains(&self.screen()) || self.screen() == Screen::Appearance);
++        if theme.wallpaper {
++            let alpha = 255 - (u16::from(self.state.appearance.transparency) * 255 / 100) as u8;
++            theme.pal.card = theme.pal.card.with_alpha(alpha);
++            theme.pal.round = theme.pal.round.with_alpha(alpha);
++        }
+         theme
+     }
+ 
++    pub fn set_wallpaper(&mut self, wallpaper: Option<Canvas>) {
++        self.wallpaper_tinted = None;
++        self.wallpaper = wallpaper.filter(|c| (c.w, c.h) == (self.w, self.h));
++        self.titles = None;
++        self.chip = None;
++        self.button_chip = None;
++        self.search_words = None;
++        self.refresh();
++    }
++
++    pub fn wallpaper_imported(&mut self, wallpaper: Canvas, appearance: crate::material_color::Appearance, now: u64) {
++        self.state.appearance = appearance;
++        if self.state.wallpaper_browsing && matches!(self.screen(), Screen::Choose(_)) {
++            self.leave(false);
++            self.stack.pop();
++            self.settle_page();
++        }
++        self.state.wallpaper_browsing = false;
++        self.set_wallpaper(Some(wallpaper));
++        self.say(self.state.lang.pick(texts::appearance::IMPORTED), now);
++    }
++
++    fn change_color_source(&mut self, source: crate::material_color::ColorSource) {
++        self.state.appearance.color_source = source;
++        self.titles = None;
++        self.chip = None;
++        self.button_chip = None;
++        self.search_words = None;
++        self.refresh();
++    }
++
+     pub fn screen(&self) -> Screen {
+         self.top().0
+     }
+diff --git a/crates/skyward-ui/src/app/nav.rs b/crates/skyward-ui/src/app/nav.rs
+index 3855d98..2485db4 100644
+--- a/crates/skyward-ui/src/app/nav.rs
++++ b/crates/skyward-ui/src/app/nav.rs
+@@ -123,6 +123,7 @@ impl App {
+                     return vec![Effect::ReadPlace(place, up)];
+                 }
+                 self.state.extract_browsing = false;
++                self.state.wallpaper_browsing = false;
+             }
+             Screen::FileInfo => {
+                 self.state.file = None;
+diff --git a/crates/skyward-ui/src/app/prefs.rs b/crates/skyward-ui/src/app/prefs.rs
+index 6505495..c06f3d2 100644
+--- a/crates/skyward-ui/src/app/prefs.rs
++++ b/crates/skyward-ui/src/app/prefs.rs
+@@ -11,6 +11,7 @@ pub enum Slider {
+     Brightness,
+     /// How strongly the motor taps.
+     Vibration,
++    Transparency,
+ }
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -33,6 +34,7 @@ pub enum Switch {
+     ShowPassword,
+     /// Keep the time zone the installed system is set to.
+     SystemTimeZone,
++    ReduceMotion,
+ }
+ 
+ /// How long the screen stays on with nothing touched, in milliseconds, in
+@@ -376,13 +378,23 @@ impl App {
+         match which {
+             Slider::Brightness => self.state.brightness,
+             Slider::Vibration => self.state.vibration,
++            Slider::Transparency => f32::from(self.state.appearance.transparency) / 35.0,
+         }
+     }
+ 
+     /// Set a slider to `level` of its span, the brightness no lower than
+     /// its floor, and draw the slider at `track` on the page again.
+     pub(super) fn set_level(&mut self, t: &Theme, which: Slider, track: Rect, level: f32) {
++        if which == Slider::Transparency {
++            let value = (level.clamp(0.0, 1.0) * 35.0).round() as u8;
++            if self.state.appearance.transparency != value {
++                self.state.appearance.transparency = value;
++                self.refresh();
++            }
++            return;
++        }
+         let value = match which {
++            Slider::Transparency => unreachable!("transparency refreshes the page"),
+             Slider::Brightness => &mut self.state.brightness,
+             Slider::Vibration => &mut self.state.vibration,
+         };
+diff --git a/crates/skyward-ui/src/app/state.rs b/crates/skyward-ui/src/app/state.rs
+index 45a8ca0..d95d857 100644
+--- a/crates/skyward-ui/src/app/state.rs
++++ b/crates/skyward-ui/src/app/state.rs
+@@ -14,6 +14,8 @@ pub struct State {
+     pub dark: bool,
+     pub style: UiStyle,
+     pub appearance: Appearance,
++    pub wallpaper_browsing: bool,
++    pub manual_color: String,
+     pub brightness: f32,
+     /// How long the screen stays on with nothing touched, by its place in
+     /// [`SCREEN_OFF`].
+@@ -219,6 +221,8 @@ impl Default for State {
+             dark: false,
+             style: UiStyle::default(),
+             appearance: Appearance::default(),
++            wallpaper_browsing: false,
++            manual_color: String::new(),
+             brightness: SLIDER_START,
+             // Two minutes.
+             screen_off: 3,
+diff --git a/crates/skyward-ui/src/canvas.rs b/crates/skyward-ui/src/canvas.rs
+index 4fbe9c1..cd5678a 100644
+--- a/crates/skyward-ui/src/canvas.rs
++++ b/crates/skyward-ui/src/canvas.rs
+@@ -537,6 +537,41 @@ impl Canvas {
+         self.data[dst..dst + n].copy_from_slice(&strip.data[first as usize * row..first as usize * row + n]);
+     }
+ 
++    /// Mix an opaque canvas toward a flat color.
++    pub(crate) fn tint(&mut self, color: Rgba, level: f32) {
++        let keep = (level.clamp(0.0, 1.0) * 256.0).round() as u32;
++        let color = [color.r, color.g, color.b, 255];
++        for pixel in self.data.as_chunks_mut::<4>().0 {
++            *pixel = mix(*pixel, color, keep);
++        }
++    }
++
++    /// Lay the visible rows of a transparent page band over an opaque screen.
++    pub(crate) fn lay_rows(&mut self, src: &Canvas, from: i32, to: i32, y: i32) {
++        assert_eq!(src.w, self.w, "page rows span the screen");
++        assert_eq!(src.cols(), 0..src.w, "page rows hold all columns");
++        let held = src.held();
++        let first = from.max(held.start as i32).max(from - y);
++        let last = to.min(held.end as i32).min(from - y + self.h as i32);
++        if first >= last {
++            return;
++        }
++        let at = self.at(0, y + first - from);
++        let row = self.w as usize * 4;
++        let size = (last - first) as usize * row;
++        let start = src.at(0, first);
++        let src = src.data[start..start + size].as_chunks::<4>().0;
++        let dst = self.data[at..at + size].as_chunks_mut::<4>().0;
++        for (s, d) in src.iter().zip(dst) {
++            match s[3] {
++                0 => {}
++                255 => *d = *s,
++                a => *d = mix(*d, *s, u32::from(a) + (u32::from(a) >> 7)),
++            }
++            d[3] = 255;
++        }
++    }
++
+     /// Copy rows `from..to` of the opaque `src`, as wide as this canvas,
+     /// over it with the first of them at `y`; rows past either edge, of
+     /// either canvas, are left out. Those that land on this canvas are rows
+diff --git a/crates/skyward-ui/src/lib.rs b/crates/skyward-ui/src/lib.rs
+index 769920a..9afa6ac 100644
+--- a/crates/skyward-ui/src/lib.rs
++++ b/crates/skyward-ui/src/lib.rs
+@@ -33,3 +33,5 @@ pub use lang::Lang;
+ pub use pages::Ctx;
+ pub use surface::Surface;
+ pub use theme::Theme;
++
++pub mod wallpaper;
+diff --git a/crates/skyward-ui/src/material_color.rs b/crates/skyward-ui/src/material_color.rs
+index fc24668..1a194de 100644
+--- a/crates/skyward-ui/src/material_color.rs
++++ b/crates/skyward-ui/src/material_color.rs
+@@ -25,13 +25,14 @@ pub struct Appearance {
+     pub color_source: ColorSource,
+     pub manual_rgb: u32,
+     pub wallpaper_rgb: Option<u32>,
++    pub wallpaper_slot: bool,
+     pub transparency: u8,
+     pub reduce_motion: bool,
+ }
+ 
+ impl Default for Appearance {
+     fn default() -> Self {
+-        Self { color_source: ColorSource::Default, manual_rgb: 0x7154a5, wallpaper_rgb: None, transparency: 15, reduce_motion: false }
++        Self { color_source: ColorSource::Default, manual_rgb: 0x7154a5, wallpaper_rgb: None, wallpaper_slot: false, transparency: 15, reduce_motion: false }
+     }
+ }
+ 
+@@ -68,7 +69,7 @@ pub(crate) fn palette(seed: u32, dark: bool, base: Palette) -> Palette {
+     let variant = ink(colors.on_surface_variant());
+     Palette {
+         bg: surface,
+-        card: ink(colors.surface_bright()),
++        card: ink(colors.surface_container()),
+         accent: ink(colors.primary()),
+         on_accent: ink(colors.on_primary()),
+         badge: ink(colors.primary_container()),
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+index f9a60d4..8577a8d 100644
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -71,6 +71,8 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
+         Screen::Home => home(cx),
+         Screen::Regular => regular(cx),
+         Screen::Settings => settings(cx),
++        Screen::Appearance => appearance(cx),
++        Screen::ManualColor => manual_color(cx),
+         Screen::Reboot => reboot(cx),
+         Screen::Wipe => wipe(cx),
+         Screen::Mount => mount(cx),
+@@ -168,6 +170,7 @@ const REBOOT_TARGETS: [(Text, Option<Text>); 6] = [
+ fn sheet(cx: &Ctx, h: u32, bg: Rgba) -> Canvas {
+     let w = cx.t.m.w;
+     let Band { rows, cols } = cx.band.unwrap_or(Band { rows: (0, h), cols: (0, w) });
++    let bg = if cx.t.wallpaper && bg == cx.t.pal.bg { bg.with_alpha(0) } else { bg };
+     Canvas::band(w, h, rows.0..rows.1, cols.0..cols.1, bg)
+ }
+ 
+@@ -479,7 +482,10 @@ pub fn settings(cx: &Ctx) -> Frame {
+     let top = t.m.content_top;
+     let picks_at = if t.style == UiStyle::MaterialExpressive {
+         let after_network = material_wlan(cx, &mut c, &mut out, top);
+-        style_choices(cx, &mut c, &mut out, after_network, after_network == top)
++        let y = style_choices(cx, &mut c, &mut out, after_network, after_network == top) + t.m.card_gap;
++        let entry = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::appearance::TITLE))]);
++        out.extend(hits(&entry.rows, &[Action::Open(Screen::Appearance)]));
++        entry.bottom + t.m.card_gap
+     } else {
+         top + t.m.dp(8.9)
+     };
+@@ -534,6 +540,74 @@ pub fn settings(cx: &Ctx) -> Frame {
+     Frame::new(t, fit(c, t, about.bottom), out, l.pick(texts::page::SETTINGS), top)
+ }
+ 
++fn appearance(cx: &Ctx) -> Frame {
++    use crate::material_color::ColorSource;
++    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
++    let mut c = long_page(cx);
++    let mut out = Vec::new();
++    let top = t.m.content_top;
++    let mut y = widgets::section_first(&mut c, t, f, top, l.pick(texts::appearance::COLOR_SOURCE));
++    let seed = format!("#{:06X}", s.appearance.manual_rgb);
++    let source = s.appearance.color_source;
++    let mut items = vec![
++        Row::new(l.pick(texts::appearance::DEFAULT_COLOR)).trail(Trail::Check(source == ColorSource::Default)),
++        Row::new(l.pick(texts::appearance::MANUAL)).subtitle(&seed).trail(Trail::Check(source == ColorSource::Manual)),
++    ];
++    let mut actions = vec![Action::ColorSource(ColorSource::Default), Action::Open(Screen::ManualColor)];
++    let sampled = s.appearance.wallpaper_rgb.map(|rgb| format!("#{rgb:06X}"));
++    let from_wallpaper = Row::new(l.pick(texts::appearance::WALLPAPER_COLOR)).trail(Trail::Check(source == ColorSource::Wallpaper));
++    items.push(if let Some(rgb) = sampled.as_deref() { from_wallpaper.subtitle(rgb) } else { from_wallpaper });
++    actions.push(Action::ColorSource(ColorSource::Wallpaper));
++    let colors = widgets::list(&mut c, t, f, y, &items);
++    out.extend(hits(&colors.rows, &actions));
++
++    y = widgets::section(&mut c, t, f, colors.bottom, l.pick(texts::appearance::WALLPAPER));
++    let mut places = Vec::new();
++    actions.clear();
++    for place in [Place::Storage, Place::UsbDrive] {
++        if s.place_open(place) {
++            places.push(Row::new(place_name(l, place)).icon(BLUE, Icon::Folder));
++            actions.push(Action::WallpaperBrowse(place));
++        }
++    }
++    if places.is_empty() {
++        y = widgets::paragraph(&mut c, t, f, y, l.pick(texts::appearance::NO_STORAGE));
++    } else {
++        let import = widgets::list(&mut c, t, f, y, &places);
++        out.extend(hits(&import.rows, &actions));
++        y = widgets::footnote(&mut c, t, f, import.bottom, "PNG · JPEG · WebP");
++    }
++    if t.wallpaper {
++        let label = format!("{}  {}%", l.pick(texts::appearance::TRANSPARENCY), s.appearance.transparency);
++        let slider = widgets::slider_card(&mut c, t, f, y + t.m.card_gap, Caption::Sun, &label,
++            f32::from(s.appearance.transparency) / 35.0, None);
++        out.push(Hit { rect: slider.track, action: Action::Slider(Slider::Transparency) });
++        y = slider.bottom;
++    }
++    let mut tools = vec![Row::new(l.pick(texts::appearance::REDUCE_MOTION)).trail(Trail::Switch(s.appearance.reduce_motion))];
++    actions = vec![Action::Toggle(Switch::ReduceMotion)];
++    if sampled.is_some() {
++        tools.push(Row::new(l.pick(texts::appearance::REMOVE_WALLPAPER)));
++        actions.push(Action::RemoveWallpaper);
++    }
++    tools.push(Row::new(l.pick(texts::appearance::RESET)));
++    actions.push(Action::ResetAppearance);
++    let tools = widgets::list(&mut c, t, f, y + t.m.card_gap, &tools);
++    out.extend(hits(&tools.rows, &actions));
++    Frame::new(t, fit(c, t, tools.bottom), out, l.pick(texts::appearance::TITLE), top)
++}
++
++fn manual_color(cx: &Ctx) -> Frame {
++    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
++    let mut c = page(cx);
++    let mut out = Vec::new();
++    let top = t.m.content_top;
++    let y = widgets::paragraph(&mut c, t, f, top, l.pick(texts::appearance::HEX_HINT));
++    let (_, caret) = widgets::text_field(&mut c, t, f, y, &s.manual_color);
++    keyboard_hits(&mut c, t, f, s, l.pick(texts::common::DONE), &mut out);
++    Frame { caret: Some(caret), ..Frame::new(t, c, out, l.pick(texts::appearance::MANUAL), top) }
++}
++
+ fn style_choices(cx: &Ctx, c: &mut Canvas, out: &mut Vec<Hit>, y: f32, first: bool) -> f32 {
+     let (t, f, l) = (cx.t, cx.f, cx.state.lang);
+     let label = l.pick(texts::settings::INTERFACE_STYLE);
+@@ -3084,6 +3158,8 @@ pub fn choose(cx: &Ctx, place: Place) -> Frame {
+     let folder = s.folder(Screen::Choose(place));
+     let title = if s.extract_browsing {
+         if l == Lang::Hans { "选择输出目录" } else { "Choose output folder" }
++    } else if s.wallpaper_browsing {
++        l.pick(texts::appearance::WALLPAPER)
+     } else {
+         l.pick(texts::choose::TITLE)
+     };
+diff --git a/crates/skyward-ui/src/settings.rs b/crates/skyward-ui/src/settings.rs
+index e5e8e26..064ff73 100644
+--- a/crates/skyward-ui/src/settings.rs
++++ b/crates/skyward-ui/src/settings.rs
+@@ -291,6 +291,12 @@ impl Keeper {
+         }
+     }
+ 
++    /// What can be flushed before leaving recovery.
++    pub fn pending(&self, settings: Settings) -> Option<Settings> {
++        let held = self.holds.as_ref()?;
++        (held.as_ref() != Some(&settings)).then_some(settings)
++    }
++
+     /// `settings` are in the file now.
+     pub fn written(&mut self, settings: Settings) {
+         self.holds = Some(Some(settings));
+diff --git a/crates/skyward-ui/src/theme.rs b/crates/skyward-ui/src/theme.rs
+index e975d40..dfe0df7 100644
+--- a/crates/skyward-ui/src/theme.rs
++++ b/crates/skyward-ui/src/theme.rs
+@@ -166,16 +166,17 @@ pub struct Theme {
+     pub m: Metrics,
+     pub dark: bool,
+     pub style: UiStyle,
++    pub wallpaper: bool,
+ }
+ 
+ impl Theme {
+     /// `px_per_dp` is the panel density over 160, e.g. 3.0 at 480 dpi.
+     pub fn light(w: u32, h: u32, px_per_dp: f32) -> Self {
+-        Theme { pal: LIGHT, hero: LIGHT_HERO, m: metrics(w, h, px_per_dp), dark: false, style: UiStyle::Miuix }
++        Theme { pal: LIGHT, hero: LIGHT_HERO, m: metrics(w, h, px_per_dp), dark: false, style: UiStyle::Miuix, wallpaper: false }
+     }
+ 
+     pub fn dark(w: u32, h: u32, px_per_dp: f32) -> Self {
+-        Theme { pal: DARK, hero: DARK_HERO, m: metrics(w, h, px_per_dp), dark: true, style: UiStyle::Miuix }
++        Theme { pal: DARK, hero: DARK_HERO, m: metrics(w, h, px_per_dp), dark: true, style: UiStyle::Miuix, wallpaper: false }
+     }
+ 
+     pub fn for_style(w: u32, h: u32, px_per_dp: f32, dark: bool, style: UiStyle) -> Self {
+diff --git a/crates/skyward-ui/src/wallpaper.rs b/crates/skyward-ui/src/wallpaper.rs
+new file mode 100644
+index 0000000..569fb8b
+--- /dev/null
++++ b/crates/skyward-ui/src/wallpaper.rs
+@@ -0,0 +1,103 @@
++//! Decode bounded wallpaper images and score the pixels visible on the panel.
++
++use crate::canvas::Canvas;
++use crate::color::Rgba;
++use anyhow::{Context, Result, ensure};
++use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbImage, imageops::FilterType};
++use material_color_utils::quantize::{quantizer::Quantizer, quantizer_celebi::QuantizerCelebi};
++use material_color_utils::score::score_colors::Score;
++use material_color_utils::utils::color_utils::Argb;
++use std::io::{BufRead, Seek, Write};
++
++pub const MAX_BYTES: u64 = 24 * 1024 * 1024;
++const MAX_PIXELS: u64 = 32 * 1024 * 1024;
++const MAX_SIDE: u32 = 8192;
++const STORED_SIDE: u32 = 1800;
++
++pub struct Wallpaper(RgbImage);
++
++impl Wallpaper {
++    pub fn read(source: impl BufRead + Seek) -> Result<Self> {
++        let mut reader = ImageReader::new(source).with_guessed_format()?;
++        ensure!(
++            matches!(reader.format(), Some(ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP)),
++            "select a PNG, JPEG or WebP image"
++        );
++        let mut limits = Limits::default();
++        limits.max_image_width = Some(MAX_SIDE);
++        limits.max_image_height = Some(MAX_SIDE);
++        limits.max_alloc = Some(160 * 1024 * 1024);
++        reader.limits(limits);
++        let mut decoder = reader.into_decoder()?;
++        let (w, h) = decoder.dimensions();
++        ensure!(u64::from(w) * u64::from(h) <= MAX_PIXELS && w > 0 && h > 0, "wallpaper exceeds 32 megapixels or is empty");
++        let orientation = decoder.orientation()?;
++        let mut image = DynamicImage::from_decoder(decoder)?;
++        image.apply_orientation(orientation);
++        let image = image.resize(STORED_SIDE.min(image.width()), STORED_SIDE.min(image.height()), FilterType::Triangle);
++        let pixels = image.into_rgba8();
++        let rgb = RgbImage::from_fn(pixels.width(), pixels.height(), |x, y| {
++            let [r, g, b, a] = pixels.get_pixel(x, y).0;
++            image::Rgb([r, g, b].map(|channel| ((u16::from(channel) * u16::from(a) + 127) / 255) as u8))
++        });
++        Ok(Self(rgb))
++    }
++
++    pub fn write(&self, out: impl Write) -> Result<()> {
++        image::codecs::jpeg::JpegEncoder::new_with_quality(out, 91).encode_image(&self.0).context("encode wallpaper")
++    }
++
++    pub fn seed(&self, panel_w: u32, panel_h: u32) -> u32 {
++        let (x, y, w, h) = self.cover(panel_w, panel_h);
++        let area = image::imageops::crop_imm(&self.0, x, y, w, h).to_image();
++        let mut pixels = area.pixels().step_by((u64::from(w) * u64::from(h) / 12544).max(1) as usize)
++            .map(|p| Argb::from_rgb(p[0], p[1], p[2])).collect::<Vec<_>>();
++        // The quantizer uses the order of its input when initializing clusters.
++        // Sort so two equally populated colors resolve the same way each time.
++        pixels.sort_unstable_by_key(|color| color.0);
++        let colors = QuantizerCelebi::new().quantize(&pixels, 32).color_to_count;
++        let fallback = colors.iter().max_by_key(|&(color, count)| (*count, color.0))
++            .map_or(Argb(0xff7154a5), |(&color, _)| color);
++        Score::score(&colors).desired_count(1).fallback_color_argb(fallback).call()[0].0 & 0xffffff
++    }
++
++    pub fn canvas(&self, panel_w: u32, panel_h: u32) -> Canvas {
++        let (x, y, w, h) = self.cover(panel_w, panel_h);
++        let crop = image::imageops::crop_imm(&self.0, x, y, w, h);
++        let image = image::imageops::resize(&*crop, panel_w, panel_h, FilterType::Triangle);
++        let mut canvas = Canvas::new(panel_w, panel_h);
++        for y in 0..panel_h {
++            canvas.paint_row(y, |x| {
++                let [r, g, b] = image[(x as u32, y)].0;
++                Rgba::rgb(r, g, b)
++            });
++        }
++        canvas
++    }
++
++    fn cover(&self, panel_w: u32, panel_h: u32) -> (u32, u32, u32, u32) {
++        let (w, h, pw, ph) = (u64::from(self.0.width()), u64::from(self.0.height()), u64::from(panel_w.max(1)), u64::from(panel_h.max(1)));
++        let cw = ((h * pw / ph).clamp(1, w)) as u32;
++        let ch = ((w * ph / pw).clamp(1, h)) as u32;
++        ((w as u32 - cw) / 2, (h as u32 - ch) / 2, cw, ch)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::io::Cursor;
++
++    #[test]
++    fn wallpaper_color_comes_from_the_visible_crop_and_rejects_corrupt_images() {
++        let picture = Wallpaper(RgbImage::from_fn(120, 60, |x, _| {
++            if (45..75).contains(&x) { image::Rgb([42, 88, 207]) } else { image::Rgb([43, 219, 61]) }
++        }));
++        assert_eq!(picture.seed(30, 60), 0x2a58cf);
++        assert!(Wallpaper::read(Cursor::new(b"not a picture")).is_err());
++        let mut encoded = Vec::new();
++        picture.write(&mut encoded).unwrap();
++        let decoded = Wallpaper::read(Cursor::new(encoded)).unwrap();
++        assert_eq!((decoded.canvas(30, 60).w, decoded.canvas(30, 60).h), (30, 60));
++    }
++}
+diff --git a/crates/skyward/src/main.rs b/crates/skyward/src/main.rs
+index f6015ee..9973ab6 100644
+--- a/crates/skyward/src/main.rs
++++ b/crates/skyward/src/main.rs
+@@ -47,6 +47,8 @@ mod systems;
+ mod ui;
+ #[cfg(target_os = "android")]
+ mod updates;
++#[cfg(target_os = "android")]
++mod wallpaper;
+ #[cfg(any(target_os = "android", test))]
+ mod waveform;
+ #[cfg(target_os = "android")]
+diff --git a/crates/skyward/src/ui.rs b/crates/skyward/src/ui.rs
+index 2e69c63..46bdca2 100644
+--- a/crates/skyward/src/ui.rs
++++ b/crates/skyward/src/ui.rs
+@@ -1306,6 +1306,7 @@ struct Pages<'a> {
+     /// Copying, moving or deleting under way.
+     worker: Option<filework::Worker>,
+     extractor: Option<skyward_sys::worker::Worker<Result<(), String>>>,
++    wallpaper_import: Option<skyward_sys::worker::Worker<Result<skyward_ui::wallpaper::Wallpaper, String>>>,
+     /// Giving the data partition's files their SELinux labels under way.
+     relabeler: Option<filework::Worker>,
+     /// Backing up or restoring under way.
+@@ -1543,6 +1544,7 @@ impl<'a> Pages<'a> {
+             part_worker: None,
+             worker: None,
+             extractor: None,
++            wallpaper_import: None,
+             relabeler: None,
+             backuper: None,
+             merger: None,
+@@ -1710,6 +1712,16 @@ impl<'a> Pages<'a> {
+             self.app.state.extract_result = Some(result);
+             self.app.refresh();
+         }
++        if let Some(result) = self.wallpaper_import.as_ref().and_then(|worker| worker.events().into_iter().next()) {
++            self.wallpaper_import = None;
++            let result = match result {
++                Ok(picture) => self.install_wallpaper(picture, now).map_err(|error| format!("{error:#}")),
++                Err(error) => Err(error),
++            };
++            if let Err(error) = result {
++                self.app.report(&error, now);
++            }
++        }
+         // In fastboot the page follows fastbootd and the cable each second.
+         if self.fastboot && self.port_at.elapsed().as_secs() >= 1 {
+             let (running, link) = fastboot_status()?;
+@@ -1918,6 +1930,9 @@ impl<'a> Pages<'a> {
+         if let Some(worker) = &self.extractor {
+             fds.push(worker.fd());
+         }
++        if let Some(worker) = &self.wallpaper_import {
++            fds.push(worker.fd());
++        }
+         if let Some(w) = &self.worker {
+             fds.push(w.fd());
+         }
+@@ -1969,6 +1984,7 @@ impl<'a> Pages<'a> {
+             || self.eraser.is_some()
+             || self.worker.is_some()
+             || self.extractor.is_some()
++            || self.wallpaper_import.is_some()
+             || self.relabeler.is_some()
+             || self.backuper.is_some()
+             || self.merger.is_some()
+@@ -2369,15 +2385,18 @@ impl Pages<'_> {
+     /// while nothing else has /metadata: not in fastboot, whose fastbootd
+     /// may, nor while an install, a merge, erasing, a backup or work on
+     /// whole partitions is under way.
+-    fn keep_settings(&mut self, now: u64) -> Result<()> {
+-        let metadata_busy = self.fastboot
++    fn metadata_busy(&self) -> bool {
++        self.fastboot
+             || self.installer.is_some()
+             || self.merger.is_some()
+             || self.eraser.is_some()
+             || self.backuper.is_some()
+             || self.part_worker.is_some()
+-            || self.systems_worker.as_ref().is_some_and(systems::Worker::busy);
+-        if !metadata_busy
++            || self.systems_worker.as_ref().is_some_and(systems::Worker::busy)
++    }
++
++    fn keep_settings(&mut self, now: u64) -> Result<()> {
++        if !self.metadata_busy()
+             && let Some(due) = self.keeper.due(self.app.settings(), now)
+         {
+             match settings::write(&due) {
+@@ -2394,6 +2413,64 @@ impl Pages<'_> {
+         Ok(())
+     }
+ 
++    fn install_wallpaper(&mut self, picture: skyward_ui::wallpaper::Wallpaper, now: u64) -> Result<()> {
++        anyhow::ensure!(!self.metadata_busy(), "settings storage is busy");
++        let mut settings = self.app.settings();
++        let previous = settings.appearance.wallpaper_slot;
++        let next = !previous;
++        let (w, h) = (self.screen.w, self.screen.h);
++        let seed = picture.seed(w, h);
++        let canvas = picture.canvas(w, h);
++        crate::wallpaper::save(next, &picture)?;
++        settings.appearance.wallpaper_slot = next;
++        settings.appearance.wallpaper_rgb = Some(seed);
++        settings::write(&settings)?;
++        self.app.wallpaper_imported(canvas, settings.appearance, now);
++        self.keeper.written(settings);
++        if let Err(error) = crate::wallpaper::forget(previous) {
++            skyward_sys::kmsg(&format!("could not remove previous wallpaper: {error:#}"))?;
++        }
++        Ok(())
++    }
++
++    fn reset_appearance(&mut self, all: bool) -> Result<()> {
++        use skyward_ui::material_color::ColorSource;
++        anyhow::ensure!(!self.metadata_busy(), "settings storage is busy");
++        let mut settings = self.app.settings();
++        let had_wallpaper = settings.appearance.wallpaper_rgb.is_some();
++        if all {
++            settings.appearance = Default::default();
++        } else {
++            settings.appearance.wallpaper_rgb = None;
++            settings.appearance.wallpaper_slot = false;
++            if settings.appearance.color_source == ColorSource::Wallpaper {
++                settings.appearance.color_source = ColorSource::Default;
++            }
++        }
++        settings::write(&settings)?;
++        self.app.state.appearance = settings.appearance;
++        self.app.set_wallpaper(None);
++        self.keeper.written(settings);
++        if had_wallpaper {
++            crate::wallpaper::forget(false)?;
++            crate::wallpaper::forget(true)?;
++        }
++        Ok(())
++    }
++
++    fn load_wallpaper(&mut self) {
++        let appearance = self.app.state.appearance;
++        if appearance.wallpaper_rgb.is_some() {
++            match crate::wallpaper::load(appearance.wallpaper_slot) {
++                Ok(picture) => self.app.set_wallpaper(Some(picture.canvas(self.screen.w, self.screen.h))),
++                Err(error) => {
++                    self.app.set_wallpaper(None);
++                    let _ = skyward_sys::kmsg(&format!("wallpaper unavailable: {error:#}"));
++                }
++            }
++        }
++    }
++
+     /// What asking the update server, and downloading the system's full
+     /// package, told.
+     fn updates_told(&mut self, now: u64) -> Result<()> {
+@@ -2494,6 +2571,7 @@ impl Pages<'_> {
+                     log_mounted(mounted)?;
+                 }
+                 self.closed = opening.closed;
++                self.load_wallpaper();
+                 show_closed(&mut self.app, &self.closed)?;
+                 follow_system_zone(&mut self.app, kept_time_zone()?.as_deref(), &self.info)?;
+             }
+@@ -2643,6 +2721,14 @@ impl Pages<'_> {
+             // Leaving is the user's answer to whatever the request
+             // still kept in misc asked.
+             Effect::Reboot(target) => {
++                if !self.metadata_busy()
++                    && let Some(pending) = self.keeper.pending(self.app.settings())
++                {
++                    match settings::write(&pending) {
++                        Ok(()) => self.keeper.written(pending),
++                        Err(error) => skyward_sys::kmsg(&format!("settings could not be flushed before reboot: {error:#}"))?,
++                    }
++                }
+                 self.done_with_request()?;
+                 power(target)?
+             }
+@@ -2810,6 +2896,23 @@ impl Pages<'_> {
+             }
+             Effect::ReadDir(folder) => list(&mut self.app, folder)?,
+             Effect::ReadPlace(place, folder) => list_place(&mut self.app, place, folder)?,
++            Effect::ImportWallpaper(place, path) => {
++                if self.wallpaper_import.is_none() && self.app.state.place_open(place) {
++                    let root = in_place(place, "");
++                    let source = in_place(place, &path);
++                    match skyward_sys::worker::Worker::start("read wallpaper", move |tell| {
++                        tell.tell(crate::wallpaper::read(&source, &root).map_err(|error| format!("{error:#}")));
++                    }) {
++                        Ok(worker) => self.wallpaper_import = Some(worker),
++                        Err(error) => self.app.report(&format!("{error:#}"), now),
++                    }
++                }
++            }
++            Effect::ResetAppearance | Effect::RemoveWallpaper => {
++                if self.wallpaper_import.is_none() && let Err(error) = self.reset_appearance(matches!(fx, Effect::ResetAppearance)) {
++                    self.app.report(&format!("{error:#}"), now);
++                }
++            }
+             Effect::Paste { op, path, into, clash } => self.paste(op, path, into, clash, now)?,
+             Effect::Delete(path) => {
+                 ensure!(self.worker.is_none(), "work on files is under way already");
+diff --git a/crates/skyward/src/wallpaper.rs b/crates/skyward/src/wallpaper.rs
+new file mode 100644
+index 0000000..425a1ed
+--- /dev/null
++++ b/crates/skyward/src/wallpaper.rs
+@@ -0,0 +1,71 @@
++//! Keep only normalized copies of the owner's wallpaper in recovery storage.
++
++use anyhow::{Context, Result, ensure};
++use skyward_ui::wallpaper::{MAX_BYTES, Wallpaper};
++use std::fs::{self, File, OpenOptions};
++use std::io::{BufReader, ErrorKind};
++use std::os::fd::AsRawFd;
++use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
++use std::path::{Path, PathBuf};
++
++const DIRECTORY: &str = "/data/unencrypted/skyward";
++
++fn asset(slot: bool) -> PathBuf {
++    Path::new(DIRECTORY).join(if slot { "wallpaper-b.jpg" } else { "wallpaper-a.jpg" })
++}
++
++fn open(path: &Path) -> Result<File> {
++    let file = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path)
++        .with_context(|| format!("open {}", path.display()))?;
++    let meta = file.metadata()?;
++    ensure!(meta.is_file() && meta.len() <= MAX_BYTES, "wallpaper must be a regular file no larger than 24 MiB");
++    Ok(file)
++}
++
++pub fn read(source: &Path, root: &Path) -> Result<Wallpaper> {
++    let root = root.canonicalize().context("open the storage root")?;
++    let file = open(source)?;
++    let file_path = fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).context("locate opened wallpaper")?;
++    ensure!(file_path.starts_with(&root), "wallpaper is outside the selected storage");
++    Wallpaper::read(BufReader::new(file))
++}
++
++pub fn load(slot: bool) -> Result<Wallpaper> {
++    Wallpaper::read(BufReader::new(open(&asset(slot))?))
++}
++
++pub fn save(slot: bool, picture: &Wallpaper) -> Result<()> {
++    let directory = Path::new(DIRECTORY);
++    if let Err(error) = fs::DirBuilder::new().mode(0o700).create(directory)
++        && error.kind() != ErrorKind::AlreadyExists
++    {
++        return Err(error).context("create the wallpaper directory");
++    }
++    ensure!(directory.symlink_metadata()?.is_dir(), "the wallpaper directory is not a directory");
++    let next = directory.join("wallpaper.new");
++    remove(&next)?;
++    let file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&next)?;
++    let result = (|| -> Result<()> {
++        picture.write(&file)?;
++        file.sync_all()?;
++        fs::rename(&next, asset(slot))?;
++        File::open(directory)?.sync_all()?;
++        Ok(())
++    })();
++    if result.is_err() {
++        let _ = remove(&next);
++    }
++    result
++}
++
++fn remove(path: &Path) -> Result<()> {
++    match fs::remove_file(path) {
++        Ok(()) => Ok(()),
++        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
++        Err(error) => Err(error).with_context(|| format!("remove {}", path.display())),
++    }
++}
++
++pub fn forget(slot: bool) -> Result<()> {
++    remove(&asset(slot))
++}

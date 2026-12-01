@@ -1,4 +1,4 @@
-# VoltageOS / AOSP checkout and build (never the truth source)
+# Android checkout and build (never the truth source)
 /source/
 /source-voltage
 /source-lunaris/
@@ -70,6 +70,8 @@ keystore.properties
 /vendor/auroraos/launcher3/lunaris-tree/
 /vendor/auroraos/launcher3/axion-tree/
 /vendor/auroraos/launcher3/voltage-tree/
+# Legacy Skyward checkout. Managed Skyward sources are cached under .work/.
+/vendor/auroraos/skyward/
 /vendor/auroraos/**/*.apk
 /vendor/auroraos/**/*.tflite
 /vendor/auroraos/**/*.aar

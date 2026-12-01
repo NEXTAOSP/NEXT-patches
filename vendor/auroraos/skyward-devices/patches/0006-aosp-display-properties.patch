@@ -1,0 +1,78 @@
+--- a/crates/skyward/src/ui.rs
++++ b/crates/skyward/src/ui.rs
+@@ -104,16 +104,30 @@
+             .or(dirs.first())
+             .ok_or_else(|| anyhow!("no backlight device"))?
+             .clone();
+-        let read = |name: &str| -> Result<u32> {
+-            fs::read_to_string(dir.join(name))
+-                .with_context(|| format!("read {}/{name}", dir.display()))?
++        let aosp = Path::new("/system/etc/init/skyward-aosp.rc").is_file();
++        let brightness = skyward_sys::prop("ro.recovery.ui.brightness_file")
++            .map(PathBuf::from).unwrap_or_else(|| dir.join("brightness"));
++        let max_brightness = skyward_sys::prop("ro.recovery.ui.max_brightness_file")
++            .map(PathBuf::from).unwrap_or_else(|| dir.join("max_brightness"));
++        let read = |path: &Path| -> Result<u32> {
++            fs::read_to_string(path)
++                .with_context(|| format!("read {}", path.display()))?
+                 .trim()
+                 .parse()
+-                .with_context(|| format!("parse {name}"))
++                .with_context(|| format!("parse {}", path.display()))
+         };
+-        let top = normal_max(read("max_brightness")?)?;
+-        let level = read("brightness")?;
+-        Ok(Backlight { path: dir.join("brightness"), top, level })
++        let max = read(&max_brightness)?;
++        let top = if aosp {
++            let percent = skyward_sys::prop("ro.recovery.ui.brightness_normal_percent")
++                .and_then(|value| value.parse::<u32>().ok())
++                .filter(|percent| (1..=100).contains(percent))
++                .unwrap_or(50);
++            (u64::from(max) * u64::from(percent) / 100).max(1) as u32
++        } else {
++            normal_max(max)?
++        };
++        let level = read(&brightness)?;
++        Ok(Backlight { path: brightness, top, level })
+     }
+ 
+     /// Light the panel at `level` of its normal maximum, or turn it off
+@@ -1261,21 +1275,24 @@
+     /// kept from the starts before leave them, with none of the work the
+     /// request asks for started yet.
+     fn open(cfg: &'a DeviceConfig, programs: &'a [Service], font: &Path, mono: &Path, request: bcb::Request, start: Screen, dump: Option<&'a Path>) -> Result<Pages<'a>> {
+-        if cfg.display.density == 0 {
+-            return Err(anyhow!("{}: [display] density is required to lay out the UI", cfg.device.codename));
+-        }
+         // The pages come up without a battery that cannot be read, as while no
+         // driver for it is loaded; the readings taken each second bring it in
+         // once it can.
+         let mut unread = Untaken::default();
+         let battery = skyward_info::battery_now();
+         untaken(&mut unread.battery, "the battery", battery.as_ref().err())?;
+-        let info = skyward_info::collect_with(cfg, battery.unwrap_or_default())?;
++        let mut info = skyward_info::collect_with(cfg, battery.unwrap_or_default())?;
+         let fonts = Fonts::load(font, 0, mono)?;
+         skyward_sys::kmsg("opening KMS /dev/dri/card0")?;
+         let mut surface = KmsSurface::open("/dev/dri/card0")?;
+         skyward_sys::kmsg(&format!("KMS ready: {}", surface.describe()))?;
+         let (w, h) = surface.size();
++        info.panel = Some((w, h));
++        let density = if cfg.display.density == 0 {
++            ((w.min(h) as f32) * 160.0 / 360.0).max(160.0)
++        } else {
++            cfg.display.density as f32
++        };
+         // A touch controller that follows the panel wakes as the panel goes
+         // from rest to running, and at no other time. The recovery service
+         // running again finds it as the earlier run left it, at rest where the
+@@ -1309,7 +1326,7 @@
+             | Work::SwitchSystem { .. }
+             | Work::SystemStopped => start,
+         };
+-        let mut app = App::new(first, w, h, cfg.display.density as f32 / 160.0);
++        let mut app = App::new(first, w, h, density / 160.0);
+         app.set_screen_corners(cfg.display.corner_radius as f32);
+         // The settings kept from the starts before are back before the first
+         // frame, and before file transfer starts with its switch and the time

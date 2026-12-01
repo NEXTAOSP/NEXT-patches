@@ -1,0 +1,86 @@
+--- a/crates/skyward/src/main.rs	2026-11-22 15:53:51.220670713 +0800
++++ b/crates/skyward/src/main.rs	2026-11-22 15:53:39.619441317 +0800
+@@ -758,12 +758,25 @@
+         std::fs::set_permissions(skyward_sys::RUN, std::fs::Permissions::from_mode(0o755))
+             .with_context(|| format!("open {} to the recovery's other users", skyward_sys::RUN))?;
+         skyward_sys::keep_log(Path::new(skyward_sys::LOG))?;
+-        // A recovery that ended with a function of its own in the port took
+-        // the port with it; going through "none" takes that function off.
+-        if skyward_sys::prop("sys.usb.state").is_some_and(|s| s != "adb") {
+-            skyward_sys::usb::set("none", std::time::Duration::from_secs(5))?;
++        // Bring adb up and wait for it before any work that can hang. Going
++        // through "none" on every start tears the port down; on a crash loop
++        // that leaves the computer with nothing to talk to. Only switch
++        // through none when another function already owns the port.
++        let usb_timeout = std::time::Duration::from_secs(5);
++        let usb = skyward_sys::prop("sys.usb.state");
++        let usb_result = match usb.as_deref() {
++            Some("adb") => Ok(()),
++            Some("none") | None | Some("") => skyward_sys::usb::set("adb", usb_timeout),
++            Some(_) => skyward_sys::usb::switch("adb", usb_timeout),
++        };
++        match usb_result {
++            Ok(()) => {
++                let _ = skyward_sys::kmsg("adb ready");
++            }
++            Err(e) => {
++                let _ = skyward_sys::kmsg(&format!("adb not ready: {e:#}"));
++            }
+         }
+-        skyward_sys::set_prop("sys.usb.config", "adb")?;
+         let misc = bcb::misc();
+         let message = bcb::read(&misc)?;
+         let request = message.request();
+--- a/crates/skyward/src/ui.rs	2026-11-22 15:53:51.222259814 +0800
++++ b/crates/skyward/src/ui.rs	2026-11-22 15:53:39.620818525 +0800
+@@ -1272,7 +1272,9 @@
+         untaken(&mut unread.battery, "the battery", battery.as_ref().err())?;
+         let info = skyward_info::collect_with(cfg, battery.unwrap_or_default())?;
+         let fonts = Fonts::load(font, 0, mono)?;
++        skyward_sys::kmsg("opening KMS /dev/dri/card0")?;
+         let mut surface = KmsSurface::open("/dev/dri/card0")?;
++        skyward_sys::kmsg(&format!("KMS ready: {}", surface.describe()))?;
+         let (w, h) = surface.size();
+         // A touch controller that follows the panel wakes as the panel goes
+         // from rest to running, and at no other time. The recovery service
+--- a/crates/skyward-ui/src/surface.rs	2026-11-22 15:53:51.222528239 +0800
++++ b/crates/skyward-ui/src/surface.rs	2026-11-22 15:53:39.621581261 +0800
+@@ -370,7 +370,14 @@
+         let res = card.resource_handles().context("read KMS resources")?;
+         let mut out = String::new();
+         for &h in res.connectors() {
+-            let c = card.get_connector(h, true).context("read connector")?;
++            // Never force-probe every connector: DP-over-USB-C AUX can block
++            // forever with nothing attached. Panels may need one forced probe.
++            let peek = card.get_connector(h, false).context("read connector")?;
++            let c = if is_panel(peek.interface()) {
++                card.get_connector(h, true).context("probe panel")?
++            } else {
++                peek
++            };
+             let encoder = c.current_encoder().map(u32::from);
+             writeln!(out, "connector {} {:?} {:?} encoder {encoder:?} {} modes", u32::from(h), c.interface(), c.state(), c.modes().len())?;
+             let props = Props::read(&card, h)?;
+@@ -521,8 +528,20 @@
+ 
+             let mut panel = None;
+             for &h in res.connectors() {
+-                let info = card.get_connector(h, true).context("read connector")?;
+-                if is_panel(info.interface()) && info.state() == connector::State::Connected {
++                // force=true asks the driver to probe. On phones with a
++                // DP-over-USB-C connector, probing DP with nothing attached
++                // can block forever in AUX. Skip non-panels; only force-probe
++                // a built-in panel when the non-forced read leaves it dark.
++                let info = card.get_connector(h, false).context("read connector")?;
++                if !is_panel(info.interface()) {
++                    continue;
++                }
++                let info = if info.state() == connector::State::Connected && !info.modes().is_empty() {
++                    info
++                } else {
++                    card.get_connector(h, true).context("probe panel")?
++                };
++                if info.state() == connector::State::Connected {
+                     panel = Some(info);
+                     break;
+                 }

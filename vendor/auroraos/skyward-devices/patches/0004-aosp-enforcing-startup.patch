@@ -1,0 +1,65 @@
+--- a/crates/skyward-info/src/lib.rs
++++ b/crates/skyward-info/src/lib.rs
+@@ -163,7 +163,7 @@
+         codename: cfg.device.codename.clone(),
+         soc: cfg.device.soc.clone(),
+         cpu: cpu(Path::new(CPU))?,
+-        ram_kib: mem_total(&read("/proc/meminfo")?)?,
++        ram_kib: mem_total()?,
+         panel: (d.width > 0 && d.height > 0).then_some((d.width, d.height)),
+         screen: d.diagonal,
+         os_version: system.get(&cfg.device.os_version_prop),
+@@ -361,16 +361,14 @@
+     Ok(ids)
+ }
+ 
+-fn mem_total(meminfo: &str) -> Result<u64> {
+-    let line = meminfo
+-        .lines()
+-        .find(|l| l.starts_with("MemTotal:"))
+-        .ok_or_else(|| anyhow!("MemTotal missing from /proc/meminfo"))?;
+-    let kib = line["MemTotal:".len()..]
+-        .trim()
+-        .strip_suffix("kB")
+-        .ok_or_else(|| anyhow!("MemTotal is not in kB: {line:?}"))?;
+-    parse(kib.trim(), "MemTotal")
++// AOSP recovery cannot read /proc/meminfo under enforcing SELinux.
++fn mem_total() -> Result<u64> {
++    let mut info: libc::sysinfo = unsafe { std::mem::zeroed() };
++    if unsafe { libc::sysinfo(&mut info) } != 0 {
++        return Err(std::io::Error::last_os_error()).context("sysinfo");
++    }
++    let bytes = u128::from(info.totalram) * u128::from(info.mem_unit);
++    u64::try_from(bytes / 1024).context("total RAM in KiB")
+ }
+ 
+ fn kernel_release() -> Result<String> {
+@@ -485,11 +483,8 @@
+     }
+ 
+     #[test]
+-    fn mem_total_from_meminfo() {
+-        // Values reported by a Xiaomi 17 Ultra.
+-        let text = "MemTotal:       15472464 kB\nMemFree:         2381608 kB\n";
+-        assert_eq!(mem_total(text).unwrap(), 15_472_464);
+-        assert!(mem_total("MemFree: 1 kB\n").is_err());
++    fn total_ram_is_reported() {
++        assert!(mem_total().unwrap() > 0);
+     }
+ 
+     #[test]
+--- a/crates/skyward/src/main.rs
++++ b/crates/skyward/src/main.rs
+@@ -532,8 +532,10 @@
+ /// be made out, the phone's devices are up before that is said.
+ #[cfg(target_os = "android")]
+ fn bring_up(cfg: &DeviceConfig, slot: skyward_vab::Slot, found: Result<keys::Found>) -> Result<()> {
+-    let nodes = skyward_sys::ueventd::apply()?;
+-    skyward_sys::kmsg(&format!("{nodes} device nodes given the owner their phone describes"))?;
++    match skyward_sys::ueventd::apply() {
++        Ok(nodes) => skyward_sys::kmsg(&format!("{nodes} device nodes given the owner their phone describes"))?,
++        Err(e) => skyward_sys::kmsg(&format!("device-node ownership not updated: {e:#}"))?,
++    }
+     let props = skyward_info::installed_props(slot)?;
+     adopt_installed_version(&props)?;
+     // Without logd the phone's own programs still run, and only what they

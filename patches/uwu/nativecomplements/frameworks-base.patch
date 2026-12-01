@@ -1,0 +1,361 @@
+diff --git a/packages/SystemUI/shared/src/com/android/systemui/shared/recents/ISystemUiProxy.aidl b/packages/SystemUI/shared/src/com/android/systemui/shared/recents/ISystemUiProxy.aidl
+index 9d04068..5010851 100644
+--- a/packages/SystemUI/shared/src/com/android/systemui/shared/recents/ISystemUiProxy.aidl
++++ b/packages/SystemUI/shared/src/com/android/systemui/shared/recents/ISystemUiProxy.aidl
+@@ -204,5 +204,8 @@ interface ISystemUiProxy {
+     /** Notifies SystemUI that the gestural navigation handle was double tapped. */
+     oneway void onNavHandleDoubleTap(int displayId, int taskId) = 63;
+ 
+-    // Next id = 64
++    /** Requests sleep after the configured blank-workspace double tap. */
++    oneway void onWorkspaceDoubleTap(long eventTime) = 64;
++
++    // Next id = 65
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/LauncherProxyService.java b/packages/SystemUI/src/com/android/systemui/LauncherProxyService.java
+index d36e832..ca2c18e 100644
+--- a/packages/SystemUI/src/com/android/systemui/LauncherProxyService.java
++++ b/packages/SystemUI/src/com/android/systemui/LauncherProxyService.java
+@@ -46,12 +46,15 @@ import static com.android.window.flags.Flags.betterDeskDeactivationInRecentsTran
+ import android.annotation.FloatRange;
+ import android.annotation.Nullable;
+ import android.app.ActivityTaskManager;
++import android.app.KeyguardManager;
++import android.app.WindowConfiguration;
+ import android.content.BroadcastReceiver;
+ import android.content.ComponentName;
+ import android.content.Context;
+ import android.content.Intent;
+ import android.content.IntentFilter;
+ import android.content.ServiceConnection;
++import android.content.pm.PackageManager;
+ import android.content.pm.ResolveInfo;
+ import android.graphics.Rect;
+ import android.graphics.Region;
+@@ -64,12 +67,14 @@ import android.os.IBinder;
+ import android.os.IRemoteCallback;
+ import android.os.Looper;
+ import android.os.PatternMatcher;
++import android.os.PowerManager;
+ import android.os.RemoteException;
+ import android.os.SystemClock;
+ import android.os.SystemProperties;
+ import android.os.Trace;
+ import android.os.UserHandle;
+ import android.os.UserManager;
++import android.provider.Settings;
+ import android.util.Log;
+ import android.view.Display;
+ import android.view.DisplayInfo;
+@@ -507,6 +512,13 @@ public class LauncherProxyService implements CallbackController<LauncherProxyLis
+                     mCommandQueue.toggleQuickSettingsPanel());
+         }
+ 
++        @Override
++        public void onWorkspaceDoubleTap(long eventTime) {
++            final int caller = Binder.getCallingUid();
++            verifyCallerAndClearCallingIdentityPostMain("onWorkspaceDoubleTap",
++                    () -> sleepFromWorkspace(caller, eventTime));
++        }
++
+         private boolean verifyCaller(String reason) {
+             final int callerId = Binder.getCallingUserHandle().getIdentifier();
+             if (callerId != mCurrentBoundedUserId || mLauncherProxy == null) {
+@@ -541,6 +553,37 @@ public class LauncherProxyService implements CallbackController<LauncherProxyLis
+         }
+     };
+ 
++    private void sleepFromWorkspace(int caller, long eventTime) {
++        final int user = mUserTracker.getUserId();
++        final long age = SystemClock.uptimeMillis() - eventTime;
++        if (eventTime < 0 || age < 0 || age > 500 || UserHandle.getUserId(caller) != user
++                || mCurrentBoundedUserId != user || mLauncherProxy == null
++                || Settings.Secure.getIntForUser(mContext.getContentResolver(),
++                        "aurora_workspace_double_tap_sleep", 0, user) != 1) {
++            return;
++        }
++        final PowerManager power = mContext.getSystemService(PowerManager.class);
++        final KeyguardManager keyguard = mContext.getSystemService(KeyguardManager.class);
++        if (!power.isInteractive() || keyguard.isKeyguardLocked()) return;
++
++        final String launcher = mRecentsComponentName.getPackageName();
++        try {
++            final PackageManager pm = mContext.getPackageManager();
++            if (pm.getPackageUidAsUser(launcher, user) != caller) return;
++            final ActivityTaskManager.RootTaskInfo task =
++                    ActivityTaskManager.getService().getFocusedRootTaskInfo();
++            if (task == null || task.displayId != Display.DEFAULT_DISPLAY || task.userId != user
++                    || task.configuration.windowConfiguration.getActivityType()
++                            != WindowConfiguration.ACTIVITY_TYPE_HOME
++                    || task.topActivity == null || !launcher.equals(task.topActivity.getPackageName())) {
++                return;
++            }
++            power.goToSleep(eventTime, PowerManager.GO_TO_SLEEP_REASON_POWER_BUTTON, 0);
++        } catch (PackageManager.NameNotFoundException | RemoteException | SecurityException e) {
++            Log.d(TAG_OPS, "Could not apply the workspace sleep gesture", e);
++        }
++    }
++
+     private final Runnable mDeferredConnectionCallback = () -> {
+         Log.w(TAG_OPS, "Binder supposed established connection but actual connection to service "
+             + "timed out, trying again");
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/AuroraStatusIconScale.java b/packages/SystemUI/src/com/android/systemui/statusbar/AuroraStatusIconScale.java
+new file mode 100644
+index 0000000..d15a918
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/AuroraStatusIconScale.java
+@@ -0,0 +1,68 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.systemui.statusbar;
++
++import android.graphics.RectF;
++import android.graphics.drawable.Drawable;
++import android.view.Display;
++import android.widget.ImageView;
++
++import java.util.Collections;
++import java.util.Set;
++import java.util.WeakHashMap;
++
++/** Draw-time scaling over the native icon geometry, adapted from NativeComplements. */
++public final class AuroraStatusIconScale {
++    private static final Set<ImageView> ICONS = Collections.newSetFromMap(new WeakHashMap<>());
++    private static final Set<String> SYSTEM_SLOTS = Set.of(
++            "alarm_clock", "bluetooth", "hotspot", "volume", "zen", "cast", "location",
++            "headset", "tty", "vpn", "nfc", "managed_profile", "rotate", "data_saver",
++            "sensors_off");
++    private static int sNotificationPercent = 100;
++    private static int sSystemPercent = 100;
++
++    private AuroraStatusIconScale() {}
++
++    public static void set(int notificationPercent, int systemPercent) {
++        notificationPercent = Math.max(80, Math.min(120, notificationPercent));
++        systemPercent = Math.max(80, Math.min(120, systemPercent));
++        if (sNotificationPercent == notificationPercent && sSystemPercent == systemPercent) return;
++
++        sNotificationPercent = notificationPercent;
++        sSystemPercent = systemPercent;
++        for (ImageView icon : ICONS) {
++            icon.invalidate();
++        }
++    }
++
++    static float scale(ImageView icon, boolean notification, boolean bundle, String slot,
++            float nativeScale) {
++        if (bundle || (!notification && (slot == null || !SYSTEM_SLOTS.contains(slot)))) {
++            return nativeScale;
++        }
++        final Display display = icon.getDisplay();
++        if (display == null || display.getDisplayId() != Display.DEFAULT_DISPLAY) return nativeScale;
++        ICONS.add(icon);
++
++        final int percent = notification ? sNotificationPercent : sSystemPercent;
++        if (percent == 100) return nativeScale;
++        final Drawable drawable = icon.getDrawable();
++        if (drawable == null) return nativeScale;
++
++        final float requested = percent / 100f;
++        if (requested < 1f) return nativeScale * requested;
++
++        final RectF bounds = new RectF(drawable.getBounds());
++        icon.getImageMatrix().mapRect(bounds);
++        final float nativeWidth = bounds.width() * nativeScale;
++        final float nativeHeight = bounds.height() * nativeScale;
++        final int width = icon.getWidth() - icon.getPaddingLeft() - icon.getPaddingRight();
++        final int height = icon.getHeight() - icon.getPaddingTop() - icon.getPaddingBottom();
++        if (!Float.isFinite(nativeWidth) || !Float.isFinite(nativeHeight)
++                || nativeWidth <= 0f || nativeHeight <= 0f || width <= 0 || height <= 0) {
++            return nativeScale;
++        }
++
++        final float room = Math.min(width / nativeWidth, height / nativeHeight);
++        return nativeScale * Math.min(requested, Math.max(1f, room));
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/StatusBarIconView.java b/packages/SystemUI/src/com/android/systemui/statusbar/StatusBarIconView.java
+index 16daeb0..f8b8fc1 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/StatusBarIconView.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/StatusBarIconView.java
+@@ -582,8 +582,9 @@ public class StatusBarIconView extends AnimatedImageView implements StatusIconDi
+             canvas.save();
+             int px = getWidth() / 2;
+             int py = getHeight() / 2;
+-            canvas.scale(mIconScale * mIconAppearAmount, mIconScale * mIconAppearAmount,
+-                    (float) px, (float) py);
++            final float scale = AuroraStatusIconScale.scale(this, mNotification != null,
++                    mBundleEntry != null, mSlot, mIconScale) * mIconAppearAmount;
++            canvas.scale(scale, scale, (float) px, (float) py);
+             super.onDraw(canvas);
+             canvas.restore();
+         }
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/AuroraStatusBarOffset.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/AuroraStatusBarOffset.java
+new file mode 100644
+index 0000000..8d12d74
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/AuroraStatusBarOffset.java
+@@ -0,0 +1,93 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.systemui.statusbar.phone;
++
++import android.app.ActivityManager;
++import android.content.BroadcastReceiver;
++import android.content.Context;
++import android.content.Intent;
++import android.content.IntentFilter;
++import android.database.ContentObserver;
++import android.os.Handler;
++import android.os.Looper;
++import android.os.UserHandle;
++import android.provider.Settings;
++import android.view.Display;
++import android.view.View;
++
++import com.android.systemui.statusbar.AuroraStatusIconScale;
++
++/** Applies the Native Complements vertical offset to status-bar contents. */
++final class AuroraStatusBarOffset {
++    private static final String SETTING = "aurora_status_bar_offset_dp";
++    private static final String NOTIFICATION_SCALE = "aurora_status_bar_notification_icon_percent";
++    private static final String SYSTEM_SCALE = "aurora_status_bar_system_icon_percent";
++    private static final int MAX_OFFSET_DP = 32;
++
++    private final View mOwner;
++    private final Handler mMainHandler = new Handler(Looper.getMainLooper());
++    private final ContentObserver mObserver = new ContentObserver(mMainHandler) {
++        @Override
++        public void onChange(boolean selfChange) {
++            reload();
++        }
++    };
++    private final BroadcastReceiver mUserSwitch = new BroadcastReceiver() {
++        @Override
++        public void onReceive(Context context, Intent intent) {
++            reload();
++        }
++    };
++    private View[] mContents;
++    private int mOffsetDp;
++
++    AuroraStatusBarOffset(View owner) {
++        mOwner = owner;
++    }
++
++    void attach(View... contents) {
++        final Display display = mOwner.getDisplay();
++        if (mContents != null || display == null || display.getDisplayId() != Display.DEFAULT_DISPLAY) {
++            return;
++        }
++        final Context context = mOwner.getContext();
++        mContents = contents;
++        for (String key : new String[]{SETTING, NOTIFICATION_SCALE, SYSTEM_SCALE}) {
++            context.getContentResolver().registerContentObserver(Settings.Secure.getUriFor(key),
++                    false, mObserver, UserHandle.USER_ALL);
++        }
++        context.registerReceiverAsUser(mUserSwitch, UserHandle.ALL,
++                new IntentFilter(Intent.ACTION_USER_SWITCHED), null, mMainHandler,
++                Context.RECEIVER_EXPORTED);
++        reload();
++    }
++
++    void detach() {
++        if (mContents == null) return;
++        final Context context = mOwner.getContext();
++        context.getContentResolver().unregisterContentObserver(mObserver);
++        context.unregisterReceiver(mUserSwitch);
++        mOffsetDp = 0;
++        apply();
++        mContents = null;
++    }
++
++    void apply() {
++        if (mContents == null) return;
++        final float offsetPx = mOffsetDp * mOwner.getResources().getDisplayMetrics().density;
++        for (View content : mContents) {
++            if (content != null) content.setTranslationY(offsetPx);
++        }
++    }
++
++    private void reload() {
++        if (mContents == null) return;
++        final var resolver = mOwner.getContext().getContentResolver();
++        final int user = ActivityManager.getCurrentUser();
++        final int offset = Settings.Secure.getIntForUser(resolver, SETTING, 0, user);
++        mOffsetDp = Math.max(-MAX_OFFSET_DP, Math.min(MAX_OFFSET_DP, offset));
++        AuroraStatusIconScale.set(
++                Settings.Secure.getIntForUser(resolver, NOTIFICATION_SCALE, 100, user),
++                Settings.Secure.getIntForUser(resolver, SYSTEM_SCALE, 100, user));
++        apply();
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/KeyguardStatusBarView.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/KeyguardStatusBarView.java
+index 13cfa80..c801f28 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/KeyguardStatusBarView.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/KeyguardStatusBarView.java
+@@ -66,6 +66,7 @@ import java.util.Objects;
+  * The header group on Keyguard.
+  */
+ public class KeyguardStatusBarView extends RelativeLayout {
++    private final AuroraStatusBarOffset mAuroraOffset = new AuroraStatusBarOffset(this);
+ 
+     private static final int LAYOUT_NONE = 0;
+     private static final int LAYOUT_CUTOUT = 1;
+@@ -141,9 +142,22 @@ public class KeyguardStatusBarView extends RelativeLayout {
+         StatusBarUserChipViewBinder.bind(mUserSwitcherContainer, viewModel);
+     }
+ 
++    @Override
++    protected void onAttachedToWindow() {
++        super.onAttachedToWindow();
++        mAuroraOffset.attach(mStatusIconArea, mCarrierLabel);
++    }
++
++    @Override
++    protected void onDetachedFromWindow() {
++        mAuroraOffset.detach();
++        super.onDetachedFromWindow();
++    }
++
+     @Override
+     protected void onConfigurationChanged(Configuration newConfig) {
+         super.onConfigurationChanged(newConfig);
++        mAuroraOffset.apply();
+         loadDimens();
+ 
+         MarginLayoutParams lp = (MarginLayoutParams) mMultiUserAvatar.getLayoutParams();
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarView.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarView.java
+index db91ce3..0e3b3d0 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarView.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarView.java
+@@ -52,6 +52,7 @@ import java.util.function.BooleanSupplier;
+ 
+ public class PhoneStatusBarView extends FrameLayout {
+     private static final String TAG = "PhoneStatusBarView";
++    private final AuroraStatusBarOffset mAuroraOffset = new AuroraStatusBarOffset(this);
+ 
+     private int mRotationOrientation = -1;
+     @Nullable
+@@ -128,6 +129,7 @@ public class PhoneStatusBarView extends FrameLayout {
+     @Override
+     protected void onAttachedToWindow() {
+         super.onAttachedToWindow();
++        mAuroraOffset.attach(findViewById(R.id.status_bar_contents));
+         if (updateDisplayParameters()) {
+             updateLayoutForCutout();
+         }
+@@ -142,6 +144,7 @@ public class PhoneStatusBarView extends FrameLayout {
+ 
+     @Override
+     protected void onDetachedFromWindow() {
++        mAuroraOffset.detach();
+         super.onDetachedFromWindow();
+         mDisplayCutout = null;
+     }
+@@ -152,6 +155,7 @@ public class PhoneStatusBarView extends FrameLayout {
+     @Override
+     protected void onConfigurationChanged(Configuration newConfig) {
+         super.onConfigurationChanged(newConfig);
++        mAuroraOffset.apply();
+         updateResources();
+ 
+         // May trigger cutout space layout-ing

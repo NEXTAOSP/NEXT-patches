@@ -1,0 +1,124 @@
+diff --git a/crates/skyward-ui/src/files.rs b/crates/skyward-ui/src/files.rs
+index bd83b92..dea4f84 100644
+--- a/crates/skyward-ui/src/files.rs
++++ b/crates/skyward-ui/src/files.rs
+@@ -63,7 +63,11 @@ struct Palette {
+ }
+ 
+ fn palette(t: &Theme) -> Palette {
+-    if t.dark {
++    if t.style == crate::theme::UiStyle::MaterialExpressive {
++        Palette { page: t.pal.bg, name: t.pal.text, line: t.pal.subtitle, note: t.pal.subtitle,
++            chevron: t.pal.outline, pill: t.pal.track, pill_text: t.pal.text,
++            here: t.pal.accent, here_text: t.pal.on_accent, arrow: t.pal.outline }
++    } else if t.dark {
+         Palette {
+             page: Rgba::rgb(0, 0, 0),
+             name: Rgba::rgb(242, 242, 242),
+@@ -234,7 +238,11 @@ pub fn row(c: &mut Canvas, t: &Theme, f: &Fonts, l: Lang, e: &FileRow, now: i64,
+     let size = m.dp(ICON_DP);
+     let folder = matches!(e.kind, FileKind::Folder { .. } | FileKind::Link { folder: true, .. });
+     let (ix, iy) = (m.dp(SIDE_DP), cy - size / 2.0);
+-    if folder {
++    if t.style == crate::theme::UiStyle::MaterialExpressive {
++        let icon = if folder { crate::icons::Icon::Folder } else { crate::icons::Icon::Log };
++        c.fill_round_rect(ix, iy, size, size, m.dp(12.0), t.pal.track);
++        crate::icons::glyph(c, icon, ix + size / 2.0, cy, size * 0.65, t.pal.text);
++    } else if folder {
+         folder_icon(c, ix, iy, size);
+     } else {
+         let kind = match e.kind {
+diff --git a/crates/skyward-ui/src/motion.rs b/crates/skyward-ui/src/motion.rs
+index 118d5a0..df024ca 100644
+--- a/crates/skyward-ui/src/motion.rs
++++ b/crates/skyward-ui/src/motion.rs
+@@ -39,15 +39,15 @@ pub fn compose(ms: u64, from: f32, to: f32, damping: f32) -> (f32, bool) {
+     let omega = 400.0_f32.sqrt();
+     let t = ms as f32 / 1000.0;
+     let u0 = from - to;
+-    let u = if damping >= 0.999 {
+-        u0 * (1.0 + omega * t) * (-omega * t).exp()
++    let (u, velocity) = if damping >= 0.999 {
++        (u0 * (1.0 + omega * t) * (-omega * t).exp(), -u0 * omega * omega * t * (-omega * t).exp())
+     } else {
+         let z = damping.clamp(0.05, 0.999);
+         let wd = omega * (1.0 - z * z).sqrt();
+         let decay = (-z * omega * t).exp();
+-        decay * (u0 * (wd * t).cos() + (z * omega * u0) / wd * (wd * t).sin())
++        (decay * (u0 * (wd * t).cos() + (z * omega * u0) / wd * (wd * t).sin()), -decay * u0 * omega * omega / wd * (wd * t).sin())
+     };
+-    let settled = u.abs() < 0.004 * (1.0 + (to - from).abs()) || t > 1.4;
++    let settled = (u.abs() < 0.004 * (1.0 + (to - from).abs()) && velocity.abs() < 0.04 * (1.0 + (to - from).abs())) || t > 1.4;
+     (to + u, settled)
+ }
+ 
+@@ -107,6 +107,7 @@ mod tests {
+ 
+     #[test]
+     fn a_medium_bouncy_spring_overshoots_then_settles() {
++        assert!(!compose(120, 0.0, 1.0, 0.5).1, "crossing the target at speed does not finish the spring");
+         let mut peak = 0.0_f32;
+         for ms in (0..400).step_by(8) {
+             peak = peak.max(compose(ms, 0.0, 1.0, 0.5).0);
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+index eabfa17..defa384 100644
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -905,6 +905,23 @@ const AUTHOR: &str = "© 2026 Kirk Lin";
+ /// hardware and link cards scrolling over it. Only the cards are drawn
+ /// here; the canvas is clear wherever the field shows.
+ pub fn about(cx: &Ctx) -> Frame {
++    if cx.t.style == UiStyle::MaterialExpressive {
++        let (t, f, i, l) = (cx.t, cx.f, cx.info, cx.state.lang);
++        let mut canvas = long_page(cx);
++        let top = t.m.content_top;
++        let facts = [
++            (l.pick(texts::specs::MODEL), i.model.clone()),
++            (l.pick(texts::specs::RECOVERY_VERSION), format!("AuroraLynx {VERSION}")),
++            (l.pick(texts::specs::STORAGE), fmt::capacity(i.storage.total)),
++        ];
++        let bottom = widgets::info_card(&mut canvas, t, f, top, &facts);
++        let links = widgets::list(&mut canvas, t, f, bottom + t.m.card_gap, &[
++            Row::new(l.pick(texts::page::SPECS)), Row::new(l.pick(texts::page::LOGS)),
++            Row::new(l.pick(texts::page::LICENSE)),
++        ]);
++        let out = hits(&links.rows, &[Action::Open(Screen::Specs), Action::Open(Screen::Logs), Action::Open(Screen::License)]);
++        return Frame::new(t, fit(canvas, t, links.bottom), out, l.pick(texts::page::ABOUT), top);
++    }
+     let (t, f) = (cx.t, cx.f);
+     let m = &t.m;
+     // The page is drawn whole, under the field: laid out first to learn
+diff --git a/crates/skyward-ui/src/widgets.rs b/crates/skyward-ui/src/widgets.rs
+index 635fb01..0242747 100644
+--- a/crates/skyward-ui/src/widgets.rs
++++ b/crates/skyward-ui/src/widgets.rs
+@@ -2252,7 +2252,7 @@ pub fn keypad(c: &mut Canvas, t: &Theme, f: &Fonts, l: Lang, top: f32, pressed:
+             Cap::Backspace => c.text_center_in(&f.body, l.pick(texts::keyboard::DELETE), cx, cy, m.row_title_px, t.pal.accent, r.w),
+             _ => {
+                 let room = r.w - m.dp(PAD_WORD_INSET_DP) * 2.0;
+-                c.text_center_in(&f.heading, l.pick(texts::keyboard::CONFIRM), cx, cy, m.row_title_px, Rgba::rgb(255, 255, 255), room);
++                c.text_center_in(&f.heading, l.pick(texts::keyboard::CONFIRM), cx, cy, m.row_title_px, if t.style == UiStyle::MaterialExpressive { t.pal.on_accent } else { Rgba::rgb(255, 255, 255) }, room);
+             }
+         }
+     }
+@@ -2989,7 +2989,10 @@ pub fn keyboard_height(t: &Theme) -> f32 {
+ pub fn keyboard(c: &mut Canvas, t: &Theme, f: &Fonts, l: Lang, top: f32, layer: Layer, pressed: Option<Cap>, enter: &str) -> Vec<(Rect, Cap)> {
+     let m = &t.m;
+     let w = m.w as f32;
+-    let (panel, key, side, ink, shadow) = if t.dark {
++    let material = t.style == UiStyle::MaterialExpressive;
++    let (panel, key, side, ink, shadow) = if material {
++        (t.pal.popup, t.pal.bg, t.pal.track, t.pal.text, t.pal.shadow)
++    } else if t.dark {
+         (Rgba::rgb(18, 18, 18), Rgba::rgb(58, 58, 58), Rgba::rgb(38, 38, 38), Rgba::rgb(237, 237, 237), Rgba::rgb(0, 0, 0))
+     } else {
+         (Rgba::rgb(224, 226, 231), Rgba::rgb(255, 255, 255), Rgba::rgb(193, 198, 207), Rgba::rgb(0, 0, 0), Rgba::rgb(138, 141, 147))
+@@ -3070,7 +3073,7 @@ pub fn keyboard(c: &mut Canvas, t: &Theme, f: &Fonts, l: Lang, top: f32, layer:
+                 c.text_center(&f.heading, &label.to_string(), cx, cy, glyph_px, ink);
+             }
+             Cap::Space => c.text_center_in(&f.body, l.pick(texts::keyboard::SPACE), cx, cy, m.sub_px, ink, r.w - inset * 2.0),
+-            Cap::Enter => c.text_center_in(&f.heading, enter, cx, cy, m.sub_px, Rgba::rgb(255, 255, 255), r.w - inset * 2.0),
++            Cap::Enter => c.text_center_in(&f.heading, enter, cx, cy, m.sub_px, if material { t.pal.on_accent } else { Rgba::rgb(255, 255, 255) }, r.w - inset * 2.0),
+             Cap::Show(Layer::Digits) => c.text_center(&f.heading, "123", cx, cy, m.sub_px, ink),
+             Cap::Show(Layer::Symbols) => c.text_center(&f.heading, "#+=", cx, cy, m.sub_px, ink),
+             Cap::Show(_) => c.text_center(&f.heading, "abc", cx, cy, m.sub_px, ink),

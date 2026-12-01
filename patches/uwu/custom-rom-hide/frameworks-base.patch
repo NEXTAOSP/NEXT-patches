@@ -1,0 +1,978 @@
+diff --git a/core/java/android/os/ZygoteProcess.java b/core/java/android/os/ZygoteProcess.java
+index 7d4f78b7f..da548ffc5 100644
+--- a/core/java/android/os/ZygoteProcess.java
++++ b/core/java/android/os/ZygoteProcess.java
+@@ -766,10 +766,29 @@ public class ZygoteProcess implements IZygoteProcess {
+             argsForZygote.add(sb.toString());
+         }
+ 
++        // Consume the Custom ROM Hide flag from extraArgs so it is parsed as a
++        // Zygote argument before processClass. Remaining extras (e.g. seq=) are
++        // still forwarded to ActivityThread after processClass.
++        if (extraArgs != null) {
++            boolean hideArgAdded = false;
++            for (String extraArg : extraArgs) {
++                if (Zygote.AURORA_CUSTOM_ROM_HIDE_ARG.equals(extraArg)) {
++                    if (!hideArgAdded) {
++                        argsForZygote.add(extraArg);
++                        hideArgAdded = true;
++                    }
++                }
++            }
++        }
++
+         argsForZygote.add(processClass);
+ 
+         if (extraArgs != null) {
+-            Collections.addAll(argsForZygote, extraArgs);
++            for (String extraArg : extraArgs) {
++                if (!Zygote.AURORA_CUSTOM_ROM_HIDE_ARG.equals(extraArg)) {
++                    argsForZygote.add(extraArg);
++                }
++            }
+         }
+ 
+         // Ordering is significant; only args after processClass (android.app.ActivityThread if
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index 1261ed2fb..79ca942f8 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -14122,6 +14122,15 @@ public final class Settings {
+          */
+         public static final String KEYBOX_EXCLUDED_PACKAGES = "keybox_excluded_packages";
+ 
++        /**
++         * Packages for which Custom ROM Hide is enabled. Colon-separated,
++         * deduplicated, stably sorted package names. Empty or unset means off.
++         * This is an enable list, not a Keybox exclusion list.
++         * @hide
++         */
++        public static final String AURORA_CUSTOM_ROM_HIDE_PACKAGES =
++                "aurora_custom_rom_hide_packages";
++
+         /**
+          * Network traffic indicator mode
+          * 0 = Don't show network traffic indicator
+diff --git a/core/java/com/android/internal/os/Zygote.java b/core/java/com/android/internal/os/Zygote.java
+index 9c6b12cf6..26784e3ed 100644
+--- a/core/java/com/android/internal/os/Zygote.java
++++ b/core/java/com/android/internal/os/Zygote.java
+@@ -230,6 +230,12 @@ public final class Zygote {
+     /** Make the new process have top application priority. */
+     public static final String START_AS_TOP_APP_ARG = "--is-top-app";
+ 
++    /**
++     * Internal Zygote specialization argument. Only system_server may send this
++     * over the Zygote socket. It must not be treated as a runtimeFlags bit.
++     */
++    public static final String AURORA_CUSTOM_ROM_HIDE_ARG = "--aurora-custom-rom-hide";
++
+     /** List of packages with the same uid, and its app data info: volume uuid and inode. */
+     public static final String PKG_DATA_INFO_MAP = "--pkg-data-info-map";
+ 
+@@ -893,6 +899,8 @@ public final class Zygote {
+                                  args.mBindMountAppDataDirs, args.mBindMountAppStorageDirs,
+                                  args.mBindMountSyspropOverrides);
+ 
++            applyCustomRomHideAuthorization(args);
++
+             // While `specializeAppProcess` sets the thread name on the process's main thread, this
+             // is distinct from the app process name which appears in stack traces, as the latter is
+             // sourced from the argument buffer of the Process class. Set the app process name here.
+@@ -939,6 +947,19 @@ public final class Zygote {
+         }
+     }
+ 
++    /**
++     * Initialize private libc Custom ROM Hide state after specialization and
++     * before application code or JNI loaded by the app runs. Defaults to off.
++     * A new zygote (including app zygote) stays off. Missing or invalid args
++     * also stay off.
++     */
++    static void applyCustomRomHideAuthorization(ZygoteArguments args) {
++        boolean enable = args != null && args.mAuroraCustomRomHide && !args.mStartChildZygote;
++        nativeApplyCustomRomHideAuthorization(enable);
++    }
++
++    private static native void nativeApplyCustomRomHideAuthorization(boolean authorized);
++
+     private static final String USAP_ERROR_PREFIX = "Invalid command to USAP: ";
+ 
+     /**
+diff --git a/core/java/com/android/internal/os/ZygoteArguments.java b/core/java/com/android/internal/os/ZygoteArguments.java
+index e84b3fc2c..2896efe9b 100644
+--- a/core/java/com/android/internal/os/ZygoteArguments.java
++++ b/core/java/com/android/internal/os/ZygoteArguments.java
+@@ -127,6 +127,9 @@ public class ZygoteArguments {
+     /** from --package-name */
+     String mPackageName;
+ 
++    /** from --aurora-custom-rom-hide */
++    boolean mAuroraCustomRomHide;
++
+     /**
+      * Any args after and including the first non-option arg (or after a '--')
+      */
+@@ -459,6 +462,11 @@ public class ZygoteArguments {
+                     throw new IllegalArgumentException("Duplicate arg specified");
+                 }
+                 mPackageName = getAssignmentValue(arg);
++            } else if (arg.equals(Zygote.AURORA_CUSTOM_ROM_HIDE_ARG)) {
++                if (mAuroraCustomRomHide) {
++                    throw new IllegalArgumentException("Duplicate arg specified");
++                }
++                mAuroraCustomRomHide = true;
+             } else if (arg.startsWith("--usap-pool-enabled=")) {
+                 mUsapPoolStatusSpecified = true;
+                 mUsapPoolEnabled = Boolean.parseBoolean(getAssignmentValue(arg));
+diff --git a/core/java/com/android/internal/os/ZygoteConnection.java b/core/java/com/android/internal/os/ZygoteConnection.java
+index 6fa5a27b6..c3875d1f2 100644
+--- a/core/java/com/android/internal/os/ZygoteConnection.java
++++ b/core/java/com/android/internal/os/ZygoteConnection.java
+@@ -516,6 +516,8 @@ class ZygoteConnection {
+ 
+         Zygote.setAppProcessName(parsedArgs, TAG);
+ 
++        Zygote.applyCustomRomHideAuthorization(parsedArgs);
++
+         // End of the postFork event.
+         Trace.traceEnd(Trace.TRACE_TAG_ACTIVITY_MANAGER);
+         if (parsedArgs.mInvokeWith != null) {
+diff --git a/core/jni/com_android_internal_os_Zygote.cpp b/core/jni/com_android_internal_os_Zygote.cpp
+index 15a7ee4a0..05ef4b555 100644
+--- a/core/jni/com_android_internal_os_Zygote.cpp
++++ b/core/jni/com_android_internal_os_Zygote.cpp
+@@ -3138,6 +3138,13 @@ static void com_android_internal_os_Zygote_nativeAllowFilesOpenedByPreload(JNIEn
+     gPreloadFdsExtracted = true;
+ }
+ 
++extern "C" void aurora_custom_rom_hide_set_authorized(bool authorized);
++
++static void com_android_internal_os_Zygote_nativeApplyCustomRomHideAuthorization(
++        JNIEnv*, jclass, jboolean authorized) {
++  aurora_custom_rom_hide_set_authorized(authorized == JNI_TRUE);
++}
++
+ static const JNINativeMethod gMethods[] = {
+         {"nativeForkAndSpecialize",
+          "(II[II[[IILjava/lang/String;Ljava/lang/String;[I[IZLjava/lang/String;Ljava/lang/"
+@@ -3186,6 +3193,8 @@ static const JNINativeMethod gMethods[] = {
+          (void*)com_android_internal_os_Zygote_nativeSupportsTaggedPointers},
+         {"nativeCurrentTaggingLevel", "()I",
+          (void*)com_android_internal_os_Zygote_nativeCurrentTaggingLevel},
++        {"nativeApplyCustomRomHideAuthorization", "(Z)V",
++         (void*)com_android_internal_os_Zygote_nativeApplyCustomRomHideAuthorization},
+         {"nativeMarkOpenedFilesBeforePreload", "()V",
+          (void*)com_android_internal_os_Zygote_nativeMarkOpenedFilesBeforePreload},
+         {"nativeAllowFilesOpenedByPreload", "()V",
+diff --git a/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java b/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java
+index eb109d574..04aedb23f 100644
+--- a/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java
++++ b/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java
+@@ -556,6 +556,7 @@ public class SecureSettingsValidators {
+         VALIDATORS.put(Secure.FEATURE_TOUCH_HOVERING, BOOLEAN_VALIDATOR);
+         VALIDATORS.put(Secure.KEYBOX_DATA, ANY_STRING_VALIDATOR);
+         VALIDATORS.put(Secure.KEYBOX_EXCLUDED_PACKAGES, ANY_STRING_VALIDATOR);
++        VALIDATORS.put(Secure.AURORA_CUSTOM_ROM_HIDE_PACKAGES, ANY_STRING_VALIDATOR);
+         VALIDATORS.put(Secure.PIF_DATA, ANY_STRING_VALIDATOR);
+         VALIDATORS.put(Secure.FETCHED_PIF, ANY_STRING_VALIDATOR);
+         VALIDATORS.put(Secure.DOZE_FOR_NOTIFICATIONS, BOOLEAN_VALIDATOR);
+diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
+index d8e2cfaae..dd17d6718 100644
+--- a/services/core/java/com/android/server/am/ProcessList.java
++++ b/services/core/java/com/android/server/am/ProcessList.java
+@@ -171,6 +171,7 @@ import com.android.internal.util.ArrayUtils;
+ import com.android.internal.util.MemInfoReader;
+ import com.android.server.AppStateTracker;
+ import com.android.server.LocalServices;
++import com.android.server.customromhide.CustomRomHideInternal;
+ import com.android.server.ServiceThread;
+ import com.android.server.StorageManagerInternal;
+ import com.android.server.SystemConfig;
+@@ -2502,6 +2503,40 @@ public final class ProcessList extends ProcessListInternal
+                 && mountMode != Zygote.MOUNT_EXTERNAL_NONE;
+     }
+ 
++    private boolean shouldEnableCustomRomHide(ProcessRecord app, HostingRecord hostingRecord) {
++        try {
++            if (app == null) {
++                return false;
++            }
++            CustomRomHideInternal policy = LocalServices.getService(CustomRomHideInternal.class);
++            if (policy == null) {
++                return false;
++            }
++            final int startUid = app.getStartUid();
++            return policy.shouldEnableForStart(new CustomRomHideInternal.StartRequest(
++                    startUid,
++                    UserHandle.getUserId(startUid),
++                    app.info != null ? app.info.packageName : null,
++                    app.isolated || Process.isIsolatedUid(startUid),
++                    Process.isSdkSandboxUid(startUid),
++                    hostingRecord != null && hostingRecord.usesWebviewZygote(),
++                    false /* startChildZygote */));
++        } catch (RuntimeException e) {
++            Slog.w(TAG, "Custom ROM Hide policy failed; leaving hide off", e);
++            return false;
++        }
++    }
++
++    private static String[] buildZygoteExtraArgs(ProcessRecord app, boolean customRomHide) {
++        if (customRomHide) {
++            return new String[] {
++                    PROC_START_SEQ_IDENT + app.getStartSeq(),
++                    Zygote.AURORA_CUSTOM_ROM_HIDE_ARG
++            };
++        }
++        return new String[] { PROC_START_SEQ_IDENT + app.getStartSeq() };
++    }
++
+     private Process.ProcessStartResult startProcess(HostingRecord hostingRecord, String entryPoint,
+             ProcessRecord app, int uid, int[] gids, int runtimeFlags, int zygotePolicyFlags,
+             int mountExternal, String seInfo, String requiredAbi, String instructionSet,
+@@ -2632,6 +2667,8 @@ public final class ProcessList extends ProcessListInternal
+             app.mSkipProcessGroupCreation = false;
+             long forkTimeNs = SystemClock.uptimeNanos();
+             final boolean useDeliQueue = mPlatformCompat.getUseDeliQueue(app.info);
++            final boolean customRomHide = shouldEnableCustomRomHide(app, hostingRecord);
++            final String[] zygoteExtras = buildZygoteExtraArgs(app, customRomHide);
+             if (hostingRecord.usesWebviewZygote()) {
+                 startResult = startWebView(entryPoint,
+                         app.processName, uid, uid, gids, runtimeFlags, mountExternal,
+@@ -2639,7 +2676,7 @@ public final class ProcessList extends ProcessListInternal
+                         app.info.dataDir, null, app.info.packageName,
+                         app.getDisabledCompatChanges(), app.getEnabledCompatChanges(),
+                         useDeliQueue, app.getStartSeq(),
+-                        new String[]{PROC_START_SEQ_IDENT + app.getStartSeq()});
++                        zygoteExtras);
+             } else if (hostingRecord.usesAppZygote()) {
+                 final AppZygote appZygote = createAppZygoteForProcessIfNeeded(app);
+ 
+@@ -2662,7 +2699,7 @@ public final class ProcessList extends ProcessListInternal
+                         app.getDisabledCompatChanges(), app.getEnabledCompatChanges(),
+                         useDeliQueue, pkgDataInfoMap,
+                         allowlistedAppDataInfoMap, app.getStartSeq(),
+-                        new String[]{PROC_START_SEQ_IDENT + app.getStartSeq()});
++                        zygoteExtras);
+             } else {
+                 regularZygote = true;
+                 startResult = Process.start(entryPoint,
+@@ -2673,7 +2710,7 @@ public final class ProcessList extends ProcessListInternal
+                         useDeliQueue, pkgDataInfoMap,
+                         allowlistedAppDataInfoMap, bindMountAppsData, bindMountAppStorageDirs,
+                         bindOverrideSysprops, app.getStartSeq(),
+-                        new String[]{PROC_START_SEQ_IDENT + app.getStartSeq()});
++                        zygoteExtras);
+                 // By now the process group should have been created by zygote.
+                 app.mProcessGroupCreated = true;
+             }
+diff --git a/services/core/java/com/android/server/customromhide/CustomRomHideDecision.java b/services/core/java/com/android/server/customromhide/CustomRomHideDecision.java
+new file mode 100644
+index 000000000..118eb7358
+--- /dev/null
++++ b/services/core/java/com/android/server/customromhide/CustomRomHideDecision.java
+@@ -0,0 +1,191 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.customromhide;
++
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.Collections;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Set;
++
++/**
++ * Pure decision logic for Custom ROM Hide enablement. Failures and unproven
++ * identities stay disabled. Shared UID members enable only when every relevant
++ * member is explicitly selected.
++ */
++public final class CustomRomHideDecision {
++    public enum Outcome {
++        ENABLED,
++        DISABLED_EMPTY_LIST,
++        DISABLED_NOT_SELECTED,
++        DISABLED_SHARED_UID_CONFLICT,
++        DISABLED_ISOLATED_OR_SANDBOX,
++        DISABLED_UNPROVEN_IDENTITY,
++        DISABLED_SYSTEM_PROCESS,
++        DISABLED_FAIL_CLOSED
++    }
++
++    public static final class Request {
++        public final boolean configReadable;
++        public final boolean parseFailed;
++        public final boolean serviceReady;
++        public final boolean isolated;
++        public final boolean sdkSandbox;
++        public final boolean webViewZygote;
++        public final boolean startChildZygote;
++        public final boolean systemOrShellOrInstaller;
++        public final String packageName;
++        public final int userId;
++        public final int uid;
++        public final List<String> packagesForUid;
++        public final boolean packagesForUidResolved;
++        public final Set<String> selectedPackagesForUser;
++
++        public Request(boolean configReadable, boolean parseFailed, boolean serviceReady,
++                boolean isolated, boolean sdkSandbox, boolean webViewZygote,
++                boolean startChildZygote, boolean systemOrShellOrInstaller,
++                String packageName, int userId, int uid, List<String> packagesForUid,
++                boolean packagesForUidResolved, Set<String> selectedPackagesForUser) {
++            this.configReadable = configReadable;
++            this.parseFailed = parseFailed;
++            this.serviceReady = serviceReady;
++            this.isolated = isolated;
++            this.sdkSandbox = sdkSandbox;
++            this.webViewZygote = webViewZygote;
++            this.startChildZygote = startChildZygote;
++            this.systemOrShellOrInstaller = systemOrShellOrInstaller;
++            this.packageName = packageName;
++            this.userId = userId;
++            this.uid = uid;
++            this.packagesForUid = packagesForUid;
++            this.packagesForUidResolved = packagesForUidResolved;
++            this.selectedPackagesForUser = selectedPackagesForUser;
++        }
++    }
++
++    public static final class SharedUidConflict {
++        public final int userId;
++        public final int uid;
++        public final List<String> selectedMembers;
++        public final List<String> unselectedMembers;
++
++        public SharedUidConflict(int userId, int uid, List<String> selectedMembers,
++                List<String> unselectedMembers) {
++            this.userId = userId;
++            this.uid = uid;
++            this.selectedMembers = selectedMembers;
++            this.unselectedMembers = unselectedMembers;
++        }
++    }
++
++    private CustomRomHideDecision() {}
++
++    public static Outcome evaluate(Request request) {
++        if (request == null || !request.serviceReady || !request.configReadable
++                || request.parseFailed) {
++            return Outcome.DISABLED_FAIL_CLOSED;
++        }
++        if (request.startChildZygote || request.webViewZygote || request.isolated
++                || request.sdkSandbox) {
++            return Outcome.DISABLED_ISOLATED_OR_SANDBOX;
++        }
++        if (request.systemOrShellOrInstaller) {
++            return Outcome.DISABLED_SYSTEM_PROCESS;
++        }
++        String packageName = CustomRomHidePackages.normalize(request.packageName);
++        if (packageName == null) {
++            return Outcome.DISABLED_UNPROVEN_IDENTITY;
++        }
++        if (!request.packagesForUidResolved || request.packagesForUid == null) {
++            return Outcome.DISABLED_FAIL_CLOSED;
++        }
++        List<String> members = normalizeAll(request.packagesForUid);
++        if (members.isEmpty() || !members.contains(packageName)) {
++            return Outcome.DISABLED_UNPROVEN_IDENTITY;
++        }
++        Set<String> selected = request.selectedPackagesForUser == null
++                ? Collections.emptySet() : request.selectedPackagesForUser;
++        if (selected.isEmpty()) {
++            return Outcome.DISABLED_EMPTY_LIST;
++        }
++        if (members.size() == 1) {
++            return selected.contains(packageName)
++                    ? Outcome.ENABLED : Outcome.DISABLED_NOT_SELECTED;
++        }
++        List<String> selectedMembers = new ArrayList<>();
++        List<String> unselectedMembers = new ArrayList<>();
++        for (String member : members) {
++            if (selected.contains(member)) {
++                selectedMembers.add(member);
++            } else {
++                unselectedMembers.add(member);
++            }
++        }
++        if (selectedMembers.isEmpty()) {
++            return Outcome.DISABLED_NOT_SELECTED;
++        }
++        if (!unselectedMembers.isEmpty()) {
++            return Outcome.DISABLED_SHARED_UID_CONFLICT;
++        }
++        return Outcome.ENABLED;
++    }
++
++    /**
++     * A shared UID is in conflict when at least one member is selected and at
++     * least one installed member is not. Hide stays off for the whole UID.
++     */
++    public static List<SharedUidConflict> findSharedUidConflicts(int userId, int uid,
++            Collection<String> packagesForUid, Set<String> selectedPackagesForUser) {
++        List<String> members = normalizeAll(packagesForUid);
++        if (members.size() <= 1) {
++            return Collections.emptyList();
++        }
++        Set<String> selected = selectedPackagesForUser == null
++                ? Collections.emptySet() : selectedPackagesForUser;
++        List<String> selectedMembers = new ArrayList<>();
++        List<String> unselectedMembers = new ArrayList<>();
++        for (String member : members) {
++            if (selected.contains(member)) {
++                selectedMembers.add(member);
++            } else {
++                unselectedMembers.add(member);
++            }
++        }
++        if (selectedMembers.isEmpty() || unselectedMembers.isEmpty()) {
++            return Collections.emptyList();
++        }
++        return Collections.singletonList(
++                new SharedUidConflict(userId, uid, selectedMembers, unselectedMembers));
++    }
++
++    private static List<String> normalizeAll(Collection<String> packages) {
++        if (packages == null || packages.isEmpty()) {
++            return Collections.emptyList();
++        }
++        LinkedHashSet<String> unique = new LinkedHashSet<>();
++        for (String packageName : packages) {
++            String normalized = CustomRomHidePackages.normalize(packageName);
++            if (normalized != null) {
++                unique.add(normalized);
++            }
++        }
++        List<String> sorted = new ArrayList<>(unique);
++        Collections.sort(sorted);
++        return sorted;
++    }
++}
+diff --git a/services/core/java/com/android/server/customromhide/CustomRomHideInternal.java b/services/core/java/com/android/server/customromhide/CustomRomHideInternal.java
+new file mode 100644
+index 000000000..9bae708c2
+--- /dev/null
++++ b/services/core/java/com/android/server/customromhide/CustomRomHideInternal.java
+@@ -0,0 +1,50 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.customromhide;
++
++/**
++ * system_server local interface used on the app start chain. Not published to
++ * apps, so the enable list cannot be read through a public Binder API.
++ */
++public interface CustomRomHideInternal {
++    /**
++     * Returns true only when Custom ROM Hide is authorized for this start.
++     * Must not throw; failures return false (hide stays off).
++     */
++    boolean shouldEnableForStart(StartRequest request);
++
++    final class StartRequest {
++        public final int uid;
++        public final int userId;
++        public final String packageName;
++        public final boolean isolated;
++        public final boolean sdkSandbox;
++        public final boolean webViewZygote;
++        public final boolean startChildZygote;
++
++        public StartRequest(int uid, int userId, String packageName, boolean isolated,
++                boolean sdkSandbox, boolean webViewZygote, boolean startChildZygote) {
++            this.uid = uid;
++            this.userId = userId;
++            this.packageName = packageName;
++            this.isolated = isolated;
++            this.sdkSandbox = sdkSandbox;
++            this.webViewZygote = webViewZygote;
++            this.startChildZygote = startChildZygote;
++        }
++    }
++}
+diff --git a/services/core/java/com/android/server/customromhide/CustomRomHidePackages.java b/services/core/java/com/android/server/customromhide/CustomRomHidePackages.java
+new file mode 100644
+index 000000000..335b2fd7c
+--- /dev/null
++++ b/services/core/java/com/android/server/customromhide/CustomRomHidePackages.java
+@@ -0,0 +1,133 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.customromhide;
++
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.Collections;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.regex.Pattern;
++
++/**
++ * Parses and serializes the per-user Custom ROM Hide enable list.
++ * The stored value is a colon-separated, deduplicated, stably sorted set of
++ * normalized package names. This class has no Android framework dependency so
++ * host-side tests can compile it with javac.
++ */
++public final class CustomRomHidePackages {
++    public static final String SETTING_KEY = "aurora_custom_rom_hide_packages";
++    public static final char SEPARATOR = ':';
++
++    private static final Pattern PACKAGE_NAME =
++            Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
++
++    public static final class ParseResult {
++        public final boolean parseFailed;
++        public final List<String> packages;
++
++        ParseResult(boolean parseFailed, List<String> packages) {
++            this.parseFailed = parseFailed;
++            this.packages = packages;
++        }
++    }
++
++    private CustomRomHidePackages() {}
++
++    /**
++     * Normalizes a package name. Returns null when the name is unusable
++     * (blank, contains the list separator, or is not a package name).
++     */
++    public static String normalize(String packageName) {
++        if (packageName == null) {
++            return null;
++        }
++        String trimmed = packageName.trim();
++        if (trimmed.isEmpty()) {
++            return null;
++        }
++        if (trimmed.indexOf(SEPARATOR) >= 0 || trimmed.indexOf('/') >= 0
++                || trimmed.indexOf('\0') >= 0 || trimmed.indexOf(' ') >= 0) {
++            return null;
++        }
++        if (!PACKAGE_NAME.matcher(trimmed).matches()) {
++            return null;
++        }
++        return trimmed;
++    }
++
++    /**
++     * Parses a stored setting value. A null or blank value is a valid empty
++     * list (hide off). Any token that cannot be normalized causes parseFailed
++     * so callers can fail closed instead of silently dropping unknown entries.
++     */
++    public static ParseResult parse(String raw) {
++        if (raw == null || raw.isEmpty() || raw.trim().isEmpty()) {
++            return new ParseResult(false, Collections.emptyList());
++        }
++        LinkedHashSet<String> unique = new LinkedHashSet<>();
++        boolean failed = false;
++        String[] parts = raw.split(String.valueOf(SEPARATOR), -1);
++        for (String part : parts) {
++            if (part == null || part.isEmpty()) {
++                continue;
++            }
++            // Tokens that are only whitespace were not a stored package.
++            if (part.trim().isEmpty()) {
++                continue;
++            }
++            String normalized = normalize(part);
++            if (normalized == null) {
++                failed = true;
++                continue;
++            }
++            unique.add(normalized);
++        }
++        if (failed) {
++            return new ParseResult(true, Collections.emptyList());
++        }
++        List<String> sorted = new ArrayList<>(unique);
++        Collections.sort(sorted);
++        return new ParseResult(false, Collections.unmodifiableList(sorted));
++    }
++
++    public static String serialize(Collection<String> packages) {
++        if (packages == null || packages.isEmpty()) {
++            return null;
++        }
++        LinkedHashSet<String> unique = new LinkedHashSet<>();
++        for (String packageName : packages) {
++            String normalized = normalize(packageName);
++            if (normalized != null) {
++                unique.add(normalized);
++            }
++        }
++        if (unique.isEmpty()) {
++            return null;
++        }
++        List<String> sorted = new ArrayList<>(unique);
++        Collections.sort(sorted);
++        StringBuilder builder = new StringBuilder();
++        for (int i = 0; i < sorted.size(); i++) {
++            if (i > 0) {
++                builder.append(SEPARATOR);
++            }
++            builder.append(sorted.get(i));
++        }
++        return builder.toString();
++    }
++}
+diff --git a/services/core/java/com/android/server/customromhide/CustomRomHidePolicyService.java b/services/core/java/com/android/server/customromhide/CustomRomHidePolicyService.java
+new file mode 100644
+index 000000000..405a6c1d8
+--- /dev/null
++++ b/services/core/java/com/android/server/customromhide/CustomRomHidePolicyService.java
+@@ -0,0 +1,298 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.customromhide;
++
++import android.content.BroadcastReceiver;
++import android.content.Context;
++import android.content.Intent;
++import android.content.IntentFilter;
++import android.database.ContentObserver;
++import android.net.Uri;
++import android.os.Handler;
++import android.os.Process;
++import android.os.UserHandle;
++import android.os.UserManager;
++import android.provider.Settings;
++import android.util.ArrayMap;
++import android.util.ArraySet;
++import android.util.Slog;
++
++import com.android.server.LocalServices;
++import com.android.server.SystemService;
++import com.android.server.pm.UserManagerInternal;
++
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.List;
++import java.util.Set;
++import java.util.concurrent.atomic.AtomicReference;
++
++/**
++ * Reads the per-user Custom ROM Hide enable list, resolves packages through
++ * PackageManager, and keeps an immutable snapshot for the app start chain.
++ * This service does not rewrite application-visible environment data.
++ */
++public final class CustomRomHidePolicyService extends SystemService {
++    private static final String TAG = "CustomRomHidePolicy";
++
++    private final Context mContext;
++    private final AtomicReference<Snapshot> mSnapshot = new AtomicReference<>();
++    private Handler mHandler;
++    private boolean mReady;
++
++    public CustomRomHidePolicyService(Context context) {
++        super(context);
++        mContext = context;
++    }
++
++    @Override
++    public void onStart() {
++        mHandler = com.android.internal.os.BackgroundThread.getHandler();
++        LocalServices.addService(CustomRomHideInternal.class, new LocalService());
++    }
++
++    @Override
++    public void onBootPhase(int phase) {
++        if (phase != SystemService.PHASE_SYSTEM_SERVICES_READY) {
++            return;
++        }
++        registerListeners();
++        rebuildSnapshot("boot");
++        mReady = true;
++    }
++
++    private void registerListeners() {
++        Uri settingUri = Settings.Secure.getUriFor(Settings.Secure.AURORA_CUSTOM_ROM_HIDE_PACKAGES);
++        mContext.getContentResolver().registerContentObserver(settingUri, false,
++                new ContentObserver(mHandler) {
++                    @Override
++                    public void onChange(boolean selfChange, Uri uri, int userId) {
++                        rebuildSnapshot("setting-changed:" + userId);
++                    }
++                }, UserHandle.USER_ALL);
++
++        IntentFilter packageFilter = new IntentFilter();
++        packageFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
++        packageFilter.addAction(Intent.ACTION_PACKAGE_REMOVED);
++        packageFilter.addAction(Intent.ACTION_PACKAGE_CHANGED);
++        packageFilter.addDataScheme("package");
++        mContext.registerReceiverForAllUsers(new BroadcastReceiver() {
++            @Override
++            public void onReceive(Context context, Intent intent) {
++                if (intent == null) {
++                    return;
++                }
++                final boolean replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false);
++                final String action = intent.getAction();
++                final Uri data = intent.getData();
++                final String packageName = data != null ? data.getSchemeSpecificPart() : null;
++                final int uid = intent.getIntExtra(Intent.EXTRA_UID, -1);
++                final int userId = uid >= 0 ? UserHandle.getUserId(uid)
++                        : getSendingUserId();
++                mHandler.post(() -> handlePackageEvent(action, packageName, userId, replacing));
++            }
++        }, packageFilter, null, mHandler);
++
++        IntentFilter userFilter = new IntentFilter();
++        userFilter.addAction(Intent.ACTION_USER_ADDED);
++        userFilter.addAction(Intent.ACTION_USER_REMOVED);
++        userFilter.addAction(Intent.ACTION_USER_STARTED);
++        userFilter.addAction(Intent.ACTION_USER_STOPPED);
++        userFilter.addAction(Intent.ACTION_USER_UNLOCKED);
++        mContext.registerReceiverForAllUsers(new BroadcastReceiver() {
++            @Override
++            public void onReceive(Context context, Intent intent) {
++                mHandler.post(() -> rebuildSnapshot("user-lifecycle"));
++            }
++        }, userFilter, null, mHandler);
++    }
++
++    /**
++     * Confirmed uninstall (not an update) drops that package from the user's
++     * enable list. App updates keep the selection.
++     */
++    private void handlePackageEvent(String action, String packageName, int userId,
++            boolean replacing) {
++        if (Intent.ACTION_PACKAGE_REMOVED.equals(action) && !replacing
++                && packageName != null && userId >= 0) {
++            dropPackageFromUserList(userId, packageName);
++        }
++        rebuildSnapshot("package:" + action);
++    }
++
++    private void dropPackageFromUserList(int userId, String packageName) {
++        String normalized = CustomRomHidePackages.normalize(packageName);
++        if (normalized == null) {
++            return;
++        }
++        try {
++            String raw = Settings.Secure.getStringForUser(mContext.getContentResolver(),
++                    Settings.Secure.AURORA_CUSTOM_ROM_HIDE_PACKAGES, userId);
++            CustomRomHidePackages.ParseResult parsed = CustomRomHidePackages.parse(raw);
++            if (parsed.parseFailed || !parsed.packages.contains(normalized)) {
++                return;
++            }
++            List<String> remaining = new ArrayList<>(parsed.packages);
++            remaining.remove(normalized);
++            Settings.Secure.putStringForUser(mContext.getContentResolver(),
++                    Settings.Secure.AURORA_CUSTOM_ROM_HIDE_PACKAGES,
++                    CustomRomHidePackages.serialize(remaining), userId);
++        } catch (RuntimeException e) {
++            Slog.w(TAG, "Failed to drop uninstalled package from hide list: " + packageName, e);
++        }
++    }
++
++    private void rebuildSnapshot(String reason) {
++        try {
++            mSnapshot.set(buildSnapshot());
++        } catch (RuntimeException e) {
++            Slog.w(TAG, "Failed to rebuild Custom ROM Hide snapshot (" + reason
++                    + "); leaving previous snapshot", e);
++            if (mSnapshot.get() == null) {
++                mSnapshot.set(Snapshot.failClosed());
++            }
++        }
++    }
++
++    private Snapshot buildSnapshot() {
++        ArrayMap<Integer, Set<String>> selectedByUser = new ArrayMap<>();
++        ArrayMap<Integer, Boolean> parseFailedByUser = new ArrayMap<>();
++        List<Integer> userIds = currentUserIds();
++        for (int i = 0; i < userIds.size(); i++) {
++            int userId = userIds.get(i);
++            try {
++                String raw = Settings.Secure.getStringForUser(mContext.getContentResolver(),
++                        Settings.Secure.AURORA_CUSTOM_ROM_HIDE_PACKAGES, userId);
++                CustomRomHidePackages.ParseResult parsed = CustomRomHidePackages.parse(raw);
++                parseFailedByUser.put(userId, parsed.parseFailed);
++                selectedByUser.put(userId, parsed.parseFailed
++                        ? Collections.emptySet()
++                        : new ArraySet<>(parsed.packages));
++            } catch (RuntimeException e) {
++                Slog.w(TAG, "Unable to read Custom ROM Hide list for user " + userId, e);
++                parseFailedByUser.put(userId, true);
++                selectedByUser.put(userId, Collections.emptySet());
++            }
++        }
++        return new Snapshot(selectedByUser, parseFailedByUser);
++    }
++
++    private List<Integer> currentUserIds() {
++        ArrayList<Integer> userIds = new ArrayList<>();
++        try {
++            UserManagerInternal userManager = LocalServices.getService(UserManagerInternal.class);
++            if (userManager != null) {
++                int[] ids = userManager.getUserIds();
++                if (ids != null) {
++                    for (int id : ids) {
++                        userIds.add(id);
++                    }
++                    return userIds;
++                }
++            }
++        } catch (RuntimeException e) {
++            Slog.w(TAG, "UserManagerInternal unavailable while listing users", e);
++        }
++        try {
++            UserManager userManager = mContext.getSystemService(UserManager.class);
++            if (userManager != null) {
++                for (android.content.pm.UserInfo user : userManager.getUsers()) {
++                    if (user != null) {
++                        userIds.add(user.id);
++                    }
++                }
++            }
++        } catch (RuntimeException e) {
++            Slog.w(TAG, "UserManager unavailable while listing users", e);
++        }
++        if (userIds.isEmpty()) {
++            userIds.add(UserHandle.USER_SYSTEM);
++        }
++        return userIds;
++    }
++
++    private String[] resolvePackagesForUid(int uid) {
++        try {
++            return mContext.getPackageManager().getPackagesForUid(uid);
++        } catch (RuntimeException e) {
++            Slog.w(TAG, "PackageManager failed for uid " + uid, e);
++            return null;
++        }
++    }
++
++    private static boolean isSystemShellOrInstaller(int uid) {
++        final int appId = UserHandle.getAppId(uid);
++        return appId < Process.FIRST_APPLICATION_UID
++                || appId == Process.SYSTEM_UID
++                || appId == Process.SHELL_UID
++                || appId == Process.ROOT_UID
++                || appId == Process.PHONE_UID
++                || appId == Process.BLUETOOTH_UID;
++    }
++
++    private final class LocalService implements CustomRomHideInternal {
++        @Override
++        public boolean shouldEnableForStart(StartRequest request) {
++            try {
++                if (!mReady || request == null) {
++                    return false;
++                }
++                Snapshot snapshot = mSnapshot.get();
++                if (snapshot == null) {
++                    return false;
++                }
++                Boolean parseFailed = snapshot.parseFailedByUser.get(request.userId);
++                Set<String> selected = snapshot.selectedByUser.get(request.userId);
++                // A missing user entry means we could not load that user's list.
++                boolean configReadable = snapshot.selectedByUser.containsKey(request.userId);
++                boolean failed = parseFailed != null && parseFailed;
++                if (selected == null) {
++                    selected = Collections.emptySet();
++                }
++                String[] packages = resolvePackagesForUid(request.uid);
++                boolean resolved = packages != null;
++                List<String> packageList = resolved ? java.util.Arrays.asList(packages) : null;
++                CustomRomHideDecision.Request decisionRequest = new CustomRomHideDecision.Request(
++                        configReadable, failed, true,
++                        request.isolated, request.sdkSandbox, request.webViewZygote,
++                        request.startChildZygote, isSystemShellOrInstaller(request.uid),
++                        request.packageName, request.userId, request.uid, packageList,
++                        resolved, selected);
++                return CustomRomHideDecision.evaluate(decisionRequest)
++                        == CustomRomHideDecision.Outcome.ENABLED;
++            } catch (RuntimeException e) {
++                Slog.w(TAG, "Custom ROM Hide decision failed; leaving hide off", e);
++                return false;
++            }
++        }
++    }
++
++    private static final class Snapshot {
++        final ArrayMap<Integer, Set<String>> selectedByUser;
++        final ArrayMap<Integer, Boolean> parseFailedByUser;
++
++        Snapshot(ArrayMap<Integer, Set<String>> selectedByUser,
++                ArrayMap<Integer, Boolean> parseFailedByUser) {
++            this.selectedByUser = selectedByUser;
++            this.parseFailedByUser = parseFailedByUser;
++        }
++
++        static Snapshot failClosed() {
++            return new Snapshot(new ArrayMap<>(), new ArrayMap<>());
++        }
++    }
++}
+diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
+index 99aa6afc4..7f6d8afcb 100644
+--- a/services/java/com/android/server/SystemServer.java
++++ b/services/java/com/android/server/SystemServer.java
+@@ -2922,4 +2922,9 @@ public final class SystemServer implements Dumpable {
+             mSystemServiceManager.startService(AttestationService.class);
+             t.traceEnd();
++
++            t.traceBegin("CustomRomHidePolicyService");
++            mSystemServiceManager.startService(
++                    com.android.server.customromhide.CustomRomHidePolicyService.class);
++            t.traceEnd();
+         }
+ 

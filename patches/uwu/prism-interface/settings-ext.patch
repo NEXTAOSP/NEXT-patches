@@ -1,0 +1,276 @@
+diff --git a/Android.bp b/Android.bp
+--- a/Android.bp
++++ b/Android.bp
+@@ -35,6 +35,7 @@
+         "androidx.activity_activity-compose",
+         "androidx.compose.foundation_foundation",
+         "androidx.compose.foundation_foundation-layout",
++        "aurora_prism_runtime",
+         "androidx.compose.material3_material3",
+         "androidx.compose.material_material-icons-extended",
+         "androidx.compose.runtime_runtime",
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -26,6 +26,8 @@
+     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+     <uses-permission android:name="android.permission.CHANGE_OVERLAY_PACKAGES" />
+     <uses-permission android:name="android.permission.UPDATE_FONTS" />
++
++    <uses-permission android:name="org.prismengine.permission.READ_ACTIVE_THEME" />
+ 
+     <application
+         android:allowBackup="false"
+diff --git a/src/org/uwuaosp/settingsext/interfaceui/InterfaceSettingsActivity.kt b/src/org/uwuaosp/settingsext/interfaceui/InterfaceSettingsActivity.kt
+--- a/src/org/uwuaosp/settingsext/interfaceui/InterfaceSettingsActivity.kt
++++ b/src/org/uwuaosp/settingsext/interfaceui/InterfaceSettingsActivity.kt
+@@ -22,40 +22,29 @@
+ import androidx.activity.compose.setContent
+ import androidx.activity.enableEdgeToEdge
+ import androidx.activity.result.contract.ActivityResultContracts
+-import androidx.compose.foundation.layout.Box
+-import androidx.compose.foundation.layout.Row
+-import androidx.compose.foundation.layout.Spacer
+-import androidx.compose.foundation.layout.size
+-import androidx.compose.foundation.layout.width
+-import androidx.compose.foundation.layout.widthIn
+-import androidx.compose.foundation.shape.RoundedCornerShape
+-import androidx.compose.material3.DropdownMenu
+-import androidx.compose.material3.Icon
+-import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.runtime.setValue
+-import androidx.compose.ui.Alignment
+-import androidx.compose.ui.Modifier
+ import androidx.compose.ui.platform.LocalContext
+-import androidx.compose.ui.res.painterResource
+ import androidx.compose.ui.res.stringResource
+-import androidx.compose.ui.unit.dp
+ import kotlinx.coroutines.launch
+-import org.uwuaosp.compose.widget.preference.PreferenceRow
+-import org.uwuaosp.compose.widget.preference.SettingsSection
+-import org.uwuaosp.compose.widget.preference.SwitchPreferenceRow
+-import org.uwuaosp.compose.widget.scaffold.SettingsScaffold
+-import org.uwuaosp.compose.widget.ui.SettingsFooterLegacy
+-import org.uwuaosp.settingsext.util.SettingsHomepageIcon
++import org.prismengine.core.BaselineMd3eArchetype
++import org.prismengine.core.NodeLabel
++import org.prismengine.core.PrismCollection
++import org.prismengine.core.PrismHost
++import org.prismengine.core.PrismNode
++import org.prismengine.core.PrismSection
++import org.prismengine.core.PrismShell
++import org.prismengine.runtime.PackSnapshot
++import org.prismengine.runtime.PrismThemePublication
++import org.prismengine.runtime.archetype
+ import org.uwuaosp.settingsext.R
+ import org.uwuaosp.settingsext.SettingsExtTheme
+-import org.uwuaosp.settingsext.background.ExpressiveModeMenuItem
+ import org.uwuaosp.settingsext.qsstyle.QSStyleSecureSettings
+ 
+ class InterfaceSettingsActivity : ComponentActivity() {
+@@ -91,121 +80,93 @@
+     var activeFont by remember { mutableStateOf(controller.activeFontName()) }
+     var activeIconStyle by remember { mutableStateOf(iconController.activeStyle()) }
+     var iconOperationRunning by remember { mutableStateOf(false) }
+-    var iconMenuExpanded by remember { mutableStateOf(false) }
+     val fontSettingsLauncher =
+         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+             activeFont = controller.activeFontName()
+         }
+ 
+-    SettingsScaffold(
+-        title = stringResource(R.string.interface_settings_title),
+-        showBackButton = true,
+-        onNavigateUp = onNavigateUp,
+-    ) {
+-        SettingsSection(title = stringResource(R.string.interface_settings_category_qs)) {
+-            item {
+-                SwitchPreferenceRow(
+-                    title = stringResource(R.string.qs_style_title),
+-                    summary = stringResource(R.string.qs_style_summary),
+-                    checked = qsStyleCircular,
+-                    iconContent = { SettingsHomepageIcon(iconRes = R.drawable.ic_qs_style) },
+-                    onCheckedChange = { enabled ->
+-                        if (QSStyleSecureSettings.setCircular(context, enabled)) {
+-                            qsStyleCircular = QSStyleSecureSettings.isCircular(context)
++    val updates = remember(context.applicationContext) {
++        PrismThemePublication.observe(context.applicationContext)
++    }
++    val snapshot by updates.collectAsState(initial = PackSnapshot())
++    val archetype = remember(snapshot, context.packageName) {
++        runCatching { snapshot.archetype(context.packageName) }.getOrDefault(BaselineMd3eArchetype)
++    }
++    val title = stringResource(R.string.interface_settings_title)
++    val qs = PrismNode.Toggle(
++        label = NodeLabel(
++            "qs-shape",
++            stringResource(R.string.qs_style_title),
++            stringResource(R.string.qs_style_summary),
++        ),
++        checked = qsStyleCircular,
++        onChange = { enabled ->
++            if (QSStyleSecureSettings.setCircular(context, enabled)) {
++                qsStyleCircular = QSStyleSecureSettings.isCircular(context)
++            } else {
++                Toast.makeText(context, R.string.qs_style_update_failed, Toast.LENGTH_SHORT).show()
++            }
++        },
++    )
++    val fontSummary = activeFont?.let { stringResource(R.string.custom_font_summary_active, it) }
++        ?: stringResource(R.string.custom_font_summary_default)
++    val font = PrismNode.Action(
++        label = NodeLabel("system-font", stringResource(R.string.custom_font_title), fontSummary),
++        invoke = { fontSettingsLauncher.launch(Intent(context, CustomFontActivity::class.java)) },
++    )
++    val styles = listOf(SystemIconStyle.DEFAULT, SystemIconStyle.PUI)
++    val icons = PrismNode.Choice(
++        label = NodeLabel(
++            "system-icons",
++            stringResource(R.string.system_small_icons_title),
++            stringResource(R.string.system_small_icons_summary),
++        ),
++        options = styles.map { systemIconStyleLabel(it) },
++        selected = styles.indexOf(activeIconStyle).coerceAtLeast(0),
++        enabled = !iconOperationRunning,
++        onSelect = { index ->
++            val style = styles.getOrNull(index)
++            if (style != null && activeIconStyle != style && !iconOperationRunning) {
++                iconOperationRunning = true
++                scope.launch {
++                    try {
++                        if (iconController.setStyle(style)) {
++                            activeIconStyle = style
+                         } else {
+-                            Toast.makeText(context, R.string.qs_style_update_failed,
++                            Toast.makeText(context, R.string.system_small_icons_update_failed,
+                                 Toast.LENGTH_SHORT).show()
+                         }
+-                    },
+-                )
+-            }
+-        }
+-        SettingsSection(title = stringResource(R.string.interface_settings_category_fonts)) {
+-            item {
+-                PreferenceRow(
+-            title = stringResource(R.string.custom_font_title),
+-            summary =
+-                activeFont?.let { stringResource(R.string.custom_font_summary_active, it) }
+-                    ?: stringResource(R.string.custom_font_summary_default),
+-            iconContent = { SettingsHomepageIcon(iconRes = R.drawable.ic_custom_font) },
+-            onClick = {
+-                fontSettingsLauncher.launch(Intent(context, CustomFontActivity::class.java))
+-            },
+-                )
+-            }
+-        }
+-        SettingsFooterLegacy(stringResource(R.string.custom_font_footer))
+-
+-        SettingsSection(title = stringResource(R.string.interface_settings_category_icons)) {
+-            item {
+-                PreferenceRow(
+-            title = stringResource(R.string.system_small_icons_title),
+-            summary = stringResource(R.string.system_small_icons_summary),
+-            enabled = !iconOperationRunning,
+-            iconContent = { SettingsHomepageIcon(iconRes = R.drawable.ic_system_small_icons) },
+-            onClick = { iconMenuExpanded = true },
+-            trailingContent = {
+-                Box {
+-                    Row(verticalAlignment = Alignment.CenterVertically) {
+-                        Text(
+-                            text = systemIconStyleLabel(activeIconStyle),
+-                            color = MaterialTheme.colorScheme.primary,
+-                            style = MaterialTheme.typography.labelLarge,
+-                        )
+-                        Spacer(modifier = Modifier.width(4.dp))
+-                        Icon(
+-                            painter = painterResource(R.drawable.ic_arrow_left_down_line),
+-                            contentDescription = stringResource(R.string.system_small_icons_title),
+-                            tint = MaterialTheme.colorScheme.primary,
+-                            modifier = Modifier.size(24.dp),
+-                        )
+-                    }
+-                    DropdownMenu(
+-                        expanded = iconMenuExpanded,
+-                        onDismissRequest = { iconMenuExpanded = false },
+-                        modifier = Modifier.widthIn(min = 200.dp),
+-                        shape = RoundedCornerShape(16.dp),
+-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+-                        tonalElevation = 0.dp,
+-                        shadowElevation = 3.dp,
+-                    ) {
+-                        val styles = listOf(SystemIconStyle.DEFAULT, SystemIconStyle.PUI)
+-                        styles.forEachIndexed { index, style ->
+-                            ExpressiveModeMenuItem(
+-                                text = systemIconStyleLabel(style),
+-                                selected = activeIconStyle == style,
+-                                position = index,
+-                                itemCount = styles.size,
+-                                onClick = {
+-                                    iconMenuExpanded = false
+-                                    if (activeIconStyle == style) return@ExpressiveModeMenuItem
+-                                    scope.launch {
+-                                        iconOperationRunning = true
+-                                        try {
+-                                            if (iconController.setStyle(style)) {
+-                                                activeIconStyle = style
+-                                            } else {
+-                                                Toast.makeText(
+-                                                        context,
+-                                                        R.string.system_small_icons_update_failed,
+-                                                        Toast.LENGTH_SHORT,
+-                                                    )
+-                                                    .show()
+-                                            }
+-                                        } finally {
+-                                            iconOperationRunning = false
+-                                        }
+-                                    }
+-                                },
+-                            )
+-                        }
++                    } finally {
++                        iconOperationRunning = false
+                     }
+                 }
+-            },
+-                )
+             }
+-        }
+-    }
++        },
++    )
++    val collections = listOf(
++        PrismCollection("qs", stringResource(R.string.interface_settings_category_qs), listOf(qs)),
++        PrismCollection(
++            "fonts",
++            stringResource(R.string.interface_settings_category_fonts),
++            listOf(font, PrismNode.Metric(
++                NodeLabel("font-info", stringResource(R.string.custom_font_title)),
++                stringResource(R.string.custom_font_footer),
++            )),
++        ),
++        PrismCollection("icons", stringResource(R.string.interface_settings_category_icons), listOf(icons)),
++    )
++    PrismHost(
++        shell = PrismShell(
++            title = title,
++            sections = listOf(PrismSection("interface", title, "", collections)),
++            selectedSection = "interface",
++            onSelectSection = {},
++            commands = listOf(
++                PrismNode.Action(NodeLabel("back", stringResource(R.string.app_name)), onNavigateUp),
++            ),
++        ),
++        archetype = archetype,
++    )
+ }
+ 
+ @Composable

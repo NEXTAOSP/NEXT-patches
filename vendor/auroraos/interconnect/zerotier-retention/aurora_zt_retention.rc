@@ -1,0 +1,12 @@
+on post-fs-data
+    mkdir /mnt/vendor/persist/aurora 0750 system system
+    mkdir /mnt/vendor/persist/aurora/zerotier 0700 system system
+    restorecon_recursive /mnt/vendor/persist/aurora/zerotier
+    start vendor.aurora_zt_retention
+
+service vendor.aurora_zt_retention /vendor/bin/aurora_zt_retention
+    class late_start
+    user system
+    group system
+    interface aidl org.auroraaosp.hardware.ztretention.IZeroTierRetention/default
+    disabled

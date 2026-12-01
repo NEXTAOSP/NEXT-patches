@@ -1,6 +1,8 @@
 # Aurora 互联、系统代理与个人云
 
-记录于 2026-11-15。基线为 AuroraAOSP 当前的 uwuAOSP 17.0.181。本文是实现规划，功能交付状态另行记录。
+记录于 2026-11-15，2026-11-24 调整产品路径。基线为 AuroraAOSP 当前的 uwuAOSP 17.0.182。本文是实现规划，功能交付状态另行记录。
+
+2026-11-24：设备会话不再使用 Oink，改从 [lolz1990/nectarlink](https://github.com/lolz1990/nectarlink) 派生 Aurora 互联。文件备份、个人云和应用归档本轮不做。优先把已有 ZeroTier 做到 NectarLink 里；能进系统的部分继续走 `aurora_zerotier_system` TAP 与身份保留 HAL。覆盖层与准备脚本见 `vendor/auroraos/interconnect/nectarlink/`。AuroraLynx recovery 用同一套核心提供 `aurorazt0`，见 [ZeroTier in recovery](features/20261124-auroralynx-zerotier.md)。
 
 ## 1. KDE Connect 和连接至 Windows
 
@@ -26,19 +28,18 @@ KDE Connect 已接入产品预装链。运行 `bash scripts/prepare-uwu-kdeconne
 
 在系统设置提供加入网络、成员状态、退出网络、重装后自动发现本机身份，以及彻底删除身份。以固定版本的官方 ZeroTier SDK 或客户端为起点，先验证 Android 集成和分发条件，再做 Aurora 侧的连接及恢复界面。
 
-- **身份与授权。** ZeroTier 网络 ID、节点私钥和 Aurora 设备配对分别管理。恢复同一部手机的原节点身份且控制器仍授权该节点时，可省掉控制器再次审批。Android VPN 授权及 Aurora 的远程输入、文件、恢复权限由各自流程确认；被撤销的权限仍保持撤销。换机默认生成新节点。同一节点身份只在一台设备运行。 [ZeroTier 节点身份与保管](https://docs.zerotier.com/enterprise-deployment/) · [控制器授权](https://docs.zerotier.com/controller/)
+- **身份与授权。** ZeroTier 网络 ID、节点私钥和 Aurora 设备配对分别管理。恢复同一部手机的原节点身份且控制器仍授权该节点时，可省掉控制器再次审批。Android VPN 授权及 Aurora 的远程输入、文件、恢复权限由各自流程确认；被撤销的权限仍保持撤销。换机默认生成新节点。同一节点身份只应在一台设备运行。绑定后可另生成无口令的分享串和二维码，供重置后的本机、recovery 或其他 Aurora 互联设备装入同一节点，见 [ZeroTier 分享串](features/20261124-zerotier-share.md)。 [ZeroTier 节点身份与保管](https://docs.zerotier.com/enterprise-deployment/) · [控制器授权](https://docs.zerotier.com/controller/)
 - **重装保留。** cerro 首选现有 `persist` 文件系统内的专用目录，拟为 `/mnt/vendor/persist/aurora/zerotier/`。NX721J 已只读确认该分区以 ext4 挂载；已有相机数据也使用这个挂载点。只存加密节点身份、网络 ID 和备份服务器指纹。通过设备专用服务与 SELinux 标签限制读写，使用带版本的记录、原子更新和失败回退。分区被整刷或重新格式化会丢失该记录。上线前逐项验证 Aurora 重刷、`/data` 清除、恢复出厂和原厂救砖流程。FRP 保持防盗用途，`/metadata` 随 AOSP 恢复出厂清除。 [当前设备相机目录](../devices/nubia/cerro/rootdir/bin/init.cerro.camera.sh) · [AOSP 恢复出厂路径](../source/bootable/recovery/install/wipe_data.cpp)
 - **抹机后的解密。** 密文可留在设备上，解密条件必须独立于被清理的 `/data`。首版规划由用户输入预先设置的恢复口令；支持跨重装硬件绑定并能执行撤销的机型，再评估免输口令。仅在完成设备初始设置后提供恢复，保留删除持久身份的选项；持久区被完整刷写、主动清除或损坏时，走新节点授权。
 - **和代理共存。** 优先验证系统透明代理与 ZeroTier 私网分流。使用 VpnService 兼容路径时，Android 同一用户只有一个活动 VPN。Aurora 互联首版优先验证 ZeroTier 用户态套接字，使 Aurora 自己的连接可以走组网而不占第二个 VPN。需要让第三方应用也访问 ZeroTier 时，再验证统一隧道的数据面，以组网地址和 Internet 路由分流。未启用合并后端时显示冲突并让用户切换。 [Android VPN 生命周期](https://developer.android.com/develop/connectivity/vpn#one-vpn) · [ZeroTier Sockets](https://docs.zerotier.com/sockets/)
 
 ## 4. Aurora 互联
 
-以 Oink 的桌面端、设备会话和输入体验为起点。按上游 README，现有客户端面向 Windows 和 macOS，Android 端需新实现。优先接 Windows 桌面端，其他平台按上游和测试结果开放。锁定 revision 并在分发前核对 GPL-3.0-only 附加条款；Oink 派生组件独立维护。 [Oink 源码、平台和许可](https://github.com/oinkvm/oink/)
+以 NectarLink 的 Android / 桌面会话为起点。锁定 [lolz1990/nectarlink](https://github.com/lolz1990/nectarlink) `main` @ `9ecf8ae578486353df8843f8e0d895584af7a458`（该 fork 来自 thtbee/nectarlink，当前冻结于 2026-10-31）。应用 GPL-3.0-or-later，核心 MPL-2.0。产品包名为 `org.auroraaosp.interconnect`。Oink 不再接入。
 
-- **发现和连接。** 通过指定的 ZeroTier 私网加入由用户控制的设备目录，登记可连接地址、公钥和能力。首次用二维码或配对码确认双方身份。之后已配对设备按公钥查找和重连，IP 变更时刷新地址。ZeroTier 成员资格只提供网络可达性；备份、文件、剪贴板和远程输入分别授权并可单独撤销。
-- **与 DEX 融合。** Android 端以当前 PenguinDex 外屏桌面为第一目标。连接时明确选择显示器；远程鼠标、键盘和触控板绑定当前解锁用户指定的桌面会话。切屏、拔屏、锁屏和用户切换都要释放输入设备与按键状态。逐步验证鼠标跨屏、滚动、键位映射、输入法和休眠重连。 [Aurora 当前 DEX 接入](features/20261114-penguin-dex.md)
-
-Oink 的线协议位于 `oink-protocol` crate。每条消息是 6 字节小端帧头加 CBOR 映射负载，帧头含 16 位类型号和 32 位负载长度，另有 32 字节流头。入站前先做能力协商和端点准入，未知类型直接丢弃负载而不解析。输入路由在 `oink-routing` crate，覆盖鼠标键盘配对、边缘检测、焦点锁定、光标裁剪、热键、DnD 和锁屏处理。Android 端需按该帧格式和注册类型号新实现客户端，并与桌面端协商能力；DEX 融合把远端输入注入到选中的外屏 displayId，输入会话与显示生命周期绑定。
+- **发现和连接。** NectarLink 使用 iroh/QUIC 与配对密钥。Aurora 另提供系统 ZeroTier TAP，使同一私网内的手机和电脑可在无公共局域网时到达。ZeroTier 只提供三层可达；剪贴板、通知、输入和文件能力仍由 NectarLink 按设备授权。本轮不做文件备份。
+- **身份和配置。** 设备密钥、已配对设备标识、ZeroTier 节点和网络 ID、开机自动连接等写入 persist HAL，用恢复口令封装。Android Keystore 在清数据后失效，因此保存时解开设备密钥再封入口令记录；恢复时重新用 Keystore 包装，调用 `installIdentity` 写回系统节点，并把 peers 写回 `nectarlink.db`（核心尚未建库时先落到 `retained-peers.json`，节点启动后再导入）。保存或恢复失败会提示原因。不保存传输队列、聊天或媒体。
+- **系统级。** TAP、路由、节点进程和 persist 存储继续在 native 守护进程与 HAL 中。NectarLink 进程在入网后再启动会话核心。
 
 ## 5. 个人云与系统恢复
 
@@ -55,10 +56,9 @@ Oink 的线协议位于 `oink-protocol` crate。每条消息是 6 字节小端�
 
 1. **独立互联入口。** KDE Connect 构建和配对，Phone Link 官方客户端入口和功能验收。
 2. **网络基础。** Mihomo 配置导入与分应用代理；ZeroTier 正常加网和退出；验证代理与组网同时使用。
-3. **设备互联。** ZeroTier 发现、配对及 DEX 输入会话，先验证外屏这一条路径。
-4. **个人云。** 文件传输和加密快照，随后接系统配置、媒体和 Shinkai 应用备份。
-5. **完整恢复。** 在保留普通更新路径的同时，验证新节点入网后的跨版本选择性恢复。
-6. **最后做节点身份持久化。** 接入 cerro 持久区，在真机验证抹除数据后自动发现同机身份。
+3. **设备互联。** 将系统 ZeroTier 接到 NectarLink；用现有配对流程验证同一私网中的 PC。DEX 外屏输入后续再接。
+4. **身份保留。** 验证清数据后恢复 ZeroTier 节点、NectarLink 设备密钥和配对标识。
+5. **文件备份。** 明确延后，不作为当前交付。
 
 待源码移植完成后，在 Codex 外的独立后台进程统一构建，通过日志和退出状态跟踪。
 
@@ -135,7 +135,7 @@ ROM 模块采用 system_ext 特权安装、平台签名和同分区 privapp allo
 
 目录现在也支持设备自动登记。传入 `--directory-write-token-file` 启用独立的写入令牌后，`POST /v1/devices` 接受一条设备登记并原子写回目录，登记地址优先取连接的实际来源地址，来源地址不可路由时才回退到请求体里的地址。按证书指纹更新或新增，其他条目保持不变，目录满 128 条时拒绝。`--export-directory-write-pairing` 导出角色为 `directory-write` 的配对，携带写入令牌。主机已验证登记新增和更新、来源地址优先、其他条目保留、令牌隔离、非法输入拒绝和原子清理。Android 端可导入 `directory-write` 配对，在已加入 ZeroTier 并取得组网地址后将本机公钥指纹、当前地址和 `files` 能力登记到目录；也可列出目录中尚未单独配对的设备。登记发布身份和可达地址，本轮不启动新的入站监听。备份仍需个人云配对，不能仅凭目录条目取得备份令牌。
 
-电脑端传入 `--device-name <设备名称>`，会在监听成功后将本机的证书 SHA-256、绑定地址、实际监听端口和 `backup` 能力登记到 `--device-directory` 指定的本地目录。换地址后重新启动时按同一证书更新记录。登记失败会关闭监听并报错，导出配对文件时不启动服务或修改目录。启动时会登记，服务运行期间每 15 秒按启动时的登记参数刷新目录记录。监听套接字在接口地址消失后的自动改绑尚未接入；`select_rebind_address` 已提供同接口选址辅助并有主机测试，但不会在本次改动中关闭并重开监听。可运行 `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s vendor/auroraos/interconnect/cloud -p 'test_device_directory.py' -v`，四项主机测试覆盖重启更新、失败保留旧目录、未启用时的行为，以及通过鉴权 HTTPS 查询自登记记录。
+电脑端传入 `--device-name <设备名称>`，会在监听成功后将本机的证书 SHA-256、绑定地址、实际监听端口和 `backup` 能力登记到 `--device-directory` 指定的本地目录。换地址后重新启动时按同一证书更新记录。登记失败会关闭监听并报错，导出配对文件时不启动服务或修改目录。启动时会登记，服务运行期间每 15 秒按启动时的登记参数刷新目录记录。Linux 端可用 `--follow-interface <ZeroTier 接口名>` 跟随地址变化，启动时 `--bind` 必须属于指定接口。旧地址消失时关闭监听，等待同一接口出现可路由地址后重新监听并刷新登记。固定地址仍为默认模式。可运行 `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s vendor/auroraos/interconnect/cloud -p 'test_device_directory.py' -v`，四项主机测试覆盖重启更新、失败保留旧目录、未启用时的行为，以及通过鉴权 HTTPS 查询自登记记录。
 
 手机端证书固定检查已恢复使用 `Certificate.equals` 比较编码后的证书内容。此前关于该方法只比较对象引用的解释有误。指纹计算替换方案在仅声明 `IOException` 的传输方法里引入了未处理的 `GeneralSecurityException`，现已撤回该替换。该处 Android 编译与真机 TLS 验证仍待执行。
 
@@ -173,4 +173,58 @@ Mihomo 已核对为 `Meta` 分支的 Go 代理核心。此前默认分支是同�
 
 应用备份接入时曾检查其 framework/应用接线及权限；当前互联模块的静态检查和主机回归结果以上文统一入口为准。应用备份补丁重放回归和两个补丁系列状态检查通过。native 另补普通文件/目录权限位保留（不恢复 setuid/setgid）、tar 条目和原始数据体积限制；三个备份/导入/恢复入口共用 0700 私有暂存区检查。Java、C++、SELinux 的类型/编译和真机行为仍未验证。2026-11-15 已用源码树预置 Go 1.26.10 在主机执行 `vendor/auroraos/interconnect/proxy/policy` 测试并通过；因 Go 的 syscall 表在 amd64 缺少 `NLM_F_DUMP_INTR`，netlink 清单改用 linux/netlink.h 中的本地常量 `0x10`，以便 x86_64 主机测试和 GSI 构建。
 
-2026-11-15 晚间源码进度：队列日志升级为 v4，兼容读取 v1–v3；新增持久后台下载/恢复任务、与上传同风格的下载通知、媒体每日扫描入口（需照片和视频完整权限）、应用数据周期计划，以及手动批量备份/恢复入队。手机可导入目录登记配对、在 ZeroTier 已连接时登记本机，并浏览目录中的其他设备；发现不构成备份授权。电脑端目录在运行期间定时刷新登记，监听地址消失后的自动改绑仍未做。系统代理新增设置中的导入、配置切换和分应用策略界面，包安装/移除/启用和用户前后台变化会重新解析 UID 策略；若本机构建包含 `/system_ext/bin/aurora-config-import` 和 `aurora-proxy-policy`，界面可调用导入与策略规范化。应用服务不会启动内核执行器，也不能据此宣称手机透明代理已经可用。取景器实时二维码识别、Oink/DEX 远程输入桌面、节点身份持久化仍未开始。本轮主机检查：`scripts/check-uwu-interconnect.py` 解析 34 个 Java 文件、双语各 205 条资源并通过；策略 `go test`、`proxy/v2raypreview` 测试和个人云 Python 回归（含 3 项改绑选址）通过。Android 类型检查、ROM 编译、JobScheduler/Keystore/libzt/真机流量与恢复验收仍待独立后台构建和设备验证。
+2026-11-15 晚间源码进度：队列日志升级为 v4，兼容读取 v1–v3；新增持久后台下载/恢复任务、与上传同风格的下载通知、媒体每日扫描入口（需照片和视频完整权限）、应用数据周期计划，以及手动批量备份/恢复入队。手机可导入目录登记配对、在 ZeroTier 已连接时登记本机，并浏览目录中的其他设备；发现不构成备份授权。电脑端目录在运行期间定时刷新登记，Linux 自动改绑后来通过可选参数接入，见 8 节。系统代理新增设置中的导入、配置切换和分应用策略界面，包安装/移除/启用和用户前后台变化会重新解析 UID 策略；若本机构建包含 `/system_ext/bin/aurora-config-import` 和 `aurora-proxy-policy`，界面可调用导入与策略规范化。应用服务不会启动内核执行器，也不能据此宣称手机透明代理已经可用。取景器实时二维码识别、Oink/DEX 远程输入桌面、节点身份持久化仍未开始。本轮主机检查：`scripts/check-uwu-interconnect.py` 解析 34 个 Java 文件、双语各 205 条资源并通过；策略 `go test`、`proxy/v2raypreview` 测试和个人云 Python 回归（含 3 项改绑选址）通过。Android 类型检查、ROM 编译、JobScheduler/Keystore/libzt/真机流量与恢复验收仍待独立后台构建和设备验证。
+
+### 应用界面
+
+首页、个人云、传输与备份计划、应用归档和代理统一使用 Android DeviceDefault。页面沿用系统设置的分组列表、主题色和系统返回箭头。个人云按连接、服务器配对、设备目录、备份和恢复分组。传输列表在文档保存器打开期间保留待保存任务 ID，系统重建 Activity 后仍可处理保存结果。
+
+个人云配对页新增实时扫码。应用在用户选择实时扫码或拍照时请求相机权限，离开页面时释放相机。扫描器校验配对格式，随后复用地址、证书指纹确认和 Keystore 保存流程。相册二维码仍可在未授权相机的情况下导入。代理配置助手的错误输出直接丢弃，交互设置 30 秒超时，异常退出时终止子进程。
+
+### ZeroTier 开机连接
+
+互联首页的「开机后自动连接」保存当前用户的网络 ID，在该用户首次解锁并收到开机完成广播后启动 ZeroTier 前台服务。应用内后端在首次入网的 90 秒窗口内等待网络，重试间隔为 15 秒。应用服务使用非粘性启动，系统回收后不靠应用自拉起维持连接。主动断开同步关闭自动连接，单独关闭开关则保留当前会话。当前连接为 libzt 用户态套接字，个人云等 Aurora 内部功能无需 VPN 授权。普通应用访问私网和清除数据后的身份恢复仍需系统接入。
+
+ZeroTier 保留身份的设备侧存储实现位于 `vendor/auroraos/interconnect/zerotier-retention/`。存储接口接收服务专用目录的文件描述符，仅处理应用加密后的固定格式记录。写入先同步临时文件再原子替换并同步目录，删除也同步目录。主机验证已覆盖替换、无效输入保留旧记录、重复删除和符号链接拒绝。仍需以设备服务接入该接口，并验证主用户授权、SELinux、恢复回滚及实际清除数据后的入网。
+
+保留服务通过 VINTF 稳定 AIDL v1 提供读取、写入和删除操作。设备端只处理加密记录，并限制主用户应用 UID。设备产品还需配置 Interconnect 专用 Binder 客户端域，互联首页在主用户且 HAL 可用时显示保存、恢复和删除。保存要求已入网。恢复要求先断开，并以恢复口令解密，在独立目录启动 libzt。节点 ID 一致后才切换有效身份，失败保留原选定身份。
+
+cerro 产品接入由 `scripts/apply-uwu-zerotier-retention.py` 重放。设备补丁按已准备的互联模块安装保留 HAL 和设备策略。策略声明专用应用域和 HAL 服务类型，只为平台签名的 Aurora 互联应用授予查找及调用权限。当前为源码接入，待完成应用操作流程后统一编译验证。
+
+互联应用进程启动时清理上次中断的恢复目录，保留偏好中已选定的活跃身份。页面退出或服务拒绝接手时也会清理未启用的暂存目录。
+
+系统级 ZeroTier 数据面的原生代码位于 `vendor/auroraos/interconnect/zerotier-system/`。当前会话源码接通 ZeroTier 核心、UDP 和非持久 TAP，网络授权后交给宿主配置接口，离网或失败时撤销。仍需实现 Android 宿主的地址、路由、状态存储及服务生命周期。
+
+系统级数据面现有配置转换会校验 MTU、MAC、受管地址与路由的长度和地址族，默认只接受私网、共享地址段和 IPv6 ULA。网关须能从相应接口地址直达。此路径始终排除默认路由，地址和路由实际安装仍待接入 Android 网络服务。
+
+原生数据面包含 netd 本地网络发布实现。它为单个临时 TAP 添加地址、直连前缀和控制器受管路由，并记录本次添加成功的条目供失败与退网时撤销。复用 Android 本地路由表，当前平台的安全 VPN 规则优先于本地网络。服务编排与实际设备流量仍待接入和验证。
+
+系统数据面源码已加入 `aurora_zerotier_system` 守护进程。服务串行启停节点，使用私有状态目录和临时 TAP，通过 netd 发布私网路由，事件循环失败后最多重试两次，间隔 15 秒。连续失败后向界面报告状态。服务和应用仍需 SELinux、产品打包与身份迁移接线。设备上仍使用原有 libzt 应用内连接。
+
+cerro 产品补丁已包含 `aurora_zerotier_system` 和 system_ext 策略目录。守护进程有独立状态目录及精确的 TAP ioctl 权限，应用通过包名和平台签名匹配的专用域访问控制接口。系统侧路由桥已纳入可重放源码补丁，后续需接入应用启动与身份迁移。
+
+cerro 专用路由桥运行于 system_server。守护进程通过 Binder 租约提交地址和路由，桥仅操作 `aurorazt0`，拒绝默认路由及不可达网关，并在守护进程死亡时尝试撤销 netd 条目。原生进程只查找 ZeroTier 路由桥。系统产品通过只读属性启动桥，设备与 framework 补丁均需重放。
+
+原生节点提供读取和安装现有身份的 Binder 操作。安装要求节点已停止，使用上游身份校验和签名验证，然后原子替换作为权威记录的私钥文件。自动迁移会使用禁止覆盖模式，主动恢复可请求替换。应用端已具备相应客户端，调用顺序仍需接入入网和恢复流程。
+
+在启用系统后端的 cerro 主用户上，开机入网和首页连接由原生服务执行。首次切换时若系统端还没有节点身份，则导入现有应用内节点。个人云仍校验证书并使用系统 TAP 的源地址，保存保留身份时读取系统节点。其他产品继续走应用内 libzt。原生入网、路由及跨重置恢复仍待最终编译与设备验收。
+
+锁定版上游 ZeroTierOne 自带 Linux TAP 和路由管理，但也带 HTTP 控制、内嵌控制器及 Linux 权限和系统路径假设。cerro 应优先复用可独立接入的上游节点和传输代码，保留 Android 专用的 netd 发布。家庭子网访问是这条系统路由的验收用例，家庭设备负责 LAN 转发，手机只消费经授权的受管前缀。
+
+个人云在系统 ZeroTier 模式下，会在 TCP 连接前后查询守护进程当前已发布的私网前缀，并绑定 TAP 上同地址族的源地址。目标不属于当前 ZeroTier 路由时，连接返回错误。Android 实际的 Wi-Fi、蜂窝与 VPN 路由优先级仍需设备验收。
+
+原生 TAP 接入复用 ZeroTier 核心的 ARP 与 IPv6 邻居发现组播地址计算。在接口配置成功或地址变化后更新订阅，订阅调用放在核心回调返回之后。普通局域网组播应用的端到端行为仍待验收。
+
+重复下发相同网络配置时，系统节点保留现有 netd 路由。TAP、地址或路由配置失败时，会话撤销已发布配置并将错误交给守护进程，由现有的有限重试处理。
+
+构建树中已有旧版模块时，可用 `bash scripts/prepare-uwu-interconnect.sh --refresh source/vendor/aurora-interconnect/zerotier/sdk-native` 更新。脚本与项目的后台构建共用锁，先准备并校验新目录，再原子交换，并把原目录留在 `.work/interconnect-backups/`。cerro 的系统级功能还需重放 ZeroTier 产品与 framework 补丁。
+
+系统节点恢复改用守护进程内的两阶段身份替换。私钥先写入独立暂存文件。核心加载后返回预期节点 ID，且停止信号尚未到达时，才原子替换活跃私钥。普通启动不会采用上次中断的暂存记录。Android 端随后保存网络 ID。断电和文件同步失败的边界仍需设备验收。
+
+Oink 适配已停止。历史文件可留在仓库，不再准备进 ROM。
+
+NectarLink 覆盖层位于 `vendor/auroraos/interconnect/nectarlink/`。`python3 scripts/start-uwu-nectarlink-build.py` 在独立用户服务里归档、打补丁并编译 Release APK，写入 `source/vendor/aurora-interconnect/nectarlink/`。产品在该 APK 存在时预装平台签名的特权应用 `AuroraInterconnect`（包名 `org.auroraaosp.interconnect`）；导入模块声明 AndroidX window 的两个可选 uses-library，否则 Soong 的 uses-library 校验会让 ROM 构建在打包前失败（见排障记录）。原 Java 互联应用 Soong 名改为 `AuroraZeroTier`，不再进 `PRODUCT_PACKAGES`。GitHub 自更新在 ROM 构建中关闭。真机配对仍待刷入验收。
+
+2026-11-24 身份记录：persist HAL 接受 v1 ZeroTier 记录和 v2 `AIN2` 记录（上限 256 KiB）。v2 JSON 含 ZeroTier 私钥、网络 ID、NectarLink 设备密钥和配对设备列表，不含文件备份。恢复路径写回 `identity.key`、ZeroTier 偏好与 `installIdentity`、以及 `peers` 表。`aurora_interconnect_app` 补了 bluetooth 域、unprivileged 网卡 ioctl 和 `proc_net` 读取，供 iroh/QUIC 与 `aurorazt0` 检查。de/tr 应用名改为 Aurora Interconnect。真机 wipe 验收仍需刷入含该 APK 的镜像。
+
+2026-11-18 真机修复：系统 ZeroTier 守护进程缺少 `tun_socket create` 的 SELinux 许可，`aurorazt0` 无法创建，应用停在「正在连接」。已补 `allow aurora_zerotier_system self:tun_socket create;`；在 enforcing 下用 `ksud sepolicy patch` live 规则验证通过：TAP `10.186.55.15/24`、`local_network` 路由、应用显示「网络已连接」，`ping 10.186.55.5` 成功且无相关 AVC。当前设备保留临时 KSU 模块 `/data/adb/modules/aurora_zerotier_tun`，刷入包含该规则的 OTA 后删除。

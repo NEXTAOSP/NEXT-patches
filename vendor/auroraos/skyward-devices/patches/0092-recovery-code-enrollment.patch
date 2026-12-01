@@ -1,0 +1,150 @@
+diff --git a/crates/skyward-ui/src/app/mod.rs b/crates/skyward-ui/src/app/mod.rs
+--- a/crates/skyward-ui/src/app/mod.rs
++++ b/crates/skyward-ui/src/app/mod.rs
+@@ -278,6 +278,8 @@
+     ExtractBrowse(Place),
+     ExtractUseFolder,
+     RecoveryLockEdit(Option<Keys>),
++    RecoveryCodeEnroll,
++    RecoveryCodeDone,
+     Open(Screen),
+     /// Leave the decrypt page for the page it was opened from; the page
+     /// the recovery started on, for the home page without keeping it
+@@ -543,6 +545,7 @@
+     /// did not open with [`App::unlock_failed`].
+     Unlock { user: u32, code: String },
+     ReadRecoveryLock,
++    IssueRecoveryCode(String),
+     ReadRootModules,
+     InstallModuleZip { manager: ModuleManager, path: String },
+     ChangeRootModule { id: String, change: ModuleChange },
+diff --git a/crates/skyward-ui/src/app/decrypt.rs b/crates/skyward-ui/src/app/decrypt.rs
+--- a/crates/skyward-ui/src/app/decrypt.rs
++++ b/crates/skyward-ui/src/app/decrypt.rs
+@@ -61,6 +61,8 @@
+     #[default]
+     Loading,
+     Menu(Option<Keys>),
++    Enroll(Keys),
++    RecoveryCode(String),
+     Edit { current: Option<Keys>, target: Option<Keys> },
+     Error(String),
+ }
+diff --git a/crates/skyward-ui/src/app/nav.rs b/crates/skyward-ui/src/app/nav.rs
+--- a/crates/skyward-ui/src/app/nav.rs
++++ b/crates/skyward-ui/src/app/nav.rs
+@@ -93,6 +93,7 @@
+         let left = self.screen();
+         match left {
+             Screen::RecoveryLock => {
++                self.state.recovery_lock = RecoveryLock::Loading;
+                 self.state.recovery_lock_code.clear();
+                 self.state.recovery_lock_previous = None;
+                 self.state.recovery_lock_confirmation = None;
+diff --git a/crates/skyward-ui/src/app/act.rs b/crates/skyward-ui/src/app/act.rs
+--- a/crates/skyward-ui/src/app/act.rs
++++ b/crates/skyward-ui/src/app/act.rs
+@@ -24,6 +24,18 @@
+                     self.open(s);
+                 }
+                 return self.arrive_at(s);
++            }
++            Action::RecoveryCodeEnroll => {
++                if let RecoveryLock::Menu(Some(keys)) = self.state.recovery_lock {
++                    self.state.recovery_lock = RecoveryLock::Enroll(keys);
++                    self.state.recovery_lock_code.clear();
++                    self.refresh();
++                }
++            }
++            Action::RecoveryCodeDone => {
++                self.state.recovery_lock = RecoveryLock::Loading;
++                self.refresh();
++                return vec![Effect::ReadRecoveryLock];
+             }
+             Action::RecoveryLockEdit(target) => {
+                 if let RecoveryLock::Menu(current) = self.state.recovery_lock {
+@@ -748,6 +760,10 @@
+                     }
+                 }
+                 Screen::RecoveryLock => {
++                    if matches!(self.state.recovery_lock, RecoveryLock::Enroll(_)) {
++                        let credential = std::mem::take(&mut self.state.recovery_lock_code);
++                        return vec![Effect::IssueRecoveryCode(credential)];
++                    }
+                     let RecoveryLock::Edit { mut current, mut target } = self.state.recovery_lock else { return Vec::new() };
+                     let code = std::mem::take(&mut self.state.recovery_lock_code);
+                     // Separate each submission with a page redraw and keep only
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -2336,20 +2336,35 @@
+             let mut rows = vec![Row::new(pin), Row::new(password)];
+             let mut actions = vec![Action::RecoveryLockEdit(Some(Keys::Digits)), Action::RecoveryLockEdit(Some(Keys::Letters))];
+             if current.is_some() {
++                rows.push(Row::new(if l == Lang::Hans { "生成恢复码" } else { "Generate recovery code" }));
++                actions.push(Action::RecoveryCodeEnroll);
+                 rows.push(Row::new(disable));
+                 actions.push(Action::RecoveryLockEdit(None));
+             }
+             let list = widgets::list(&mut c, t, f, top, &rows);
+             out = hits(&list.rows, &actions);
+         }
+-        RecoveryLock::Edit { current, target } => {
++        RecoveryLock::RecoveryCode(code) => {
++            let note = if l == Lang::Hans { "请离线保存此恢复码。离开后无法再次查看。" }
++                else { "Save this recovery code offline. It cannot be viewed again after leaving." };
++            let y = widgets::paragraph(&mut c, t, f, top, note);
++            let y = widgets::paragraph(&mut c, t, f, y + t.m.card_gap, code);
++            let done = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::common::DONE))]);
++            out = hits(&done.rows, &[Action::RecoveryCodeDone]);
++        }
++        RecoveryLock::Edit { .. } | RecoveryLock::Enroll(_) => {
++            let (current, target) = match &s.recovery_lock {
++                RecoveryLock::Enroll(keys) => (Some(*keys), None),
++                RecoveryLock::Edit { current, target } => (*current, *target),
++                _ => unreachable!(),
++            };
+             let note = if current.is_some() {
+                 if l == Lang::Hans { "输入当前凭据" } else { "Enter the current credential" }
+             } else if s.recovery_lock_confirmation.is_some() {
+                 if l == Lang::Hans { "再次输入新凭据" } else { "Repeat the new credential" }
+             } else if l == Lang::Hans { "输入新凭据" } else { "Enter a new credential" };
+             widgets::paragraph(&mut c, t, f, top, note);
+-            let digits = current.or(*target) == Some(Keys::Digits);
++            let digits = current.or(target) == Some(Keys::Digits);
+             let bottom = t.m.h as f32;
+             let caps = if digits {
+                 widgets::keypad(&mut c, t, f, l, bottom - widgets::keypad_height(t), s.key_held())
+diff --git a/crates/skyward/src/ui.rs b/crates/skyward/src/ui.rs
+--- a/crates/skyward/src/ui.rs
++++ b/crates/skyward/src/ui.rs
+@@ -2717,7 +2717,7 @@
+             // after it.
+             let mut queue = VecDeque::from(effects);
+             while let Some(fx) = queue.pop_front() {
+-                if !matches!(&fx, Effect::Unlock { .. } | Effect::ChangeRecoveryLock { .. }) {
++                if !matches!(&fx, Effect::Unlock { .. } | Effect::ChangeRecoveryLock { .. } | Effect::IssueRecoveryCode(_)) {
+                     eprintln!("effect {fx:?}");
+                 }
+                 queue.extend(self.effect(fx, now)?);
+@@ -2902,6 +2902,20 @@
+                         self.recovery_lock = None;
+                         self.app.recovery_lock_loaded(Err(format!("{error:#}")));
+                     }
++                }
++            }
++            Effect::IssueRecoveryCode(credential) => {
++                use crate::recovery_lock::Attempt;
++                let lock = self.recovery_lock.as_mut().context("no recovery credential is configured")?;
++                match lock.issue_recovery_code(credential.as_bytes()) {
++                    Ok((Attempt::Unlocked, Some(code))) => {
++                        self.app.state.recovery_lock = skyward_ui::app::RecoveryLock::RecoveryCode(code);
++                        self.app.refresh();
++                    }
++                    Ok((Attempt::Wrong, _)) => self.app.report("Incorrect recovery credential", now),
++                    Ok((Attempt::Wait(time), _)) => self.app.report(&format!("Try again in {} seconds", time.as_secs() + 1), now),
++                    Ok((Attempt::Unlocked, None)) => self.app.report("Recovery code was not generated", now),
++                    Err(error) => self.app.report(&format!("{error:#}"), now),
+                 }
+             }
+             Effect::ChangeRecoveryLock { old, new } => {

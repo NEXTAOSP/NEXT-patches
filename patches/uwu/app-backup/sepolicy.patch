@@ -1,0 +1,34 @@
+diff --git a/private/aurora_app_backup_service.te b/private/aurora_app_backup_service.te
+new file mode 100644
+--- /dev/null
++++ b/private/aurora_app_backup_service.te
+@@ -0,0 +1,11 @@
++type app_data_backup_service, system_api_service, system_server_service, service_manager_type;
++
++# Keep installd writes away from generic system_data_file (which has a neverallow).
++type app_backup_staging_file, file_type, data_file_type, core_data_file_type;
++type_transition system_server system_data_file:dir app_backup_staging_file "app_backup_staging";
++allow system_server app_backup_staging_file:dir create_dir_perms;
++allow system_server app_backup_staging_file:file create_file_perms;
++allow installd app_backup_staging_file:file { read write getattr };
++
++# installd owns archive publication and app-external-data tar operations.
++allow installd media_rw_data_file:file { open read write append create setattr rename };
+diff --git a/private/service_contexts b/private/service_contexts
+--- a/private/service_contexts
++++ b/private/service_contexts
+@@ -576,3 +576,5 @@
+ wifi_mainline_supplicant                  u:object_r:wifi_mainline_supplicant_service:s0
+ window                                    u:object_r:window_service:s0
+ *                                         u:object_r:default_android_service:s0
++
++app_data_backup u:object_r:app_data_backup_service:s0
+diff --git a/private/file_contexts b/private/file_contexts
+--- a/private/file_contexts
++++ b/private/file_contexts
+@@ -1001,3 +1001,5 @@
+ #############################
+ # For casefolding_remover
+ /system/bin/casefolding_remover u:object_r:casefolding_remover_exec:s0
++
++/data/system/app_backup_staging(/.*)? u:object_r:app_backup_staging_file:s0

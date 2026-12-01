@@ -27,6 +27,98 @@
 
 ## 条目
 
+### 2026-11-30 — 只刷 system_ext 导致 SystemUI Resources$NotFoundException（framework-res ID 偏移）
+
+- **功能 / 上下文**：`docs/features/20261127-aurora-alive-wallpaper.md`；Cerro（`320243913409`，B 槽）单刷 `system_ext_b`
+- **症状**：刷入新打包的 `system_ext.img` 重启后，`com.android.systemui` 持续崩溃循环，核心堆栈为 `android.content.res.Resources$NotFoundException: Resource ID #0x10e01a7 type #0x4 is not valid`（位于 `CommunalSettingsRepositoryImpl` 读取 `com.android.internal.R.integer.config_whenToStartHubModeDefault`）。日志已留存至 `logs/device-20261130/systemui-crash.txt`。
+- **尝试过的方法**：
+  1. 刷入本地既有的 `source/out/target/product/cerro/system.img`（`Nov 29 03:14`）至 `system_b`（结果：无效，依旧报同一资源 ID `0x10e01a7` 错位）。
+- **最终原因**：源码树 `frameworks/base/core/res/res/values/symbols.xml` 中新增了 17 个（`0x11`）`Aurora Thermal Runaway Guard` 的 `integer` 符号，`soong/.intermediates/.../framework-res/android_common/package-res.apk`（`Nov 30 07:30`）重新分配了内部资源 ID（`config_whenToStartHubModeDefault` 从 `0x010e0196` 顺延至 `0x010e01a7`）。新编的 `SystemUI.apk`（在 `system_ext.img` 中）编译时引用了新 ID `0x010e01a7`，而既有 `system.img`（`Nov 29 03:14`）内的 `framework-res.apk` 仍为旧表（`0x010e0196`），跨分区资源 ID 错位。
+- **解决方法**：立即将 `cerro` 重启进 `fastbootd` 停止崩溃循环降温；需成对打包 `systemimage systemextimage` 并同步刷入 `system_b` 与 `system_ext_b`，使 `framework-res.apk` 与 `SystemUI.apk` 使用同一份资源 ID 表。
+- **后续**：只要 `frameworks/base/core/res` 有新增/删除资源或 `symbols.xml` 改动，严禁单独刷入 `system_ext.img`，必须与新编 `system.img` 成对刷入。
+
+### 2026-11-29 — Dolby Pregain 线程持续占满 Cerro 第八核
+
+- **现场**：Cerro B 槽，用户反馈第八核高占用、手机发热。电池上报 43.0°C，thermalservice 的 skin 为 50.05°C、整体状态 3，CPU7 传感器 59.8°C。采样时在充电。
+- **证据**：`android.hardware.audio.service` PID 1392 的 `Dolby Pregain H` 线程 TID 2708 连续三次占单核约 102%、100%、99%，均在 CPU7。同一时间窗口 CPU7 的空闲计数没有增长，采样频率为 3.2448 GHz。采样路径 `logs/device-20261129/thermal-094444/`。
+- **关闭后复测**：用户在 Dolby App 中关闭后，AudioFlinger 的 DAP 实例显示 `Enabled=n`，同一 TID 仍占单核约 98–102%。App 的 `setDolbyEnabled` 只写 `dsOn`，SKU 音效 XML 独立为 music 注册 `dlb_music_listener`。EvolutionX 的 [小米 SM8450 HIDL 音效配置](https://raw.githubusercontent.com/Evolution-X-Devices/device_xiaomi_sm8450-common/cnb/audio/audio_effects.xml) 同样自动注册，不能据此判定该注册本身在上游有问题。
+- **进一步定位**：`libdlbpreg.so` 声明依赖 `libstagefright_foundation-v33.so`，但 `debuggerd -b` 采到该线程进入当前 `libstagefright_foundation.so` 的 `ALooper::loop`、`AMessage::deliver`、`AHandler::deliverMessage` 再进 futex。两个库同时映射并导出同名 C++ 符号。反汇编确认 PregainHandler 构造器在对象偏移 `0x60` 保存 ALooper 指针，而回溯命中的新版 AHandler 在同一偏移调用 `pthread_mutex_lock`。这是已观察到的对象 ABI 混用，修订后仍需真机证明负载回落。`libswspatializer` 也依赖 Pregain，因此不能只凭配置归因于 music listener。原始报告见 `audio-backtrace.txt` 与 `audio-flinger.txt`。
+- **修复与真机结果**：保留音乐后处理，用 Dolby 私有 SONAME 和 ELF 符号隔离 v33。首轮直接调用 patchelf 的符号改名选项重排了动态符号索引，未同步更新 Android APS2 重定位，导致三个音频服务在装载时崩溃；已保存日志并进入 fastbootd 止损。第二轮保留原符号索引，在原位重建 GNU 哈希，逐文件验证代码与重定位不变。以已验证 vendor 为基线只换 Dolby 二进制，保留 SELinux 标签并重建通过 AVB 哈希树验证。已刷入 Cerro B 槽，SELinux Enforcing。
+- **验收范围**：音频 HAL PID 在测试期间保持 1388，回溯显示 Pregain 在专用 v33 ALooper 正常等待。DAP 关闭与打开均完成扬声器 PCM 播放，Pregain 播放中及空闲采样 0%，电池 43→40°C、热状态 3→0。未测耳机。额外的 E-AC-3 测试成功解码 6144 字节 PCM，随后独立的 Codec2 HAL 在组件析构时触发 CFI 并重启，正常 stop/release 同样可复现。该问题不属于 Pregain 高占用修复。日志见 `logs/device-20261129/dolby-pregain/`。
+
+
+### 2026-11-29 — OpenAlive 地球壁纸在熄屏和唤醒后间歇停住
+
+- **现场**：Cerro B 槽使用 `org.aliveclean.XiaomiWallpaper$Earth`，桌面与锁屏共用该动态壁纸。复发时屏幕为 ON，WallpaperManager 仍绑定原引擎，SystemUI 和壁纸渲染进程均存活。两次读取现场见 `logs/device-20261129/alive-stall-092137/` 和 `alive-recurrence-092242/`。
+- **证据**：Doze 进场时 SystemUI 挂载 OpenAlive AOD 时钟失败，异常为 `Clock runtime cache unavailable`。地球渲染进程在多次场景切换时尝试反射 `ValueAnimator.sDurationScale`，收到 `NoSuchFieldException`；同一进程的 hiddenapi 日志确认反射被拒绝。时钟初始化使用了 OpenAlive 的私有目录，但执行者是 SystemUI。反射异常与壁纸停帧的因果关系尚未确认。
+- **用户观察**：第一次采样期间壁纸短暂恢复，随后复发。采样只读，未改设置、发输入事件或重启进程。后续需对齐卡住与恢复时的壁纸可见性回调、场景消息和图层帧时间。
+- **对照**：旧系统主动切换桌面 → AOD → 锁屏，播放器三个场景均按顺序更新，帧计数持续增长；隐藏字段异常仍出现，单独出现该异常不足以证明停帧。另一次样本前台是酷安，此时 `visible=false` 是正常暂停。修订版走 SystemUI 自有缓存，并在壁纸恢复绘制后补发等待中的最新场景，待新镜像真机复测。
+- **二次复现根因（2026-11-29 13:15 实机证据）**：再次抓到 `XiaomiWallpaper$Earth`（`pid 4470`, `org.aliveclean:xiaomi_earth`, `oom_score_adj=100`）卡死在 `mode=2 (HOME)` 时，`logcat` 显示托管 `XiaomiState` / `SceneProvider` 的主进程 `org.aliveclean`（`pid 3856`）因无常驻绑定掉到缓存空进程（`cch +95 CEM`）被 LMK 回收，重启后的 `pid 20318`（`oom_score_adj=935`）又在 36 秒后被 Cached Apps Freezer 冻结。`XiaomiWallpaper` 仅在 `onCreate()` 调过一次 `XiaomiState.call("subscribe")`，主进程被杀后 `XiaomiState.clients` 清空，壁纸进程既未收到断开通知（`scenes.authoritative()` 永久保持 `true`，连 `onCommand` 降级路径也被屏蔽），也未重连。
+- **修复与遗留**：在 `vendor/auroraos/openalive-overrides/` 新增非导出 `SceneKeepAliveService`，由 `XiaomiWallpaper` 通过 `BIND_AUTO_CREATE` 绑定以传递 `oom_score_adj=100` 防止主进程被冻结/回收，并在 `onServiceDisconnected` / `onBindingDied` 时立刻 `scenes.disconnect()` 回退、重连后自动重新订阅 `XiaomiState`。同时在 `UnlockedScreenOffAnimationController.kt` 取消 `showKeyguardImmediately` 仅限 `ACTIVITY_TYPE_HOME` 的限制，避免熄屏动画被桌面图标或任意前台应用遮挡。两项修复待新包在 `cerro` 上实机验收。
+
+
+### 2026-11-29 — 四分区更新后 dolbycodec2 启动崩溃循环
+
+- **上下文**：NX721J / Cerro，序列号 `320243913409`，B 槽；最新成功任务 `aurora-uwu-build-20261128-135712-178393` 的 `system`、`system_ext`、`product`、`vendor` 四镜像通过 fastbootd 显式刷入 `*_b`，均返回成功，未清数据。
+- **证据**：重启后四分区 `build.version.incremental` 均为 `1795874238`，SELinux Enforcing。`dolbycodec2` 每约 5 秒崩溃，出现 SIGABRT 与 SIGSEGV；后者栈包含 `IComponentStore::registerAsService` / `RefBase::decStrong`。日志见 `logs/device-20261129/boot-logcat.txt` 与 `crash-after-flash.txt`。
+- **止损**：保存日志后以现有 root ADB 执行 `stop dolbycodec2`，确认服务 `stopped`。随后观察到 `sys.boot_completed=1`、system_server 和 SystemUI 存活、bootanim stopped，电池温度 28.0°C。仅为当前启动临时停止，重启后可能复现；没有修改持久配置。
+- **后续定位**：加载中的内核策略与旧 ODM 预编译策略都不含 DMS 域，三个策略摘要仍匹配，故 init 复用了旧策略。新 vendor CIL 已含 DMS 域。音频恢复需要配套的 ODM 镜像；独立崩溃的 Dolby Vision 视频服务已从产品包和视频编解码注册撤下。更新方式和验收范围见 [Dolby 接入记录](features/20261128-evox-dolby.md#2026-11-29-cerro-音频恢复与视频兼容性)。
+
+
+### 2026-11-25 — recoveryimage systemd 单元误报成功、Soong 分析中断
+
+- **功能 / 上下文**：`0139-md3e-pages-everywhere-dock`；`uwu_cerro-cp2a-userdebug recoveryimage`
+- **症状**：`aurora-recovery-0139.service` `Result=success`，日志停在 `[ 96%] Preparing build actions...`，`recovery.img` 仍为 20:09 的旧包。Rust overlay 已写入 `obj/PACKAGING/aurora-skyward`。
+- **证据**：外层为 `bash -lc '... | tee log'`，**没有** `pipefail`；`m`/soong 被掐断后 `tee` 仍 exit 0。
+- **解决方法**：重跑时 `set -o pipefail`；`-j12`、`MemorySwapMax=0` 不变。以 `recovery.img` 时间戳/sha256 是否更新为准，不要信没有 pipefail 的单元成功。
+- **后续**：0139 镜像编完后记录哈希；真机未验收。
+- **复现 / 修订（2026-11-25 21:40）**：`aurora-recovery-0139b` 带 `MemorySwapMax=0` 把 Soong 顶到约 22GiB 物理内存，用户机器已 OOM；上次同设置直接把电脑打崩。已 `systemctl --user stop` 该单元，改用 `aurora-recovery-0139c`：**不设 MemorySwapMax=0（SwapMax=infinity）**，`OOMPolicy=continue`，仍 `-j12`。以换页换整机不死机；编失败时看 `logs/builds/recovery-20261125-214029.log`。
+- **复现 / 修订（2026-11-25 21:41）**：用户明确要求 **不准 swap**、改 **`-j10`**、OOM 仍关。已停 0139c，改为 `aurora-recovery-0139d`：`MemorySwapMax=0`、`AURORA_SKYWARD_JOBS=10`、`OOMPolicy=continue`（systemd 不因 OOM 杀整组；内核 OOM 无法在无 swap 时真正关掉，否则内存耗尽会整机卡死）。日志 `logs/builds/recovery-20261125-214122.log`。
+- **复现 / 修订（2026-11-25 22:00）**：0139d 在 `soong_build` 生成 ninja 时 `signal: killed`。用户同意 **Soong 这段开 swap**。已改为 `aurora-recovery-0139e`：`MemorySwapMax=infinity`、`-j10`、`OOMPolicy=continue`。日志 `logs/builds/recovery-20261125-220033.log`。
+
+
+### 2026-11-22 — Pixel Motion：`SpringAnimation.getVelocity`/`getValue` 编译失败
+
+- **功能 / 上下文**：`docs/features/20261122-pixel-motion-suite-motion-checklist.md` §1.3–1.4；`PixelHomeLanding` / `PixelHomeSpringController`
+- **症状**：`Launcher3QuickStepLib` javac：`找不到符号` — `xSpring.getVelocity()` / `ySpring.getValue()`（约 7 处）
+- **最终原因**：androidx `dynamicanimation` 的 `SpringAnimation` **没有**公开 `getVelocity()` / `getValue()`；上游模块侧可能依赖其它封装或反射
+- **解决方法**：
+  1. `afterSpringsCreated` 改为接收 `startY` + 已写入弹簧的 stock 速度（px/s），不再从弹簧读回
+  2. Y 轴过冲判定改用 `addUpdateListener((anim, value, velocity) -> …)` 的 `velocity` 参数
+  3. vendor 与 apply 同步后重编；`aurora-uwu-build-20261122-090033-448356` `Launcher3QuickStep` exit 0
+- **后续**：真机 §6.3 验收回桌过冲与斜抛；勿再对 `SpringAnimation` 假设 getter
+
+### 2026-11-22 — `uni Launcher3QuickStep`：kati `aop.img` overriding commands
+
+- **功能 / 上下文**：Pixel Motion §6.2 编译；`uwu_cerro-cp2a-user` + `uni -j8 Launcher3QuickStep`
+- **症状**：Soong 分析通过后 kati 失败：`vendor/nubia/cerro/Android.mk:9: error: overriding commands for target out/target/product/cerro/aop.img`（`base_rules.mk` 已有同名目标）
+- **原因**：`vendor/nubia/cerro/radio/Android.bp`（`uwu_prebuilt_image`）与同目录 `Android.mk` 的 `add-radio-file-sha1-checked` 双轨产出同一 `PRODUCT_OUT/*.img`
+- **解决方法**：清空 `source/vendor/nubia/cerro/Android.mk` 中的 radio Make 规则，只保留 Soong `radio/Android.bp`（2026-11-22）。勿再跑会重新生成该 Android.mk 的旧 extract 脚本除非同步删掉 Make 侧
+- **后续**：`Launcher3QuickStep` 已于同日编过；全量 `otapackage` 时确认 RADIO 仍来自 soong prebuilt
+
+### 2026-11-18 — Aurora 互联系统 ZeroTier 无法建立 TAP（tun_socket create 被 SELinux 拒绝）
+
+- **功能 / 上下文**：`uwu_cerro-cp2a-user`，`ro.aurora.zerotier.system=true`；`aurora_zerotier_system` 守护进程 running，但互联首页停在「正在连接 ZeroTier…」，`aurorazt0` 不存在。
+- **证据**：logcat/audit 反复出现
+  `avc: denied { create } … scontext=u:r:aurora_zerotier_system:s0 tcontext=u:r:aurora_zerotier_system:s0 tclass=tun_socket permissive=0`；
+  `ip link` 无 `aurorazt0`。
+- **原因**：`aurora_zerotier_system.te` 只允许 `tun_device:chr_file` 与 `TUNSETIFF`，缺少打开 `/dev/tun` 时对 `tun_socket` 的 `create` 权限。
+- **修复**：增加 `allow aurora_zerotier_system self:tun_socket create;`（`vendor/auroraos/interconnect/zerotier-system/sepolicy/private/` 与构建树已同步）。
+- ** enforcing 验证**：用 `ksud sepolicy patch "allow aurora_zerotier_system aurora_zerotier_system tun_socket create"` 打 live 规则后，`aurorazt0` 10.186.55.15/24、`local_network` 路由存在，应用显示「网络已连接」，`ping 10.186.55.5` 成功且无 AVC。
+- **临时措施**：当前设备 `/data/adb/modules/aurora_zerotier_tun/sepolicy.rule` 保留同一规则，防止在刷入新 OTA 前重启后回退；新包包含该规则后应删除此模块。
+- **遗留**：刷入带修复的 OTA 后复查开机自动连接、身份恢复及路由撤销。
+
+### 2026-10-18 — hotpush-launcher.sh `unroot` 后丢 root（KSU）
+
+- **功能 / 上下文**：`docs/features/20261018-coloros-folder-spring.md`；热推 `Launcher3QuickStep`
+- **症状**：脚本 `adb unroot` 后 `id` 变成 `uid=2000(shell)` / `u:r:shell:s0`，报 need uid=0
+- **尝试过的方法**：
+  1. 直接跑 `hotpush-launcher.sh`（失败）
+  2. `adb root` → `uid=0` + `u:r:ksu:s0`，再按脚本步骤手动 push/cp（成功）
+- **最终原因**：当前机上 unroot 不会落到可写的 ksu root；`adb root` 已是 ksu 上下文，不必 unroot
+- **解决方法**：热推前 `adb root` 确认 `ksu:s0`；跳过脚本里的 unroot，或修 `hotpush-launcher.sh` 在已是 ksu root 时跳过 unroot
+- **后续**：系统化修 hotpush 脚本条件判断
+
 ### 2026-10-11 — EvolutionX QS 设置项无效或「只有 dual shade」
 
 - **功能 / 上下文**：`docs/features/20261011-evolutionx-qs-parity.md`；`aurora_qs_framework=3`
@@ -394,7 +486,7 @@
 - **症状**：`ctor anchor missing in SplitShadeKeyguardBlueprint.kt`，apply 中断
 - **最终原因**：Voltage 17 SplitShade ctor 末尾是 Avium `customLockscreenRepository` / `notificationIconsSection`，不再有 `keyguardWeatherViewSection`
 - **解决方法**：补 `private val notificationIconsSection… ) : KeyguardBlueprint` 锚点，注入 `axDynamicBarKeyguardChipSection`
-- **后续**：重跑 `JOBS=8 bash scripts/build-cerro.sh va`
+- **后续**：重跑 `JOBS=8 bash scripts/build-cerro.sh`（当时 Voltage 参数 `va` 已废弃）
 
 ### 2026-10-01 — CERRO_OP12_SF apply：Voltage common 无 set_touch_timer_ms=200
 
@@ -402,7 +494,7 @@
 - **症状**：`missing set_touch_timer_ms=200 anchor`，apply 链中断，bacon 未起
 - **最终原因**：Voltage `device/nubia/sm8650-common/vendor.prop` Display 段不再带 `ro.surface_flinger.set_touch_timer_ms=200`
 - **解决方法**：无 touch 锚点时改插在 `use_content_detection_for_refresh_rate=true` 后，并写入完整 timer 块（含 touch=200）
-- **后续**：重跑 `JOBS=8 bash scripts/build-cerro.sh va`
+- **后续**：重跑 `JOBS=8 bash scripts/build-cerro.sh`（当时 Voltage 参数 `va` 已废弃）
 
 ### 2026-10-01 — Voltage `repo sync`：hooks is different / dirty checkout
 
@@ -2090,3 +2182,176 @@ Gramophone 本体）；且其 debug 构建存在上游自认的崩溃 bug。
 
 **Fix:** `PcModeController.stopTaskbars()`；disable 路径与 bootstrap `enabled→false`（及 off 态 sticky）统一停 Taskbar/SecondaryTaskbar；`PcModeAnimationActivity` 退出时再保险停一次。真机两次开关：ON 时 DisplayBack=0 + Ax overlays；OFF 时 DisplayBack 恢复且 AxWindows=0、TaskbarSvc=0。
 
+## 2026-10-12 — 诊断：电脑模式小白条/横屏、正常侧滑、开机动画 Lunaris（未修，只记根因）
+
+证据：`.work/axpc-test-20261012/{01,02,03,04}-*.txt`、`.work/axpc-test-20261012-retest/summary.txt`；树内 `EdgeBackGestureHandler` / `PcModeSystemChrome` / bootanim prebuilts。
+
+### 1) 进电脑模式后系统小白条仍在
+
+**现象：** `ax_pc_mode=1` 时 Ax 任务栏已起，但用户仍看到系统手势小白条。
+
+**根因：** Voltage 手势模式下「小白条」主窗口是 **Launcher `Taskbar`**（不是三键 NavigationBar）。dump 在 enable 后仍有：
+
+- `Window{…} Taskbar`（`com.android.launcher3`）
+- `mLeft/Right/BottomGestureHost=Taskbar`
+- `nav_hint=1` 未关（刻意不写 `NAVIGATION_BAR_HINT`，避免 `onTaskbarChanged` → `System.exit`）
+
+`TaskbarManagerImpl` 的 `ax_pc_mode` 观察器调 `destroyAllTaskbars()`，但 Taskbar **马上被重建**；SysUI `NavigationBarControllerImpl` 的 remove/create 闸门挡不住 Launcher Taskbar。`StatusBarManager.disable*` + `immersive.full=*` 压的是 StatusBar/三键类 chrome，**压不死 Launcher Taskbar handle**。
+
+### 2) 横屏「感觉没有」/ 退出后方向残留
+
+**现象：** 用户反馈进模式不横屏；或退出后方向怪异。
+
+**根因（两段）：**
+
+- **开启时：** dump 里 chrome 其实写成功过（`user_rot=1`、`mRotation=1` / `ROTATION_90`、`land`、`freeze` 路径存在）。若真机仍像竖屏，多半是 **Launcher Taskbar + StatusBar 仍在**，桌面像「竖屏壳套横屏 bounds」，观感不像 Axion 电脑模式。
+- **退出时：** `thawRotation` + 还原 `USER_ROTATION` 后，短时间 `overrideConfig` 仍可能停在 `ROTATION_90` / `land`（见 `03-after-disable.txt`），自动旋转未立刻转回竖屏 → 侧滑 inset 仍按横屏几何算，手感像「侧滑坏了」。
+
+### 3) 正常侧滑被搞坏
+
+**现象：** 退出电脑模式后（或非 PC 态）原版边缘返回异常。
+
+**根因：** `apply_axpcmode.py` → `EdgeBackGestureHandler`：
+
+- 在 `updateIsEnabledInner` 里若 `ax_pc_mode=1` 强制 `isEnabled=false` 并 **dispose** `DisplayBackGestureHandler`
+- **没有** `ax_pc_mode` 的 `ContentObserver`；退出后若没有 `onNavBarAttached` / 其它路径再调 `updateIsEnabled()`，`mIsEnabled` 会一直 false
+- 再叠加上面第 1/2 点：Taskbar 仍占 gesture host、退出后仍卡横屏 insets → 即便窗口名里又出现 `DisplayBackGestureHandler`，侧滑手感也会坏
+
+（自动化 retest 里 OFF 后 `DisplayBack=2` 会回来，说明「有时能恢复」；用户体感坏 = 缺 observer + Taskbar/旋转残留，不是「计数永远为 0」这么简单。）
+
+### 4) 开机动画仍是 LunarisAOSP
+
+**现象：** 开机动画字样/画面是旧 Lunaris。
+
+**根因：** **不是**当前树默认素材错了。仓库与 Voltage override 已是 Aurora Z60U（`desc.txt` `1116 2480 30`，帧上写 **AuroraAOSP**）。`product/media/bootanimation.zip` 由 Voltage Soong 从 `vendor/voltage/bootanimation/*.zip` 打包。近期电脑模式/QS 验证只刷了 **`system_ext`（hotpush / debugfs）**，**没有重刷 `product`**，机上仍是旧 Lunaris zip。次要路径：若某次全量编时缺 `AuroraAOSP-bootanim/phone-z60u`，`fetch-bootanimations.sh` 会回落 `vendor/extras` Lunaris 包——但当前主机 prebuilt 已是 Aurora。
+
+**未做修复**（用户要求先停功能、只查原因）。后续若修：Taskbar 销毁要钉死（或换不触发 System.exit 的藏 pill 方案）；EdgeBack 加 `ax_pc_mode` observer 并在 OFF 时强制 `updateIsEnabled()`；退出时确认 thaw + 竖屏；bootanim 重刷 `product` 或 inject 带 SELinux 的 Aurora zip。
+
+
+## 2026-11-12 — 新版设计引用的酷安帖子无法读取正文
+
+- **现象：** 网页工具读取酷安帖子 `74210631`、`74220300`、`73621693` 失败，无法核对具体功能和演示。
+- **尝试与结果：** 访问用户提供的带参数 URL，再尝试去掉分享参数的帖子 URL，仍未取得正文；访问失败原因尚未确认，不能推断帖子已删除。
+- **处理：** 在 `docs/AURORA-REBUILD.md` 保留原始引用，分别记录用户描述的截图蒙版、排除 Pixel 的额外功能，以及尚未识别的第三项能力；均标注待核对，不编造功能摘要。
+- **遗留：** 实现这些具体能力前需取得可核对的正文、演示或对应源码；不影响通用规则更新和其他独立任务。
+
+## 2026-11-12 — Voltage 退役归档：旧 Git 对象不完整及下载工具缺失
+
+- **现象：** 旧 frameworks/base 的历史遍历报缺失父提交对象；旧 vendor/nubia/cerro 的 binary diff 生成失败。宿主没有可直接调用的 Repo 和 Git LFS。
+- **原因边界：** 已确认旧检出中的部分 Git 对象不完整；对象缺失的最初原因未确认，不能仅凭 partial-clone 配置断言。直接依赖 diff 归档可能漏掉本地二进制改动。
+- **处理：** 对所有 1,249 个项目扫描工作区，保存 27 个项目的状态/差异，并归档变更文件当前内容和独立组件；逐文件核对 17,671 个普通文件的 SHA-256，确认 HEAD 与远程/标签（含 annotated tag 解析）一致后才删除旧源码。
+- **工具：** 按 uwuAOSP 官方流程准备 Repo fork launcher 和 Git LFS 3.8.1，下载文件校验 SHA-256，位于忽略的 .work/tools/；新脚本可重建工具，不改全局 Git 配置。
+- **防止复发：** 默认 init 入口切换为 uwuAOSP；旧 apply/build 入口增加基线检查，阻止将旧 Voltage 补丁自动打入新树。归档和目录说明见 docs/SOURCE-LAYOUT.md。
+
+## 2026-11-12 — 源码下载慢：协议对照未确认加速
+
+- **现象：** Git 大仓库的 pack 持续增长但速度偏慢；普通 HTTPS 下载通过本地代理可达约 2MB/s，直连测试 20 秒超时。
+- **对照：** Axion frameworks/native 使用命令级 HTTP/1.1 在约 4 秒完成；进一步对同一 Penguin frameworks/base 做 HTTP/1.1 对照，仍然慢，不能据单个小仓库结果认定是 HTTP/2 问题。
+- **处理：** 停止重复的对照下载以节省带宽，保留原下载；不修改全局 Git HTTP 配置。Repo trace 显示部分长时间 fetch 实际由 partial-clone checkout 触发，不能将其直接视作全历史拉取或进程卡死。
+- **状态：** 网络/服务端耗时的具体瓶颈尚未确认；按实际同步退出状态验收，不用已创建目录数冒充同步完成数。
+
+## 2026-11-12 — uwuAOSP 首轮同步在 armnn 检出时中断
+
+- **现象：** 首轮 repo sync 报 Cannot initialize work tree for platform/external/armnn；--fail-fast 使完整同步提前中止。完整日志保存在 logs/uwu-sync-20261112.log。
+- **定位：** Repo trace 指向初次 checkout 的 git read-tree；单项目 verbose 重试继续下载缺失对象后成功，日志为 logs/uwu-armnn-diagnosis.log。底层首次失败原因未进一步确认，不能据此断言源码或 manifest 有错。
+- **处理：** 不改项目代码、不换基线；单项目重试成功后继续完整同步，移除 fail-fast 让其他独立项目继续下载，仍以 repo 非零退出和最终 verify 判断失败。后台控制器保留各轮日志，最多三轮重试；状态未 verified 前不得宣称同步完成。
+
+## 2026-11-12 — 酷安参考改从 UsefulSaved 读取：两条已定位，一条未命中
+
+- **补充来源：** 用户指定 UsefulSaved 后，search_saved/read_saved 已读取收藏 ID 91（74210631，Snapmod .mod 带壳模板）和 ID 95（74220300，Shinkai Project 评测），两条均返回 full 且已读取保存正文；不再沿用“全部未读”的状态。
+- **边界：** ID 91 的实际资源超链接在保存正文中只剩“查看链接”；gavinliu/Snapmod 当前公开仓库是站点/文档，不是 Android 应用代码。73621693 按完整编号和前缀均未检索命中，未用其他收藏冒充。
+- **处理：** Shinkai 相关公开源码及 Snapmod 文档加入 config/sources.json 的代理下载队列；Shinkai manifest 和 Snapmod 文档已实际克隆。Shinkai manifest 引用的 shinkai_packages_apps_LMOFreeform 暂未能匿名拉取，需后续确认访问/来源，不能标为已取得。
+- **下载状况：** 当前参考下载进程已核对 http_proxy/https_proxy/ALL_PROXY 指向 127.0.0.1:7890。Penguin frameworks/base 首轮出现 early EOF/invalid index-pack，不属于未走代理；后台控制器会在首轮队列结束后按更新清单重试，其他源码继续下载。
+
+## 2026-11-12 — 用户确认 HyperLight，公开检出不包含模块实现源码
+
+- **确认：** 用户明确第三个参考项目为 HyperLight；另一个类原生为已定位的 Shinkai Project。73621693 原帖仍未在 UsefulSaved 命中，但项目名称不再未知。相关收藏 ID 151、127 均已读取 full 保存正文，不能拿相关帖子代替原帖/配图。
+- **核对：** 通过代理克隆 KiminonawaResa/HyperLight，main revision 为 4bf98b6f4c3fd9ae87fe5233d35e8cccc188c25d；当前 Git tree 仅有 .gitignore、README.md、README_EN.md 和图标。旧版标签对应的检查样本与已知 RU 分支也仅含说明文件。
+- **处理：** config/sources.json 将 hyperlight 标为 documentation，设计和目录文档明确“仓库已克隆，模块实现源码未取得”。不能因仓库说明列出 Kotlin/Xposed 技术栈就声称已拿到代码；源码取得或独立实现另行处理。
+
+## 2026-11-12 — QS 液态玻璃：折射着色器与后景输入需要分别验收
+
+- **需求澄清：** 用户明确要类原生 QS 的真正液态玻璃，不能以常规 blur、透明度或描边替代。验收包括模糊为 0 时仍可观察背景采样的几何位移。
+- **源码证据：** HyperSpring revision 0d83979a1199edd69666d511877cb6402f750180 的 GlassShader.java 确有透镜位移及 RGB 分离采样，但 CcGlass.java 的 capture 路径限制采样间隔至少 300ms；存在光学着色器不等于动态后景接入已满足要求。Backdrop 的 Compose source 也不能直接假定包含其他应用的 Surface。
+- **处理：** 新增 docs/features/20261112-qs-liquid-glass.md，分别记录光学效果、跨窗口输入、待验证的合成端方向及场景验收；未修改平台渲染代码，未声称完成原生 QS 功能。
+
+## 2026-11-12 — OpenAlive 重试仍遇 HTTP/2 流取消
+
+- **现象：** 初轮和三轮参考源码续跑后，其他 45 项已通过，OpenAlive 仍以 curl 92 / HTTP/2 stream reset / early EOF 失败。此时 references 阶段为 failed，不能继续称所有参考下载都在运行。
+- **处理：** 针对明确的 HTTP/2 流错误，仅为 OpenAlive 配置命令级 http.version=HTTP/1.1，下载工具支持逐仓库 http_version。保留日志与其他已取得的源码；替换控制器时只终止旧控制器 PID，原 uwu 同步子进程继续运行，新控制器等待它，不并发写同一编译树。
+- **验证边界：** 已重新启动参考下载并纳入 Backdrop / HyperSpring；本次调整针对断流，不宣称 HTTP/1.1 能提高速度，是否解决须等完整 clone 和校验结束。
+
+## 2026-11-13 — 下载完成；OpenAlive 上游换行属性导致工作区误报
+
+- **结果：** uwuAOSP 完整 sync 成功退出，已生成 resolved manifest；48/48 个清单内参考仓库最终校验通过，日志为 logs/uwu-final-verification.log 与 logs/references-final-verification.log。没有编译或刷机。
+- **证据：** OpenAlive revision 2d54c72 的 vendor/flyme/provenance.json 在 HEAD 和工作树均为 142,604 字节、含 1,135 个 CRLF，逐字节相同；上游 .gitattributes 却声明 JSON 为 text eol=lf，导致 git status 显示修改。
+- **处理：** 不改上游文件、不重置工作区；参考校验器只在未暂存普通文件的原始 blob 哈希及可执行权限均与 HEAD 相同时接受并记录 upstream_attribute_mismatches。临时仓库验证真实内容、未跟踪文件、权限及暂存修改仍会拒绝。此前的失败日志保留，状态文件更新为最终验收结果。
+
+## 2026-11-13 — 首次模块构建发现同步验收遗漏与基线依赖问题
+
+- **证据：** Repo 成功退出后，development 和 external/angle 的 HEAD 存在但索引为空；前者仅检出了 .gitignore，导致 platform_tools_version 模块缺失。此前仅检查关键路径与 manifest，不足以说明所有工作树完整。
+- **处理：** 逐文件核对现有内容/权限与 HEAD，一致后通过独立临时索引只检出缺失文件，再补齐索引；两项目状态干净。新增 verify-uwu-worktrees.py 并接入 verify，1084 项目索引已填充且无跟踪文件缺失。没有重置开发者已有工作。
+- **其他构建依赖：** 通用产品未指定从源码构建 Mainline，触发 manifest 不包含的 Google prebuilt contribution；未使用的 aosp_system_image 引用有意移除的 Calendar。修正限于通用产品配置与该模块开关。cp1a 禁用 WebApp，和当前 prebuilt SDK 依赖冲突；本批验证切到 cp2a。补丁见 patches/uwu/first-five，不以允许缺失依赖跳过错误。
+
+## 2026-11-13 — 前台 Soong 分析占用过多内存，用户报告 OOM
+
+- **证据：** 前台构建停在 Preparing build actions，进程采样约 21 GiB RSS / 15 GiB swap，主机 available 约 1.5 GiB；之后用户报告 OOM，未得到构建成功结果。未保存内核 OOM 日志，不能断言具体被杀进程。
+- **定位：** Soong UI 为 bootstrap 重新构造环境，只保留 TOP/PATH；Blueprint 的主构建动作还使用 env -i。只传给 bootstrap 执行器仍不足，必须通过 PrimaryBuilderInvocation.Env 显式传入 GOGC/GOMEMLIMIT。第一次独立服务的 /proc 环境检查发现该参数仍缺失，已停止该服务后修正转发位置。
+- **处理：** 按用户要求，后续编译必须在 Codex 外的独立后台服务执行，通过日志和退出状态监听。start-uwu-build.py 使用用户级 systemd，限定 CPU/并发、MemoryHigh/MemoryMax/MemorySwapMax，OOMPolicy=stop；Soong 增加显式 GC 参数透传。运行状态 JSON 可能因 OOM 来不及更新，须同时查询 systemd Result/ExecMainStatus。
+- **验证边界：** 已核对新任务所属独立 service cgroup 及资源限制；这不代表 Android 编译通过或内存调优已经验收。不得为追求通过而移除限制重新挤占桌面。
+
+## 2026-11-13 — 依赖图完成后 Kati 发现 GSI APN 双重安装
+
+- **证据：** 独立服务完成 Soong 依赖图，峰值内存 20,289,613,824 字节（约 18.9 GiB），cgroup 的 oom/oom_kill 记录为 0；随后 Kati 对 system/product/etc/apns-conf.xml 报 overriding commands。vendor/apn 的 apns-conf.xml 模块与 device/generic/common/gsi_product.mk 的 AOSP 样例复制规则指向同一路径。
+- **处理：** 在源码提供 vendor/apn 模块时，由 GSI 产品复用该模块；否则保留 AOSP 样例文件。没有关闭重复规则检查，没有伪造空目标。补丁及基线记录到首批 series.json 后，由新独立服务重新构建。
+- **边界：** 首轮 Soong 依赖图通过不等于五个 Android 目标已编译成功；后续 Kati 与模块结果需继续验证。
+
+## 2026-11-14 — 模块构建中断，改为先移植后统一构建
+
+- 独立服务上一轮的日志记录达到 15230/22301（68%），末尾为 Ninja 退出并取消动作。服务已经退出，未取得构建通过结果，也未取得足以确认此次中断原因的证据。
+- 已更新本轮运行状态。应用户要求先完成源码移植，再通过独立后台服务统一构建。当前没有构建或排队的主机测试。
+
+## 2026-11-22 — Cerro 更换 recovery 后需要重新启动内核
+
+- 在 AOSP fastbootd 中写入当前槽位的 `recovery` 后，`fastboot reboot recovery` 通过 recovery socket 切回当前已经运行的 recovery。旧 ramdisk 与二进制仍在内存。该行为见 `system/core/fastboot/device/commands.cpp` 的 `RebootRecoveryHandler`。
+- 回到有 ADB 的 recovery 后，再执行 `adb reboot recovery` 重新引导，并核对 `/system/bin/recovery` 的 SHA-256。B 槽对照已确认两次操作之间的哈希从 AOSP 变成 Skyward。
+- Cerro 从 Android 请求 fastbootd 后，这次实测 USB 约 22 秒重新枚举。用 `getvar is-userspace` 确认模式后再刷。
+
+## 2026-11-22 — Skyward on Cerro / AOSP recovery 启动循环
+
+- 环境为 Cerro B 槽、uwuAOSP 17.0.181 和 Enforcing recovery。运行目录改为由 init 挂载 tmpfs 后，Skyward 二进制成功启动并提供 ADB；服务随后重启。
+- 设备日志的致命错误是 `recovery failed: read /proc/meminfo: Permission denied`。此前还记录了 `read /dev/pts: Permission denied` 和创建 `/skyward/persist` 失败。
+- 使用 `sysinfo()` 读取总内存，保留设备节点扫描的错误日志并继续初始化。由 init 创建 persist 挂载点。该诊断镜像使用原 AOSP SELinux 策略。
+
+## 2026-11-23 — Skyward / Android recovery 的解密和硬件输入
+
+- 早期 Cerro 对照中，KeyMint 的 linker 报缺少 `libvndksupport.so` 及 `libdl_android.so`。设备树的 ueventd 指定了 TEE 设备节点权限，但旧镜像在厂商分区挂载前没有读到这些规则。
+- 通用 staging 导入当前产品的 ueventd 配置、模块加载清单和对应平台库。若解密失败，分别检查 ueventd 是否读取预载规则、KeyMint 是否注册、metadata 映射是否成功和用户 FBE 是否解锁。厂商服务处于 running 只说明进程仍在运行。
+- 本轮查看的 Cerro B 槽仍为 17.0.181 的诊断镜像，KeyMint 和 Gatekeeper 的 init 状态为 running，`/data` 未挂载。这个结果不属于新的 Permissive 构建。
+- 完整构建曾因本地未跟踪的 Cerro 诊断策略 `skyward_data.te` 在 m4 展开后留下单引号而失败。保留原内容为 `skyward_data.te.disabled`，使正式策略构建跳过这份旧实验。
+- 新版 17.0.182 真机复测后，自动启动的厂商服务完成密钥协商，Cerro B 槽已挂载 `/data` 且无仍锁定的用户。调试时直接以 `/system/bin/recovery` 名称传入 `haptic --help` 会启动第二个 recovery 实例，因为该入口按 argv[0] 分派。设备随即失去 USB。CLI 应通过 RAM 盘里的 `skyward` 名称链接调用。
+
+## 2026-11-23 — Skyward / Cerro 的 WLAN 开启与触摸振动
+
+- Cerro 的 WLAN 驱动已加载，内核报告等待冷启动校准。按产品 init 的 `post-fs-data` 规则写入 `/sys/kernel/cnss/fs_ready` 后，校准约 8 秒完成，设备出现 `wlan0`。Skyward 页面复验能开启、扫描和关闭。自动编排从安装的 init rc 收集该动作，等待 /data 挂载后启动校准。板级驱动控制值按原 Android HAL 写入，包括结尾的 NUL。
+- 振动模块已加载，evdev 已注册。原方案优先使用内核兼容层公布的 rumble，内核会把它映射成设备驱动拒绝的波形，日志为 `Only support custom waveforms`。通用方案优先使用驱动原生公布的 `FF_CONSTANT`。镜像新增 `/system/bin/skyward` 命令链接供安全调用诊断 CLI。
+
+## 2026-11-25 — AuroraInterconnect 的 uses-library 校验让 OTA 停在 94%
+
+- `uwu_cerro-cp2a-userdebug` 的 `otapackage` 在 94% 失败：`AuroraInterconnect.apk` 的 `enforce_uses_libraries.status` 报告清单里有 `androidx.window.extensions`、`androidx.window.sidecar` 两个 `uses-library-not-required`，构建系统列表却为空。
+- 这两个标签来自 APK 合并的 AndroidX window 库清单，不是本工程写的。`android_app_import` 必须显式声明 `optional_uses_libs`；在 `vendor/auroraos/interconnect/nectarlink/Android.bp` 补上并同步到构建树的 `source/vendor/aurora-interconnect/nectarlink/Android.bp` 后重跑，构建继续。
+- 不用 `PRODUCT_BROKEN_VERIFY_USES_LIBRARIES=true` 整包关闭校验：那会掩盖后续 APK 的真实不匹配。
+
+## Cerro Recovery 移动数据与 USB 验证
+
+- 本次 ADB 读取在 Cerro B 槽看到 `rmnet_ipa0`，未看到已建立的数据接口。此结果只能证明 IPA 网卡已枚举。
+- Cerro 的 Android vendor 产物中，`vendor.qcrild` 使用 `/vendor/bin/hw/qcrilNrd`，第二个实例由 init 以 `-c 2` 启动。通用提取规则目前按二进制名称匹配，未识别该服务路径。Recovery 的移动网络 worker 直接对匹配到的接口尝试 DHCP，没有执行蜂窝数据会话建立步骤。
+- 后续需要采集 radio 服务启动、SIM 注册、数据会话建立和 IP 路由的证据。不能把 `rmnet_ipa0` 枚举当作移动数据通过。
+- 设备由 bootloader B 槽执行 `fastboot reboot recovery` 返回成功后，主机未再次枚举该设备。该命令未写分区。再次刷写前需要确认设备重新出现并核对 fastbootd 模式和槽位。
+
+## 2026-11-28 — cerro 的 Alive 小米场景在 Enforcing 下回退
+
+- 真机曾记录 `AuroraAliveXiaomi` 的 `UnsatisfiedLinkError`，目标为 `/data/user_de/0/org.auroraaosp.alive/code_cache/xiaomi-native/…/libfilament-jni.so`。对应 AVC 是 `platform_app` 对 `app_data_file` 的 `execute` 被拒。用户切到 Permissive 后场景能够显示。
+- 当前旧 `system_ext.img` 中查不到 `/etc/aurora-alive/xiaomi-lib/moon/libfilament-jni.so`，更新后的编译暂存树有该库。这说明编译暂存树和可刷镜像要分别验收。
+- Aurora 的两条小米运行路径都要求从 `/system_ext/etc/aurora-alive/xiaomi-lib/<family>` 读取预置库。缺库或大小不符时报告错误并回退。按 AOSP 文件上下文，该目录使用 `system_file`，应用可执行映射该类型。Vivo 渲染器使用已安装或 APK 内嵌库。相关变更保留平台策略。
+- 主机已逐字节核对六景共 46 个预置库。cerro 已重新连接，旧镜像仍在 Permissive。后续验收需要核对新镜像内的文件和标签，刷入匹配的分区，再在 Enforcing 下逐个验证两条入口及三态。刷前的壁纸席位、图层与分区记录见 [Alive 迁移与验收记录](features/20261128-flyme-alive-native-port.md#cerro-面板验收取证)。

@@ -1,0 +1,140 @@
+diff --git a/crates/skyward/src/recovery_lock.rs b/crates/skyward/src/recovery_lock.rs
+--- a/crates/skyward/src/recovery_lock.rs
++++ b/crates/skyward/src/recovery_lock.rs
+@@ -13,6 +13,7 @@
+ 
+ pub struct Lock {
+     verifier: Verifier,
++    recovery: Option<Verifier>,
+     failures: u8,
+     next_try: Instant,
+ }
+@@ -37,10 +38,13 @@
+         };
+         ensure!(file.metadata()?.is_file(), "recovery lock record must be a regular file");
+         let mut bytes = Vec::new();
+-        file.take((RECORD_BYTES + 2) as u64).read_to_end(&mut bytes)?;
++        file.take((2 * RECORD_BYTES + 2) as u64).read_to_end(&mut bytes)?;
+         let (&failures, record) = bytes.split_first().context("empty recovery lock record")?;
+-        let verifier = Verifier::decode(record)?;
+-        Ok(Some(Self { verifier, failures, next_try: Instant::now() + delay(failures) }))
++        let (primary, recovery) = record.split_at_checked(RECORD_BYTES).context("truncated recovery lock record")?;
++        let verifier = Verifier::decode(primary)?;
++        let recovery = if recovery.is_empty() { None } else { Some(Verifier::decode(recovery)?) };
++        ensure!(recovery.as_ref().is_none_or(|code| code.kind() == Kind::Password), "invalid recovery code record");
++        Ok(Some(Self { verifier, recovery, failures, next_try: Instant::now() + delay(failures) }))
+     }
+ 
+     pub fn kind(&self) -> Kind {
+@@ -52,7 +56,48 @@
+         self.check(credential, |lock| lock.write())
+     }
+ 
++    pub fn has_recovery_code(&self) -> bool {
++        self.recovery.is_some()
++    }
++
++    #[cfg(target_os = "android")]
++    pub fn attempt_recovery_code(&mut self, code: &[u8]) -> Result<Attempt> {
++        self.check_with(code, |lock| lock.recovery.as_ref(), |lock| lock.write())
++    }
++
++    /// Generate a new rescue code only after verifying the current credential.
++    #[cfg(target_os = "android")]
++    pub fn issue_recovery_code(&mut self, credential: &[u8]) -> Result<(Attempt, Option<String>)> {
++        self.issue_with(credential, |lock| lock.write())
++    }
++
++    fn issue_with(&mut self, credential: &[u8], save: impl Fn(&Self) -> Result<()>) -> Result<(Attempt, Option<String>)> {
++        let attempt = self.check(credential, &save)?;
++        if !matches!(attempt, Attempt::Unlocked) {
++            return Ok((attempt, None));
++        }
++        let mut random = [0u8; 16];
++        File::open("/dev/urandom")?.read_exact(&mut random)?;
++        let code: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
++        let verifier = Verifier::new(Kind::Password, code.as_bytes())?;
++        let old = self.recovery.replace(verifier);
++        if let Err(error) = save(self) {
++            self.recovery = old;
++            return Err(error);
++        }
++        Ok((Attempt::Unlocked, Some(code)))
++    }
++
+     fn check(&mut self, credential: &[u8], save: impl Fn(&Self) -> Result<()>) -> Result<Attempt> {
++        self.check_with(credential, |lock| Some(&lock.verifier), save)
++    }
++
++    fn check_with(
++        &mut self,
++        credential: &[u8],
++        verifier: impl Fn(&Self) -> Option<&Verifier>,
++        save: impl Fn(&Self) -> Result<()>,
++    ) -> Result<Attempt> {
+         let wait = self.next_try.saturating_duration_since(Instant::now());
+         if !wait.is_zero() {
+             return Ok(Attempt::Wait(wait));
+@@ -62,7 +107,8 @@
+         self.failures = self.failures.saturating_add(1);
+         self.next_try = Instant::now() + delay(self.failures);
+         save(self)?;
+-        if !self.verifier.verify(credential)? {
++        let matched = verifier(self).map(|key| key.verify(credential)).transpose()?.unwrap_or(false);
++        if !matched {
+             return Ok(Attempt::Wrong);
+         }
+         self.failures = 0;
+@@ -72,7 +118,7 @@
+     }
+ 
+     fn new(kind: Kind, credential: &[u8]) -> Result<Self> {
+-        Ok(Self { verifier: Verifier::new(kind, credential)?, failures: 0, next_try: Instant::now() })
++        Ok(Self { verifier: Verifier::new(kind, credential)?, recovery: None, failures: 0, next_try: Instant::now() })
+     }
+ 
+     #[cfg(target_os = "android")]
+@@ -86,6 +132,9 @@
+         let mut stage = tempfile::NamedTempFile::new_in(parent)?;
+         stage.write_all(&[self.failures])?;
+         stage.write_all(&self.verifier.encode())?;
++        if let Some(recovery) = &self.recovery {
++            stage.write_all(&recovery.encode())?;
++        }
+         stage.as_file().sync_all()?;
+         stage.persist(path)?;
+         File::open(parent)?.sync_all()?;
+@@ -166,7 +215,7 @@
+         let dir = tempfile::tempdir().unwrap();
+         let path = dir.path().join("recovery.lock");
+         assert!(Lock::read(&path).unwrap().is_none());
+-        let mut lock = Lock { verifier: Verifier::new(Kind::Pin, b"123456").unwrap(), failures: 2, next_try: Instant::now() };
++        let mut lock = Lock { verifier: Verifier::new(Kind::Pin, b"123456").unwrap(), recovery: None, failures: 2, next_try: Instant::now() };
+         let save = |lock: &Lock| lock.write_to(&path);
+         assert!(matches!(lock.check(b"123", save).unwrap(), Attempt::Wrong));
+         let mut loaded = Lock::read(&path).unwrap().unwrap();
+@@ -196,4 +245,23 @@
+         assert!(Lock::read(&path).unwrap().is_none());
+     }
+ 
+-}
++
++    #[test]
++    fn recovery_code_is_authenticated_persisted_and_uses_the_lock_counter() {
++        let dir = tempfile::tempdir().unwrap();
++        let path = dir.path().join("recovery.lock");
++        let save = |lock: &Lock| lock.write_to(&path);
++        let mut lock = Lock::new(Kind::Pin, b"123456").unwrap();
++        assert!(matches!(lock.issue_with(b"", save).unwrap(), (Attempt::Wrong, None)));
++        let (_, code) = lock.issue_with(b"123456", save).unwrap();
++        let code = code.unwrap();
++        assert_eq!(code.len(), 32);
++        let mut loaded = Lock::read(&path).unwrap().unwrap();
++        assert!(loaded.has_recovery_code());
++        assert!(matches!(loaded.check_with(b"wrong", |lock| lock.recovery.as_ref(), save).unwrap(), Attempt::Wrong));
++        assert_eq!(Lock::read(&path).unwrap().unwrap().failures, 1);
++        assert!(matches!(loaded.check_with(code.as_bytes(), |lock| lock.recovery.as_ref(), save).unwrap(), Attempt::Unlocked));
++        assert_eq!(Lock::read(&path).unwrap().unwrap().failures, 0);
++    }
++
++}

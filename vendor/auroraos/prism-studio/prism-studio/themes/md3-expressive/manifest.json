@@ -1,0 +1,12 @@
+{
+  "id": "md3-expressive",
+  "name": "MD3 Expressive",
+  "version": 1,
+  "engineMinVersion": 1,
+  "capabilities": [
+    "archetype.layout.v1",
+    "motion.vm.v1"
+  ],
+  "author": "PrismEngine",
+  "license": "Apache-2.0"
+}

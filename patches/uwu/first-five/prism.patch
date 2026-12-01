@@ -1,0 +1,338 @@
+diff --git a/res/values-zh-rCN/strings.xml b/res/values-zh-rCN/strings.xml
+index 5783b71..b0305e2 100644
+--- a/res/values-zh-rCN/strings.xml
++++ b/res/values-zh-rCN/strings.xml
+@@ -75,4 +75,10 @@
+     <string name="model_required">需要先下载 OCR 模型</string>
+     <string name="close">关闭</string>
+     <string name="download_progress">已下载 %1$.1f MB，共 %2$.1f MB</string>
++    <string name="frame_screenshot">截图加边框</string>
++    <string name="frame_graphite">石墨黑</string>
++    <string name="frame_porcelain">陶瓷白</string>
++    <string name="frame_preview">带边框截图预览</string>
++    <string name="frame_save">保存图片</string>
++    <string name="framed_screenshot_saved">带边框截图已保存到 Pictures/uwuPrism</string>
+ </resources>
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 91551b8..b23dae2 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -60,6 +60,12 @@
+     <string name="export_pdf">PDF</string>
+     <string name="export_txt">TXT</string>
+     <string name="export_images">Images</string>
++    <string name="frame_screenshot">Frame screenshot</string>
++    <string name="frame_graphite">Graphite</string>
++    <string name="frame_porcelain">Porcelain</string>
++    <string name="frame_preview">Framed screenshot preview</string>
++    <string name="frame_save">Save image</string>
++    <string name="framed_screenshot_saved">Saved framed screenshot to Pictures/uwuPrism</string>
+     <string name="pdf_file_name">uwuPrism.pdf</string>
+     <string name="txt_file_name">uwuPrism.txt</string>
+     <string name="nothing_selected">Add at least one region</string>
+diff --git a/src/org/uwuaosp/prism/PrismCaptureActivity.kt b/src/org/uwuaosp/prism/PrismCaptureActivity.kt
+index 520c4f9..90ab545 100644
+--- a/src/org/uwuaosp/prism/PrismCaptureActivity.kt
++++ b/src/org/uwuaosp/prism/PrismCaptureActivity.kt
+@@ -89,6 +89,7 @@ import androidx.compose.runtime.mutableLongStateOf
+ import androidx.compose.runtime.mutableStateListOf
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
++import androidx.compose.runtime.saveable.rememberSaveable
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+@@ -312,6 +313,14 @@ private class CaptureController(
+         }
+     }
+ 
++    fun exportFramedScreenshot(frame: ScreenshotFrame) {
++        val source = _bitmap.value ?: return
++        runOperation {
++            saveFramedScreenshot(context, source, frame)
++            toast(context.getString(R.string.framed_screenshot_saved))
++        }
++    }
++
+     fun exportDocument(type: ExportType, uri: Uri) {
+         val source = _bitmap.value ?: return
+         if (!validateSelections()) return
+@@ -449,6 +458,17 @@ private fun CaptureScreen(
+ ) {
+     val bitmap = controller.bitmap.collectAsState().value ?: return
+     var promptedForMissingModel by remember { mutableStateOf(false) }
++    var showFrameEditor by rememberSaveable { mutableStateOf(false) }
++
++    if (showFrameEditor) {
++        ScreenshotFrameScreen(
++            source = bitmap,
++            busyMessage = controller.busyMessage,
++            onBack = { showFrameEditor = false },
++            onSave = controller::exportFramedScreenshot,
++        )
++        return
++    }
+ 
+     LaunchedEffect(ocrEngine, modelState.connected, modelState.status) {
+         if (
+@@ -507,6 +527,10 @@ private fun CaptureScreen(
+                 controller.exportMenuExpanded = false
+                 controller.exportImages()
+             },
++            onFrameScreenshot = {
++                controller.exportMenuExpanded = false
++                showFrameEditor = true
++            },
+         )
+         controller.busyMessage?.let { message ->
+             BusyOverlay(message)
+@@ -707,6 +731,7 @@ private fun BoxScope.CaptureBottomControls(
+     onExportPdf: () -> Unit,
+     onExportText: () -> Unit,
+     onExportImages: () -> Unit,
++    onFrameScreenshot: () -> Unit,
+ ) {
+     val navigationPadding = WindowInsets.navigationBars
+         .asPaddingValues()
+@@ -797,6 +822,10 @@ private fun BoxScope.CaptureBottomControls(
+                         text = { Text(stringResource(R.string.export_images)) },
+                         onClick = onExportImages,
+                     )
++                    DropdownMenuItem(
++                        text = { Text(stringResource(R.string.frame_screenshot)) },
++                        onClick = onFrameScreenshot,
++                    )
+                 }
+             }
+         }
+@@ -804,7 +833,7 @@ private fun BoxScope.CaptureBottomControls(
+ }
+ 
+ @Composable
+-private fun BusyOverlay(message: String) {
++internal fun BusyOverlay(message: String) {
+     Box(
+         modifier = Modifier
+             .fillMaxSize()
+diff --git a/src/org/uwuaosp/prism/ScreenshotFrame.kt b/src/org/uwuaosp/prism/ScreenshotFrame.kt
+new file mode 100644
+index 0000000..7c8b77b
+--- /dev/null
++++ b/src/org/uwuaosp/prism/ScreenshotFrame.kt
+@@ -0,0 +1,118 @@
++// SPDX-License-Identifier: Apache-2.0
++
++package org.uwuaosp.prism
++
++import android.content.ContentValues
++import android.content.Context
++import android.graphics.Bitmap
++import android.graphics.BitmapShader
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.Matrix
++import android.graphics.Paint
++import android.graphics.Shader
++import android.os.Environment
++import android.provider.MediaStore
++import kotlin.math.min
++import kotlin.math.roundToInt
++import kotlin.math.sqrt
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.ensureActive
++import kotlinx.coroutines.withContext
++
++internal enum class ScreenshotFrame(val label: Int, val backdrop: Int, val bezel: Int) {
++    Graphite(R.string.frame_graphite, 0xFF25272D.toInt(), 0xFF101116.toInt()),
++    Porcelain(R.string.frame_porcelain, 0xFFF0EDE7.toInt(), 0xFFCAC5BA.toInt()),
++}
++
++/** Share the same framing geometry between the editor preview and the saved image. */
++internal class ScreenshotFrameRenderer(
++    private val source: Bitmap,
++    private val frame: ScreenshotFrame,
++) {
++    private val shortSide = min(source.width, source.height).toFloat()
++    private val border = shortSide * 0.027f
++    private val margin = shortSide * 0.10f
++    private val inset = border + margin
++    val width = source.width + inset * 2
++    val height = source.height + inset * 2
++
++    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
++    private val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
++    private val shaderMatrix = Matrix().apply { setTranslate(inset, inset) }
++
++    fun draw(canvas: Canvas, availableWidth: Float, availableHeight: Float) {
++        val scale = min(availableWidth / width, availableHeight / height)
++        val checkpoint = canvas.save()
++        try {
++            canvas.translate((availableWidth - width * scale) / 2, (availableHeight - height * scale) / 2)
++            canvas.scale(scale, scale)
++            paint.shader = null
++            paint.color = frame.backdrop
++            canvas.drawRect(0f, 0f, width, height, paint)
++            paint.color = frame.bezel
++            val radius = shortSide * 0.065f
++            canvas.drawRoundRect(
++                margin, margin, width - margin, height - margin, radius, radius, paint,
++            )
++            shader.setLocalMatrix(shaderMatrix)
++            paint.shader = shader
++            paint.color = Color.WHITE
++            canvas.drawRoundRect(
++                inset, inset, width - inset, height - inset, radius - border, radius - border, paint,
++            )
++        } finally {
++            canvas.restoreToCount(checkpoint)
++        }
++    }
++}
++
++internal suspend fun saveFramedScreenshot(
++    context: Context,
++    source: Bitmap,
++    frame: ScreenshotFrame,
++) = withContext(Dispatchers.IO) {
++    val renderer = ScreenshotFrameRenderer(source, frame)
++    val scale = min(
++        1f,
++        min(
++            4096f / maxOf(renderer.width, renderer.height),
++            sqrt(8_000_000f / (renderer.width * renderer.height)),
++        ),
++    )
++    val output = Bitmap.createBitmap(
++        (renderer.width * scale).roundToInt().coerceAtLeast(1),
++        (renderer.height * scale).roundToInt().coerceAtLeast(1),
++        Bitmap.Config.ARGB_8888,
++    )
++    try {
++        // Cover integer rounding at the outside edge with the same background color.
++        output.eraseColor(frame.backdrop)
++        renderer.draw(Canvas(output), output.width.toFloat(), output.height.toFloat())
++        ensureActive()
++
++        val resolver = context.contentResolver
++        val values = ContentValues().apply {
++            put(MediaStore.Images.Media.DISPLAY_NAME, "AuroraFrame-${System.currentTimeMillis()}.png")
++            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
++            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/uwuPrism")
++            put(MediaStore.Images.Media.IS_PENDING, 1)
++        }
++        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
++            ?: error("Cannot create framed screenshot")
++        try {
++            resolver.openOutputStream(uri, "w")?.use { stream ->
++                check(output.compress(Bitmap.CompressFormat.PNG, 100, stream))
++            } ?: error("Cannot open framed screenshot destination")
++            ensureActive()
++            values.clear()
++            values.put(MediaStore.Images.Media.IS_PENDING, 0)
++            check(resolver.update(uri, values, null, null) == 1)
++        } catch (error: Throwable) {
++            runCatching { resolver.delete(uri, null, null) }
++            throw error
++        }
++    } finally {
++        output.recycle()
++    }
++}
+diff --git a/src/org/uwuaosp/prism/ScreenshotFrameScreen.kt b/src/org/uwuaosp/prism/ScreenshotFrameScreen.kt
+new file mode 100644
+index 0000000..bc7b973
+--- /dev/null
++++ b/src/org/uwuaosp/prism/ScreenshotFrameScreen.kt
+@@ -0,0 +1,92 @@
++// SPDX-License-Identifier: Apache-2.0
++
++package org.uwuaosp.prism
++
++import android.graphics.Bitmap
++import androidx.activity.compose.BackHandler
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.horizontalScroll
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.safeDrawingPadding
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.material3.Button
++import androidx.compose.material3.FilterChip
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.nativeCanvas
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.unit.dp
++
++@Composable
++internal fun ScreenshotFrameScreen(
++    source: Bitmap,
++    busyMessage: String?,
++    onBack: () -> Unit,
++    onSave: (ScreenshotFrame) -> Unit,
++) {
++    var selection by rememberSaveable { mutableStateOf(ScreenshotFrame.Graphite.name) }
++    val frame = ScreenshotFrame.valueOf(selection)
++    val renderer = remember(source, frame) { ScreenshotFrameRenderer(source, frame) }
++    val previewLabel = stringResource(R.string.frame_preview)
++    val enabled = busyMessage == null
++    BackHandler { if (enabled) onBack() }
++
++    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
++        Box {
++            Column(
++                modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
++                verticalArrangement = Arrangement.spacedBy(12.dp),
++            ) {
++                Text(stringResource(R.string.frame_screenshot), style = MaterialTheme.typography.titleLarge)
++                Canvas(
++                    modifier = Modifier.weight(1f).fillMaxWidth()
++                        .semantics { contentDescription = previewLabel },
++                ) {
++                    renderer.draw(drawContext.canvas.nativeCanvas, size.width, size.height)
++                }
++                Row(
++                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
++                    horizontalArrangement = Arrangement.spacedBy(8.dp),
++                ) {
++                    ScreenshotFrame.entries.forEach { option ->
++                        FilterChip(
++                            selected = frame == option,
++                            onClick = { selection = option.name },
++                            enabled = enabled,
++                            label = { Text(stringResource(option.label)) },
++                        )
++                    }
++                }
++                Row(
++                    modifier = Modifier.fillMaxWidth(),
++                    horizontalArrangement = Arrangement.SpaceBetween,
++                ) {
++                    TextButton(onClick = onBack, enabled = enabled) {
++                        Text(stringResource(R.string.cancel))
++                    }
++                    Button(onClick = { onSave(frame) }, enabled = enabled) {
++                        Text(stringResource(R.string.frame_save))
++                    }
++                }
++            }
++            busyMessage?.let { BusyOverlay(it) }
++        }
++    }
++}

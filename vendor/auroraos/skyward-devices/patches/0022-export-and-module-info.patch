@@ -1,0 +1,134 @@
+--- a/crates/skyward/src/maintenance.rs
++++ b/crates/skyward/src/maintenance.rs
+@@ -1,7 +1,9 @@
+ use anyhow::{ensure, Context, Result};
+ use std::collections::BTreeSet;
++use std::ffi::CString;
+ use std::fs::{self, File, OpenOptions};
+ use std::io::{self, Read};
++use std::os::unix::ffi::OsStrExt;
+ use std::os::unix::fs::OpenOptionsExt;
+ use std::path::{Path, PathBuf};
+ 
+@@ -45,23 +47,39 @@
+     let bytes = skyward_block::size_bytes(input)?;
+     let mut input = File::open(input)?.take(bytes);
+     let partial = output.with_extension(format!("img.{}.part", std::process::id()));
+-    let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&partial)?;
++    let mut file = skyward_files::make_file(&partial, crate::ui::ownership(output.parent().context("missing output directory")?)?)?;
+     let result = (|| -> Result<()> {
+         ensure!(io::copy(&mut input, &mut file)? == bytes, "partition read ended early");
+         file.sync_all()?;
+-        // Publish without replacing a file created while the extraction ran.
+-        fs::hard_link(&partial, output).with_context(|| format!("publish {}", output.display()))?;
+-        Ok(())
++        publish_image(&partial, output)
+     })();
+-    let cleanup = fs::remove_file(&partial);
+-    result?;
+-    cleanup?;
++    if let Err(error) = result {
++        return match fs::remove_file(&partial) {
++            Ok(()) => Err(error),
++            Err(cleanup) => Err(error.context(format!("remove {}: {cleanup}", partial.display()))),
++        };
++    }
++    Ok(())
++}
++
++/// Rename on the same filesystem without overwriting, including on vfat and exFAT.
++fn publish_image(partial: &Path, output: &Path) -> Result<()> {
++    let from = CString::new(partial.as_os_str().as_bytes())?;
++    let to = CString::new(output.as_os_str().as_bytes())?;
++    let status = unsafe {
++        libc::syscall(libc::SYS_renameat2, libc::AT_FDCWD, from.as_ptr(), libc::AT_FDCWD, to.as_ptr(), libc::RENAME_NOREPLACE)
++    };
++    if status != 0 {
++        return Err(io::Error::last_os_error()).with_context(|| format!("publish {}", output.display()));
++    }
+     Ok(())
+ }
+ 
+ #[derive(clap::Subcommand)]
+ pub enum ModuleAction {
+     List,
++    /// Show the installed module metadata and its current boot flags.
++    Info { id: String },
+     Enable { id: String },
+     Disable { id: String },
+     Remove { id: String },
+@@ -73,6 +91,7 @@
+     ensure!(skyward_block::mount::is_mount_point(Path::new("/data"))?, "open /data first");
+     ensure!(root.symlink_metadata()?.is_dir(), "module directory is unavailable");
+     let (id, flag, set) = match action {
++        ModuleAction::Info { id } => return module_info(root, &id),
+         ModuleAction::List => {
+             let mut installed = Vec::new();
+             for entry in fs::read_dir(root)? {
+@@ -84,14 +103,7 @@
+             installed.sort();
+             for id in installed {
+                 let module = root.join(&id);
+-                let state = if module.join("remove").symlink_metadata().is_ok() {
+-                    "pending removal"
+-                } else if module.join("disable").symlink_metadata().is_ok() {
+-                    "disabled"
+-                } else {
+-                    "enabled"
+-                };
+-                println!("{}\t{state}", id.to_string_lossy());
++                println!("{}\t{}", id.to_string_lossy(), module_state(&module));
+             }
+             return Ok(());
+         }
+@@ -100,9 +112,7 @@
+         ModuleAction::Remove { id } => (id, "remove", true),
+         ModuleAction::CancelRemoval { id } => (id, "remove", false),
+     };
+-    ensure!(valid_name(&id), "invalid module ID");
+-    let module: PathBuf = root.join(id);
+-    ensure!(module.symlink_metadata()?.is_dir() && module.join("module.prop").symlink_metadata()?.is_file(), "not an installed module");
++    let module = module_path(root, &id)?;
+     let flag = module.join(flag);
+     match flag.symlink_metadata() {
+         Ok(meta) => {
+@@ -122,3 +132,39 @@
+     File::open(module)?.sync_all()?;
+     Ok(())
+ }
++
++fn module_path(root: &Path, id: &str) -> Result<PathBuf> {
++    ensure!(valid_name(id), "invalid module ID");
++    let module = root.join(id);
++    ensure!(module.symlink_metadata()?.is_dir() && module.join("module.prop").symlink_metadata()?.is_file(), "not an installed module");
++    Ok(module)
++}
++
++fn module_state(module: &Path) -> &'static str {
++    if module.join("remove").symlink_metadata().is_ok() {
++        "pending removal"
++    } else if module.join("disable").symlink_metadata().is_ok() {
++        "disabled"
++    } else {
++        "enabled"
++    }
++}
++
++fn module_info(root: &Path, id: &str) -> Result<()> {
++    let module = module_path(root, id)?;
++    let property = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(module.join("module.prop"))?;
++    let mut contents = String::new();
++    property.take(65537).read_to_string(&mut contents)?;
++    ensure!(contents.len() <= 65536, "module metadata exceeds 64 KiB");
++    println!("id={id}");
++    println!("state={}", module_state(&module));
++    for key in ["name", "version", "versionCode", "author", "description"] {
++        if let Some(value) = contents.lines().filter_map(|line| line.split_once('='))
++            .find_map(|(name, value)| (name.trim() == key).then_some(value.trim()))
++        {
++            let value: String = value.chars().filter(|ch| !ch.is_control()).collect();
++            println!("{key}={value}");
++        }
++    }
++    Ok(())
++}

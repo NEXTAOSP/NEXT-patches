@@ -1,0 +1,78 @@
+--- a/crates/skyward-config/src/lib.rs
++++ b/crates/skyward-config/src/lib.rs
+@@ -58,6 +58,9 @@
+     pub firmware: Option<FirmwarePartition>,
+     #[serde(default, rename = "service")]
+     pub services: Vec<Service>,
++    /// Absolute paths of key services started by the recovery init scripts.
++    #[serde(default)]
++    pub init_managed_key_services: Vec<String>,
+     /// The vibration motor's click, on phones that have one.
+     #[serde(default)]
+     pub haptics: Option<Haptics>,
+@@ -511,6 +514,12 @@
+ 
+     pub fn parse(text: &str) -> Result<Self> {
+         let cfg: DeviceConfig = toml::from_str(text).context("parse device config")?;
++        for service in &cfg.init_managed_key_services {
++            let path = Path::new(service);
++            ensure!(path.is_absolute() && path.file_name().is_some()
++                && path.components().all(|component| matches!(component, std::path::Component::RootDir | std::path::Component::Normal(_))),
++                "init_managed_key_services: {service} must be an absolute executable path");
++        }
+         for log in &cfg.wipe.logs {
+             let path = Path::new(log);
+             let plain = path.components().all(|c| matches!(c, std::path::Component::RootDir | std::path::Component::Normal(_)));
+--- a/crates/skyward/src/main.rs
++++ b/crates/skyward/src/main.rs
+@@ -294,7 +294,7 @@
+             let services: Vec<Started> = cfg.services.iter().filter(|s| s.runs_on(&props)).cloned().map(Started::from).collect();
+             let libraries = secure::libraries()?;
+             services::start(&services, libraries.as_deref())?;
+-            keys::start(&keys::found(slot, libraries.as_deref())?.steps?, &module_folders(&cfg)?)?;
++            keys::start(&keys::found(slot, libraries.as_deref())?.steps?, &module_folders(&cfg)?, &cfg.init_managed_key_services)?;
+             loop {
+                 std::thread::park();
+             }
+@@ -613,7 +613,7 @@
+     for line in keys::describe(&steps) {
+         skyward_sys::kmsg(&format!("for the phone's keys: {}", line.replace("\n  ", ", ")))?;
+     }
+-    keys::start(&steps, &module_folders(cfg)?)?;
++    keys::start(&steps, &module_folders(cfg)?, &cfg.init_managed_key_services)?;
+     agree_on_the_notes_key(&registering)
+ }
+ 
+--- a/crates/skyward/src/keys.rs
++++ b/crates/skyward/src/keys.rs
+@@ -120,9 +120,18 @@
+ /// own services have registered and before the weaver that reaches its
+ /// secure element through it starts. Each program names every folder its
+ /// libraries are looked for in.
+-pub fn start(steps: &[Step], modules: &[PathBuf]) -> Result<()> {
++pub fn start(steps: &[Step], modules: &[PathBuf], init_managed: &[String]) -> Result<()> {
+     for step in steps {
+         match step {
++            Step::Start(program) if init_managed.contains(&program.service.path) => {
++                let service = &program.service;
++                anyhow::ensure!(
++                    service.ready_property.is_some() || service.ready_service.is_some() || service.ready_hardware_service.is_some(),
++                    "init-managed key service {} has no readiness check",
++                    service.path
++                );
++                crate::services::ready(service)?;
++            }
+             Step::Start(program) => crate::services::start(std::slice::from_ref(program.as_ref()), None)?,
+             Step::Drive(driver) => drive(driver, modules)?,
+             Step::ServeElements => {
+--- a/crates/skyward/src/services.rs
++++ b/crates/skyward/src/services.rs
+@@ -378,7 +378,7 @@
+ }
+ 
+ /// Wait until the program has what it says it will be ready with.
+-fn ready(s: &Service) -> Result<()> {
++pub(crate) fn ready(s: &Service) -> Result<()> {
+     let waited_on = match (&s.ready_property, &s.ready_service, &s.ready_hardware_service) {
+         (Some(p), _, _) => format!("set no {p}"),
+         (_, Some(n), _) => format!("registered no {n}"),

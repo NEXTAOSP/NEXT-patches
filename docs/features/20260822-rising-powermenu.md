@@ -48,11 +48,11 @@ Compose 构造：`actions, restartActions, onClick…, blurUtils, qsBridge?`。J
 ## 3. Apply / 编译 / 热推
 
 ```bash
-bash scripts/apply-all.sh
+bash scripts/apply-all.sh   # 仅 Voltage 基线；uwu 树会拒绝
 JOBS=10 bash scripts/build-systemui-only.sh
 bash scripts/hotpush-systemui-verify.sh   # 勿热推 Settings
-# Settings 验证需全量：
-SKIP_APPLY=1 JOBS=10 bash scripts/build-cerro.sh va
+# Settings / 全量包：bash scripts/build-cerro.sh
+# 模块增量：python3 scripts/start-uwu-build.py --product uwu_cerro-cp2a-userdebug SystemUI
 ```
 
 ## 4. 设备验证清单

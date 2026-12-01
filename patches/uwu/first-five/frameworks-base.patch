@@ -1,0 +1,817 @@
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/NotificationShadeDepthControllerTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/NotificationShadeDepthControllerTest.kt
+index a6dcb4bc0..e30b1a24b 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/NotificationShadeDepthControllerTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/NotificationShadeDepthControllerTest.kt
+@@ -167,6 +167,7 @@ class NotificationShadeDepthControllerTest : SysuiTestCase() {
+                 applicationScope,
+                 desktopModeRepository,
+                 dumpManager,
++                com.android.systemui.shared.settings.data.repository.FakeSecureSettingsRepository(),
+             )
+         notificationShadeDepthController.shadeAnimation = shadeAnimation
+         notificationShadeDepthController.brightnessMirrorSpring = brightnessSpring
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/pipeline/mobile/ui/viewmodel/LocationBasedMobileIconViewModelTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/pipeline/mobile/ui/viewmodel/LocationBasedMobileIconViewModelTest.kt
+index fd1d04db7..523760100 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/pipeline/mobile/ui/viewmodel/LocationBasedMobileIconViewModelTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/pipeline/mobile/ui/viewmodel/LocationBasedMobileIconViewModelTest.kt
+@@ -83,6 +83,8 @@ class LocationBasedMobileIconViewModelTest : SysuiTestCase() {
+     @Before
+     fun setUp() {
+         MockitoAnnotations.initMocks(this)
++        org.mockito.Mockito.`when`(constants.networkActivityHidden)
++            .thenReturn(kotlinx.coroutines.flow.flowOf(false))
+ 
+         repository =
+             FakeMobileConnectionRepository(SUB_1_ID, tableLogBuffer).apply {
+diff --git a/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModelTest.kt b/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModelTest.kt
+index a267b92b0..2b4686f5f 100644
+--- a/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModelTest.kt
++++ b/packages/SystemUI/multivalentTests/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModelTest.kt
+@@ -46,6 +46,7 @@ import com.android.systemui.statusbar.systemstatusicons.flags.DisableSystemStatu
+ import com.android.systemui.statusbar.systemstatusicons.flags.EnableSystemStatusIconsInCompose
+ import com.android.systemui.testKosmos
+ import com.google.common.truth.Truth.assertThat
++import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.test.runTest
+ import org.junit.Before
+ import org.junit.Test
+@@ -69,10 +70,12 @@ class WifiViewModelTest : SysuiTestCase() {
+     private lateinit var interactor: WifiInteractor
+     private lateinit var airplaneModeViewModel: AirplaneModeViewModel
+     private val testScope = kosmos.testScope
++    private val activityHidden = MutableStateFlow(false)
+ 
+     @Before
+     fun setUp() {
+         MockitoAnnotations.initMocks(this)
++        whenever(connectivityConstants.networkActivityHidden).thenReturn(activityHidden)
+         connectivityRepository = kosmos.connectivityRepository.fake
+         wifiRepository = kosmos.wifiRepository.fake
+         wifiRepository.setIsWifiEnabled(true)
+@@ -81,6 +84,27 @@ class WifiViewModelTest : SysuiTestCase() {
+         createAndSetViewModel()
+     }
+ 
++    @Test
++    fun activityHidden_togglesWithoutRestart_andRestoresTraffic() = testScope.runTest {
++        whenever(connectivityConstants.shouldShowActivityConfig).thenReturn(true)
++        createAndSetViewModel()
++        wifiRepository.setWifiNetwork(ACTIVE_VALID_WIFI_NETWORK)
++        val incoming by collectLastValue(underTest.isActivityInViewVisible)
++        val outgoing by collectLastValue(underTest.isActivityOutViewVisible)
++        val container by collectLastValue(underTest.isActivityContainerVisible)
++        wifiRepository.setWifiActivity(DataActivityModel(hasActivityIn = true, hasActivityOut = true))
++        assertThat(incoming).isTrue()
++        assertThat(outgoing).isTrue()
++        activityHidden.value = true
++        assertThat(incoming).isFalse()
++        assertThat(outgoing).isFalse()
++        assertThat(container).isFalse()
++        activityHidden.value = false
++        assertThat(incoming).isTrue()
++        assertThat(outgoing).isTrue()
++        assertThat(container).isTrue()
++    }
++
+     // See [WifiViewModelIconParameterizedTest] for additional view model tests.
+ 
+     // Note on testing: [WifiViewModel] exposes 3 different instances of
+diff --git a/packages/SystemUI/src/com/android/systemui/display/ui/viewmodel/ConnectingDisplayViewModel.kt b/packages/SystemUI/src/com/android/systemui/display/ui/viewmodel/ConnectingDisplayViewModel.kt
+index 0138afa71..3ccac524f 100644
+--- a/packages/SystemUI/src/com/android/systemui/display/ui/viewmodel/ConnectingDisplayViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/display/ui/viewmodel/ConnectingDisplayViewModel.kt
+@@ -249,7 +249,8 @@ constructor(
+                     isDesktopModeSupported = desktopState.canEnterDesktopMode,
+                 )
+             }
+-            externalDesktopEnabled -> {
++            externalDesktopEnabled && desktopState.canEnterDesktopMode &&
++                pendingDisplay.connectionType != MIRROR -> {
+                 pendingDisplay.enableForExternalDesktopProjection()
+                 handleA11y(isConnected = true)
+             }
+@@ -279,6 +280,8 @@ constructor(
+         withContext(bgDispatcher) { applyConnectionChoice(enableMirroring = false) }
+ 
+     private suspend fun PendingDisplay.enableForExternalDesktopProjection() {
++        // uwu's desktop projection extends the desktop onto the connected display.
++        // Mirroring disables task hosting on displays that support switching their content mode.
+         withContext(bgDispatcher) {
+             val saved = secureSettings.getInt(
+                 Settings.Secure.UWU_EXTERNAL_DESKTOP_MIRROR_PREVIOUS,
+@@ -295,8 +298,9 @@ constructor(
+                 saved
+             }
+         }
+-        if (!setDisplayMirrorSetting(enable = true)) {
++        if (!setDisplayMirrorSetting(enable = false)) {
+             ignore()
++            restoreExternalDesktopProjection()
+             return
+         }
+         enable()
+@@ -353,7 +357,7 @@ constructor(
+             )
+             if (previous == -1) return@launch
+             val current = secureSettings.getInt(MIRROR_BUILT_IN_DISPLAY, 0)
+-            if (current == 1) {
++            if (current == 0) {
+                 secureSettings.putInt(MIRROR_BUILT_IN_DISPLAY, previous)
+             }
+             secureSettings.putInt(Settings.Secure.UWU_EXTERNAL_DESKTOP_MIRROR_PREVIOUS, -1)
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/NotificationShadeDepthController.kt b/packages/SystemUI/src/com/android/systemui/statusbar/NotificationShadeDepthController.kt
+index 65c933463..c17682e84 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/NotificationShadeDepthController.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/NotificationShadeDepthController.kt
+@@ -47,6 +47,7 @@ import com.android.systemui.dump.DumpManager
+ import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
+ import com.android.systemui.plugins.statusbar.StatusBarStateController
+ import com.android.systemui.scene.shared.flag.SceneContainerFlag
++import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
+ import com.android.systemui.shade.ShadeExpansionChangeEvent
+ import com.android.systemui.shade.ShadeExpansionListener
+ import com.android.systemui.shade.data.repository.ShadeDisplaysRepository
+@@ -90,6 +91,7 @@ constructor(
+     @Application private val applicationScope: CoroutineScope,
+     private val desktopModeRepository: DesktopModeRepository,
+     dumpManager: DumpManager,
++    secureSettingsRepository: SecureSettingsRepository,
+ ) : ShadeExpansionListener, Dumpable {
+     companion object {
+         private const val WAKE_UP_ANIMATION_ENABLED = true
+@@ -109,6 +111,32 @@ constructor(
+     private val shadeDisplayId = shadeDisplaysRepository.get().displayId
+ 
+     lateinit var root: View
++    private val shadeGlass = AuroraShadeGlass(::scheduleShadeGlassUpdate)
++    private var shadeGlassEnabled = false
++    private var shadeGlassUpdateScheduled = false
++    private val updateShadeGlass = Choreographer.FrameCallback {
++        shadeGlassUpdateScheduled = false
++        if (::root.isInitialized) {
++            shadeGlass.attach(root)
++            val expansion = if (
++                shadeGlassEnabled &&
++                blurUtils.supportsBlursOnWindows() &&
++                !scrimsVisible &&
++                statusBarStateController.state == StatusBarState.SHADE &&
++                !statusBarStateController.isDozing &&
++                !brightnessMirrorVisible &&
++                !areBlursDisabledForAppLaunch &&
++                !blursDisabledForUnlock
++            ) {
++                (shadeExpansion * qsPanelExpansion).coerceIn(0f, 1f)
++            } else {
++                0f
++            }
++            val wasActive = shadeGlass.isActive
++            shadeGlass.update(expansion)
++            if (wasActive != shadeGlass.isActive) scheduleUpdate()
++        }
++    }
+     private var keyguardAnimator: Animator? = null
+     private var notificationAnimator: Animator? = null
+     private var updateScheduled: Boolean = false
+@@ -148,6 +176,7 @@ constructor(
+     var brightnessMirrorVisible: Boolean = false
+         set(value) {
+             field = value
++            scheduleShadeGlassUpdate()
+             brightnessMirrorSpring.animateTo(
+                 if (value) blurUtils.blurRadiusOfRatio(1f).toInt() else 0
+             )
+@@ -277,7 +306,8 @@ constructor(
+         combinedBlur = max(combinedBlur, blurUtils.blurRadiusOfRatio(transitionToFullShadeProgress))
+         var shadeRadius = max(combinedBlur, wakeAndUnlockBlurRadius)
+ 
+-        if (areBlursDisabledForAppLaunch || blursDisabledForUnlock) {
++        val glassInQs = shadeGlass.isActive && statusBarStateController.state == StatusBarState.SHADE
++        if (areBlursDisabledForAppLaunch || blursDisabledForUnlock || glassInQs) {
+             shadeRadius = 0f
+         }
+ 
+@@ -454,6 +484,7 @@ constructor(
+                     shadeAnimation.finishIfRunning()
+                     brightnessMirrorSpring.finishIfRunning()
+                 }
++                scheduleShadeGlassUpdate()
+             }
+ 
+             override fun onDozeAmountChanged(linear: Float, eased: Float) {
+@@ -505,6 +536,12 @@ constructor(
+             }
+         }
+         initBlurListeners()
++        applicationScope.launch {
++            secureSettingsRepository.boolSetting(AuroraShadeGlass.SETTING, false).collect { enabled ->
++                shadeGlassEnabled = enabled
++                scheduleShadeGlassUpdate()
++            }
++        }
+     }
+ 
+     private fun initBlurListeners() {
+@@ -676,6 +713,7 @@ constructor(
+     }
+ 
+     private fun scheduleUpdate() {
++        scheduleShadeGlassUpdate()
+         val (blur, zoomOutFromShadeRadius) = computeBlurAndZoomOut()
+         zoomOutCalculatedFromShadeRadius = zoomOutFromShadeRadius
+ 
+@@ -713,6 +751,13 @@ constructor(
+      * Should blur be applied to the shade currently. This is mainly used to make sure that on the
+      * lockscreen, the wallpaper isn't blurred.
+      */
++    private fun scheduleShadeGlassUpdate() {
++        if (shadeGlassUpdateScheduled || !::root.isInitialized) return
++        if (!shadeGlassEnabled && !shadeGlass.isActive) return
++        shadeGlassUpdateScheduled = true
++        choreographer.postFrameCallback(updateShadeGlass)
++    }
++
+     private fun shouldApplyShadeBlur(): Boolean {
+         val state = statusBarStateController.state
+         return (state == StatusBarState.SHADE || state == StatusBarState.SHADE_LOCKED) &&
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarViewController.kt b/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarViewController.kt
+index 8e907fb31..2f71daaf7 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarViewController.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarViewController.kt
+@@ -15,8 +15,13 @@
+  */
+ package com.android.systemui.statusbar.phone
+ 
++import android.app.ActivityManager
++import android.app.KeyguardManager
+ import android.app.StatusBarManager.WINDOW_STATUS_BAR
++import android.content.Intent
+ import android.content.res.Resources
++import android.os.UserHandle
++import android.provider.Settings
+ import android.util.Log
+ import android.view.Display.DEFAULT_DISPLAY
+ import android.view.GestureDetector
+@@ -24,6 +29,7 @@ import android.view.InputDevice
+ import android.view.MotionEvent
+ import android.view.View
+ import android.view.ViewConfiguration
++import android.view.WindowManagerGlobal
+ import androidx.annotation.VisibleForTesting
+ import com.android.systemui.Gefingerpoken
+ import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.DisplayAware
+@@ -244,6 +250,7 @@ private constructor(
+     }
+ 
+     private fun animateExpandQs() {
++        if (openDesktopControls()) return
+         if (shadeModeInteractor.isDualShade) {
+             shadeController.animateExpandQs()
+         } else {
+@@ -251,6 +258,36 @@ private constructor(
+         }
+     }
+ 
++    private fun openDesktopControls(): Boolean {
++        val display = mView.display ?: return false
++        if (display.displayId == DEFAULT_DISPLAY || !display.canHostTasks() ||
++            mView.context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
++        ) return false
++        val userId = ActivityManager.getCurrentUser()
++        val resolver = mView.context.contentResolver
++        if (Settings.Secure.getIntForUser(
++                resolver, Settings.Secure.UWU_EXTERNAL_DESKTOP_ENABLED, 0, userId,
++            ) == 0 || Settings.Secure.getIntForUser(
++                resolver, Settings.Secure.MIRROR_BUILT_IN_DISPLAY, 0, userId,
++            ) != 0 || Settings.Secure.getIntForUser(
++                resolver, "penguin_dex_control_centre", 1, userId,
++            ) == 0
++        ) return false
++        return try {
++            val wm = WindowManagerGlobal.getWindowManagerService()
++            wm?.isEligibleForDesktopMode(display.displayId) == true &&
++                mView.context.startServiceAsUser(
++                    Intent("com.penguin.dex.action.CONTROL_CENTRE")
++                        .setClassName("com.penguin.dex", "com.penguin.dex.DexService")
++                        .putExtra("display", display.displayId),
++                    UserHandle.of(userId),
++                ) != null
++        } catch (error: Exception) {
++            Log.w(TAG, "Could not open desktop controls", error)
++            false
++        }
++    }
++
+     @VisibleForTesting
+     public override fun onViewDetached() {
+         removeDarkReceivers()
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/ui/viewmodel/MobileIconViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/ui/viewmodel/MobileIconViewModel.kt
+index 566e2182c..120fac4a8 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/ui/viewmodel/MobileIconViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/ui/viewmodel/MobileIconViewModel.kt
+@@ -344,7 +344,9 @@ private class CellularIconViewModel(
+         if (!constants.shouldShowActivityConfig) {
+             flowOf(null)
+         } else {
+-            iconInteractor.activity
++            combine(iconInteractor.activity, constants.networkActivityHidden) { activity, hidden ->
++                if (hidden) null else activity
++            }
+         }
+ 
+     override val activityInVisible: Flow<Boolean> =
+@@ -359,7 +361,7 @@ private class CellularIconViewModel(
+ 
+     override val activityContainerVisible: Flow<Boolean> =
+         if (SystemStatusIconsInCompose.isEnabled) {
+-                flowOf(constants.shouldShowActivityConfig)
++                constants.networkActivityHidden.map { constants.shouldShowActivityConfig && !it }
+             } else {
+                 activity.map { it != null && (it.hasActivityIn || it.hasActivityOut) }
+             }
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/shared/ConnectivityConstants.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/shared/ConnectivityConstants.kt
+index 09314efde..d2906d4ea 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/shared/ConnectivityConstants.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/shared/ConnectivityConstants.kt
+@@ -22,8 +22,11 @@ import com.android.systemui.Dumpable
+ import com.android.systemui.dagger.SysUISingleton
+ import com.android.systemui.dump.DumpManager
+ import com.android.systemui.res.R
++import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
+ import java.io.PrintWriter
+ import javax.inject.Inject
++import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.flowOf
+ 
+ /**
+  * An object storing constants that are used for calculating connectivity icons.
+@@ -36,12 +39,21 @@ interface ConnectivityConstants {
+ 
+     /** True if we should show the activityIn/activityOut icons and false otherwise */
+     val shouldShowActivityConfig: Boolean
++
++    /** User preference; default keeps the device's existing activity indicator policy. */
++    val networkActivityHidden: Flow<Boolean>
++        get() = flowOf(false)
+ }
+ 
+ @SysUISingleton
+ class ConnectivityConstantsImpl
+ @Inject
+-constructor(context: Context, dumpManager: DumpManager, telephonyManager: TelephonyManager) :
++constructor(
++    context: Context,
++    dumpManager: DumpManager,
++    telephonyManager: TelephonyManager,
++    secureSettingsRepository: SecureSettingsRepository,
++) :
+     ConnectivityConstants, Dumpable {
+     init {
+         dumpManager.registerNormalDumpable("ConnectivityConstants", this)
+@@ -51,6 +63,9 @@ constructor(context: Context, dumpManager: DumpManager, telephonyManager: Teleph
+ 
+     override val shouldShowActivityConfig = context.resources.getBoolean(R.bool.config_showActivity)
+ 
++    override val networkActivityHidden =
++        secureSettingsRepository.boolSetting("aurora_hide_network_activity", false)
++
+     override fun dump(pw: PrintWriter, args: Array<out String>) {
+         pw.apply {
+             println("hasDataCapabilities=$hasDataCapabilities")
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModel.kt
+index acd307934..b1dbb1566 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModel.kt
+@@ -92,10 +92,15 @@ constructor(
+         if (!connectivityConstants.shouldShowActivityConfig) {
+                 flowOf(null)
+             } else {
+-                combine(interactor.activity, interactor.ssid) { activity, ssid ->
+-                    when (ssid) {
+-                        null -> null
+-                        else -> activity
++                combine(
++                    interactor.activity,
++                    interactor.ssid,
++                    connectivityConstants.networkActivityHidden,
++                ) { activity, ssid, hidden ->
++                    if (hidden || ssid == null) {
++                        null
++                    } else {
++                        activity
+                     }
+                 }
+             }
+@@ -113,7 +118,9 @@ constructor(
+ 
+     override val isActivityContainerVisible: Flow<Boolean> =
+         if (SystemStatusIconsInCompose.isEnabled) {
+-                flowOf(connectivityConstants.shouldShowActivityConfig)
++                connectivityConstants.networkActivityHidden.map {
++                    connectivityConstants.shouldShowActivityConfig && !it
++                }
+             } else {
+                 activity.map { it != null && (it.hasActivityIn || it.hasActivityOut) }
+             }
+diff --git a/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/mobile/ui/view/ModernStatusBarMobileViewTest.kt b/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/mobile/ui/view/ModernStatusBarMobileViewTest.kt
+index 190bf730f..90522b6e3 100644
+--- a/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/mobile/ui/view/ModernStatusBarMobileViewTest.kt
++++ b/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/mobile/ui/view/ModernStatusBarMobileViewTest.kt
+@@ -78,6 +78,8 @@ class ModernStatusBarMobileViewTest : SysuiTestCase() {
+     @Before
+     fun setUp() {
+         MockitoAnnotations.initMocks(this)
++        org.mockito.Mockito.`when`(constants.networkActivityHidden)
++            .thenReturn(kotlinx.coroutines.flow.flowOf(false))
+         // This line was necessary to make the onDarkChanged and setStaticDrawableColor tests pass.
+         // But, it maybe *shouldn't* be necessary.
+         whenever(constants.hasDataCapabilities).thenReturn(true)
+diff --git a/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/mobile/ui/viewmodel/MobileIconViewModelTest.kt b/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/mobile/ui/viewmodel/MobileIconViewModelTest.kt
+index 49f4e1b75..1c6e679e1 100644
+--- a/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/mobile/ui/viewmodel/MobileIconViewModelTest.kt
++++ b/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/mobile/ui/viewmodel/MobileIconViewModelTest.kt
+@@ -106,6 +106,7 @@ class MobileIconViewModelTest : SysuiTestCase() {
+     @Before
+     fun setUp() {
+         MockitoAnnotations.initMocks(this)
++        whenever(constants.networkActivityHidden).thenReturn(kotlinx.coroutines.flow.flowOf(false))
+         whenever(constants.hasDataCapabilities).thenReturn(true)
+ 
+         connectionsRepository =
+@@ -713,6 +714,29 @@ class MobileIconViewModelTest : SysuiTestCase() {
+             job.cancel()
+         }
+ 
++    @Test
++    fun dataActivity_hiddenAndRestoredWithoutRestart() = testScope.runTest {
++        val hidden = kotlinx.coroutines.flow.MutableStateFlow(false)
++        whenever(constants.networkActivityHidden).thenReturn(hidden)
++        whenever(constants.shouldShowActivityConfig).thenReturn(true)
++        createAndSetViewModel()
++        val incoming by collectLastValue(underTest.activityInVisible)
++        val outgoing by collectLastValue(underTest.activityOutVisible)
++        val container by collectLastValue(underTest.activityContainerVisible)
++        repository.dataActivityDirection.value =
++            DataActivityModel(hasActivityIn = true, hasActivityOut = true)
++        assertThat(incoming).isTrue()
++        assertThat(outgoing).isTrue()
++        hidden.value = true
++        assertThat(incoming).isFalse()
++        assertThat(outgoing).isFalse()
++        assertThat(container).isFalse()
++        hidden.value = false
++        assertThat(incoming).isTrue()
++        assertThat(outgoing).isTrue()
++        assertThat(container).isTrue()
++    }
++
+     @Test
+     fun dataActivity_nullWhenConfigIsOff() =
+         testScope.runTest {
+diff --git a/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/wifi/ui/view/ModernStatusBarWifiViewTest.kt b/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/wifi/ui/view/ModernStatusBarWifiViewTest.kt
+index bdd3daebe..54eb68417 100644
+--- a/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/wifi/ui/view/ModernStatusBarWifiViewTest.kt
++++ b/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/wifi/ui/view/ModernStatusBarWifiViewTest.kt
+@@ -77,6 +77,8 @@ class ModernStatusBarWifiViewTest : SysuiTestCase() {
+     @Before
+     fun setUp() {
+         MockitoAnnotations.initMocks(this)
++        org.mockito.Mockito.`when`(connectivityConstants.networkActivityHidden)
++            .thenReturn(kotlinx.coroutines.flow.flowOf(false))
+         // To ensure testable resources are being used.
+         context.orCreateTestableResources
+         testableLooper = TestableLooper.get(this)
+diff --git a/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModelIconParameterizedTest.kt b/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModelIconParameterizedTest.kt
+index d8c1c25ab..e66be76f4 100644
+--- a/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModelIconParameterizedTest.kt
++++ b/packages/SystemUI/tests/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModelIconParameterizedTest.kt
+@@ -79,6 +79,8 @@ internal class WifiViewModelIconParameterizedTest(private val testCase: TestCase
+     @Before
+     fun setUp() {
+         MockitoAnnotations.initMocks(this)
++        org.mockito.Mockito.`when`(connectivityConstants.networkActivityHidden)
++            .thenReturn(kotlinx.coroutines.flow.flowOf(false))
+         airplaneModeRepository = kosmos.airplaneModeRepository
+         connectivityRepository = kosmos.connectivityRepository.fake
+         wifiRepository = FakeWifiRepository()
+diff --git a/packages/SystemUI/tests/utils/src/com/android/systemui/statusbar/NotificationShadeDepthControllerKosmos.kt b/packages/SystemUI/tests/utils/src/com/android/systemui/statusbar/NotificationShadeDepthControllerKosmos.kt
+index eadd74ea1..4094edea9 100644
+--- a/packages/SystemUI/tests/utils/src/com/android/systemui/statusbar/NotificationShadeDepthControllerKosmos.kt
++++ b/packages/SystemUI/tests/utils/src/com/android/systemui/statusbar/NotificationShadeDepthControllerKosmos.kt
+@@ -53,6 +53,8 @@ var Kosmos.notificationShadeDepthController by Fixture {
+             applicationScope = applicationCoroutineScope,
+             desktopModeRepository = desktopModeRepository,
+             dumpManager = dumpManager,
++            secureSettingsRepository =
++                com.android.systemui.shared.settings.data.repository.FakeSecureSettingsRepository(),
+         )
+         .apply { root = mock<View>() }
+ }
+diff --git a/packages/SystemUI/tests/utils/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModelKosmos.kt b/packages/SystemUI/tests/utils/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModelKosmos.kt
+index 68c7fb2ce..49d825a1a 100644
+--- a/packages/SystemUI/tests/utils/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModelKosmos.kt
++++ b/packages/SystemUI/tests/utils/src/com/android/systemui/statusbar/pipeline/wifi/ui/viewmodel/WifiViewModelKosmos.kt
+@@ -23,12 +23,15 @@ import com.android.systemui.log.table.logcatTableLogBuffer
+ import com.android.systemui.statusbar.pipeline.shared.ConnectivityConstants
+ import com.android.systemui.statusbar.pipeline.wifi.domain.interactor.wifiInteractor
+ import com.android.systemui.statusbar.pipeline.wifi.shared.WifiConstants
++import kotlinx.coroutines.flow.flowOf
+ import org.mockito.kotlin.mock
+ 
+ val Kosmos.wifiViewModel by
+     Kosmos.Fixture {
+         WifiViewModel(
+-            mock<ConnectivityConstants>(),
++            mock<ConnectivityConstants>().also {
++                org.mockito.Mockito.`when`(it.networkActivityHidden).thenReturn(flowOf(false))
++            },
+             applicationContext,
+             logcatTableLogBuffer(this, "WifiViewModelTest"),
+             wifiInteractor,
+diff --git a/services/core/java/com/android/server/pm/InstallPackageHelper.java b/services/core/java/com/android/server/pm/InstallPackageHelper.java
+index 2db32bd82..73dcf8b64 100644
+--- a/services/core/java/com/android/server/pm/InstallPackageHelper.java
++++ b/services/core/java/com/android/server/pm/InstallPackageHelper.java
+@@ -3052,7 +3052,9 @@ final class InstallPackageHelper {
+                 // system apps case like below.
+             } else if (dataOwnerPkg != null && !dataOwnerPkg.isSdkLibrary()) {
+                 if (!PackageManagerServiceUtils.isDowngradePermitted(installFlags,
+-                        dataOwnerPkg.isDebuggable())) {
++                        dataOwnerPkg.isDebuggable())
++                        && android.provider.Settings.Global.getInt(mContext.getContentResolver(),
++                                "pm_downgrade_allowed", 0) == 0) {
+                     // Downgrade is not permitted; a lower version of the app will not be allowed
+                     try {
+                         PackageManagerServiceUtils.checkDowngrade(dataOwnerPkg, pkgLite);
+diff --git a/services/core/java/com/android/server/policy/PhoneWindowManager.java b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+index d8d2a966a..618eb070a 100644
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -893,11 +893,16 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+                     mSingleKeyGestureDetector.notifyUnhandledKey(keyCode, downTime);
+                     break;
+                 case MSG_DISPATCH_VOLKEY_WITH_WAKE_LOCK:
++                    if (msg.arg1 != ActivityManager.getCurrentUser() || !mVolBtnMusicControls
++                            || !isMusicActive()) {
++                        break;
++                    }
+                     KeyEvent volEvent = (KeyEvent) msg.obj;
+                     mVolBtnLongPress = true;
+                     dispatchMediaKeyWithWakeLockToAudioService(volEvent);
+                     dispatchMediaKeyWithWakeLockToAudioService(
+                             KeyEvent.changeAction(volEvent, KeyEvent.ACTION_UP));
++                    playAuroraVolumeKeyFeedback();
+                     break;
+             }
+         }
+@@ -4928,15 +4933,21 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+                         if (mVolBtnMusicControls && (keyCode != KeyEvent.KEYCODE_VOLUME_MUTE)) {
+                             // Detect long key presses.
+                             if (down) {
+-                                mVolBtnLongPress = false;
+-                                int newKeyCode = event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP ?
+-                                        KeyEvent.KEYCODE_MEDIA_NEXT
+-                                        : KeyEvent.KEYCODE_MEDIA_PREVIOUS;
+-                                scheduleLongPressKeyEvent(event, newKeyCode);
++                                if (event.getRepeatCount() == 0) {
++                                    mVolBtnLongPress = false;
++                                    int newKeyCode = keyCode == KeyEvent.KEYCODE_VOLUME_UP
++                                            ? KeyEvent.KEYCODE_MEDIA_NEXT
++                                            : KeyEvent.KEYCODE_MEDIA_PREVIOUS;
++                                    scheduleLongPressKeyEvent(event,
++                                            auroraVolumeKeyAction(keyCode, newKeyCode));
++                                }
+                                 // Consume key down events of all presses.
+                                 break;
+                             } else {
+                                 mHandler.removeMessages(MSG_DISPATCH_VOLKEY_WITH_WAKE_LOCK);
++                                if (canceled) {
++                                    break;
++                                }
+                                 // Consume key up events of long presses only.
+                                 if (mVolBtnLongPress) {
+                                     break;
+@@ -5354,10 +5365,40 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+         }
+     }
+ 
++    private int auroraVolumeKeyAction(int keyCode, int defaultAction) {
++        final String setting = keyCode == KeyEvent.KEYCODE_VOLUME_UP
++                ? "aurora_volume_up_hold" : "aurora_volume_down_hold";
++        return switch (Settings.System.getIntForUser(mContext.getContentResolver(), setting,
++                0, UserHandle.USER_CURRENT)) {
++            case 1 -> KeyEvent.KEYCODE_MEDIA_NEXT;
++            case 2 -> KeyEvent.KEYCODE_MEDIA_PREVIOUS;
++            case 3 -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
++            default -> defaultAction;
++        };
++    }
++
++    private void playAuroraVolumeKeyFeedback() {
++        final ContentResolver resolver = mContext.getContentResolver();
++        if (Settings.System.getIntForUser(resolver, "aurora_volume_hold_haptic",
++                0, UserHandle.USER_CURRENT) == 1) {
++            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY, "Volume key long press");
++        }
++        if (Settings.System.getIntForUser(resolver, "aurora_volume_hold_sound",
++                0, UserHandle.USER_CURRENT) == 1) {
++            final AudioManager audio = mContext.getSystemService(AudioManager.class);
++            if (audio != null && audio.getRingerMode() == AudioManager.RINGER_MODE_NORMAL
++                    && Settings.Global.getInt(resolver, Settings.Global.ZEN_MODE, 0)
++                            == Settings.Global.ZEN_MODE_OFF) {
++                audio.playSoundEffect(AudioManager.FX_KEY_CLICK);
++            }
++        }
++    }
++
+     private void scheduleLongPressKeyEvent(KeyEvent origEvent, int keyCode) {
+         KeyEvent event = new KeyEvent(origEvent.getDownTime(), origEvent.getEventTime(),
+                 origEvent.getAction(), keyCode, 0);
+         Message msg = mHandler.obtainMessage(MSG_DISPATCH_VOLKEY_WITH_WAKE_LOCK, event);
++        msg.arg1 = ActivityManager.getCurrentUser();
+         msg.setAsynchronous(true);
+         mHandler.sendMessageDelayed(msg, ViewConfiguration.getLongPressTimeout());
+     }
+@@ -5595,6 +5636,8 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+         @Override
+         public void onReceive(Context context, Intent intent) {
+             if (Intent.ACTION_USER_SWITCHED.equals(intent.getAction())) {
++                mHandler.removeMessages(MSG_DISPATCH_VOLKEY_WITH_WAKE_LOCK);
++                mVolBtnLongPress = false;
+                 // tickle the settings observer: this first ensures that we're
+                 // observing the relevant settings for the newly-active user,
+                 // and then updates our own bookkeeping based on the now-
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/AuroraShadeGlass.kt b/packages/SystemUI/src/com/android/systemui/statusbar/AuroraShadeGlass.kt
+new file mode 100644
+index 000000000..f8254a4f9
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/AuroraShadeGlass.kt
+@@ -0,0 +1,169 @@
++// SPDX-License-Identifier: Apache-2.0
++
++package com.android.systemui.statusbar
++
++import android.graphics.Rect
++import android.os.IBinder
++import android.util.Log
++import android.view.SurfaceControl
++import android.view.View
++import com.android.systemui.res.R
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import kotlin.math.roundToInt
++
++/** Places a compositor backdrop effect below the shade's own content. */
++internal class AuroraShadeGlass(onLayoutChanged: () -> Unit) : View.OnAttachStateChangeListener {
++    private var view: View? = null
++    private var parent: SurfaceControl? = null
++    private var effect: SurfaceControl? = null
++    private var shader: IBinder? = null
++    private var failed = false
++    private val location = IntArray(2)
++    private val bounds = Rect()
++    private val lastBounds = Rect()
++    private var lastDepth = -1
++    private var lastRadius = -1f
++    private val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
++        onLayoutChanged()
++    }
++    val isActive: Boolean
++        get() = effect != null
++
++    fun attach(root: View) {
++        if (root === view) return
++        view?.let {
++            it.removeOnAttachStateChangeListener(this)
++            it.removeOnLayoutChangeListener(layoutListener)
++        }
++        release()
++        view = root
++        failed = false
++        root.addOnAttachStateChangeListener(this)
++        root.addOnLayoutChangeListener(layoutListener)
++    }
++
++    fun update(expansion: Float) {
++        if (expansion <= 0f || failed) {
++            release()
++            return
++        }
++        val root = view ?: return
++        val surface = root.viewRootImpl?.surfaceControl
++        val frame = root.findViewById<View>(R.id.qs_frame)
++        if (surface == null || !surface.isValid || frame == null || !frame.isShown ||
++            !frame.getLocalVisibleRect(bounds)) {
++            release()
++            return
++        }
++        frame.getLocationInSurface(location)
++        bounds.offset(location[0], location[1])
++        val density = root.resources.displayMetrics.density
++        val depth = (18f * density * expansion).roundToInt()
++        if (depth == 0 || bounds.isEmpty) {
++            release()
++            return
++        }
++        if (parent !== surface) release()
++        val radius = minOf(28f * density, minOf(bounds.width(), bounds.height()) / 2f)
++        if (effect != null && bounds == lastBounds && depth == lastDepth && radius == lastRadius) {
++            return
++        }
++
++        try {
++            val token = shader ?: SurfaceControl.registerShader("AuroraShadeGlass", SHADER)
++                ?.also { shader = it }
++                ?: error("Could not register shade glass shader")
++            val layer = effect ?: SurfaceControl.Builder()
++                .setName("AuroraShadeGlass")
++                .setParent(surface)
++                .setEffectLayer()
++                .setHidden(true)
++                .build().also {
++                    effect = it
++                    parent = surface
++                }
++            val uniforms = ByteBuffer.allocate(16).order(ByteOrder.nativeOrder())
++                .putFloat(bounds.width().toFloat()).putFloat(bounds.height().toFloat())
++                .putFloat(radius).putFloat(depth.toFloat()).array()
++            SurfaceControl.Transaction().use { transaction ->
++                transaction.setLayer(layer, -1)
++                    .setPosition(layer, bounds.left.toFloat(), bounds.top.toFloat())
++                    .setWindowCrop(layer, bounds.width(), bounds.height())
++                    .setCornerRadius(layer, radius)
++                    .setPostProcess(layer, token, uniforms, SurfaceControl.Transaction.SAMPLE_BEHIND)
++                    .show(layer)
++                    .apply()
++            }
++            lastBounds.set(bounds)
++            lastDepth = depth
++            lastRadius = radius
++        } catch (error: RuntimeException) {
++            Log.w(TAG, "Could not apply shade glass", error)
++            release()
++            failed = true
++        }
++    }
++
++    override fun onViewAttachedToWindow(view: View) {
++        failed = false
++    }
++
++    override fun onViewDetachedFromWindow(view: View) {
++        release()
++        shader?.let { token ->
++            runCatching { SurfaceControl.unregisterShader(token) }
++                .onFailure { Log.w(TAG, "Could not unregister shade glass shader", it) }
++        }
++        shader = null
++    }
++
++    private fun release() {
++        effect?.let { layer ->
++            try {
++                if (layer.isValid) {
++                    SurfaceControl.Transaction().use { it.remove(layer).apply() }
++                }
++            } catch (error: RuntimeException) {
++                Log.w(TAG, "Could not remove shade glass layer", error)
++            } finally {
++                layer.release()
++            }
++        }
++        effect = null
++        parent = null
++        lastDepth = -1
++    }
++
++    companion object {
++        const val SETTING = "aurora_qs_glass"
++        private const val TAG = "AuroraShadeGlass"
++
++        // Rounded rectangle distance field. Bend the sampled coordinates at the rim and
++        // separate the color channels slightly to simulate the glass lens.
++        private val SHADER = """
++            uniform shader inLayer;
++            uniform float4 geometry;
++
++            float edgeDistance(float2 p) {
++                float2 q = abs(p - geometry.xy * 0.5) - geometry.xy * 0.5 + geometry.z;
++                return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - geometry.z;
++            }
++
++            half4 main(float2 p) {
++                float width = max(geometry.z * 1.6, 1.0);
++                float rim = 1.0 - smoothstep(0.0, width, -edgeDistance(p));
++                float2 grad = float2(
++                    edgeDistance(p + float2(1.0, 0.0)) - edgeDistance(p - float2(1.0, 0.0)),
++                    edgeDistance(p + float2(0.0, 1.0)) - edgeDistance(p - float2(0.0, 1.0)));
++                float2 bend = grad / max(length(grad), 0.01) * geometry.w * rim * rim;
++                half4 color = inLayer.eval(p - bend);
++                color.r = inLayer.eval(p - bend * 1.08).r;
++                color.b = inLayer.eval(p - bend * 0.92).b;
++                color.rgb = mix(clamp(color.rgb, half3(0.0), half3(color.a)),
++                    half3(color.a), half(rim * 0.06));
++                return color;
++            }
++        """.trimIndent()
++    }
++}

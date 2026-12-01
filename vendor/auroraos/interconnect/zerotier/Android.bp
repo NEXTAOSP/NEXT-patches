@@ -1,8 +1,16 @@
 android_app {
-    name: "AuroraInterconnect",
+    name: "AuroraZeroTier",
     manifest: "AndroidManifest.xml",
     srcs: ["src/**/*.java", "sdk-java/**/*.java"],
-    static_libs: ["androidx.core_core", "zxing-core"],
+    // Oink is no longer the interconnect session path. Keep leftover helpers
+    // out of the ROM.
+    exclude_srcs: ["src/org/auroraaosp/interconnect/Oink*.java"],
+    static_libs: [
+        "androidx.core_core",
+        "zxing-core",
+        "org.auroraaosp.hardware.ztretention-V1-java",
+        "aurora_zerotier_system_interface-java",
+    ],
     jni_libs: ["libaurora_zerotier"],
     platform_apis: true,
     certificate: "platform",
@@ -23,6 +31,11 @@ cc_prebuilt_library_shared {
         arm64: { srcs: ["sdk-native/arm64-v8a/libzt.so"] },
         x86_64: { srcs: ["sdk-native/x86_64/libzt.so"] },
     },
+    shared_libs: [
+        "libc",
+        "libm",
+        "liblog",
+    ],
     stl: "none",
     strip: { none: true },
 }
@@ -31,5 +44,6 @@ prebuilt_etc {
     name: "aurora-interconnect-privapp-permissions",
     src: "permissions/privapp-permissions-aurora-interconnect.xml",
     sub_dir: "permissions",
+    filename_from_src: true,
     system_ext_specific: true,
 }

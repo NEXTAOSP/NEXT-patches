@@ -1,0 +1,17 @@
+diff --git a/target/product/gsi/Android.bp b/target/product/gsi/Android.bp
+index 4fdb3ab..d29a23a 100644
+--- a/target/product/gsi/Android.bp
++++ b/target/product/gsi/Android.bp
+@@ -225,8 +225,9 @@ android_system_image {
+         true: ["frameworks-base-overlays-debug"],
+         default: [],
+     }),
+-    enabled: select(soong_config_variable("gsi", "building_gsi"), {
+-        true: true,
+-        default: false,
++    enabled: select((soong_config_variable("gsi", "building_gsi"), soong_config_variable("aurora", "skip_unused_aosp_image")), {
++        (true, true): false,
++        (true, default): true,
++        (default, default): false,
+     }),
+ }

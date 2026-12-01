@@ -1,0 +1,3 @@
+# The vendor init selects this VINTF SKU for Cerro's SM8650.
+on init
+    setprop ro.boot.product.vendor.sku pineapple

@@ -1,0 +1,18 @@
+diff --git a/crates/skyward-ui/src/widgets.rs b/crates/skyward-ui/src/widgets.rs
+index d3cb1a6..4541d03 100644
+--- a/crates/skyward-ui/src/widgets.rs
++++ b/crates/skyward-ui/src/widgets.rs
+@@ -1394,7 +1394,12 @@ pub fn dock_bar(t: &Theme, f: &Fonts, bg: Rgba, labels: &[&str]) -> (Canvas, Vec
+     let mut rects = Vec::new();
+     for (k, label) in labels.iter().enumerate() {
+         let x = m.margin + k as f32 * (w + gap);
+-        let (fill, ink) = if k + 1 == labels.len() { (t.pal.accent, Rgba::rgb(255, 255, 255)) } else { (t.pal.search, t.pal.text) };
++        let (fill, ink) = if k + 1 == labels.len() {
++            let ink = if t.style == UiStyle::MaterialExpressive { t.pal.on_accent } else { Rgba::rgb(255, 255, 255) };
++            (t.pal.accent, ink)
++        } else {
++            (t.pal.search, t.pal.text)
++        };
+         c.fill_round_rect(x, pad, w, h, h / 2.0, fill);
+         c.text_center_in(&f.heading, label, x + w / 2.0, pad + h / 2.0, m.row_title_px, ink, w - h / 2.0);
+         rects.push(Rect::new(x, pad, w, h));

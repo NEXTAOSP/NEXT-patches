@@ -1,0 +1,122 @@
+--- a/XiaomiWallpaper.java
++++ b/XiaomiWallpaper.java
+@@ -20,6 +20,26 @@
+     private XiaomiPacks.Pack pack; private XiaomiPlayer.Runtime runtime; private XiaomiPlayer player;
+     private SceneEngine owner; private DisplayManager displays; private boolean destroyed,ambient,ready; private int land,mode=-1;
+     private Runnable pendingLock;
++    private String pendingScene;
++    private boolean keepAliveBound;
++    private final ServiceConnection keepAliveConnection = new ServiceConnection() {
++        @Override public void onServiceConnected(ComponentName name, IBinder service) {
++            if (!destroyed && pack != null) subscribeState();
++        }
++        @Override public void onServiceDisconnected(ComponentName name) {
++            if (destroyed) return;
++            scenes.disconnect();
++            updateMode(false);
++            refresh();
++        }
++        @Override public void onBindingDied(ComponentName name) {
++            if (destroyed) return;
++            scenes.disconnect();
++            updateMode(false);
++            refresh();
++            main.postDelayed(() -> { if (!destroyed) bindKeepAlive(); }, 500);
++        }
++    };
+     private int desktopAmplitude,desktopResponsiveness,offsetGeneration;
+     private final Messenger client=new Messenger(new Handler(Looper.getMainLooper(),m->{
+         if(m.sendingUid!=android.os.Process.myUid())return true;Bundle b=m.getData();
+@@ -38,11 +58,12 @@
+         IntentFilter filter=new IntentFilter();filter.addAction(Intent.ACTION_SCREEN_ON);filter.addAction(Intent.ACTION_SCREEN_OFF);filter.addAction(Intent.ACTION_USER_PRESENT);
+         filter.addAction(Intent.ACTION_DATE_CHANGED);filter.addAction(Intent.ACTION_TIME_CHANGED);filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+         if(Build.VERSION.SDK_INT>=33)registerReceiver(screen,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(screen,filter);
++        bindKeepAlive();
+         new Thread(()->{try{
+             XiaomiPacks.Pack p=XiaomiPacks.get(this,getClass().getSimpleName().toLowerCase(Locale.ROOT));File file=XiaomiPacks.find(this,p);
+             int saved=XiaomiPacks.land(this,p);XiaomiPlayer.Runtime loaded=XiaomiPlayer.prepare(this,p.id,file,p.digest);
+             main.post(()->{if(destroyed)return;pack=p;land=saved;runtime=loaded;
+-                Bundle b=new Bundle();b.putBinder("client",client.getBinder());try{XiaomiState.call(this,"subscribe",b);}catch(RuntimeException e){failure(e);}select();});
++                subscribeState();select();});
+         }catch(Exception e){failure(e);}},"XiaomiWallpaperLoad").start();
+     }
+     @Override public Engine onCreateEngine(){return new SceneEngine();}
+@@ -69,6 +90,7 @@
+         if(next<0||next>2)return;
+         if(next!=1&&pendingLock!=null){main.removeCallbacks(pendingLock);pendingLock=null;}
+         if(!force&&mode==next)return;
++        pendingScene = null;
+         boolean waking=next==1&&(mode==0||pendingLock!=null)&&owner!=null&&!owner.isPreview();mode=next;
+         if(waking){
+             if(pendingLock!=null)return;
+@@ -78,14 +100,59 @@
+             pendingLock=()->{
+                 pendingLock=null;if(destroyed||mode!=1||owner==null||!owner.surface)return;
+                 if(!getSystemService(KeyguardManager.class).isKeyguardLocked())return;
+-                send(force?"ForceLock":"Lock");
++                sendScene(force?"ForceLock":"Lock");
+             };
+             main.postDelayed(pendingLock,100);return;
+         }
+-        send((force?new String[]{"ForceAOD","ForceLock","ForceLand"}:new String[]{"AOD","Lock","Desk"})[mode]);
++        sendScene((force?new String[]{"ForceAOD","ForceLock","ForceLand"}:new String[]{"AOD","Lock","Desk"})[mode]);
+     }
+     private boolean canRun(){if(owner==null||!owner.surface||!owner.visible)return false;Display d=owner.display();if(d==null)return false;return d.getState()!=Display.STATE_OFF&&d.getState()!=Display.STATE_UNKNOWN;}
+-    private void refresh(){if(player==null)return;try{player.running(canRun());}catch(Exception e){failure(e);}}
++    private void bindKeepAlive() {
++        if (destroyed) return;
++        if (keepAliveBound) {
++            keepAliveBound = false;
++            try { unbindService(keepAliveConnection); } catch (RuntimeException ignored) {}
++        }
++        try {
++            keepAliveBound = bindService(new Intent(this, SceneKeepAliveService.class),
++                    keepAliveConnection, Context.BIND_AUTO_CREATE);
++        } catch (RuntimeException e) {
++            failure(e);
++        }
++    }
++
++    private void subscribeState() {
++        Bundle b = new Bundle();
++        b.putBinder("client", client.getBinder());
++        try {
++            XiaomiState.call(this, "subscribe", b);
++        } catch (RuntimeException e) {
++            failure(e);
++        }
++    }
++
++    private void sendScene(String event) {
++        pendingScene = event;
++        flushScene();
++    }
++
++    private void flushScene() {
++        if (pendingScene == null || pendingLock != null || !ready || player == null
++                || !player.isRunning() || !canRun()) return;
++        String event = pendingScene;
++        pendingScene = null;
++        send(event);
++    }
++
++    private void refresh() {
++        if (player == null) return;
++        try {
++            player.running(canRun());
++            flushScene();
++        } catch (Exception e) {
++            failure(e);
++        }
++    }
+     private void sendOffset(){if(owner!=null&&owner.offset>=0)send("Offset_"+XiaomiDesktopMotion.offset(owner.offset,desktopAmplitude));}
+     private void queueOffset(SceneEngine engine,float value){
+         // Keep intermediate samples; debouncing to the final page loses motion.
+@@ -125,6 +192,7 @@
+     @Override public void onDestroy(){destroyed=true;displays.unregisterDisplayListener(this);unregisterReceiver(screen);
+         main.removeCallbacksAndMessages(null);
+         Bundle b=new Bundle();b.putBinder("client",client.getBinder());try{XiaomiState.call(this,"unsubscribe",b);}catch(RuntimeException ignored){}
++        if(keepAliveBound){keepAliveBound=false;try{unbindService(keepAliveConnection);}catch(RuntimeException ignored){}}
+         try{if(player!=null)player.close();}catch(Exception e){failure(e);}
+         // Match Xiaomi's one-shot Snow Mountain process lifecycle after nDestroy.
+         if("snowmountain".equalsIgnoreCase(getClass().getSimpleName()))android.os.Process.killProcess(android.os.Process.myPid());

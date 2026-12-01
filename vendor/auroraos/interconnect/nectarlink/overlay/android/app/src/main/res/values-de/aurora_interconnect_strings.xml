@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aurora_zt_title">Aurora ZeroTier</string>
+    <string name="aurora_zt_summary">Privates Netz für dieses Telefon und gekoppelte PCs</string>
+    <string name="aurora_zt_network_id">Netzwerk-ID</string>
+    <string name="aurora_zt_auto_connect">Nach dem Start verbinden</string>
+    <string name="aurora_zt_join">Netz beitreten</string>
+    <string name="aurora_zt_disconnect">Trennen</string>
+    <string name="aurora_zt_save">Identität und Konfiguration speichern</string>
+    <string name="aurora_zt_restore">Identität wiederherstellen</string>
+    <string name="aurora_zt_save_title">Identität speichern</string>
+    <string name="aurora_zt_restore_title">Identität wiederherstellen</string>
+    <string name="aurora_zt_passphrase">Wiederherstellungskennwort</string>
+    <string name="aurora_zt_ok">OK</string>
+    <string name="aurora_zt_cancel">Abbrechen</string>
+    <string name="aurora_zt_need_network">16-stellige hexadezimale Netzwerk-ID eingeben</string>
+    <string name="aurora_zt_need_passphrase">Das Kennwort muss mindestens 12 Zeichen haben</string>
+    <string name="aurora_zt_saved">Identität und Konfiguration gespeichert</string>
+    <string name="aurora_zt_restored">Identität und Konfiguration wiederhergestellt</string>
+    <string name="aurora_zt_status_app">App-Pfad</string>
+    <string name="aurora_zt_status_idle">Bereit</string>
+    <string name="aurora_zt_status_connecting">Verbinden</string>
+    <string name="aurora_zt_status_online">Online %1$s</string>
+    <string name="aurora_zt_status_failed">Fehlgeschlagen (%1$s)</string>
+    <string name="aurora_zt_status_missing">System-ZeroTier nicht verfügbar</string>
+    <string name="aurora_zt_status_unavailable">Nicht verfügbar</string>
+    <string name="aurora_zt_share">ZeroTier-Knoten teilen</string>
+    <string name="aurora_zt_share_title">ZeroTier-Freigabe</string>
+    <string name="aurora_zt_share_text">Freigabetext</string>
+    <string name="aurora_zt_share_note">Dieser Text ist der bereits autorisierte Knoten. Jedes Gerät mit Aurora Interconnect kann ihn scannen oder einfügen und dasselbe ZeroTier-Netz ohne Controller-Freigabe nutzen. Geheim halten. Nur ein Gerät sollte damit gleichzeitig online sein. Nach Werksreset oder in Recovery erneut verwenden.</string>
+    <string name="aurora_zt_copy">Kopieren</string>
+    <string name="aurora_zt_copied">Freigabetext kopiert</string>
+    <string name="aurora_zt_import">Freigabetext verwenden</string>
+    <string name="aurora_zt_import_title">ZeroTier-Knoten importieren</string>
+    <string name="aurora_zt_import_note">QR-Code scannen oder den Text einfügen. Dieses Telefon verwendet dann den bereits autorisierten Knoten.</string>
+    <string name="aurora_zt_scan">QR scannen</string>
+    <string name="aurora_zt_paste">Stattdessen einfügen</string>
+    <string name="aurora_zt_imported">Knoten %1$s importiert</string>
+    <string name="aurora_zt_need_bound">Zuerst dem Netz beitreten, damit eine Knotenidentität zum Teilen vorliegt</string>
+</resources>

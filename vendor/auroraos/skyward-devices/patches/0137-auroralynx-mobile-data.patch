@@ -1,0 +1,1534 @@
+diff --git a/crates/skyward/src/main.rs b/crates/skyward/src/main.rs
+index a0a9258..92f224a 100644
+--- a/crates/skyward/src/main.rs
++++ b/crates/skyward/src/main.rs
+@@ -57,6 +57,8 @@ mod waveform;
+ mod wipe;
+ #[cfg(target_os = "android")]
+ mod wlan;
++#[cfg(target_os = "android")]
++mod mobile;
+ 
+ #[derive(Parser)]
+ #[command(name = "skyward", version, about = "AuroraLynx recovery")]
+diff --git a/crates/skyward/src/ui.rs b/crates/skyward/src/ui.rs
+index d06488d..531b58a 100644
+--- a/crates/skyward/src/ui.rs
++++ b/crates/skyward/src/ui.rs
+@@ -17,6 +17,7 @@ use crate::wlan;
+ use crate::wlan;
++use crate::mobile;
+ use anyhow::{anyhow, ensure, Context, Result};
+ use skyward_block::fsck::Fixed;
+ use skyward_block::{fstab, mount, probe};
+ use skyward_config::{DeviceConfig, Service};
+ use skyward_crypto::data::{Closed, Opened};
+@@ -1079,6 +1080,10 @@ fn wlan_worker(w: &Option<wlan::Worker>) -> Result<&wlan::Worker> {
+     w.as_ref().context("the phone's WLAN is not brought up")
+ }
+ 
++fn mobile_worker(w: &Option<mobile::Worker>) -> Result<&mobile::Worker> {
++    w.as_ref().context("the phone's radio is not brought up")
++}
++
+ /// The installed system, as the update server is told of it.
+ fn installed(cfg: &DeviceConfig, info: &skyward_info::DeviceInfo) -> Result<Installed> {
+     let slot = info.slot.context("only an A/B phone is updated")?;
+@@ -1397,6 +1401,8 @@ struct Pages<'a> {
+     servers: Servers,
+     /// The WLAN, on a phone whose driver the recovery brings up.
+     wlan: Option<wlan::Worker>,
++    /// Cellular data, on a phone whose product listed radio modules or helpers.
++    mobile: Option<mobile::Worker>,
+     scanned_at: Instant,
+     /// Asking the update server, and downloading the full package.
+     checker: Option<updates::Worker>,
+@@ -1625,6 +1631,7 @@ impl<'a> Pages<'a> {
+             switched: false,
+             servers: Arc::new(Mutex::new(Vec::new())),
+             wlan: None,
++            mobile: None,
+             scanned_at: Instant::now(),
+             checker: None,
+             downloader: None,
+@@ -1753,6 +1760,15 @@ impl<'a> Pages<'a> {
+             });
+             self.wlan = Some(wlan::Worker::start(w.clone(), modules, libraries, self.servers.clone())?);
+         }
++        if let Some(m) = &cfg.mobile {
++            self.app.state.mobile = Some(skyward_net::mobile::Mobile::default());
++            let modules = cfg.modules.sources.iter().map(|s| skyward_modules::source_dir(s)).collect::<Result<Vec<_>>>()?;
++            let libraries = secure::libraries().unwrap_or_else(|e| {
++                let _ = skyward_sys::kmsg(&format!("the vendor interface's libraries are not open: {e:#}"));
++                None
++            });
++            self.mobile = Some(mobile::Worker::start(m.clone(), modules, libraries, self.servers.clone())?);
++        }
+         self.scanned_at = Instant::now();
+         self.app.state.update_server = cfg.update.is_some();
+         self.drive_at = Instant::now();
+@@ -1834,6 +1850,7 @@ impl<'a> Pages<'a> {
+         self.merge_told(now)?;
+         self.systems_told(now)?;
+         self.wlan_told()?;
++        self.mobile_told();
+         self.keep_settings(now)?;
+         self.updates_told(now)?;
+         self.skyward_told(now)?;
+@@ -2036,6 +2053,9 @@ impl<'a> Pages<'a> {
+         if let Some(w) = &self.wlan {
+             fds.push(w.fd());
+         }
++        if let Some(m) = &self.mobile {
++            fds.push(m.fd());
++        }
+         if let Some(c) = &self.checker {
+             fds.push(c.fd());
+         }
+@@ -2078,7 +2098,8 @@ impl<'a> Pages<'a> {
+             || self.skyward_checker.is_some()
+             || self.skyward_updater.is_some()
+             || systems_busy;
+-        let joining = self.app.state.wlan.as_ref().and_then(|w| w.joined.as_ref()).is_some_and(|j| matches!(j.stage, Joining::Joining | Joining::Addressing));
++        let joining = self.app.state.wlan.as_ref().and_then(|w| w.joined.as_ref()).is_some_and(|j| matches!(j.stage, Joining::Joining | Joining::Addressing))
++            || self.app.state.mobile.as_ref().is_some_and(|m| matches!(m.power, WlanPower::Starting));
+         let running = match &self.shell {
+             Some(sh) => !sh.waiting()?,
+             None => false,
+@@ -2464,6 +2485,12 @@ impl Pages<'_> {
+         Ok(())
+     }
+ 
++    fn mobile_told(&mut self) {
++        if let Some(told) = self.mobile.as_ref().and_then(mobile::Worker::told) {
++            self.app.set_mobile(told);
++        }
++    }
++
+     /// Settings changed go into their file a moment after the last change,
+     /// while nothing else has /metadata: not in fastboot, whose fastbootd
+     /// may, nor while an install, a merge, erasing, a backup or work on
+@@ -3079,6 +3106,7 @@ impl Pages<'_> {
+                 self.merger = Some(merge::Merger::start(slot, true)?);
+             }
+             Effect::Wlan(on) => wlan_worker(&self.wlan)?.send(if on { wlan::Command::On } else { wlan::Command::Off }),
++            Effect::Mobile(on) => mobile_worker(&self.mobile)?.send(if on { mobile::Command::On } else { mobile::Command::Off }),
+             Effect::ScanWlan => {
+                 self.scanned_at = Instant::now();
+                 wlan_worker(&self.wlan)?.send(wlan::Command::Scan);
+diff --git a/crates/skyward-config/src/lib.rs b/crates/skyward-config/src/lib.rs
+index cd8c511..0a3d037 100644
+--- a/crates/skyward-config/src/lib.rs
++++ b/crates/skyward-config/src/lib.rs
+@@ -80,6 +80,10 @@ pub struct DeviceConfig {
+     /// The phone's WLAN, on phones whose driver the recovery brings up.
+     #[serde(default)]
+     pub wlan: Option<Wlan>,
++    /// Cellular data, filled from the product's radio modules and modem
++    /// helpers rather than a per-codename table.
++    #[serde(default)]
++    pub mobile: Option<Mobile>,
+     /// Where the phone maker answers which system is the newest, on phones
+     /// whose server the recovery knows.
+     #[serde(default)]
+@@ -140,6 +144,29 @@ pub struct Wlan {
+     pub probe: String,
+ }
+ 
++/// What brings cellular data up inside a recovery: radio modules already
++/// listed by the product, and modem helpers the product installed on vendor
++/// or odm. No APN is chosen here; a call the modem already holds is reused.
++#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
++pub struct Mobile {
++    /// Radio datapath modules from the product's `modules.load` lists.
++    #[serde(default)]
++    pub modules: Vec<String>,
++    /// Absolute paths of helpers the product installed, started in that order.
++    #[serde(default)]
++    pub helpers: Vec<String>,
++    /// Directories for their LD_LIBRARY_PATH, searched in order.
++    #[serde(default)]
++    pub libraries: Vec<String>,
++    /// Interface name prefixes, first match wins once `/sys/class/net` lists them.
++    #[serde(default)]
++    pub prefixes: Vec<String>,
++    /// The page the stock system asks over plain HTTP to tell whether a
++    /// network reaches the internet.
++    #[serde(default)]
++    pub probe: String,
++}
++
+ /// A value written to a file, such as a switch in sysfs.
+ #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+ pub struct Write {
+@@ -608,6 +635,20 @@ impl DeviceConfig {
+                 stock.recovery
+             );
+         }
++        if let Some(mobile) = &cfg.mobile {
++            if !mobile.probe.is_empty() {
++                ensure!(mobile.probe.starts_with("http://"), "[mobile] probe: {} is not a plain HTTP address", mobile.probe);
++            }
++            ensure!(!mobile.modules.is_empty() || !mobile.helpers.is_empty(), "[mobile] names no radio module or helper");
++            for helper in &mobile.helpers {
++                let path = Path::new(helper);
++                let plain = path.components().all(|c| matches!(c, std::path::Component::RootDir | std::path::Component::Normal(_)));
++                ensure!(path.is_absolute() && plain && path.file_name().is_some(), "[mobile] helpers: {helper} is not an absolute executable path");
++            }
++            for prefix in &mobile.prefixes {
++                ensure!(!prefix.is_empty() && !prefix.contains('/'), "[mobile] prefixes: {prefix} is not an interface name prefix");
++            }
++        }
+         if let Some(wlan) = &cfg.wlan {
+             ensure!(wlan.probe.starts_with("http://"), "[wlan] probe: {} is not a plain HTTP address", wlan.probe);
+             for file in &wlan.firmware {
+@@ -644,6 +685,19 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn parses_mobile_from_product_lists() {
++        let cfg = DeviceConfig::parse(
++            "[device]\ncodename = \"x\"\n[mobile]\nmodules = [\"rmnet_core\"]\nhelpers = [\"/vendor/bin/rmt_storage\"]\n",
++        )
++        .unwrap();
++        let mobile = cfg.mobile.expect("radio artifacts become a mobile table");
++        assert_eq!(mobile.modules, ["rmnet_core"]);
++        assert_eq!(mobile.helpers, ["/vendor/bin/rmt_storage"]);
++        assert!(DeviceConfig::parse("[device]\ncodename = \"x\"\n[mobile]\nhelpers = [\"rmt_storage\"]\n").is_err());
++        assert!(DeviceConfig::parse("[device]\ncodename = \"x\"\n[mobile]\nmodules = []\nhelpers = []\n").is_err());
++    }
++
+     #[test]
+     fn parses_minimal() {
+         let cfg = DeviceConfig::parse("[device]\ncodename = \"nezha\"\n").unwrap();
+@@ -652,7 +706,7 @@ mod tests {
+         assert_eq!(cfg.device.os_version_prop, "ro.build.display.id");
+         assert_eq!(cfg.modules.sources, default_module_sources());
+         assert!(cfg.modules.load.is_empty());
+-        assert_eq!((cfg.firmware, cfg.wlan, cfg.update), (None, None, None), "a phone may have none of them");
++        assert_eq!((cfg.firmware, cfg.wlan, cfg.mobile, cfg.update), (None, None, None, None), "a phone may have none of them");
+         assert_eq!(cfg.logd, None, "a recovery's own logd usually has all it needs");
+     }
+ 
+diff --git a/crates/skyward-net/src/iface.rs b/crates/skyward-net/src/iface.rs
+index b84b8ca..4e46ab9 100644
+--- a/crates/skyward-net/src/iface.rs
++++ b/crates/skyward-net/src/iface.rs
+@@ -76,6 +76,28 @@ pub fn hardware_address(interface: &str) -> Result<[u8; 6]> {
+     Ok(mac)
+ }
+ 
++/// The IPv4 address the interface already has, if any.
++pub fn current_ipv4(interface: &str) -> Result<Option<Ipv4Addr>> {
++    let fd = socket()?;
++    let mut r = request(interface)?;
++    match ioctl(&fd, libc::SIOCGIFADDR as libc::c_int, (&mut r as *mut libc::ifreq).cast(), &format!("read the address of {interface}")) {
++        Err(e) => {
++            let io = e.downcast_ref::<std::io::Error>().and_then(|e| e.raw_os_error());
++            if io == Some(libc::EADDRNOTAVAIL) {
++                return Ok(None);
++            }
++            Err(e)
++        }
++        Ok(()) => {
++            let inet = unsafe { std::mem::transmute::<libc::sockaddr, libc::sockaddr_in>(r.ifr_ifru.ifru_addr) };
++            if inet.sin_family as i32 != libc::AF_INET {
++                return Ok(None);
++            }
++            Ok(Some(Ipv4Addr::from(inet.sin_addr.s_addr.to_ne_bytes())))
++        }
++    }
++}
++
+ /// Bring the interface up, or take it down.
+ pub fn set_up(interface: &str, up: bool) -> Result<()> {
+     let fd = socket()?;
+diff --git a/crates/skyward-net/src/lib.rs b/crates/skyward-net/src/lib.rs
+index 1e33a39..f364c6f 100644
+--- a/crates/skyward-net/src/lib.rs
++++ b/crates/skyward-net/src/lib.rs
+@@ -1,4 +1,5 @@
+ pub mod dhcp;
++pub mod mobile;
+ pub mod dns;
+ pub mod download;
+ pub mod github;
+diff --git a/crates/skyward-ui/locales/de.toml b/crates/skyward-ui/locales/de.toml
+index e067e7e..6942f5e 100644
+--- a/crates/skyward-ui/locales/de.toml
++++ b/crates/skyward-ui/locales/de.toml
+@@ -426,6 +426,16 @@ not_connected = "Nicht verbunden"
+ needs_login = "Dieses Netzwerk verlangt eine Anmeldung im Browser, bevor es ins Internet führt, und AuroraLynx hat keinen Browser für die Anmeldung. Nutze stattdessen ein Netzwerk ohne Anmeldung, etwa den Hotspot eines Telefons."
+ offline = "Dieses Netzwerk führt nicht ins Internet: {why}"
+ 
++[mobile]
++turn_on_note = "When on, AuroraLynx uses the modem already in the phone. It does not pick an APN."
++cant_turn_on = "Couldn't turn on mobile data: {why}"
++turning_on = "Turning on mobile data"
++off = "Off"
++connecting = "Connecting"
++connected = "Connected"
++interface = "Interface"
++no_apn = "The modem keeps the last data call it had. There is no APN to choose here."
++
+ [wlan.signal]
+ excellent = "Sehr gut"
+ good = "Gut"
+@@ -567,6 +577,7 @@ advanced_flashing = "Erweitert"
+ battery_level = "Akkustand"
+ home = "Startseite"
+ wlan = "WLAN"
++mobile = "Mobilfunk"
+ decrypt = "Entschlüsseln"
+ advanced = "Erweitert"
+ settings = "Einstellungen"
+@@ -881,6 +892,7 @@ in_specs = "Einstellungen > Über das Telefon > Alle Spezifikationen"
+ 
+ [search.keys]
+ wlan = "netzwerk internet drahtlos funknetz"
++mobile = "mobilfunk daten sim lte"
+ dual_boot = "zweitsystem hauptsystem systemwechsel"
+ install = "installieren flashen aufspielen"
+ from_storage = "interner speicher paket"
+diff --git a/crates/skyward-ui/locales/en.toml b/crates/skyward-ui/locales/en.toml
+index ce6987f..44e6155 100644
+--- a/crates/skyward-ui/locales/en.toml
++++ b/crates/skyward-ui/locales/en.toml
+@@ -492,6 +492,16 @@ needs_login = "This network needs a sign-in in a browser before it reaches the i
+ offline = "This network doesn't reach the internet: {why}"
+ 
+ # A signal's strength in words.
++[mobile]
++turn_on_note = "When on, AuroraLynx uses the modem already in the phone. It does not pick an APN."
++cant_turn_on = "Couldn't turn on mobile data: {why}"
++turning_on = "Turning on mobile data"
++off = "Off"
++connecting = "Connecting"
++connected = "Connected"
++interface = "Interface"
++no_apn = "The modem keeps the last data call it had. There is no APN to choose here."
++
+ [wlan.signal]
+ excellent = "Excellent"
+ good = "Good"
+@@ -648,6 +658,7 @@ advanced_flashing = "Advanced"
+ battery_level = "Battery level"
+ home = "Home"
+ wlan = "Wi-Fi"
++mobile = "Mobile data"
+ decrypt = "Decrypt"
+ advanced = "Advanced"
+ settings = "Settings"
+@@ -1000,6 +1011,7 @@ in_specs = "Settings > About phone > All specs"
+ # names every language borrows, such as adb and ota, are given here alone.
+ [search.keys]
+ wlan = "wifi wlan"
++mobile = "cellular mobile data 4g 5g lte sim"
+ dual_boot = "dualboot multiboot linux"
+ install = "install"
+ from_storage = "sdcard zip"
+diff --git a/crates/skyward-ui/locales/es.toml b/crates/skyward-ui/locales/es.toml
+index ed24bad..ffb18de 100644
+--- a/crates/skyward-ui/locales/es.toml
++++ b/crates/skyward-ui/locales/es.toml
+@@ -429,6 +429,16 @@ not_connected = "Sin conexión"
+ needs_login = "Esta red requiere iniciar sesión en un navegador antes de dar acceso a internet, y AuroraLynx no tiene navegador para hacerlo. Usa una red que no requiera iniciar sesión, como el punto de acceso de un teléfono."
+ offline = "Esta red no tiene acceso a internet: {why}"
+ 
++[mobile]
++turn_on_note = "When on, AuroraLynx uses the modem already in the phone. It does not pick an APN."
++cant_turn_on = "Couldn't turn on mobile data: {why}"
++turning_on = "Turning on mobile data"
++off = "Off"
++connecting = "Connecting"
++connected = "Connected"
++interface = "Interface"
++no_apn = "The modem keeps the last data call it had. There is no APN to choose here."
++
+ [wlan.signal]
+ excellent = "Excelente"
+ good = "Buena"
+@@ -572,6 +582,7 @@ advanced_flashing = "Avanzado"
+ battery_level = "Nivel de batería"
+ home = "Inicio"
+ wlan = "Wi-Fi"
++mobile = "Datos móviles"
+ decrypt = "Descifrar"
+ advanced = "Avanzado"
+ settings = "Ajustes"
+@@ -887,6 +898,7 @@ in_specs = "Ajustes > Acerca del teléfono > Especificaciones"
+ 
+ [search.keys]
+ wlan = "red inalambrica internet conexion"
++mobile = "moviles datos celular sim lte"
+ dual_boot = "arranque dual segundo sistema"
+ install = "instalar flashear paquete imagen"
+ from_storage = "almacenamiento interno memoria archivo"
+diff --git a/crates/skyward-ui/locales/fr.toml b/crates/skyward-ui/locales/fr.toml
+index 59b0f5e..41da5f0 100644
+--- a/crates/skyward-ui/locales/fr.toml
++++ b/crates/skyward-ui/locales/fr.toml
+@@ -429,6 +429,16 @@ not_connected = "Non connecté"
+ needs_login = "Ce réseau exige de s’identifier dans un navigateur avant de donner accès à Internet, et AuroraLynx n’a pas de navigateur pour le faire. Utilisez plutôt un réseau sans identification, comme le point d’accès d’un téléphone."
+ offline = "Ce réseau ne donne pas accès à Internet\u00A0: {why}"
+ 
++[mobile]
++turn_on_note = "When on, AuroraLynx uses the modem already in the phone. It does not pick an APN."
++cant_turn_on = "Couldn't turn on mobile data: {why}"
++turning_on = "Turning on mobile data"
++off = "Off"
++connecting = "Connecting"
++connected = "Connected"
++interface = "Interface"
++no_apn = "The modem keeps the last data call it had. There is no APN to choose here."
++
+ [wlan.signal]
+ excellent = "Excellent"
+ good = "Bon"
+@@ -572,6 +582,7 @@ advanced_flashing = "Avancé"
+ battery_level = "Niveau de batterie"
+ home = "Accueil"
+ wlan = "Wi-Fi"
++mobile = "Données mobiles"
+ decrypt = "Déchiffrement"
+ advanced = "Avancé"
+ settings = "Paramètres"
+@@ -887,6 +898,7 @@ in_specs = "Paramètres > À propos du téléphone > Spécifications"
+ 
+ [search.keys]
+ wlan = "reseau internet sansfil connexion"
++mobile = "mobile donnees cellulaire sim lte"
+ dual_boot = "double demarrage second systeme basculer"
+ install = "installer installation flasher rom"
+ from_storage = "stockage interne memoire"
+diff --git a/crates/skyward-ui/locales/id.toml b/crates/skyward-ui/locales/id.toml
+index 99c0337..21acf40 100644
+--- a/crates/skyward-ui/locales/id.toml
++++ b/crates/skyward-ui/locales/id.toml
+@@ -423,6 +423,16 @@ not_connected = "Tidak terhubung"
+ needs_login = "Jaringan ini memerlukan login di browser sebelum dapat mengakses internet, dan AuroraLynx tidak memiliki browser untuk login. Gunakan jaringan yang tidak memerlukan login, misalnya hotspot ponsel."
+ offline = "Jaringan ini tidak dapat mengakses internet: {why}"
+ 
++[mobile]
++turn_on_note = "When on, AuroraLynx uses the modem already in the phone. It does not pick an APN."
++cant_turn_on = "Couldn't turn on mobile data: {why}"
++turning_on = "Turning on mobile data"
++off = "Off"
++connecting = "Connecting"
++connected = "Connected"
++interface = "Interface"
++no_apn = "The modem keeps the last data call it had. There is no APN to choose here."
++
+ [wlan.signal]
+ excellent = "Sangat baik"
+ good = "Baik"
+@@ -562,6 +572,7 @@ advanced_flashing = "Lanjutan"
+ battery_level = "Daya baterai"
+ home = "Beranda"
+ wlan = "Wi-Fi"
++mobile = "Data seluler"
+ decrypt = "Dekripsi"
+ advanced = "Lanjutan"
+ settings = "Setelan"
+@@ -875,6 +886,7 @@ in_specs = "Setelan > Tentang ponsel > Semua spesifikasi"
+ 
+ [search.keys]
+ wlan = "jaringan nirkabel internet"
++mobile = "seluler data sim lte"
+ dual_boot = "sistem kedua ganda beralih"
+ install = "instal pasang paket"
+ from_storage = "penyimpanan internal memori"
+diff --git a/crates/skyward-ui/locales/it.toml b/crates/skyward-ui/locales/it.toml
+index 275c14a..d11d268 100644
+--- a/crates/skyward-ui/locales/it.toml
++++ b/crates/skyward-ui/locales/it.toml
+@@ -429,6 +429,16 @@ not_connected = "Non connesso"
+ needs_login = "Questa rete richiede l'accesso da un browser prima di raggiungere Internet, e AuroraLynx non ha un browser con cui accedere. Usa una rete che non richiede l'accesso, ad esempio l'hotspot di un telefono."
+ offline = "Questa rete non raggiunge Internet: {why}"
+ 
++[mobile]
++turn_on_note = "When on, AuroraLynx uses the modem already in the phone. It does not pick an APN."
++cant_turn_on = "Couldn't turn on mobile data: {why}"
++turning_on = "Turning on mobile data"
++off = "Off"
++connecting = "Connecting"
++connected = "Connected"
++interface = "Interface"
++no_apn = "The modem keeps the last data call it had. There is no APN to choose here."
++
+ [wlan.signal]
+ excellent = "Eccellente"
+ good = "Buona"
+@@ -572,6 +582,7 @@ advanced_flashing = "Avanzate"
+ battery_level = "Livello batteria"
+ home = "Home"
+ wlan = "Wi-Fi"
++mobile = "Dati mobili"
+ decrypt = "Decripta"
+ advanced = "Avanzate"
+ settings = "Impostazioni"
+@@ -887,6 +898,7 @@ in_specs = "Impostazioni > Info sul telefono > Tutte le specifiche"
+ 
+ [search.keys]
+ wlan = "rete internet connessione"
++mobile = "mobili dati cellulare sim lte"
+ dual_boot = "doppio avvio secondo sistema"
+ install = "installa installazione flashare pacchetto"
+ from_storage = "memoria interna archiviazione"
+diff --git a/crates/skyward-ui/locales/ja.toml b/crates/skyward-ui/locales/ja.toml
+index 064ba98..ff6dc06 100644
+--- a/crates/skyward-ui/locales/ja.toml
++++ b/crates/skyward-ui/locales/ja.toml
+@@ -423,6 +423,16 @@ not_connected = "未接続"
+ needs_login = "このネットワークは、インターネットに接続する前にブラウザでのログインが必要ですが、AuroraLynx にはログインに使うブラウザがありません。スマートフォンのテザリングなど、ログインが不要なネットワークを使用してください。"
+ offline = "このネットワークはインターネットに接続できません：{why}"
+ 
++[mobile]
++turn_on_note = "When on, AuroraLynx uses the modem already in the phone. It does not pick an APN."
++cant_turn_on = "Couldn't turn on mobile data: {why}"
++turning_on = "Turning on mobile data"
++off = "Off"
++connecting = "Connecting"
++connected = "Connected"
++interface = "Interface"
++no_apn = "The modem keeps the last data call it had. There is no APN to choose here."
++
+ [wlan.signal]
+ excellent = "非常に強い"
+ good = "強い"
+@@ -562,6 +572,7 @@ advanced_flashing = "高度な操作"
+ battery_level = "電池残量"
+ home = "ホーム"
+ wlan = "Wi-Fi"
++mobile = "モバイルデータ"
+ decrypt = "復号"
+ advanced = "詳細設定"
+ settings = "設定"
+@@ -875,6 +886,7 @@ in_specs = "設定 > デバイス情報 > すべての仕様"
+ 
+ [search.keys]
+ wlan = "waifai nettowaku musen"
++mobile = "mobairu deeta keitai sim lte"
+ dual_boot = "dyuarubuto duarubuto sekandoshisutemu kirikae"
+ install = "insutoru furasshu yaku"
+ from_storage = "naibusutoreji sutoreji"
+diff --git a/crates/skyward-ui/locales/pl.toml b/crates/skyward-ui/locales/pl.toml
+index 98aa5c9..8f79e8f 100644
+--- a/crates/skyward-ui/locales/pl.toml
++++ b/crates/skyward-ui/locales/pl.toml
+@@ -432,6 +432,16 @@ not_connected = "Nie połączono"
+ needs_login = "Ta sieć wymaga zalogowania się w przeglądarce, zanim da dostęp do internetu, a AuroraLynx nie ma przeglądarki, w której można się zalogować. Użyj sieci, która nie wymaga logowania, na przykład hotspotu z telefonu."
+ offline = "Ta sieć nie ma dostępu do internetu: {why}"
+ 
++[mobile]
++turn_on_note = "When on, AuroraLynx uses the modem already in the phone. It does not pick an APN."
++cant_turn_on = "Couldn't turn on mobile data: {why}"
++turning_on = "Turning on mobile data"
++off = "Off"
++connecting = "Connecting"
++connected = "Connected"
++interface = "Interface"
++no_apn = "The modem keeps the last data call it had. There is no APN to choose here."
++
+ [wlan.signal]
+ excellent = "Doskonała"
+ good = "Dobra"
+@@ -577,6 +587,7 @@ advanced_flashing = "Zaawansowane"
+ battery_level = "Poziom baterii"
+ home = "Ekran główny"
+ wlan = "Wi-Fi"
++mobile = "Dane komórkowe"
+ decrypt = "Odszyfrowanie"
+ advanced = "Zaawansowane"
+ settings = "Ustawienia"
+@@ -893,6 +904,7 @@ in_specs = "Ustawienia > O telefonie > Wszystkie parametry"
+ 
+ [search.keys]
+ wlan = "siec internet bezprzewodowa"
++mobile = "komorkowe dane sim lte"
+ dual_boot = "dwa systemy drugi przelaczanie"
+ install = "instalacja instaluj flashowanie wgraj paczka"
+ from_storage = "pamiec wewnetrzna instalacja"
+diff --git a/crates/skyward-ui/locales/pt-BR.toml b/crates/skyward-ui/locales/pt-BR.toml
+index 0302f22..4178c6e 100644
+--- a/crates/skyward-ui/locales/pt-BR.toml
++++ b/crates/skyward-ui/locales/pt-BR.toml
+@@ -429,6 +429,16 @@ not_connected = "Não conectado"
+ needs_login = "Esta rede exige login em um navegador antes de acessar a Internet, e o AuroraLynx não tem navegador para fazer login. Use uma rede que não exija login, como o ponto de acesso de um telefone."
+ offline = "Esta rede não acessa a Internet: {why}"
+ 
++[mobile]
++turn_on_note = "When on, AuroraLynx uses the modem already in the phone. It does not pick an APN."
++cant_turn_on = "Couldn't turn on mobile data: {why}"
++turning_on = "Turning on mobile data"
++off = "Off"
++connecting = "Connecting"
++connected = "Connected"
++interface = "Interface"
++no_apn = "The modem keeps the last data call it had. There is no APN to choose here."
++
+ [wlan.signal]
+ excellent = "Excelente"
+ good = "Boa"
+@@ -572,6 +582,7 @@ advanced_flashing = "Avançado"
+ battery_level = "Nível da bateria"
+ home = "Início"
+ wlan = "Wi-Fi"
++mobile = "Dados móveis"
+ decrypt = "Descriptografar"
+ advanced = "Avançado"
+ settings = "Configurações"
+@@ -887,6 +898,7 @@ in_specs = "Configurações > Sobre o telefone > Todas as especificações"
+ 
+ [search.keys]
+ wlan = "rede internet conexao"
++mobile = "moveis dados celular sim lte"
+ dual_boot = "segundo sistema trocar"
+ install = "instalar flashar pacote"
+ from_storage = "armazenamento interno memoria"
+diff --git a/crates/skyward-ui/locales/ru.toml b/crates/skyward-ui/locales/ru.toml
+index 3abc1a7..bbb9b97 100644
+--- a/crates/skyward-ui/locales/ru.toml
++++ b/crates/skyward-ui/locales/ru.toml
+@@ -432,6 +432,16 @@ not_connected = "Не подключено"
+ needs_login = "Для доступа в интернет в этой сети нужно войти через браузер, а в AuroraLynx браузера нет. Используйте сеть, не требующую входа, например точку доступа на другом телефоне."
+ offline = "В этой сети нет доступа в интернет: {why}"
+ 
++[mobile]
++turn_on_note = "When on, AuroraLynx uses the modem already in the phone. It does not pick an APN."
++cant_turn_on = "Couldn't turn on mobile data: {why}"
++turning_on = "Turning on mobile data"
++off = "Off"
++connecting = "Connecting"
++connected = "Connected"
++interface = "Interface"
++no_apn = "The modem keeps the last data call it had. There is no APN to choose here."
++
+ [wlan.signal]
+ excellent = "Отличный"
+ good = "Хороший"
+@@ -577,6 +587,7 @@ advanced_flashing = "Расширенные"
+ battery_level = "Заряд батареи"
+ home = "Главная"
+ wlan = "Wi-Fi"
++mobile = "Мобильная сеть"
+ decrypt = "Расшифровка"
+ advanced = "Дополнительно"
+ settings = "Настройки"
+@@ -893,6 +904,7 @@ in_specs = "Настройки > О телефоне > Все параметры
+ 
+ [search.keys]
+ wlan = "vayfay set internet"
++mobile = "mobilnaya set sim lte"
+ dual_boot = "dvoynaya zagruzka vtoraya sistema"
+ install = "ustanovka ustanovit proshivka proshit"
+ from_storage = "vnutrennyaya pamyat nakopitel"
+diff --git a/crates/skyward-ui/locales/tr.toml b/crates/skyward-ui/locales/tr.toml
+index 5335fb5..4aec118 100644
+--- a/crates/skyward-ui/locales/tr.toml
++++ b/crates/skyward-ui/locales/tr.toml
+@@ -426,6 +426,16 @@ not_connected = "Bağlı değil"
+ needs_login = "Bu ağ, internete erişmeden önce tarayıcıda oturum açılmasını gerektiriyor ve AuroraLynx'da oturum açılabilecek bir tarayıcı yok. Bunun yerine oturum açma gerektirmeyen bir ağ kullanın; örneğin bir telefonun hotspot'u."
+ offline = "Bu ağ internete erişemiyor: {why}"
+ 
++[mobile]
++turn_on_note = "When on, AuroraLynx uses the modem already in the phone. It does not pick an APN."
++cant_turn_on = "Couldn't turn on mobile data: {why}"
++turning_on = "Turning on mobile data"
++off = "Off"
++connecting = "Connecting"
++connected = "Connected"
++interface = "Interface"
++no_apn = "The modem keeps the last data call it had. There is no APN to choose here."
++
+ [wlan.signal]
+ excellent = "Mükemmel"
+ good = "İyi"
+@@ -567,6 +577,7 @@ advanced_flashing = "Gelişmiş"
+ battery_level = "Pil seviyesi"
+ home = "Ana sayfa"
+ wlan = "Wi-Fi"
++mobile = "Mobil veri"
+ decrypt = "Şifreyi çöz"
+ advanced = "Gelişmiş"
+ settings = "Ayarlar"
+@@ -881,6 +892,7 @@ in_specs = "Ayarlar > Telefon hakkında > Tüm özellikler"
+ 
+ [search.keys]
+ wlan = "kablosuz ag internet"
++mobile = "mobil veri sim lte"
+ dual_boot = "cift onyukleme ikinci sistem"
+ install = "yukle kur kurulum flashla"
+ from_storage = "dahili depolama hafiza"
+diff --git a/crates/skyward-ui/locales/uk.toml b/crates/skyward-ui/locales/uk.toml
+index 11d554a..d78f5c5 100644
+--- a/crates/skyward-ui/locales/uk.toml
++++ b/crates/skyward-ui/locales/uk.toml
+@@ -432,6 +432,16 @@ not_connected = "Не підключено"
+ needs_login = "Щоб ця мережа дала доступ до інтернету, потрібно ввійти через браузер, а в AuroraLynx браузера немає. Скористайтеся мережею, що не потребує входу, наприклад точкою доступу телефона."
+ offline = "Ця мережа не має доступу до інтернету: {why}"
+ 
++[mobile]
++turn_on_note = "When on, AuroraLynx uses the modem already in the phone. It does not pick an APN."
++cant_turn_on = "Couldn't turn on mobile data: {why}"
++turning_on = "Turning on mobile data"
++off = "Off"
++connecting = "Connecting"
++connected = "Connected"
++interface = "Interface"
++no_apn = "The modem keeps the last data call it had. There is no APN to choose here."
++
+ [wlan.signal]
+ excellent = "Відмінний"
+ good = "Хороший"
+@@ -577,6 +587,7 @@ advanced_flashing = "Розширені"
+ battery_level = "Рівень заряду"
+ home = "Головна"
+ wlan = "Wi-Fi"
++mobile = "Мобільні дані"
+ decrypt = "Розшифрування"
+ advanced = "Додатково"
+ settings = "Налаштування"
+@@ -893,6 +904,7 @@ in_specs = "Налаштування > Про телефон > Усі харак
+ 
+ [search.keys]
+ wlan = "merezha vaifai internet bezdrotova"
++mobile = "mobilni dani sim lte"
+ dual_boot = "dvi systemy druha podviine zavantazhennia"
+ install = "vstanovlennia vstanovyty proshyvka proshyty"
+ from_storage = "vnutrishnia pamiat pamyat"
+diff --git a/crates/skyward-ui/locales/vi.toml b/crates/skyward-ui/locales/vi.toml
+index 2d4e1a1..5a2fa92 100644
+--- a/crates/skyward-ui/locales/vi.toml
++++ b/crates/skyward-ui/locales/vi.toml
+@@ -426,6 +426,16 @@ not_connected = "Chưa kết nối"
+ needs_login = "Mạng này cần đăng nhập trên trình duyệt thì mới vào được Internet, mà AuroraLynx không có trình duyệt để đăng nhập. Hãy dùng mạng không cần đăng nhập, chẳng hạn điểm phát sóng của điện thoại."
+ offline = "Mạng này không vào được Internet: {why}"
+ 
++[mobile]
++turn_on_note = "When on, AuroraLynx uses the modem already in the phone. It does not pick an APN."
++cant_turn_on = "Couldn't turn on mobile data: {why}"
++turning_on = "Turning on mobile data"
++off = "Off"
++connecting = "Connecting"
++connected = "Connected"
++interface = "Interface"
++no_apn = "The modem keeps the last data call it had. There is no APN to choose here."
++
+ [wlan.signal]
+ excellent = "Rất tốt"
+ good = "Tốt"
+@@ -567,6 +577,7 @@ advanced_flashing = "Nâng cao"
+ battery_level = "Mức pin"
+ home = "Trang chủ"
+ wlan = "Wi-Fi"
++mobile = "Dữ liệu di động"
+ decrypt = "Giải mã"
+ advanced = "Nâng cao"
+ settings = "Cài đặt"
+@@ -881,6 +892,7 @@ in_specs = "Cài đặt > Về điện thoại > Tất cả thông số"
+ 
+ [search.keys]
+ wlan = "mang khongday khong day"
++mobile = "di dong du lieu sim lte"
+ dual_boot = "khoidongkep khoi dong kep haihethong"
+ install = "caidat cai dat flash"
+ from_storage = "bonhotrong bo nho trong"
+diff --git a/crates/skyward-ui/locales/zh-Hans.toml b/crates/skyward-ui/locales/zh-Hans.toml
+index e94de08..701ef56 100644
+--- a/crates/skyward-ui/locales/zh-Hans.toml
++++ b/crates/skyward-ui/locales/zh-Hans.toml
+@@ -423,6 +423,16 @@ not_connected = "未连接"
+ needs_login = "该网络需要先在网页上登录才能访问互联网，AuroraLynx 无法打开网页登录。可以改用无需登录的网络，例如手机热点。"
+ offline = "该网络无法访问互联网：{why}"
+ 
++[mobile]
++turn_on_note = "打开后，AuroraLynx 使用手机里已有的调制解调器，不会在这里选择接入点。"
++cant_turn_on = "无法打开移动网络：{why}"
++turning_on = "正在打开移动网络"
++off = "已关闭"
++connecting = "正在连接"
++connected = "已连接"
++interface = "接口"
++no_apn = "使用调制解调器里上一次数据通话。这里不选择接入点名称。"
++
+ [wlan.signal]
+ excellent = "极佳"
+ good = "良好"
+@@ -562,6 +572,7 @@ advanced_flashing = "高级刷机"
+ battery_level = "电量"
+ home = "主页"
+ wlan = "WLAN"
++mobile = "移动网络"
+ decrypt = "解密"
+ advanced = "高级"
+ settings = "设置"
+@@ -875,6 +886,7 @@ in_specs = "设置 > 关于本机 > 全部参数与信息"
+ 
+ [search.keys]
+ wlan = "wuxianwangluo wxwl wangluo wl lianwang"
++mobile = "yidongwangluo ydwl 4g 5g lte sim"
+ dual_boot = "shuangxitong sxt qiehuanxitong qhxt duoxitong dxt"
+ install = "anzhuang az shuaji sj"
+ from_storage = "congneibucunchuanzhuang cnbccaz neicun"
+diff --git a/crates/skyward-ui/locales/zh-Hant.toml b/crates/skyward-ui/locales/zh-Hant.toml
+index db2aa56..f4bccca 100644
+--- a/crates/skyward-ui/locales/zh-Hant.toml
++++ b/crates/skyward-ui/locales/zh-Hant.toml
+@@ -423,6 +423,16 @@ not_connected = "未連線"
+ needs_login = "這個網路需要先在網頁上登入才能連上網際網路，AuroraLynx 無法開啟網頁登入。可以改用無需登入的網路，例如手機熱點。"
+ offline = "這個網路無法連上網際網路：{why}"
+ 
++[mobile]
++turn_on_note = "開啟後，AuroraLynx 使用手機既有的數據機，不會在這裡選擇接入點。"
++cant_turn_on = "無法開啟行動網路：{why}"
++turning_on = "正在開啟行動網路"
++off = "已關閉"
++connecting = "正在連線"
++connected = "已連線"
++interface = "介面"
++no_apn = "使用數據機裡上一次的數據連線。這裡不選擇接入點名稱。"
++
+ [wlan.signal]
+ excellent = "極佳"
+ good = "良好"
+@@ -562,6 +572,7 @@ advanced_flashing = "進階刷機"
+ battery_level = "電量"
+ home = "主頁"
+ wlan = "Wi-Fi"
++mobile = "行動網路"
+ decrypt = "解密"
+ advanced = "進階"
+ settings = "設定"
+@@ -875,6 +886,7 @@ in_specs = "設定 > 關於手機 > 全部規格與資訊"
+ 
+ [search.keys]
+ wlan = "wuxianwangluo wxwl wangluo wl lianwang"
++mobile = "xingdongwangluo xdwl 4g 5g lte sim"
+ dual_boot = "shuangxitong sxt qiehuanxitong qhxt duoxitong dxt"
+ install = "anzhuang az shuaji sj"
+ from_storage = "congneibucunchuanzhuang cnbccaz neicun"
+diff --git a/crates/skyward-ui/src/app/act.rs b/crates/skyward-ui/src/app/act.rs
+index 38563e2..31e2a81 100644
+--- a/crates/skyward-ui/src/app/act.rs
++++ b/crates/skyward-ui/src/app/act.rs
+@@ -143,6 +143,13 @@ impl App {
+                 self.refresh();
+                 return vec![Effect::Wlan(on)];
+             }
++            Action::Toggle(Switch::Mobile) => {
++                let m = self.state.mobile.as_mut().expect("the mobile switch shows on a phone whose radio is brought up");
++                let on = matches!(m.power, Power::Off | Power::Failed(_));
++                *m = skyward_net::mobile::Mobile { power: if on { Power::Starting } else { Power::Off }, ..skyward_net::mobile::Mobile::default() };
++                self.refresh();
++                return vec![Effect::Mobile(on)];
++            }
+             // The zone the system's gave the clock stays as the one chosen,
+             // where it is one the pages list.
+             Action::Toggle(Switch::SystemTimeZone) => {
+@@ -164,7 +171,7 @@ impl App {
+                     Switch::KeepRecovery => &mut self.state.keep_recovery,
+                     Switch::ShowPassword => &mut self.state.show_password,
+                     Switch::ReduceMotion => &mut self.state.appearance.reduce_motion,
+-                    Switch::Wlan | Switch::SystemTimeZone => unreachable!("the switch is turned above"),
++                    Switch::Wlan | Switch::Mobile | Switch::SystemTimeZone => unreachable!("the switch is turned above"),
+                 };
+                 *on = !*on;
+                 let now_on = *on;
+diff --git a/crates/skyward-ui/src/app/expressive.rs b/crates/skyward-ui/src/app/expressive.rs
+index a928697..0a4b87b 100644
+--- a/crates/skyward-ui/src/app/expressive.rs
++++ b/crates/skyward-ui/src/app/expressive.rs
+@@ -208,6 +208,7 @@ impl App {
+                     Switch::ShowPassword => self.state.show_password,
+                     Switch::ReduceMotion => self.state.appearance.reduce_motion,
+                     Switch::Wlan => self.state.wlan.as_ref().is_some_and(|w| !matches!(w.power, Power::Off | Power::Failed(_))),
++                    Switch::Mobile => self.state.mobile.as_ref().is_some_and(|m| !matches!(m.power, Power::Off | Power::Failed(_))),
+                     Switch::SystemTimeZone => self.state.follow_system_zone,
+                 };
+                 self.expressive.switch = Some(SwitchAnim {
+diff --git a/crates/skyward-ui/src/app/mod.rs b/crates/skyward-ui/src/app/mod.rs
+index e04281c..c4887ca 100644
+--- a/crates/skyward-ui/src/app/mod.rs
++++ b/crates/skyward-ui/src/app/mod.rs
+@@ -226,6 +226,8 @@ pub enum Screen {
+     /// The WLAN switch, the network chosen and how joining it goes, and
+     /// the networks in range.
+     Wlan,
++    /// Cellular data: a switch, then the interface and address if any.
++    Mobile,
+     /// The password of the network chosen, typed on the screen's keyboard.
+     WlanPassword,
+     /// The network joined, and the address and the rest it gave.
+@@ -668,6 +670,9 @@ pub enum Effect {
+     /// Turn the WLAN on or off; how it stands comes back with
+     /// [`App::set_wlan`].
+     Wlan(bool),
++    /// Turn cellular data on or off; how it stands comes back with
++    /// [`App::set_mobile`].
++    Mobile(bool),
+     ScanWlan,
+     JoinWlan { ssid: Vec<u8>, name: String, security: Security, password: Secret },
+     LeaveWlan,
+diff --git a/crates/skyward-ui/src/app/prefs.rs b/crates/skyward-ui/src/app/prefs.rs
+index e05c254..513d57e 100644
+--- a/crates/skyward-ui/src/app/prefs.rs
++++ b/crates/skyward-ui/src/app/prefs.rs
+@@ -30,6 +30,7 @@ pub enum Switch {
+     /// over.
+     KeepRecovery,
+     Wlan,
++    Mobile,
+     /// Show the password typed rather than a dot for each character.
+     ShowPassword,
+     /// Keep the time zone the installed system is set to.
+diff --git a/crates/skyward-ui/src/app/state.rs b/crates/skyward-ui/src/app/state.rs
+index 373181e..893638f 100644
+--- a/crates/skyward-ui/src/app/state.rs
++++ b/crates/skyward-ui/src/app/state.rs
+@@ -1,6 +1,7 @@
+ //! What the pages show and the user changes, all in one place.
+ 
+ use super::*;
++use skyward_net::mobile::Mobile;
+ 
+ /// Choices the pages show and the user changes, and where installing
+ /// stands.
+@@ -193,6 +194,9 @@ pub struct State {
+     /// The WLAN, as the runtime last told it; none on a phone whose WLAN the
+     /// recovery does not bring up.
+     pub wlan: Option<Wlan>,
++    /// Cellular data, as the runtime last told it; none on a phone whose
++    /// product listed no radio modules or modem helpers.
++    pub mobile: Option<Mobile>,
+     /// The network the password page is for, and what is typed there.
+     pub joining: Option<Network>,
+     /// The network the details page is of, as it was found.
+@@ -328,6 +332,7 @@ impl Default for State {
+             part_work: None,
+             update: Standing::None,
+             wlan: None,
++            mobile: None,
+             joining: None,
+             details: None,
+             adding: None,
+@@ -429,6 +434,7 @@ impl State {
+     pub fn offers(&self, screen: Screen) -> bool {
+         match screen {
+             Screen::Wlan => self.wlan.is_some(),
++            Screen::Mobile => self.mobile.is_some(),
+             Screen::SkywardUpdate => self.wlan.is_some() && self.recovery_partitions,
+             Screen::Systems => self.dual_boot,
+             _ => true,
+diff --git a/crates/skyward-ui/src/app/wlan.rs b/crates/skyward-ui/src/app/wlan.rs
+index efe3e54..3de7c0a 100644
+--- a/crates/skyward-ui/src/app/wlan.rs
++++ b/crates/skyward-ui/src/app/wlan.rs
+@@ -62,6 +62,18 @@ impl App {
+         self.dirty = true;
+     }
+ 
++    /// How cellular data stands, as the runtime last told it.
++    pub fn set_mobile(&mut self, m: skyward_net::mobile::Mobile) {
++        if self.state.mobile.as_ref() == Some(&m) {
++            return;
++        }
++        self.state.mobile.replace(m);
++        if matches!(self.screen(), Screen::Home | Screen::Mobile | Screen::Regular | Screen::Update | Screen::SkywardUpdate) {
++            self.refresh();
++        }
++        self.dirty = true;
++    }
++
+     /// How fast data went over the network joined in the last second, which
+     /// only the status bar shows.
+     pub fn set_traffic(&mut self, t: Traffic) {
+@@ -331,4 +343,26 @@ mod tests {
+         assert_eq!(fr.hit(round.x + round.w / 2.0, round.y + round.h / 2.0).map(|h| h.action), Some(Action::NetworkDetails(1)));
+         assert_eq!(fr.hit(row.x + row.w / 3.0, row.y + row.h / 2.0).map(|h| h.action), Some(Action::JoinNetwork(1)));
+     }
++
++    #[test]
++    fn the_mobile_page_turns_on_where_the_product_listed_a_radio() {
++        let (f, i) = (fonts(), info());
++        let mut app = App::new(Screen::Home, W, H, PPD);
++        let entry = |app: &mut App| app.frame(&f, &i).hits.iter().any(|h| h.action == Action::Open(Screen::Mobile));
++        assert!(!entry(&mut app), "a phone whose radio is not listed has no mobile page");
++        app.state.mobile = Some(skyward_net::mobile::Mobile::default());
++        app.refresh();
++        assert!(entry(&mut app));
++        assert!(app.act(Action::Open(Screen::Mobile), 0).is_empty());
++        assert_eq!(tap(&mut app, &f, &i, Action::Toggle(Switch::Mobile)), vec![Effect::Mobile(true)]);
++        assert_eq!(app.state.mobile.as_ref().unwrap().power, Power::Starting);
++        app.set_mobile(skyward_net::mobile::Mobile {
++            power: Power::On,
++            interface: Some("rmnet_data0".into()),
++            address: Some(std::net::Ipv4Addr::new(10, 42, 0, 8)),
++            ..skyward_net::mobile::Mobile::default()
++        });
++        assert_eq!(tap(&mut app, &f, &i, Action::Toggle(Switch::Mobile)), vec![Effect::Mobile(false)]);
++        assert_eq!(app.state.mobile.as_ref().unwrap().power, Power::Off);
++    }
+ }
+diff --git a/crates/skyward-ui/src/fmt.rs b/crates/skyward-ui/src/fmt.rs
+index 0c99608..e1bb767 100644
+--- a/crates/skyward-ui/src/fmt.rs
++++ b/crates/skyward-ui/src/fmt.rs
+@@ -14,6 +14,7 @@ use skyward_net::download::Failure as DownloadFailure;
+ use skyward_net::reach::Reach;
+ use skyward_net::release::Unanswered;
+ use skyward_net::supplicant::Security;
++use skyward_net::mobile::Mobile as Cellular;
+ use skyward_net::wlan::{Bands, Joined, Power, Stage as WlanStage, Wlan};
+ use skyward_vab::{Hold, Slot, SnapshotState, Standing};
+ use std::sync::OnceLock;
+@@ -996,6 +997,16 @@ pub fn wlan_value(l: Lang, w: &Wlan) -> &str {
+     }
+ }
+ 
++/// What the home page says beside its mobile entry.
++pub fn mobile_value(l: Lang, m: &Cellular) -> &str {
++    match m.power {
++        Power::Off | Power::Failed(_) => l.pick(texts::mobile::OFF),
++        Power::Starting => l.pick(texts::mobile::TURNING_ON),
++        Power::On if m.address.is_some() => l.pick(texts::mobile::CONNECTED),
++        Power::On => l.pick(texts::mobile::CONNECTING),
++    }
++}
++
+ /// How joining the network chosen goes, under its name; joined, how far it
+ /// reaches, as the system's WLAN page says it.
+ pub fn joining(l: Lang, stage: &WlanStage) -> &'static str {
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+index defa384..1e00130 100644
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -123,6 +123,7 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
+         Screen::Clash => clash(cx),
+         Screen::FileJob => file_job(cx),
+         Screen::Wlan => wlan(cx),
++        Screen::Mobile => mobile(cx),
+         Screen::WlanPassword => wlan_password(cx),
+         Screen::WlanNetwork => wlan_network(cx),
+         Screen::WlanAdd => wlan_add(cx),
+@@ -270,6 +271,10 @@ pub fn home(cx: &Ctx) -> Frame {
+         rows.push(Row::new(l.pick(texts::page::WLAN)).icon(BLUE, Icon::Wlan).trail(Trail::Value(fmt::wlan_value(l, w))));
+         opens.push(Action::Open(Screen::Wlan));
+     }
++    if let Some(m) = &cx.state.mobile {
++        rows.push(Row::new(l.pick(texts::page::MOBILE)).icon(BLUE, Icon::Globe).trail(Trail::Value(fmt::mobile_value(l, m))));
++        opens.push(Action::Open(Screen::Mobile));
++    }
+     let starts = systems_value(cx);
+     if cx.state.offers(Screen::Systems) {
+         let row = Row::new(l.pick(texts::page::DUAL_BOOT)).icon(PURPLE, Icon::Systems);
+@@ -398,12 +403,22 @@ fn tool_group(cx: &Ctx, c: &mut Canvas, out: &mut Vec<Hit>, y: &mut f32, tools:
+ }
+ 
+ fn material_wlan(cx: &Ctx, c: &mut Canvas, out: &mut Vec<Hit>, mut y: f32) -> f32 {
++    let l = cx.state.lang;
++    let mut rows = Vec::new();
+     if let Some(wlan) = &cx.state.wlan {
+-        let l = cx.state.lang;
+-        tool_group(cx, c, out, &mut y, &[(
++        rows.push((
+             Row::new(l.pick(texts::page::WLAN)).icon(cx.t.pal.accent, Icon::Wlan).trail(Trail::Value(fmt::wlan_value(l, wlan))),
+             Screen::Wlan,
+-        )]);
++        ));
++    }
++    if let Some(mobile) = &cx.state.mobile {
++        rows.push((
++            Row::new(l.pick(texts::page::MOBILE)).icon(cx.t.pal.accent, Icon::Globe).trail(Trail::Value(fmt::mobile_value(l, mobile))),
++            Screen::Mobile,
++        ));
++    }
++    if !rows.is_empty() {
++        tool_group(cx, c, out, &mut y, &rows);
+     }
+     y
+ }
+@@ -429,6 +444,9 @@ fn regular(cx: &Ctx) -> Frame {
+     if let Some(wlan) = &s.wlan {
+         updates.push((Row::new(l.pick(texts::page::WLAN)).icon(t.pal.accent, Icon::Wlan).trail(Trail::Value(fmt::wlan_value(l, wlan))), Screen::Wlan));
+     }
++    if let Some(mobile) = &s.mobile {
++        updates.push((Row::new(l.pick(texts::page::MOBILE)).icon(t.pal.accent, Icon::Globe).trail(Trail::Value(fmt::mobile_value(l, mobile))), Screen::Mobile));
++    }
+     y = widgets::section(&mut c, t, f, y - t.m.card_gap, l.pick(texts::material_ui::UPDATES));
+     tool_group(cx, &mut c, &mut out, &mut y, &updates);
+     y = widgets::section(&mut c, t, f, y - t.m.card_gap, l.pick(texts::material_ui::BACKUP_RESTORE));
+@@ -3320,6 +3338,40 @@ pub fn wlan(cx: &Ctx) -> Frame {
+     Frame::new(t, fit(c, t, y), out, l.pick(texts::page::WLAN), top)
+ }
+ 
++/// Cellular data: a switch, then the interface and address the modem holds.
++pub fn mobile(cx: &Ctx) -> Frame {
++    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
++    let m = s.mobile.as_ref().expect("the mobile page shows on a phone whose radio is brought up");
++    let mut c = long_page(cx);
++    let mut out = Vec::new();
++    let top = t.m.content_top;
++    let on = !matches!(m.power, Power::Off | Power::Failed(_));
++    let switch = widgets::list(&mut c, t, f, top, &[Row::new(l.pick(texts::page::MOBILE)).trail(Trail::Switch(on))]);
++    out.extend(hits(&switch.rows, &[Action::Toggle(Switch::Mobile)]));
++    let mut y = switch.bottom;
++    match &m.power {
++        Power::Off => y = widgets::footnote(&mut c, t, f, y, l.pick(texts::mobile::TURN_ON_NOTE)),
++        Power::Failed(why) => y = widgets::footnote(&mut c, t, f, y, &texts::mobile::cant_turn_on(l, why)),
++        Power::Starting => y = widgets::footnote(&mut c, t, f, y, l.pick(texts::mobile::TURNING_ON)),
++        Power::On => {
++            let iface = m.interface.as_deref().unwrap_or("—");
++            let addr = m.address.map(|a| a.to_string()).unwrap_or_else(|| l.pick(texts::mobile::CONNECTING).to_owned());
++            let rows = [
++                Row::new(l.pick(texts::mobile::INTERFACE)).trail(Trail::Value(iface)),
++                Row::new(l.pick(texts::wlan::IP_ADDRESS)).trail(Trail::Value(&addr)),
++            ];
++            let list = widgets::list(&mut c, t, f, y + t.m.card_gap, &rows);
++            y = list.bottom;
++            if let Some(note) = m.reach.as_ref().and_then(|r| fmt::reach(l, r)) {
++                y = widgets::footnote(&mut c, t, f, y, &note);
++            } else {
++                y = widgets::footnote(&mut c, t, f, y, l.pick(texts::mobile::NO_APN));
++            }
++        }
++    }
++    Frame::new(t, fit(c, t, y), out, l.pick(texts::page::MOBILE), top)
++}
++
+ /// The password of the network chosen: its name, what is typed, a switch
+ /// to show it, and the keyboard.
+ pub fn wlan_password(cx: &Ctx) -> Frame {
+diff --git a/crates/skyward-ui/src/search.rs b/crates/skyward-ui/src/search.rs
+index 714f34c..8cfaae8 100644
+--- a/crates/skyward-ui/src/search.rs
++++ b/crates/skyward-ui/src/search.rs
+@@ -47,6 +47,7 @@ const MOUNT: Text = page::MOUNT;
+ 
+ pub const ENTRIES: &[Entry] = &[
+     entry(page::WLAN, HOME, Screen::Wlan, keys::WLAN),
++    entry(page::MOBILE, HOME, Screen::Mobile, keys::MOBILE),
+     entry(page::DUAL_BOOT, HOME, Screen::Systems, keys::DUAL_BOOT),
+     entry(INSTALL, HOME, Screen::Install, keys::INSTALL),
+     entry(texts::install::title::FROM_STORAGE, INSTALL, Screen::Install, keys::FROM_STORAGE),
+@@ -172,6 +173,13 @@ mod tests {
+         assert_eq!(titles("xiazai"), ["系统更新", "AuroraLynx 更新"]);
+     }
+ 
++    #[test]
++    fn mobile_data_is_found_where_the_phone_has_it() {
++        assert_eq!(find("cellular", Lang::En).iter().map(|e| Lang::En.pick(e.title)).collect::<Vec<_>>(), ["Mobile data"]);
++        assert!(find_on("yidongwangluo", Lang::Hans, |s| s != Screen::Mobile).is_empty());
++        assert!(!find_on("yidongwangluo", Lang::Hans, |_| true).is_empty());
++    }
++
+     #[test]
+     fn the_second_system_is_found_where_the_phone_can_hold_one() {
+         assert_eq!(titles("sxt"), ["双系统"]);
+diff --git a/crates/skyward/src/mobile.rs b/crates/skyward/src/mobile.rs
+new file mode 100644
+index 0000000..bbed87a
+--- /dev/null
++++ b/crates/skyward/src/mobile.rs
+@@ -0,0 +1,307 @@
++//! Cellular data inside the recovery: radio modules the product already
++//! lists, modem helpers it installed on vendor or odm, then an address
++//! the interface already has or DHCP gives.
++
++use anyhow::{ensure, Context, Result};
++use skyward_config::Mobile as Config;
++use skyward_net::dhcp::{self, Lease};
++use skyward_net::http::Servers;
++use skyward_net::iface;
++use skyward_net::mobile::{self, Mobile};
++use skyward_net::reach::{self, Reach};
++use skyward_net::wlan::Power;
++use skyward_sys::worker::{self, Teller};
++use std::fs;
++use std::net::Ipv4Addr;
++use std::os::fd::RawFd;
++use std::path::{Path, PathBuf};
++use std::process::{Child, Command as Process, Stdio};
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::Arc;
++use std::thread;
++use std::time::{Duration, Instant};
++
++const INTERFACE_WAIT: Duration = Duration::from_secs(45);
++const RETRY: Duration = Duration::from_secs(10);
++
++pub enum Command {
++    On,
++    Off,
++}
++
++enum Inbox {
++    Command(Command),
++    Address(u64, Result<Lease>),
++    Reach(Reach),
++    End,
++}
++
++enum Report {
++    Mobile(Mobile),
++}
++
++pub struct Worker {
++    inbox: Teller<Inbox>,
++    worker: worker::Worker<Report>,
++}
++
++impl Worker {
++    pub fn start(cfg: Config, modules: Vec<PathBuf>, libraries: Option<PathBuf>, servers: Servers) -> Result<Worker> {
++        let (inbox, asked) = worker::telling().context("make the mobile thread's inbox")?;
++        let back = inbox.clone();
++        let worker = worker::Worker::start("mobile", move |tell| {
++            let mut s = Station {
++                cfg,
++                modules,
++                libraries,
++                servers,
++                state: Mobile::default(),
++                children: Vec::new(),
++                interface: None,
++                asking: None,
++                asked: 0,
++                retry_at: None,
++                back,
++                tell,
++            };
++            s.run(&asked);
++        })?;
++        Ok(Worker { inbox, worker })
++    }
++
++    pub fn send(&self, c: Command) {
++        self.inbox.tell(Inbox::Command(c));
++    }
++
++    pub fn fd(&self) -> RawFd {
++        self.worker.fd()
++    }
++
++    pub fn told(&self) -> Option<Mobile> {
++        self.worker.events().into_iter().filter_map(|r| match r {
++            Report::Mobile(m) => Some(m),
++        }).last()
++    }
++}
++
++impl Drop for Worker {
++    fn drop(&mut self) {
++        self.inbox.tell(Inbox::End);
++    }
++}
++
++struct Station {
++    cfg: Config,
++    modules: Vec<PathBuf>,
++    libraries: Option<PathBuf>,
++    servers: Servers,
++    state: Mobile,
++    children: Vec<Child>,
++    interface: Option<String>,
++    asking: Option<(u64, Arc<AtomicBool>)>,
++    asked: u64,
++    retry_at: Option<Instant>,
++    back: Teller<Inbox>,
++    tell: Teller<Report>,
++}
++
++impl Station {
++    fn run(&mut self, asked: &worker::Told<Inbox>) {
++        loop {
++            let mut fds = [libc::pollfd { fd: asked.fd(), events: libc::POLLIN, revents: 0 }];
++            let timeout = self.retry_at.map_or(-1, |at| at.saturating_duration_since(Instant::now()).as_millis().min(60_000) as i32);
++            if unsafe { libc::poll(fds.as_mut_ptr(), 1, timeout) } < 0 {
++                let e = std::io::Error::last_os_error();
++                assert_eq!(e.kind(), std::io::ErrorKind::Interrupted, "poll the mobile thread's inbox: {e}");
++            }
++            if self.retry_at.is_some_and(|at| Instant::now() >= at) {
++                self.retry_at = None;
++                if matches!(self.state.power, Power::On) && self.state.address.is_none() {
++                    self.ask_address();
++                }
++            }
++            for message in asked.take() {
++                match message {
++                    Inbox::Command(Command::On) => self.on(),
++                    Inbox::Command(Command::Off) => self.off(),
++                    Inbox::Address(n, answer) => self.addressed(n, answer),
++                    Inbox::Reach(reach) => {
++                        let _ = skyward_sys::kmsg(&format!("mobile {reach}"));
++                        self.state.reach = Some(reach);
++                        self.show();
++                    }
++                    Inbox::End => return self.off(),
++                }
++            }
++        }
++    }
++
++    fn show(&self) {
++        self.tell.tell(Report::Mobile(self.state.clone()));
++    }
++
++    fn on(&mut self) {
++        if !matches!(self.state.power, Power::Off | Power::Failed(_)) {
++            return;
++        }
++        self.state = Mobile { power: Power::Starting, ..Mobile::default() };
++        self.show();
++        match self.bring_up() {
++            Ok(()) => {
++                self.state.power = Power::On;
++                self.show();
++                self.ask_address();
++            }
++            Err(e) => {
++                let _ = skyward_sys::kmsg(&format!("mobile did not come up: {e:#}"));
++                self.off();
++                self.state.power = Power::Failed(format!("{e:#}"));
++                self.show();
++            }
++        }
++    }
++
++    fn off(&mut self) {
++        if let Some((_, stop)) = self.asking.take() {
++            stop.store(true, Ordering::Relaxed);
++        }
++        self.retry_at = None;
++        if let Some(iface) = &self.interface {
++            let _ = iface::unconfigure(iface);
++        }
++        for child in &mut self.children {
++            let _ = child.kill();
++            let _ = child.wait();
++        }
++        self.children.clear();
++        self.interface = None;
++        self.state = Mobile::default();
++        self.show();
++    }
++
++    fn bring_up(&mut self) -> Result<()> {
++        if !self.cfg.modules.is_empty() {
++            for path in skyward_modules::load(&self.modules, &self.cfg.modules)? {
++                skyward_sys::kmsg(&format!("loaded {}", path.display()))?;
++            }
++        }
++        let mut path: Vec<String> = self.cfg.libraries.clone();
++        if let Some(dir) = &self.libraries {
++            path.push(dir.to_string_lossy().into_owned());
++        }
++        let joined = path.join(":");
++        for helper in &self.cfg.helpers {
++            if !Path::new(helper).is_file() {
++                let _ = skyward_sys::kmsg(&format!("{helper} is not on this phone"));
++                continue;
++            }
++            match Process::new(helper)
++                .env("LD_LIBRARY_PATH", &joined)
++                .current_dir("/")
++                .stdin(Stdio::null())
++                .stdout(Stdio::null())
++                .stderr(Stdio::null())
++                .spawn()
++            {
++                Ok(child) => {
++                    let _ = skyward_sys::kmsg(&format!("started {helper}"));
++                    self.children.push(child);
++                }
++                Err(e) => {
++                    let _ = skyward_sys::kmsg(&format!("{helper} did not start: {e}"));
++                }
++            }
++        }
++        let prefixes: Vec<&str> = self.cfg.prefixes.iter().map(String::as_str).collect();
++        let until = Instant::now() + INTERFACE_WAIT;
++        loop {
++            if let Some(name) = list_interface(&prefixes) {
++                iface::set_up(&name, true)?;
++                self.interface = Some(name.clone());
++                self.state.interface = Some(name);
++                return Ok(());
++            }
++            ensure!(Instant::now() < until, "no cellular interface in {} seconds", INTERFACE_WAIT.as_secs());
++            thread::sleep(Duration::from_millis(250));
++        }
++    }
++
++    fn ask_address(&mut self) {
++        let Some(interface) = self.interface.clone() else { return };
++        if let Ok(Some(address)) = iface::current_ipv4(&interface) {
++            let _ = skyward_sys::kmsg(&format!("{interface} already has {address}"));
++            self.state.address = Some(address);
++            self.state.power = Power::On;
++            *self.servers.lock().expect("the DNS servers are not held by a thread that panicked") = vec![Ipv4Addr::new(8, 8, 8, 8)];
++            self.show();
++            self.probe(vec![Ipv4Addr::new(8, 8, 8, 8)]);
++            return;
++        }
++        if let Some((_, stop)) = self.asking.take() {
++            stop.store(true, Ordering::Relaxed);
++        }
++        self.asked += 1;
++        let n = self.asked;
++        let stop = Arc::new(AtomicBool::new(false));
++        self.asking = Some((n, stop.clone()));
++        let mac = iface::hardware_address(&interface).unwrap_or([0; 6]);
++        let back = self.back.clone();
++        thread::spawn(move || {
++            let answer = dhcp::obtain(&interface, mac, &stop);
++            back.tell(Inbox::Address(n, answer));
++        });
++    }
++
++    fn addressed(&mut self, n: u64, answer: Result<Lease>) {
++        if self.asking.as_ref().map(|(m, _)| *m) != Some(n) {
++            return;
++        }
++        self.asking = None;
++        let Some(interface) = self.interface.clone() else { return };
++        let lease = match answer {
++            Ok(lease) => lease,
++            Err(e) if e.is::<skyward_net::Stopped>() => return,
++            Err(e) => {
++                let _ = skyward_sys::kmsg(&format!("mobile has no DHCP address: {e:#}"));
++                if let Ok(Some(address)) = iface::current_ipv4(&interface) {
++                    self.state.address = Some(address);
++                    self.show();
++                    return;
++                }
++                self.retry_at = Some(Instant::now() + RETRY);
++                return;
++            }
++        };
++        if let Err(e) = iface::configure(&interface, lease.address, lease.mask, lease.router) {
++            let _ = skyward_sys::kmsg(&format!("{e:#}"));
++            self.retry_at = Some(Instant::now() + RETRY);
++            return;
++        }
++        let _ = skyward_sys::kmsg(&format!(
++            "{interface} has {} ({}) through {:?}",
++            lease.address, lease.mask, lease.router
++        ));
++        *self.servers.lock().expect("the DNS servers are not held by a thread that panicked") = lease.dns.clone();
++        self.state = Mobile::from_lease(&lease, interface);
++        self.show();
++        self.probe(lease.dns);
++    }
++
++    fn probe(&self, dns: Vec<Ipv4Addr>) {
++        let page = if self.cfg.probe.is_empty() {
++            "http://connectivitycheck.gstatic.com/generate_204".to_owned()
++        } else {
++            self.cfg.probe.clone()
++        };
++        let back = self.back.clone();
++        thread::spawn(move || {
++            back.tell(Inbox::Reach(reach::probe(&page, &dns)));
++        });
++    }
++}
++
++fn list_interface(prefixes: &[&str]) -> Option<String> {
++    let Ok(dir) = fs::read_dir("/sys/class/net") else { return None };
++    let names: Vec<String> = dir.filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned())).collect();
++    mobile::pick_interface(names.iter().map(String::as_str), prefixes)
++}
+diff --git a/crates/skyward-net/src/mobile.rs b/crates/skyward-net/src/mobile.rs
+new file mode 100644
+index 0000000..d7a8909
+--- /dev/null
++++ b/crates/skyward-net/src/mobile.rs
+@@ -0,0 +1,87 @@
++//! Cellular data as the pages show it: a switch, an interface the product
++//! already named by prefix, and an address the modem already holds or DHCP
++//! then gives.
++
++use crate::dhcp::Lease;
++use crate::reach::Reach;
++use crate::wlan::Power;
++use std::net::Ipv4Addr;
++
++/// Prefixes tried when the device table names none of its own.
++pub const DEFAULT_PREFIXES: [&str; 6] = ["rmnet_data", "rmnet_ipa", "rmnet", "ccmni", "wwan", "mbim"];
++
++/// Names that are never a cellular datapath, even when a prefix would match.
++const SKIP: [&str; 10] = ["lo", "dummy", "sit", "ip6tnl", "tun", "wlan", "p2p", "ap", "rndis", "usb"];
++
++/// Cellular data, as the pages show it.
++#[derive(Debug, Clone, Default, PartialEq, Eq)]
++pub struct Mobile {
++    pub power: Power,
++    pub interface: Option<String>,
++    pub address: Option<Ipv4Addr>,
++    pub mask: Option<Ipv4Addr>,
++    pub router: Option<Ipv4Addr>,
++    pub reach: Option<Reach>,
++}
++
++impl Mobile {
++    /// Take the address a DHCP lease gave, keeping the interface already shown.
++    pub fn from_lease(lease: &Lease, interface: String) -> Mobile {
++        Mobile {
++            power: Power::On,
++            interface: Some(interface),
++            address: Some(lease.address),
++            mask: Some(lease.mask),
++            router: lease.router,
++            reach: None,
++        }
++    }
++}
++
++/// The first interface whose name starts with one of `prefixes`, skipping
++/// loopbacks, Wi-Fi, and USB gadgets.
++pub fn pick_interface<'a, I>(names: I, prefixes: &[&str]) -> Option<String>
++where
++    I: IntoIterator<Item = &'a str>,
++{
++    let prefixes = if prefixes.is_empty() { &DEFAULT_PREFIXES[..] } else { prefixes };
++    let mut names: Vec<&str> = names.into_iter().collect();
++    names.sort_unstable();
++    for prefix in prefixes {
++        for name in &names {
++            if skipped(name) {
++                continue;
++            }
++            if name == prefix || name.starts_with(&format!("{prefix}_")) || name.starts_with(prefix) {
++                return Some((*name).to_owned());
++            }
++        }
++    }
++    None
++}
++
++fn skipped(name: &str) -> bool {
++    SKIP.iter().any(|skip| name == *skip || name.starts_with(&format!("{skip}")))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_qualcomm_data_call_wins_over_wlan_and_loopback() {
++        let names = ["lo", "wlan0", "rmnet_ipa0", "rmnet_data1", "dummy0"];
++        assert_eq!(pick_interface(names, &DEFAULT_PREFIXES).as_deref(), Some("rmnet_data1"));
++    }
++
++    #[test]
++    fn a_mediatek_call_is_found_without_a_board_toml() {
++        let names = ["lo", "wlan0", "ccmni0"];
++        assert_eq!(pick_interface(names, &[]).as_deref(), Some("ccmni0"));
++    }
++
++    #[test]
++    fn usb_tether_is_not_taken_for_cellular() {
++        assert_eq!(pick_interface(["lo", "usb0", "rndis0"], &DEFAULT_PREFIXES), None);
++    }
++}

@@ -1,0 +1,270 @@
+{
+  "avium/feature-settings": {
+    "branch": "avium-16.2",
+    "revision": "9a229c750d6b45eeb12403b023fbcaf5540b83ea",
+    "url": "https://github.com/AviumUI/android_packages_apps_FeatureSettings.git"
+  },
+  "avium/frameworks-base": {
+    "branch": "avium-16.2",
+    "revision": "e5b848e334fc3acd45983e190763ee3c91717b5a",
+    "url": "https://github.com/AviumUI/android_frameworks_base.git"
+  },
+  "avium/frameworks-libs-systemui": {
+    "branch": "avium-16.2",
+    "revision": "0059ac58984dab95c13f16474e796bcc4cd73aed",
+    "url": "https://github.com/AviumUI/android_frameworks_libs_systemui.git"
+  },
+  "avium/frameworks-native": {
+    "branch": "avium-16.2",
+    "revision": "4a3fb78292645131e71a4ccb553e8f215c83f074",
+    "url": "https://github.com/AviumUI/android_frameworks_native.git"
+  },
+  "avium/free-window": {
+    "branch": "avium-16.2",
+    "revision": "26f2eabdea0f8b4debb60c5a4a5c10e26d7ff67f",
+    "url": "https://github.com/AviumUI/android_packages_apps_AviumFreeWindow.git"
+  },
+  "avium/manifest": {
+    "branch": "avium-16.2",
+    "revision": "fd49fd5b9898adbd0babb17089e59e990785dbed",
+    "url": "https://github.com/AviumUI/android_manifests.git"
+  },
+  "avium/settings": {
+    "branch": "avium-16.2",
+    "revision": "af3fc6c57a5e598397cd0d22493d490e49d87263",
+    "url": "https://github.com/AviumUI/android_packages_apps_Settings.git"
+  },
+  "avium/systemui-ex": {
+    "branch": "avium-16.2",
+    "revision": "bb1dd81ff6bf26d920498d875d8fe53fc2f8476c",
+    "url": "https://github.com/AviumUI/android_packages_apps_AviumSystemUIEX.git"
+  },
+  "avium/useful": {
+    "branch": "avium-16.2",
+    "revision": "d023567cb06318a231b28f46ac22f5495167657b",
+    "url": "https://github.com/AviumUI/android_packages_apps_AviumUseful.git"
+  },
+  "avium/vendor-avium": {
+    "branch": "avium-16.2",
+    "revision": "7dd1599a3a08d9b0604b3db2522cfd979563432b",
+    "url": "https://github.com/AviumUI/android_vendor_avium.git"
+  },
+  "axion/frameworks-base": {
+    "branch": "lineage-23.2",
+    "revision": "81ab274f05d0ddadeaf9376cb264b94ba8cf82f6",
+    "url": "https://github.com/AxionAOSP/android_frameworks_base.git"
+  },
+  "axion/frameworks-native": {
+    "branch": "lineage-23.2",
+    "revision": "6f4314e76e2bd1e460dbf6701e361f064ba03af9",
+    "url": "https://github.com/AxionAOSP/android_frameworks_native.git"
+  },
+  "axion/launcher3": {
+    "branch": "lineage-23.2",
+    "revision": "65ebed8d5d5829213a94f3b2b9a55c2f442e3a7d",
+    "url": "https://github.com/AxionAOSP/android_packages_apps_Launcher3.git"
+  },
+  "axion/manifest": {
+    "branch": "lineage-23.2",
+    "revision": "8fb9091f8b6eb4d76a88b0763d1c0e429e6c7198",
+    "url": "https://github.com/AxionAOSP/android.git"
+  },
+  "axion/parts": {
+    "branch": "lineage-23.2",
+    "revision": "6129e9fafc96a196712956cfc28a619206055e69",
+    "url": "https://github.com/AxionAOSP/android_packages_apps_AxionParts.git"
+  },
+  "axion/pc-mode": {
+    "branch": "lineage-23.2",
+    "revision": "8d3eaffbcdb075ab406694bba72ae73317c67289",
+    "url": "https://github.com/AxionAOSP/android_packages_apps_AxPcMode.git"
+  },
+  "axion/personalizations": {
+    "branch": "lineage-23.2",
+    "revision": "03560671ff9f6530cdb45b5e5eb74cfa72b8541c",
+    "url": "https://github.com/AxionAOSP/android_packages_apps_Personalizations.git"
+  },
+  "axion/sdk": {
+    "branch": "lineage-23.2",
+    "revision": "1787a33526c5fc9d2477b8aee091869c9635e469",
+    "url": "https://github.com/AxionAOSP/android_axion_sdk.git"
+  },
+  "axion/vendor-lineage": {
+    "branch": "lineage-23.2",
+    "revision": "e9321f125ec4bb03124c72f20a7bd8a14e1c69f8",
+    "url": "https://github.com/AxionAOSP/android_vendor_lineage.git"
+  },
+  "backdrop": {
+    "branch": "kmp",
+    "revision": "eb4a0ea2e17542ea28c2e71088f7dd9acf77aad5",
+    "url": "https://github.com/Kyant0/AndroidLiquidGlass.git"
+  },
+  "evox/hardware-dolby": {
+    "branch": "cnb-aidl",
+    "revision": "1145e46479e7536f432fe1ae455fc6be16332031",
+    "url": "https://github.com/Evolution-X-Devices/hardware_dolby.git"
+  },
+  "hyperlight": {
+    "branch": "main",
+    "revision": "4bf98b6f4c3fd9ae87fe5233d35e8cccc188c25d",
+    "url": "https://github.com/KiminonawaResa/HyperLight.git"
+  },
+  "hyperspring": {
+    "branch": "main",
+    "revision": "0d83979a1199edd69666d511877cb6402f750180",
+    "url": "https://github.com/olilio3/HyperSpring.git"
+  },
+  "kdeconnect-android": {
+    "branch": "master",
+    "revision": "510471b626526832ae7ef552e68ce015b0c8d00c",
+    "url": "https://github.com/KDE/kdeconnect-android.git"
+  },
+  "liquidtab": {
+    "branch": "main",
+    "revision": "e54cdeabb18df07b0943b49b6275ca060ae9fe7d",
+    "url": "https://github.com/big-dictator/LiquidTab.git"
+  },
+  "mihomo": {
+    "branch": "Meta",
+    "revision": "0455d0d28c4526937380505153e65a843d8612e8",
+    "url": "https://github.com/MetaCubeX/mihomo.git"
+  },
+  "nectarlink": {
+    "branch": "main",
+    "revision": "9ecf8ae578486353df8843f8e0d895584af7a458",
+    "url": "https://github.com/lolz1990/nectarlink.git"
+  },
+  "oink": {
+    "branch": "main",
+    "revision": "c15f2754f0469a25920eb389c97eacbe9b2c529a",
+    "url": "https://github.com/oinkvm/oink.git"
+  },
+  "openalive": {
+    "branch": "main",
+    "revision": "2d54c72a573b2f66e20b558283bef58cdb0ada60",
+    "upstream_attribute_mismatches": [
+      "vendor/flyme/provenance.json"
+    ],
+    "url": "https://github.com/Maga-King/OpenAlive.git"
+  },
+  "penguin/dex": {
+    "branch": "celerity",
+    "revision": "2b6f45ddd8213306bc38fd312c3c92e22d5d7725",
+    "url": "https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinDex.git"
+  },
+  "penguin/dialer": {
+    "branch": "celerity",
+    "revision": "a7421a05c0007a98e1d595b0118f1193c02ca0b6",
+    "url": "https://github.com/Project-PenguinOS/penguin_packages_apps_Dialer.git"
+  },
+  "penguin/frameworks-base": {
+    "branch": "celerity",
+    "revision": "50a67bc142ac045b060dc539bd287a7c9565de5f",
+    "url": "https://github.com/Project-PenguinOS/frameworks_base.git"
+  },
+  "penguin/frameworks-libs-systemui": {
+    "branch": "celerity",
+    "revision": "5ff36b029d328ff20c63909fa614341ce57caaaa",
+    "url": "https://github.com/Project-PenguinOS/frameworks_libs_systemui.git"
+  },
+  "penguin/frameworks-native": {
+    "branch": "celerity",
+    "revision": "8f30c2206af55343bc7e2d83ab2a94e62fbdd994",
+    "url": "https://github.com/Project-PenguinOS/android_frameworks_native.git"
+  },
+  "penguin/laboratory": {
+    "branch": "celerity",
+    "revision": "8f671c4882f54aecf80b12373c04391be0230162",
+    "url": "https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinLaboratory.git"
+  },
+  "penguin/launcher3": {
+    "branch": "celerity",
+    "revision": "789302338e1db639af738420c953594c9e006509",
+    "url": "https://github.com/Project-PenguinOS/packages_apps_Launcher3.git"
+  },
+  "penguin/manifest": {
+    "branch": "celerity",
+    "revision": "25e3127140d9e61d30850d8ad5fcf765db8b0e6c",
+    "url": "https://github.com/Project-PenguinOS/manifest.git"
+  },
+  "penguin/settings": {
+    "branch": "celerity",
+    "revision": "99dbfb544dfb4aef66e6b03b602f6a0d3bdb84bb",
+    "url": "https://github.com/Project-PenguinOS/packages_apps_Settings.git"
+  },
+  "penguin/systemui": {
+    "branch": "celerity",
+    "revision": "6fd2023ab23d68d3be12a265f855d63bd169e4d0",
+    "url": "https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinSystemUI.git"
+  },
+  "root/kernelsu": {
+    "branch": "main",
+    "revision": "dbb73665d103da40c7ecbd21ba3b5ac76eb95784",
+    "url": "https://github.com/tiann/KernelSU.git"
+  },
+  "shinkai/app-data-backup": {
+    "branch": "heptakaideka",
+    "revision": "6e5fcafd34465cff02d5986c42f1f3f9c566bd87",
+    "url": "https://github.com/ShinkaiProject/shinkai_packages_apps_AppDataBackup.git"
+  },
+  "shinkai/device-sepolicy": {
+    "branch": "heptakaideka",
+    "revision": "b7d943b54b93887fe4410bfcd057eff2c2fb4b04",
+    "url": "https://github.com/ShinkaiProject/device_shinkai_sepolicy.git"
+  },
+  "shinkai/frameworks-base": {
+    "branch": "heptakaideka",
+    "revision": "898a2c95d0f675759e65f224e9f483a8b2aaa209",
+    "url": "https://github.com/ShinkaiProject/shinkai_frameworks_base.git"
+  },
+  "shinkai/frameworks-native": {
+    "branch": "heptakaideka",
+    "revision": "868990d92d7e23ed32087b1378602729f0f32e25",
+    "url": "https://github.com/ShinkaiProject/shinkai_frameworks_native.git"
+  },
+  "shinkai/game-space": {
+    "branch": "heptakaideka",
+    "revision": "0db18de0ff4c3e5ee57fdbd73c1b5b6c55542c99",
+    "url": "https://github.com/ShinkaiProject/shinkai_packages_apps_GameSpace.git"
+  },
+  "shinkai/manifest": {
+    "branch": "heptakaideka",
+    "revision": "56ae7f9b77c16ac1d1de8d832375ecd8c09662a0",
+    "url": "https://github.com/ShinkaiProject/shinkai_manifest.git"
+  },
+  "shinkai/sandbox": {
+    "branch": "heptakaideka",
+    "revision": "53688327cb264148bda201d691c524275c3c5ab3",
+    "url": "https://github.com/ShinkaiProject/shinkai_packages_apps_Sandbox.git"
+  },
+  "shinkai/settings": {
+    "branch": "heptakaideka",
+    "revision": "a8546fb550f92aa2550600090e603d96a609a0c3",
+    "url": "https://github.com/ShinkaiProject/shinkai_packages_apps_Settings.git"
+  },
+  "shinkai/system-sepolicy": {
+    "branch": "heptakaideka",
+    "revision": "0b1fc964ae0203147328228f9e8e31370c4e9645",
+    "url": "https://github.com/ShinkaiProject/shinkai_system_sepolicy.git"
+  },
+  "shinkai/vendor-lineage": {
+    "branch": "heptakaideka",
+    "revision": "e7fa7d9db0510218f170fb3ed3f0c14e88bb25ea",
+    "url": "https://github.com/ShinkaiProject/vendor_lineage.git"
+  },
+  "snapmod-docs": {
+    "branch": "master",
+    "revision": "dc0ada5717587b9aaf9394823f29532fa75e7adb",
+    "url": "https://github.com/gavinliu/Snapmod.git"
+  },
+  "wooboxnx": {
+    "branch": "main",
+    "revision": "fd78312ca0097e86f2fd47ca497f209f8b1426ef",
+    "url": "https://github.com/Blizzardwhite/WooBoxNX.git"
+  },
+  "zerotier-libzt": {
+    "branch": "main",
+    "revision": "a707ea6ae0910efdc1125d04758c411e2e9ea4f9",
+    "url": "https://github.com/zerotier/libzt.git"
+  }
+}

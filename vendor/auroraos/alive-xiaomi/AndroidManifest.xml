@@ -1,0 +1,26 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.auroraaosp.alive">
+    <permission android:name="org.auroraaosp.alive.RENDER_SCENE"
+        android:protectionLevel="signature"/>
+    <application android:label="Aurora 3D scene renderer" android:allowBackup="false" android:directBootAware="true"
+        android:defaultToDeviceProtectedStorage="true">
+        <service android:name=".SceneService$Moon"
+            android:process=":moon" android:exported="true"
+            android:permission="org.auroraaosp.alive.RENDER_SCENE"/>
+        <service android:name=".SceneService$Snowmountain"
+            android:process=":snowmountain" android:exported="true"
+            android:permission="org.auroraaosp.alive.RENDER_SCENE"/>
+        <service android:name=".SceneService$Geometry"
+            android:process=":geometry" android:exported="true"
+            android:permission="org.auroraaosp.alive.RENDER_SCENE"/>
+        <service android:name=".SceneService$Saturn"
+            android:process=":saturn" android:exported="true"
+            android:permission="org.auroraaosp.alive.RENDER_SCENE"/>
+        <service android:name=".SceneService$Earth"
+            android:process=":earth" android:exported="true"
+            android:permission="org.auroraaosp.alive.RENDER_SCENE"/>
+        <service android:name=".SceneService$Mars"
+            android:process=":mars" android:exported="true"
+            android:permission="org.auroraaosp.alive.RENDER_SCENE"/>
+    </application>
+</manifest>

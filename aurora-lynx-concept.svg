@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="title description">
+  <title id="title">Aurora Lynx</title>
+  <desc id="description">An ice-white geometric lynx head against a diagonal ribbon of teal, blue and violet aurora facets.</desc>
+  <defs>
+    <linearGradient id="night" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#191237"/>
+      <stop offset=".53" stop-color="#101931"/>
+      <stop offset="1" stop-color="#100b26"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2=".72" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#f4fffc"/>
+      <stop offset=".58" stop-color="#d5f9ff"/>
+      <stop offset="1" stop-color="#d4ccff"/>
+    </linearGradient>
+  </defs>
+
+  <path fill="url(#night)" d="M0 0h1920v1080H0z"/>
+  <g id="aurora">
+    <path fill="#192348" d="M0 633 403 566 270 694Z"/>
+    <path fill="#1b405d" d="M0 633 270 694 0 830Z"/>
+    <path fill="#266879" d="M0 830 270 694 197 831Z"/>
+    <path fill="#42658e" d="M0 830 197 831 0 1019Z"/>
+    <path fill="#203854" d="M0 1019 197 831 315 892Z"/>
+    <path fill="#3d978d" d="M197 831 270 694 403 566Z"/>
+    <path fill="#368680" d="M197 831 403 566 453 722Z"/>
+    <path fill="#2c5877" d="M197 831 453 722 315 892Z"/>
+    <path fill="#26566b" d="M403 566 629 476 453 722Z"/>
+    <path fill="#213d5b" d="M453 722 629 476 712 638Z"/>
+    <path fill="#263251" d="M315 892 453 722 712 638Z"/>
+    <path fill="#192c46" d="M629 476 877 385 712 638Z"/>
+    <path fill="#16243d" d="M712 638 877 385 1075 511Z"/>
+    <path fill="#172a43" d="M877 385 1188 229 1075 511Z"/>
+    <path fill="#203350" d="M1075 511 1188 229 1284 395Z"/>
+    <path fill="#233e60" d="M1188 229 1455 101 1284 395Z"/>
+    <path fill="#2a647b" d="M1284 395 1455 101 1529 254Z"/>
+    <path fill="#2d777e" d="M1455 101 1724 0 1529 254Z"/>
+    <path fill="#4a9e96" d="M1529 254 1724 0 1681 181Z"/>
+    <path fill="#3e5c8d" d="M1284 395 1529 254 1641 289Z"/>
+    <path fill="#487b94" d="M1529 254 1681 181 1641 289Z"/>
+    <path fill="#523f7b" d="M1724 0 1920 0 1681 181Z"/>
+    <path fill="#6e5b9d" d="M1681 181 1920 0 1920 156Z"/>
+    <path fill="#45477b" d="M1641 289 1681 181 1920 156Z"/>
+    <path fill="#242851" d="M1641 289 1920 156 1920 295Z"/>
+  </g>
+
+  <g id="lynx-emblem" transform="translate(960 540)">
+    <g fill="none" stroke="url(#ice)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 196 -87 158 -125 119 -168 126 -145 92 -179 97 -136 41
+               Q-157-47-157-159 L-65-81 Q0-94 65-81 L157-159
+               Q157-47 136 41 L179 97 145 92 168 126 125 119 87 158Z"/>
+      <path d="M-124 15 -127-105 -78-56 M124 15 127-105 78-56"/>
+      <path d="M-104 32 Q-77 12-49 31 M49 31 Q77 12 104 32"/>
+      <path d="M0 102 Q-15 121-43 111 M0 102 Q15 121 43 111"/>
+    </g>
+    <g fill="url(#ice)">
+      <path d="M-155-143 -185-211 -150-187 -159-211 -143-180 -140-148Z"/>
+      <path d="M155-143 185-211 150-187 159-211 143-180 140-148Z"/>
+      <path d="M-22 77 Q0 69 22 77 L5 99 Q0 105-5 99Z"/>
+    </g>
+  </g>
+</svg>

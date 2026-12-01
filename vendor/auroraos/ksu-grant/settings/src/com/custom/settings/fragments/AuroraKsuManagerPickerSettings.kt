@@ -33,7 +33,7 @@ import com.android.settings.R
 import com.google.android.material.appbar.AppBarLayout
 import java.io.File
 
-class AuroraKsuManagerPickerSettings : Fragment(R.layout.aurora_rom_hide_exclude_layout) {
+class AuroraKsuManagerPickerSettings : Fragment(R.layout.aurora_app_picker_layout) {
     private lateinit var packageManager: PackageManager
     private lateinit var recyclerView: RecyclerView
     private lateinit var adapter: AppListAdapter
@@ -74,7 +74,7 @@ class AuroraKsuManagerPickerSettings : Fragment(R.layout.aurora_rom_hide_exclude
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
         if (activity == null) return
         optionsMenu = menu
-        inflater.inflate(R.menu.aurora_hide_list_menu, menu)
+        inflater.inflate(R.menu.aurora_app_picker_menu, menu)
         val searchMenuItem = menu.findItem(R.id.search)
         searchMenuItem.setOnActionExpandListener(
             object : MenuItem.OnActionExpandListener {
@@ -194,7 +194,7 @@ class AuroraKsuManagerPickerSettings : Fragment(R.layout.aurora_rom_hide_exclude
 
     private fun refreshList() {
         if (!isAdded) return
-        val hidden = resources.getStringArray(R.array.bka_hide_list_hidden_apps).toList()
+        val hidden = resources.getStringArray(R.array.aurora_ksu_hidden_apps).toList()
         var list =
             packageList.filter {
                 val ai = it.applicationInfo ?: return@filter false
@@ -254,7 +254,7 @@ class AuroraKsuManagerPickerSettings : Fragment(R.layout.aurora_rom_hide_exclude
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
             AppListViewHolder(
-                layoutInflater.inflate(R.layout.aurora_rom_hide_exclude_list_item, parent, false)
+                layoutInflater.inflate(R.layout.aurora_app_picker_list_item, parent, false)
             )
 
         override fun onBindViewHolder(holder: AppListViewHolder, position: Int) {

@@ -16,4 +16,7 @@
     <string name="aurora_ksu_soft_reboot_title">Soft-reboot 1s after grant</string>
     <string name="aurora_ksu_soft_reboot_summary">After module is live, wait 1s then soft-reboot so apps never resume in the grant window (default on)</string>
     <string name="aurora_ksu_grant_status_title">Last status</string>
+    <string name="search_apps">Search apps</string>
+    <string name="menu_show_overlay">Show overlays</string>
+    <string name="menu_hide_overlay">Hide overlays</string>
 </resources>

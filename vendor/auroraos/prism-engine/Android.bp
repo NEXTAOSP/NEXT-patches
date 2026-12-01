@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package {
+    default_applicable_licenses: ["aurora_prism_engine_license"],
+}
+
+license {
+    name: "aurora_prism_engine_license",
+    visibility: [":__subpackages__"],
+    license_kinds: ["SPDX-license-identifier-Apache-2.0"],
+    license_text: ["LICENSE"],
+}
+
+android_library {
+    name: "aurora_prism_core",
+    srcs: ["prism-core/src/main/kotlin/**/*.kt"],
+    manifest: "prism-core/src/main/AndroidManifest.xml",
+    sdk_version: "current",
+    min_sdk_version: "33",
+    kotlincflags: [
+        "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
+        "-opt-in=androidx.compose.material3.ExperimentalMaterial3ExpressiveApi",
+    ],
+    static_libs: [
+        "androidx.activity_activity-compose",
+        "androidx.compose.animation_animation",
+        "androidx.compose.foundation_foundation",
+        "androidx.compose.foundation_foundation-layout",
+        "androidx.compose.material3_material3",
+        "androidx.compose.runtime_runtime",
+        "androidx.compose.runtime_runtime-saveable",
+        "androidx.compose.ui_ui",
+    ],
+}
+
+android_library {
+    name: "aurora_prism_runtime",
+    srcs: ["prism-runtime/src/main/kotlin/**/*.kt"],
+    manifest: "prism-runtime/src/main/AndroidManifest.xml",
+    java_resource_dirs: ["prism-runtime/src/main/resources"],
+    sdk_version: "current",
+    min_sdk_version: "33",
+    kotlin_plugins: ["kotlin-serialize-compiler-plugin"],
+    static_libs: [
+        "aurora_prism_core",
+        "androidx.compose.runtime_runtime",
+        "androidx.compose.ui_ui",
+        "kotlinx_coroutines_android",
+        "kotlinx_serialization_json",
+    ],
+}

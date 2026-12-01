@@ -16,4 +16,7 @@
     <string name="aurora_ksu_soft_reboot_title">授权后 1 秒软重启</string>
     <string name="aurora_ksu_soft_reboot_summary">模块加载成功后等 1 秒 soft-reboot，避免应用在激活窗口里跑起来（默认开）</string>
     <string name="aurora_ksu_grant_status_title">最近状态</string>
+    <string name="search_apps">搜索应用</string>
+    <string name="menu_show_overlay">显示叠加层</string>
+    <string name="menu_hide_overlay">隐藏叠加层</string>
 </resources>

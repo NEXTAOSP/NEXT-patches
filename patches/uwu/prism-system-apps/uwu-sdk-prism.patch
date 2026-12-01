@@ -1,0 +1,221 @@
+diff --git a/uwuCompose/Android.bp b/uwuCompose/Android.bp
+index ab2d1ca..e016c55 100644
+--- a/uwuCompose/Android.bp
++++ b/uwuCompose/Android.bp
+@@ -8,10 +8,11 @@ android_library {
+     resource_dirs: ["res"],
+     manifest: "AndroidManifest.xml",
+     sdk_version: "current",
+-    min_sdk_version: "26",
++    min_sdk_version: "33",
+     visibility: ["//visibility:public"],
+ 
+     static_libs: [
++        "aurora_prism_runtime",
+         "androidx.compose.animation_animation",
+         "androidx.compose.foundation_foundation",
+         "androidx.compose.foundation_foundation-layout",
+diff --git a/uwuCompose/AndroidManifest.xml b/uwuCompose/AndroidManifest.xml
+index 509f103..374e15c 100644
+--- a/uwuCompose/AndroidManifest.xml
++++ b/uwuCompose/AndroidManifest.xml
+@@ -1,3 +1,10 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+-    package="org.uwuaosp.compose" />
++    package="org.uwuaosp.compose">
++
++    <uses-permission android:name="org.prismengine.permission.READ_ACTIVE_THEME" />
++
++    <queries>
++        <provider android:authorities="org.prismengine.studio.theme" />
++    </queries>
++</manifest>
+diff --git a/uwuCompose/src/org/uwuaosp/compose/framework/theme/SettingsTheme.kt b/uwuCompose/src/org/uwuaosp/compose/framework/theme/SettingsTheme.kt
+index 7b11a6e..b9c9849 100644
+--- a/uwuCompose/src/org/uwuaosp/compose/framework/theme/SettingsTheme.kt
++++ b/uwuCompose/src/org/uwuaosp/compose/framework/theme/SettingsTheme.kt
+@@ -18,9 +18,48 @@ import androidx.compose.material3.dynamicLightColorScheme
+ import androidx.compose.material3.lightColorScheme
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.compositionLocalOf
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Modifier
+ import androidx.compose.ui.platform.LocalContext
++import org.prismengine.core.BaselineMd3eArchetype
++import org.prismengine.core.PrismAppearance
++import org.prismengine.core.PrismArchetype
++import org.prismengine.core.PrismHost
++import org.prismengine.core.PrismShell
++import org.prismengine.core.TextScope
++import org.prismengine.core.applyPrismFonts
++import org.prismengine.core.resolvePrismColorScheme
++import org.prismengine.core.resolvePrismFontFamily
++import org.prismengine.runtime.PackSnapshot
++import org.prismengine.runtime.PrismThemePublication
++import org.prismengine.runtime.archetype
+ 
+-/** Applies system colors and fonts with the Material Expressive motion scheme. */
++val LocalPrismAppearance = compositionLocalOf<PrismAppearance?> { null }
++val LocalPrismArchetype = compositionLocalOf<PrismArchetype> { BaselineMd3eArchetype }
++
++@Composable
++fun rememberPrismText(text: String, scope: TextScope = TextScope.All): String {
++    val appearance = LocalPrismAppearance.current ?: return text
++    return remember(appearance.text, text, scope) { appearance.text.apply(text, scope) }
++}
++
++/** Renders a full headless semantic [PrismShell] using the active Prism archetype. */
++@Composable
++fun PrismSettingsHost(
++    shell: PrismShell,
++    modifier: Modifier = Modifier,
++) {
++    PrismHost(
++        shell = shell,
++        archetype = LocalPrismArchetype.current,
++        modifier = modifier,
++    )
++}
++
++/** Applies system colors and fonts with the Material Expressive motion scheme, overlaid by PrismEngine when active. */
+ @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+ @Composable
+ fun SettingsTheme(
+@@ -29,8 +68,41 @@ fun SettingsTheme(
+     colorScheme: ColorScheme = settingsColorScheme(darkTheme, dynamicColor),
+     content: @Composable () -> Unit,
+ ) {
+-    MaterialExpressiveTheme(colorScheme = colorScheme, typography = rememberSettingsTypography()) {
++    val context = LocalContext.current
++    val updates = remember(context.applicationContext) {
++        PrismThemePublication.observe(context.applicationContext)
++    }
++    val snapshot by updates.collectAsState(initial = PackSnapshot())
++    val pack = snapshot.pack
++    val slice = remember(pack, context.packageName) {
++        pack?.resolveForApp(context.packageName)
++    }
++    val archetype = remember(snapshot, context.packageName) {
++        runCatching { snapshot.archetype(context.packageName) }.getOrDefault(BaselineMd3eArchetype)
++    }
++    val effectiveColorScheme = if (slice != null) {
++        resolvePrismColorScheme(slice.appearance, darkTheme)
++    } else {
++        colorScheme
++    }
++    val baseTypography = rememberSettingsTypography()
++    val effectiveTypography = if (pack != null && slice != null) {
++        val bodyFont = remember(pack, slice.appearance.font) {
++            resolvePrismFontFamily(slice.appearance.font, pack::resource)
++        }
++        val displayFont = remember(pack, slice.appearance.displayFont) {
++            resolvePrismFontFamily(slice.appearance.displayFont, pack::resource)
++        }
++        remember(baseTypography, bodyFont, displayFont) {
++            applyPrismFonts(baseTypography, bodyFont, displayFont)
++        }
++    } else {
++        baseTypography
++    }
++    MaterialExpressiveTheme(colorScheme = effectiveColorScheme, typography = effectiveTypography) {
+         CompositionLocalProvider(
++            LocalPrismAppearance provides slice?.appearance,
++            LocalPrismArchetype provides archetype,
+             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+             content = content,
+         )
+diff --git a/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsGroup.kt b/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsGroup.kt
+index 0a163c3..561c626 100644
+--- a/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsGroup.kt
++++ b/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsGroup.kt
+@@ -17,7 +17,9 @@ import androidx.compose.runtime.compositionLocalOf
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
++import org.prismengine.core.TextScope
+ import org.uwuaosp.compose.framework.theme.SettingsDimension
++import org.uwuaosp.compose.framework.theme.rememberPrismText
+ 
+ internal enum class PreferenceGroupPosition {
+     Single,
+@@ -70,7 +72,7 @@ fun SettingsSection(
+ ) {
+     Column(modifier = modifier) {
+         Text(
+-            text = title,
++            text = rememberPrismText(title, TextScope.Heading),
+             color = MaterialTheme.colorScheme.primary,
+             style = MaterialTheme.typography.labelLarge,
+             modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
+@@ -87,7 +89,7 @@ fun SettingsSectionSpacer() {
+ @Composable
+ fun SettingsSectionHeader(title: String, modifier: Modifier = Modifier, bottomPadding: Dp = 8.dp) {
+     Text(
+-        text = title,
++        text = rememberPrismText(title, TextScope.Heading),
+         color = MaterialTheme.colorScheme.primary,
+         style = MaterialTheme.typography.labelLarge,
+         modifier = modifier.padding(start = 8.dp, top = 8.dp, bottom = bottomPadding),
+diff --git a/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsInternals.kt b/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsInternals.kt
+index cd0a198..3ce83c1 100644
+--- a/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsInternals.kt
++++ b/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsInternals.kt
+@@ -6,11 +6,20 @@
+ package org.uwuaosp.compose.widget.preference
+ 
+ import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.unit.dp
++import org.uwuaosp.compose.framework.theme.LocalPrismAppearance
+ import org.uwuaosp.compose.framework.theme.SettingsDimension
+ 
++@Composable
+ internal fun preferenceShape(position: PreferenceGroupPosition): RoundedCornerShape {
+-    val outer = SettingsDimension.groupOuterRadius
+-    val inner = SettingsDimension.groupInnerRadius
++    val prismCorner = LocalPrismAppearance.current?.corner
++    val outer = prismCorner?.coerceAtLeast(0f)?.dp ?: SettingsDimension.groupOuterRadius
++    val inner = if (prismCorner != null) {
++        (prismCorner / 6f).coerceIn(0f, 4f).dp
++    } else {
++        SettingsDimension.groupInnerRadius
++    }
+     return when (position) {
+         PreferenceGroupPosition.Single -> RoundedCornerShape(outer)
+         PreferenceGroupPosition.Top -> RoundedCornerShape(outer, outer, inner, inner)
+diff --git a/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsPreference.kt b/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsPreference.kt
+index 7dce32f..7bd9db7 100644
+--- a/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsPreference.kt
++++ b/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsPreference.kt
+@@ -33,7 +33,9 @@ import androidx.compose.ui.semantics.role
+ import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
++import org.prismengine.core.TextScope
+ import org.uwuaosp.compose.framework.theme.SettingsDimension
++import org.uwuaosp.compose.framework.theme.rememberPrismText
+ import org.uwuaosp.compose.widget.ui.PreferenceLeadingIcon
+ 
+ @Composable
+@@ -149,7 +151,7 @@ internal fun PreferenceIcon(icon: ImageVector?) {
+ @Composable
+ internal fun PreferenceTitle(title: String) {
+     Text(
+-        text = title,
++        text = rememberPrismText(title, TextScope.Title),
+         color = MaterialTheme.colorScheme.onSurface,
+         style = MaterialTheme.typography.titleMedium,
+         maxLines = 2,
+@@ -161,7 +163,7 @@ internal fun PreferenceTitle(title: String) {
+ internal fun PreferenceSummary(summary: String) {
+     Spacer(modifier = Modifier.height(2.dp))
+     Text(
+-        text = summary,
++        text = rememberPrismText(summary, TextScope.Subtitle),
+         color = MaterialTheme.colorScheme.onSurfaceVariant,
+         style = MaterialTheme.typography.bodyMedium,
+         maxLines = 3,

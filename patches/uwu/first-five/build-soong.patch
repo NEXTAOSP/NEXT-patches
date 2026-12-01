@@ -1,0 +1,17 @@
+diff --git a/ui/build/soong.go b/ui/build/soong.go
+index 40a0b96..5a5698e 100644
+--- a/ui/build/soong.go
++++ b/ui/build/soong.go
+@@ -228,6 +228,12 @@ func (pb PrimaryBuilderFactory) primaryBuilderInvocation(config Config) bootstra
+ 
+ 	commonArgs = append(commonArgs, "-l", filepath.Join(pb.config.FileListDir(), "Android.bp.list"))
+ 	invocationEnv := make(map[string]string)
++	// Blueprint invokes the builder with env -i. Forward only explicit GC controls.
++	for _, name := range []string{"GOGC", "GOMEMLIMIT"} {
++		if value, ok := config.Environment().Get(name); ok {
++			invocationEnv[name] = value
++		}
++	}
+ 	if pb.debugPort != "" {
+ 		//debug mode
+ 		commonArgs = append(commonArgs, "--delve_listen", pb.debugPort,

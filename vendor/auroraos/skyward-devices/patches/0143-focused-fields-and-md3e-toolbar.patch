@@ -1,0 +1,124 @@
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -3780,6 +3780,7 @@
+     let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+     let mut c = page(cx);
+     let mut out = Vec::new();
++    let mut caret = None;
+     let top = t.m.content_top;
+     let picture = cx.vnc.and_then(|link| link.picture());
+     let live = cx.vnc.is_some_and(|link| !matches!(link.phase(), crate::vncview::Phase::Failed(_)));
+@@ -3812,11 +3813,13 @@
+     } else {
+         let mut y = widgets::paragraph(&mut c, t, f, top, l.pick(texts::vnc::HOST));
+         let host = Rect::new(t.m.margin, y, t.m.w as f32 - t.m.margin * 2.0, t.m.dp(56.0));
+-        let (y_after, _) = widgets::text_field(&mut c, t, f, y, &s.vnc_host);
++        let (y_after, host_caret) = widgets::text_field(&mut c, t, f, y, &s.vnc_host);
++        if s.vnc_field == 0 { caret = Some(host_caret); }
+         out.push(Hit { rect: host, action: Action::VncField(0) });
+         y = widgets::paragraph(&mut c, t, f, y_after, l.pick(texts::vnc::PASSWORD));
+         let password = Rect::new(t.m.margin, y, t.m.w as f32 - t.m.margin * 2.0, t.m.dp(56.0));
+-        let (y_after, _) = widgets::text_field(&mut c, t, f, y, &s.vnc_password);
++        let (y_after, password_caret) = widgets::text_field(&mut c, t, f, y, &s.vnc_password);
++        if s.vnc_field == 1 { caret = Some(password_caret); }
+         out.push(Hit { rect: password, action: Action::VncField(1) });
+         let connect = widgets::list(&mut c, t, f, y_after, &[Row::new(l.pick(texts::vnc::CONNECT))]);
+         out.extend(hits(&connect.rows, &[Action::VncConnect]));
+@@ -3835,7 +3838,7 @@
+         }
+         keyboard_hits(&mut c, t, f, s, l.pick(texts::vnc::CONNECT), &mut out);
+     }
+-    Frame::new(t, c, out, l.pick(texts::page::VNC), top)
++    Frame { caret, ..Frame::new(t, c, out, l.pick(texts::page::VNC), top) }
+ }
+ 
+ /// Chat with an OpenAI-compatible API. The address, model and key sit at
+@@ -3845,18 +3848,22 @@
+     let m = &t.m;
+     let mut c = long_page(cx);
+     let mut out = Vec::new();
++    let mut caret = None;
+     let top = m.content_top;
+     let field = |y: f32| Rect::new(m.margin, y, m.w as f32 - m.margin * 2.0, m.dp(56.0));
+     let mut y = widgets::paragraph(&mut c, t, f, top, l.pick(texts::agent::URL));
+-    let (y_after, _) = widgets::text_field(&mut c, t, f, y, &s.agent_url);
++    let (y_after, url_caret) = widgets::text_field(&mut c, t, f, y, &s.agent_url);
++    if s.agent_field == 0 { caret = Some(url_caret); }
+     out.push(Hit { rect: field(y), action: Action::AgentField(0) });
+     y = widgets::paragraph(&mut c, t, f, y_after, l.pick(texts::agent::MODEL));
+-    let (y_after, _) = widgets::text_field(&mut c, t, f, y, &s.agent_model);
++    let (y_after, model_caret) = widgets::text_field(&mut c, t, f, y, &s.agent_model);
++    if s.agent_field == 1 { caret = Some(model_caret); }
+     out.push(Hit { rect: field(y), action: Action::AgentField(1) });
+     y = widgets::paragraph(&mut c, t, f, y_after, l.pick(texts::agent::KEY));
+     let shown = "•".repeat(s.agent_key.chars().count());
+     let key_top = y;
+-    let (after_key, _) = widgets::text_field(&mut c, t, f, y, &shown);
++    let (after_key, key_caret) = widgets::text_field(&mut c, t, f, y, &shown);
++    if s.agent_field == 2 { caret = Some(key_caret); }
+     out.push(Hit { rect: field(key_top), action: Action::AgentField(2) });
+     y = widgets::footnote(&mut c, t, f, after_key, l.pick(texts::agent::NOTE));
+     for line in &s.agent_chat {
+@@ -3871,12 +3878,13 @@
+         y = widgets::footnote(&mut c, t, f, y, l.pick(texts::agent::WORKING));
+     }
+     y = widgets::paragraph(&mut c, t, f, y, l.pick(texts::agent::DRAFT));
+-    let (y_after, caret) = widgets::text_field(&mut c, t, f, y, &s.agent_draft);
++    let (y_after, draft_caret) = widgets::text_field(&mut c, t, f, y, &s.agent_draft);
++    if s.agent_field == 3 { caret = Some(draft_caret); }
+     out.push(Hit { rect: field(y), action: Action::AgentField(3) });
+     let send = widgets::list(&mut c, t, f, y_after, &[Row::new(l.pick(texts::agent::SEND))]);
+     out.extend(hits(&send.rows, &[Action::AgentSend]));
+     keyboard_hits(&mut c, t, f, s, l.pick(texts::agent::SEND), &mut out);
+-    Frame { caret: Some(caret), ..Frame::new(t, fit(c, t, send.bottom), out, l.pick(texts::page::AGENT), top) }
++    Frame { caret, ..Frame::new(t, fit(c, t, send.bottom), out, l.pick(texts::page::AGENT), top) }
+ }
+ 
+ /// Join Aurora 互联's ZeroTier network. The node identity is reused from
+diff --git a/crates/skyward-ui/src/widgets.rs b/crates/skyward-ui/src/widgets.rs
+--- a/crates/skyward-ui/src/widgets.rs
++++ b/crates/skyward-ui/src/widgets.rs
+@@ -1005,7 +1005,7 @@
+     let mut c = Canvas::new(size, size);
+     let (cx, cy) = (cx - x0 as f32, cy - y0 as f32);
+     if t.style == UiStyle::MaterialExpressive {
+-        c.fill_circle(cx, cy, r, t.pal.track);
++        c.fill_circle(cx, cy, r, t.pal.card);
+         return (c, x0, y0);
+     }
+     for py in 0..size as i32 {
+@@ -1435,7 +1435,7 @@
+     let caret = caret_over(at, |art, dx, dy| {
+         draw_text_field(art, t, f, t.m.margin - dx, top - dy, text, true);
+     });
+-    (top + t.m.dp(56.0), caret)
++    (top + t.m.dp(56.0) + t.m.card_gap, caret)
+ }
+ 
+ /// Draw the text field's card from `x0`, `top`, with its cursor if
+diff --git a/crates/skyward-ui/src/app/act.rs b/crates/skyward-ui/src/app/act.rs
+--- a/crates/skyward-ui/src/app/act.rs
++++ b/crates/skyward-ui/src/app/act.rs
+@@ -610,6 +610,7 @@
+                 let a = self.state.adding.as_mut().expect("the fields are on the page that adds a network");
+                 if a.field != field {
+                     a.field = field;
++                    self.edits += 1;
+                     self.refresh();
+                 }
+             }
+@@ -733,11 +734,13 @@
+             }
+             Action::VncField(field) => {
+                 self.state.vnc_field = field;
++                self.edits += 1;
+                 self.refresh();
+             }
+             Action::VncPoint => {}
+             Action::AgentField(field) => {
+                 self.state.agent_field = field;
++                self.edits += 1;
+                 self.refresh();
+             }
+             Action::AgentSend => return self.agent_send(),

@@ -21,4 +21,9 @@ PRODUCT_PRODUCT_PROPERTIES += \
 PRODUCT_PACKAGES += \
     AuroraOsNetworkStackOverlay
 
+# Recovery TAP helper. Built only into recovery.img when interconnect is staged.
+ifneq ($(wildcard vendor/aurora-interconnect/zerotier/system-network/Android.bp),)
+PRODUCT_PACKAGES += aurora_zerotier_recovery
+endif
+
 $(call inherit-product-if-exists, vendor/auroraos/bootanimation/bootanimation.mk)

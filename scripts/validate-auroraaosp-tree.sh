@@ -88,6 +88,23 @@ check "$ROOT/scripts/apply-aurora-spoof-dev-settings.sh" "spoof dev settings app
 check "$ROOT/vendor/auroraos/settings/patches/patch_settingsprovider_spoof_dev.py" "SettingsProvider spoof patcher"
 check "$ROOT/scripts/apply-aurora-privexec.sh" "privexec apply"
 check "$ROOT/scripts/apply-aurora-local-flash.sh" "local flash apply"
+check "$ROOT/scripts/apply-aurora-skyward.sh" "skyward build rule replay"
+check "$ROOT/scripts/build-skyward.py" "skyward ramdisk overlay build"
+check "$ROOT/scripts/build-aurora-skyward.sh" "skyward Android product build"
+check "$ROOT/patches/uwu/skyward/build-make.patch" "skyward Android build rule"
+check "$ROOT/patches/uwu/skyward/init-permissive.patch" "skyward recovery SELinux default"
+check "$ROOT/vendor/auroraos/skyward-devices/skyward-aosp.rc" "skyward AOSP init rules"
+check "$ROOT/scripts/generate-skyward-config.py" "skyward generated device defaults"
+check "$ROOT/scripts/fetch-skyward.sh" "skyward fetch"
+check "$ROOT/vendor/auroraos/skyward-devices/UPSTREAM_REVISION" "skyward upstream revision"
+check "$ROOT/vendor/auroraos/skyward-devices/cerro.toml" "skyward cerro device toml"
+check "$ROOT/docs/features/20261122-skyward-recovery.md" "skyward feature doc"
+if grep -q '^AURORA_SKYWARD=0' "$ROOT/docs/aurora-patch-toggles.md" 2>/dev/null; then
+  echo "[validate] OK AURORA_SKYWARD opt-in default"
+else
+  echo "[validate] MISSING AURORA_SKYWARD=0 in aurora-patch-toggles.md" >&2
+  ERR=1
+fi
 check "$ROOT/scripts/apply-aurora-nr-signal.sh" "nr signal apply"
 check "$ROOT/vendor/auroraos/telephony/patches/patch_nr_signal_display.py" "nr signal patcher"
 check "$ROOT/docs/features/20260830-nr-signal-display.md" "nr signal feature doc"

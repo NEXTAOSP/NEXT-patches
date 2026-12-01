@@ -1,0 +1,100 @@
+diff --git a/crates/skyward-install/src/image.rs b/crates/skyward-install/src/image.rs
+--- a/crates/skyward-install/src/image.rs
++++ b/crates/skyward-install/src/image.rs
+@@ -418,7 +418,7 @@
+ pub enum Place {
+     /// One of a pair, a partition in each slot.
+     Slotted,
+-    /// A partition the phone has once: super.
++    /// A physical partition without a slot suffix.
+     Single,
+     /// A logical partition in super, of the slot the phone runs from.
+     Logical,
+@@ -491,6 +491,18 @@
+         }
+     }
+     Ok(found)
++}
++
++/// Offer an exact filename match for a device-configured physical partition.
++pub fn configured_unslotted(dir: &Path, named: &str, allowed: &[String]) -> Result<Option<Target>> {
++    if named.is_empty() || !named.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
++        || matches!(named, "super" | "userdata" | "metadata" | "misc")
++        || !allowed.iter().any(|entry| entry == named)
++        || !dir.join(named).try_exists()?
++    {
++        return Ok(None);
++    }
++    Ok(Some(Target { name: named.to_string(), place: Place::Single }))
+ }
+ 
+ /// Check that the image of a whole super in `image` is one for a super
+@@ -956,6 +968,17 @@
+     }
+ 
+     #[test]
++    fn unslotted_image_requires_an_exact_configured_partition() {
++        let dir = phone(&["persist", "misc", "super", "userdata"]);
++        let allowed = vec!["persist".into(), "misc".into(), "super".into(), "userdata".into(), "not_present".into()];
++        let target = configured_unslotted(dir.path(), "persist", &allowed).unwrap().unwrap();
++        assert_eq!((target.name.as_str(), target.place), ("persist", Place::Single));
++        for name in ["misc", "super", "userdata", "not_present", "../persist", "modemst1"] {
++            assert!(configured_unslotted(dir.path(), name, &allowed).unwrap().is_none(), "{name}");
++        }
++    }
++
++    #[test]
+     fn an_unsigned_image_leaves_the_rest_of_the_partition_alone() {
+         let dir = tempfile::tempdir().unwrap();
+         let slots = [partition(dir.path(), "dtbo_a", 3 << 20), partition(dir.path(), "dtbo_b", 3 << 20)];
+diff --git a/crates/skyward-install/src/run.rs b/crates/skyward-install/src/run.rs
+--- a/crates/skyward-install/src/run.rs
++++ b/crates/skyward-install/src/run.rs
+@@ -804,7 +804,16 @@
+         let _ = kmsg(&format!("install: super lists no logical partitions: {e:#}"));
+         Vec::new()
+     });
+-    let all = image::targets(image.kind, file_name.map(image::named), dir, &logical)?;
++    let named = file_name.map(image::named);
++    let mut all = image::targets(image.kind, named, dir, &logical)?;
++    if matches!(image.kind, ImageKind::Filesystem(_) | ImageKind::Other)
++        && let Some(name) = named
++        && !all.iter().any(|target| target.name == name)
++        && let Ok(cfg) = skyward_config::DeviceConfig::load(Path::new("/").join(skyward_config::ramdisk::CONFIG))
++        && let Some(target) = image::configured_unslotted(dir, name, &cfg.backup.efs)?
++    {
++        all.insert(0, target);
++    }
+     let state = skyward_vab::snapshot_state()?;
+     let partitions: Vec<Target> = all.iter().filter(|t| state == SnapshotState::None || t.place == Place::Slotted).cloned().collect();
+     if partitions.is_empty() {
+@@ -836,9 +845,13 @@
+         Place::Single => {
+             ensure!(slots.is_empty(), "{partition} is in no slot, and was sent to {slots:?}");
+             let device = dir.join(&partition);
+-            image::check_super(&mut image::Expanded::new(&mut file, layout), skyward_block::size_bytes(&device)?)?;
+-            detach_once(ctx)?;
+-            write_image(ctx, &mut file, layout, &[device], false)?;
++            if image.kind == ImageKind::Super {
++                image::check_super(&mut image::Expanded::new(&mut file, layout), skyward_block::size_bytes(&device)?)?;
++                detach_once(ctx)?;
++                write_image(ctx, &mut file, layout, &[device], false)?;
++            } else {
++                write_unmounted(ctx, &mut file, layout, &[device])?;
++            }
+         }
+         Place::Logical => {
+             ensure!(slots == [slot], "{partition} is a logical partition of slot {slot:?}, and was sent to {slots:?}");
+diff --git a/crates/skyward-ui/src/fmt.rs b/crates/skyward-ui/src/fmt.rs
+--- a/crates/skyward-ui/src/fmt.rs
++++ b/crates/skyward-ui/src/fmt.rs
+@@ -787,7 +787,8 @@
+     use texts::image::role;
+     l.pick(match (partition.place, partition.name.as_str()) {
+         (FlashPlace::Logical, _) => role::LOGICAL,
+-        (FlashPlace::Single, _) => role::WHOLE_SUPER,
++        (FlashPlace::Single, "super") => role::WHOLE_SUPER,
++        (FlashPlace::Single, _) => role::PARTITION,
+         (FlashPlace::Slotted, "boot") => role::BOOT,
+         (FlashPlace::Slotted, "init_boot") => role::INIT_BOOT,
+         (FlashPlace::Slotted, "recovery") => role::RECOVERY,

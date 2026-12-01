@@ -6,6 +6,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE_DIR="${SOURCE_DIR:-$ROOT/source}"
 
+bash "$ROOT/scripts/require-legacy-voltage-source.sh" "$SOURCE_DIR"
+
 # shellcheck source=load-plasma-patch-toggles.sh
 source "$ROOT/scripts/load-plasma-patch-toggles.sh"
 
@@ -63,6 +65,11 @@ if patch_enabled LAUNCHER_AVIUM_LARGE_FOLDERS; then
   bash "$ROOT/scripts/apply-plasma-avium-large-folders.sh"
 else
   echo "[patch-toggles] OFF LAUNCHER_AVIUM_LARGE_FOLDERS (skip)"
+fi
+if patch_enabled LAUNCHER_PIXEL_MOTION; then
+  bash "$ROOT/scripts/apply-aurora-pixel-motion.sh"
+else
+  echo "[patch-toggles] OFF LAUNCHER_PIXEL_MOTION (skip)"
 fi
 if patch_enabled PLASMA_AXPCMODE; then
   bash "$ROOT/scripts/apply-plasma-axpcmode.sh"

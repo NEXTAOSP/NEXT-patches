@@ -1,0 +1,20 @@
+[package]
+name = "aurora-oink-android"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+oink-agent.workspace = true
+oink-clipboard.workspace = true
+oink-display.workspace = true
+oink-foundation.workspace = true
+oink-network.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

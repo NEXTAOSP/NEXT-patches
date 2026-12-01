@@ -1,0 +1,301 @@
+{
+  "baseline": {
+    "manifest_url": "https://github.com/uwuAOSP/platform_vendor_uwu-versions.git",
+    "branch": "main",
+    "manifest": "manifest/17.0.182.xml",
+    "repo_url": "https://github.com/UwUniverse/git-repo.git",
+    "repo_branch": "main"
+  },
+  "references": [
+    {
+      "path": "kdeconnect-android",
+      "url": "https://github.com/KDE/kdeconnect-android.git",
+      "branch": "master"
+    },
+    {
+      "path": "liquidtab",
+      "url": "https://github.com/big-dictator/LiquidTab.git",
+      "branch": "main"
+    },
+    {
+      "path": "openalive",
+      "url": "https://github.com/Maga-King/OpenAlive.git",
+      "branch": "main",
+      "http_version": "HTTP/1.1"
+    },
+    {
+      "path": "wooboxnx",
+      "url": "https://github.com/Blizzardwhite/WooBoxNX.git",
+      "branch": "main"
+    },
+    {
+      "path": "penguin/manifest",
+      "url": "https://github.com/Project-PenguinOS/manifest.git",
+      "branch": "celerity"
+    },
+    {
+      "path": "penguin/frameworks-base",
+      "url": "https://github.com/Project-PenguinOS/frameworks_base.git",
+      "branch": "celerity"
+    },
+    {
+      "path": "penguin/frameworks-native",
+      "url": "https://github.com/Project-PenguinOS/android_frameworks_native.git",
+      "branch": "celerity"
+    },
+    {
+      "path": "penguin/frameworks-libs-systemui",
+      "url": "https://github.com/Project-PenguinOS/frameworks_libs_systemui.git",
+      "branch": "celerity"
+    },
+    {
+      "path": "penguin/dialer",
+      "url": "https://github.com/Project-PenguinOS/penguin_packages_apps_Dialer.git",
+      "branch": "celerity"
+    },
+    {
+      "path": "penguin/settings",
+      "url": "https://github.com/Project-PenguinOS/packages_apps_Settings.git",
+      "branch": "celerity"
+    },
+    {
+      "path": "penguin/launcher3",
+      "url": "https://github.com/Project-PenguinOS/packages_apps_Launcher3.git",
+      "branch": "celerity"
+    },
+    {
+      "path": "penguin/dex",
+      "url": "https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinDex.git",
+      "branch": "celerity"
+    },
+    {
+      "path": "penguin/systemui",
+      "url": "https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinSystemUI.git",
+      "branch": "celerity"
+    },
+    {
+      "path": "penguin/laboratory",
+      "url": "https://github.com/Project-PenguinOS/penguin_packages_apps_PenguinLaboratory.git",
+      "branch": "celerity"
+    },
+    {
+      "path": "axion/manifest",
+      "url": "https://github.com/AxionAOSP/android.git",
+      "branch": "lineage-23.2"
+    },
+    {
+      "path": "axion/frameworks-base",
+      "url": "https://github.com/AxionAOSP/android_frameworks_base.git",
+      "branch": "lineage-23.2"
+    },
+    {
+      "path": "axion/frameworks-native",
+      "url": "https://github.com/AxionAOSP/android_frameworks_native.git",
+      "branch": "lineage-23.2"
+    },
+    {
+      "path": "axion/launcher3",
+      "url": "https://github.com/AxionAOSP/android_packages_apps_Launcher3.git",
+      "branch": "lineage-23.2"
+    },
+    {
+      "path": "axion/parts",
+      "url": "https://github.com/AxionAOSP/android_packages_apps_AxionParts.git",
+      "branch": "lineage-23.2"
+    },
+    {
+      "path": "axion/personalizations",
+      "url": "https://github.com/AxionAOSP/android_packages_apps_Personalizations.git",
+      "branch": "lineage-23.2"
+    },
+    {
+      "path": "axion/sdk",
+      "url": "https://github.com/AxionAOSP/android_axion_sdk.git",
+      "branch": "lineage-23.2"
+    },
+    {
+      "path": "axion/vendor-lineage",
+      "url": "https://github.com/AxionAOSP/android_vendor_lineage.git",
+      "branch": "lineage-23.2"
+    },
+    {
+      "path": "axion/pc-mode",
+      "url": "https://github.com/AxionAOSP/android_packages_apps_AxPcMode.git",
+      "branch": "lineage-23.2"
+    },
+    {
+      "path": "avium/manifest",
+      "url": "https://github.com/AviumUI/android_manifests.git",
+      "branch": "avium-16.2"
+    },
+    {
+      "path": "avium/frameworks-base",
+      "url": "https://github.com/AviumUI/android_frameworks_base.git",
+      "branch": "avium-16.2"
+    },
+    {
+      "path": "avium/frameworks-native",
+      "url": "https://github.com/AviumUI/android_frameworks_native.git",
+      "branch": "avium-16.2"
+    },
+    {
+      "path": "avium/frameworks-libs-systemui",
+      "url": "https://github.com/AviumUI/android_frameworks_libs_systemui.git",
+      "branch": "avium-16.2"
+    },
+    {
+      "path": "avium/settings",
+      "url": "https://github.com/AviumUI/android_packages_apps_Settings.git",
+      "branch": "avium-16.2"
+    },
+    {
+      "path": "avium/feature-settings",
+      "url": "https://github.com/AviumUI/android_packages_apps_FeatureSettings.git",
+      "branch": "avium-16.2"
+    },
+    {
+      "path": "avium/useful",
+      "url": "https://github.com/AviumUI/android_packages_apps_AviumUseful.git",
+      "branch": "avium-16.2"
+    },
+    {
+      "path": "avium/systemui-ex",
+      "url": "https://github.com/AviumUI/android_packages_apps_AviumSystemUIEX.git",
+      "branch": "avium-16.2"
+    },
+    {
+      "path": "avium/free-window",
+      "url": "https://github.com/AviumUI/android_packages_apps_AviumFreeWindow.git",
+      "branch": "avium-16.2"
+    },
+    {
+      "path": "avium/vendor-avium",
+      "url": "https://github.com/AviumUI/android_vendor_avium.git",
+      "branch": "avium-16.2"
+    },
+    {
+      "path": "evox/hardware-dolby",
+      "url": "https://github.com/Evolution-X-Devices/hardware_dolby.git",
+      "branch": "cnb-aidl"
+    },
+    {
+      "path": "root/kernelsu",
+      "url": "https://github.com/tiann/KernelSU.git",
+      "branch": null
+    },
+    {
+      "path": "shinkai/manifest",
+      "url": "https://github.com/ShinkaiProject/shinkai_manifest.git",
+      "branch": "heptakaideka"
+    },
+    {
+      "path": "shinkai/frameworks-base",
+      "url": "https://github.com/ShinkaiProject/shinkai_frameworks_base.git",
+      "branch": "heptakaideka"
+    },
+    {
+      "path": "shinkai/frameworks-native",
+      "url": "https://github.com/ShinkaiProject/shinkai_frameworks_native.git",
+      "branch": "heptakaideka"
+    },
+    {
+      "path": "shinkai/settings",
+      "url": "https://github.com/ShinkaiProject/shinkai_packages_apps_Settings.git",
+      "branch": "heptakaideka"
+    },
+    {
+      "path": "shinkai/app-data-backup",
+      "url": "https://github.com/ShinkaiProject/shinkai_packages_apps_AppDataBackup.git",
+      "branch": "heptakaideka"
+    },
+    {
+      "path": "shinkai/game-space",
+      "url": "https://github.com/ShinkaiProject/shinkai_packages_apps_GameSpace.git",
+      "branch": "heptakaideka"
+    },
+    {
+      "path": "shinkai/sandbox",
+      "url": "https://github.com/ShinkaiProject/shinkai_packages_apps_Sandbox.git",
+      "branch": "heptakaideka"
+    },
+    {
+      "path": "shinkai/vendor-lineage",
+      "url": "https://github.com/ShinkaiProject/vendor_lineage.git",
+      "branch": "heptakaideka"
+    },
+    {
+      "path": "shinkai/system-sepolicy",
+      "url": "https://github.com/ShinkaiProject/shinkai_system_sepolicy.git",
+      "branch": "heptakaideka"
+    },
+    {
+      "path": "shinkai/device-sepolicy",
+      "url": "https://github.com/ShinkaiProject/device_shinkai_sepolicy.git",
+      "branch": "heptakaideka"
+    },
+    {
+      "path": "snapmod-docs",
+      "url": "https://github.com/gavinliu/Snapmod.git",
+      "branch": "master",
+      "kind": "documentation",
+      "note": "Official website/documentation source; not the Android application source or the custom .mod templates."
+    },
+    {
+      "path": "hyperlight",
+      "url": "https://github.com/KiminonawaResa/HyperLight.git",
+      "branch": "main",
+      "kind": "documentation",
+      "note": "Author repository current public main has README files and icon only; Android implementation source has not been obtained."
+    },
+    {
+      "path": "hyperspring",
+      "url": "https://github.com/olilio3/HyperSpring.git",
+      "branch": "main"
+    },
+    {
+      "path": "backdrop",
+      "url": "https://github.com/Kyant0/AndroidLiquidGlass.git",
+      "branch": "kmp"
+    },
+    {
+      "path": "mihomo",
+      "url": "https://github.com/MetaCubeX/mihomo.git",
+      "branch": "Meta"
+    },
+    {
+      "path": "zerotier-libzt",
+      "url": "https://github.com/zerotier/libzt.git",
+      "branch": "main"
+    },
+    {
+      "path": "oink",
+      "url": "https://github.com/oinkvm/oink.git",
+      "branch": "main",
+      "note": "Abandoned for Aurora Interconnect; kept only as a historical reference."
+    },
+    {
+      "path": "nectarlink",
+      "url": "https://github.com/lolz1990/nectarlink.git",
+      "branch": "main",
+      "note": "Fork of thtbee/nectarlink locked as the Aurora Interconnect session app. Apps are GPL-3.0-or-later; core is MPL-2.0."
+    },
+    {
+      "path": "pixelmotionsuite",
+      "url": "https://github.com/PoweredBySaintDiana/PixelMotionSuite.git",
+      "branch": "main",
+      "note": "LSPosed suite for Pixel Launcher 907 motion, recents dock, splash layers, and AOD wallpaper; native Aurora port target."
+    }
+  ],
+  "tools": {
+    "repo": {
+      "filename": "repo",
+      "url": "https://raw.githubusercontent.com/UwUniverse/git-repo/5e3f2e68ea98f9ee6832f0a67b8d212afda1e015/repo",
+      "sha256": "6ed2f6325705b6ea0af99466d6ebd04adec387a5b6a906cd77bc8c6da65123e5"
+    },
+    "git_lfs": {
+      "filename": "git-lfs-linux-amd64-v3.8.1.tar.gz",
+      "url": "https://github.com/git-lfs/git-lfs/releases/download/v3.8.1/git-lfs-linux-amd64-v3.8.1.tar.gz",
+      "sha256": "e72cf723a4a660438862282e8aecf3885fc8123e88bfcad534cf6b941a354b75"
+    }
+  }
+}

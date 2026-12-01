@@ -1,0 +1,185 @@
+diff --git a/crates/skyward/Cargo.toml b/crates/skyward/Cargo.toml
+--- a/crates/skyward/Cargo.toml
++++ b/crates/skyward/Cargo.toml
+@@ -12,6 +12,8 @@
+ path = "src/main.rs"
+ 
+ [dependencies]
++serde = { workspace = true }
++serde_json = "1.0.154"
+ tempfile = "3.27.0"
+ skyward-crypto = { path = "../skyward-crypto" }
+ libc = { workspace = true }
+diff --git a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2816,6 +2816,8 @@
+  "hex",
+  "libc",
+  "procfs",
++ "serde",
++ "serde_json",
+  "skyward-backup",
+  "skyward-binder",
+  "skyward-block",
+diff --git a/crates/skyward-net/src/supplicant.rs b/crates/skyward-net/src/supplicant.rs
+--- a/crates/skyward-net/src/supplicant.rs
++++ b/crates/skyward-net/src/supplicant.rs
+@@ -5,7 +5,7 @@
+ use std::collections::BTreeMap;
+ 
+ /// How a network is protected, as a scan finds it.
+-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+ pub enum Security {
+     Open,
+     /// Enhanced Open: encrypted, and joined with no password.
+diff --git a/crates/skyward/src/settings.rs b/crates/skyward/src/settings.rs
+--- a/crates/skyward/src/settings.rs
++++ b/crates/skyward/src/settings.rs
+@@ -11,6 +11,8 @@
+ use std::io::{ErrorKind, Write};
+ use std::os::unix::fs::OpenOptionsExt;
+ use std::path::Path;
++
++static WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+ 
+ const METADATA: &str = "/metadata";
+ const FOLDER: &str = "/metadata/skyward";
+@@ -47,9 +49,14 @@
+ /// Write `settings` whole: into a file beside theirs, flushed, then moved
+ /// over it, with /metadata writable only meanwhile.
+ pub fn write(settings: &Settings) -> Result<()> {
++    update_metadata(|| write_file(settings))
++}
++
++pub(crate) fn update_metadata(work: impl FnOnce() -> Result<()>) -> Result<()> {
++    let _lock = WRITE_LOCK.lock().expect("metadata settings writer panicked");
+     with_metadata(|| {
+         skyward_vab::metadata_writable(true)?;
+-        let wrote = write_file(settings);
++        let wrote = work();
+         let back = skyward_vab::metadata_writable(false);
+         wrote?;
+         back
+diff --git a/crates/skyward/src/wlan.rs b/crates/skyward/src/wlan.rs
+--- a/crates/skyward/src/wlan.rs
++++ b/crates/skyward/src/wlan.rs
+@@ -59,6 +59,40 @@
+ /// How long after the network gave no address it is asked again.
+ const RETRY: Duration = Duration::from_secs(10);
+ 
++const SAVED_NETWORK: &str = "/metadata/skyward/wlan.json";
++
++#[derive(serde::Serialize, serde::Deserialize)]
++struct SavedNetwork {
++    ssid: Vec<u8>,
++    name: String,
++    security: Security,
++    password: String,
++}
++
++impl SavedNetwork {
++    fn write(&self) -> Result<()> {
++        let path = Path::new(SAVED_NETWORK);
++        let folder = path.parent().expect("saved WLAN file has a parent");
++        crate::settings::update_metadata(|| {
++            fs::create_dir_all(folder)?;
++            let mut temp = tempfile::NamedTempFile::new_in(folder)?;
++            serde_json::to_writer(temp.as_file_mut(), self)?;
++            temp.as_file().sync_all()?;
++            temp.persist(path)?;
++            fs::File::open(folder)?.sync_all()?;
++            Ok(())
++        })
++    }
++
++    fn read() -> Result<Option<Self>> {
++        crate::settings::with_metadata(|| match fs::File::open(SAVED_NETWORK) {
++            Ok(file) => Ok(Some(serde_json::from_reader(file)?)),
++            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
++            Err(e) => Err(e.into()),
++        })
++    }
++}
++
+ /// What the screen asks of the WLAN.
+ pub enum Command {
+     On,
+@@ -107,7 +141,7 @@
+         let (inbox, asked) = worker::telling().context("make the WLAN thread's inbox")?;
+         let back = inbox.clone();
+         let worker = worker::Worker::start("wlan", move |tell| {
+-            let mut s = Station { cfg, modules, libraries, servers, state: Wlan::default(), running: None, calibration_sent: false, back, tell };
++            let mut s = Station { cfg, modules, libraries, servers, state: Wlan::default(), running: None, calibration_sent: false, pending_save: None, back, tell };
+             s.run(&asked);
+         })?;
+         Ok(Worker { inbox, worker })
+@@ -202,6 +236,7 @@
+     state: Wlan,
+     running: Option<Running>,
+     calibration_sent: bool,
++    pending_save: Option<SavedNetwork>,
+     /// What a thread asking for an address, or looking how far the
+     /// network reaches, answers to: the thread's own inbox.
+     back: Teller<Inbox>,
+@@ -261,14 +296,20 @@
+             }
+             Command::Join { ssid, name, security, password } => {
+                 self.unaddress();
++                self.pending_save = None;
+                 let mut joined = Joined { ssid, name, security, stage: Stage::Joining };
+                 if let Err(e) = self.join(&joined, &password) {
+                     let _ = skyward_sys::kmsg(&format!("joining {} failed: {e:#}", joined.name));
+                     joined.stage = Stage::Failed;
++                } else {
++                    self.pending_save = Some(SavedNetwork {
++                        ssid: joined.ssid.clone(), name: joined.name.clone(), security, password,
++                    });
+                 }
+                 self.state.joined = Some(joined);
+             }
+             Command::Leave => {
++                self.pending_save = None;
+                 self.unaddress();
+                 if let Some(r) = &self.running
+                     && let Err(e) = r.control.order("REMOVE_NETWORK all")
+@@ -291,6 +332,18 @@
+                 self.running = Some(r);
+                 self.state.power = Power::On;
+                 self.command(Command::Scan);
++                match SavedNetwork::read() {
++                    Ok(Some(saved)) => {
++                        let mut joined = Joined { ssid: saved.ssid, name: saved.name, security: saved.security, stage: Stage::Joining };
++                        if let Err(e) = self.join(&joined, &saved.password) {
++                            let _ = skyward_sys::kmsg(&format!("saved WLAN could not be joined: {e:#}"));
++                            joined.stage = Stage::Failed;
++                        }
++                        self.state.joined = Some(joined);
++                    }
++                    Ok(None) => {}
++                    Err(e) => { let _ = skyward_sys::kmsg(&format!("saved WLAN could not be read: {e:#}")); }
++                }
+             }
+             Err(e) => {
+                 let _ = skyward_sys::kmsg(&format!("the WLAN did not come up: {e:#}"));
+@@ -341,6 +394,7 @@
+     }
+ 
+     fn off(&mut self) {
++        self.pending_save = None;
+         self.unaddress();
+         if let Some(mut r) = self.running.take() {
+             end(&mut r.child, Some(&r.control));
+@@ -503,6 +557,11 @@
+         r.lease = Some(Held { lease, at: Instant::now(), phase: 0 });
+         if let Some(j) = &mut self.state.joined {
+             j.stage = Stage::Connected(link);
++        }
++        if let Some(saved) = self.pending_save.take()
++            && let Err(e) = saved.write()
++        {
++            let _ = skyward_sys::kmsg(&format!("WLAN connection could not be saved: {e:#}"));
+         }
+         if let Some(dns) = look {
+             self.probe(dns);

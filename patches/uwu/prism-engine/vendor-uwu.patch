@@ -1,0 +1,12 @@
+diff --git a/config/common.mk b/config/common.mk
+--- a/config/common.mk
++++ b/config/common.mk
+@@ -25,6 +25,8 @@
+ 
+ # Allow vendor/extra to override any property by setting it first
+ $(call inherit-product-if-exists, vendor/extra/product.mk)
++
++$(call inherit-product-if-exists, external/aurora-prism-studio/product.mk)
+ 
+ # uwuAOSP components
+ PRODUCT_PACKAGES += \

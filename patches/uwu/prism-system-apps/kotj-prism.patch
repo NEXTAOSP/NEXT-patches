@@ -1,0 +1,13 @@
+diff --git a/Android.bp b/Android.bp
+index 7ca6662..b1d0a80 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -17,7 +17,7 @@ android_app {
+     manifest: "app/src/main/AndroidManifest.xml",
+ 
+     sdk_version: "current",
+-    min_sdk_version: "26",
++    min_sdk_version: "33",
+     target_sdk_version: "36",
+     product_specific: true,
+     certificate: "platform",

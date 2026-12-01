@@ -81,7 +81,7 @@ else
   die "no super.img / system.img under $OUT"
 fi
 
-for p in boot vendor_boot dtbo init_boot vbmeta vbmeta_system; do
+for p in boot vendor_boot dtbo init_boot recovery vbmeta vbmeta_system; do
   f="$OUT/${p}.img"
   [[ -f "$f" ]] || continue
   echo "[flash-fastbootd] flash $p"

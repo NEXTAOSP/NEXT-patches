@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AuroraDigitalHealth" parent="@android:style/Theme.DeviceDefault.Settings">
+        <item name="android:windowBackground">@color/settings_bg</item>
+        <item name="android:navigationBarColor">@color/settings_bg</item>
+        <item name="android:statusBarColor">@color/settings_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

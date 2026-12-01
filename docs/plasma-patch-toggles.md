@@ -3,8 +3,8 @@
 改完后执行：
 
 ```bash
-bash scripts/apply-cerro-lunaris-build.sh   # 按开关打补丁
-bash scripts/build-cerro.sh va              # 编译
+bash scripts/apply-cerro-lunaris-build.sh   # 按开关打补丁（仅 Voltage 基线；uwu 树会拒绝）
+bash scripts/build-cerro.sh                 # uwuAOSP：lunch + uni otapackage（systemd 后台）
 ```
 
 规则：**`=1` 启用，`=0` 禁用**。未列出的行会被忽略；缺省按 `1` 处理。
@@ -199,10 +199,22 @@ LAUNCHER_AVIUM_FEATURES=0
 # Avium 桌面功能补丁
 
 LAUNCHER_AVIUM_LARGE_FOLDERS=1
+# Avium/Axion 可变尺寸大文件夹（2x2+ 桌面 span、长按放大/编辑/调整）
+
+LAUNCHER_COLOROS_FOLDER_SPRING=0
+# ColorOS 17 文件夹开合弹簧参数（挂在 apply-plasma-avium-large-folders.sh；需 LARGE_FOLDERS 链已跑）
+
+LAUNCHER_COLOROS_APP_TRANSITION_SPRING=0
+# ColorOS 17 应用开合弹簧 v2：关 ji.u；开 580ms；打断 ji.p；预见式 ji.q（七通道后续）
+# 与 LAUNCHER_PIXEL_MOTION 互斥；启用 Pixel Motion 时必须为 0
+
+LAUNCHER_PIXEL_MOTION=1
+# PixelMotionSuite 桌面动效原生移植（开合/回桌 fling/错落下沉/翻页回弹）
+# 清单：docs/features/20261122-pixel-motion-suite-motion-checklist.md
+
 
 PLASMA_AXPCMODE=1
 # AxionOS PC Mode（桌面模式）：AxPcMode 应用 + Launcher/SystemUI 挂钩 + desktop windowing overlay
-# Avium/Axion 可变尺寸大文件夹（2x2+ 桌面 span、长按放大/编辑/调整）
 
 LAUNCHER_THEMED_ICON_WALLPAPER=0
 # 主题图标随壁纸刷新

@@ -17,7 +17,7 @@ import ssl
 import subprocess
 import time
 
-from device_directory import load_directory, normalize_entry, register_device
+from device_directory import load_directory, normalize_entry, register_device, select_rebind_address
 from store import MAX_CHUNK, MAX_MANIFEST, MAX_REFERENCES, Vault
 
 MAX_REGISTRATION = 8 * 1024
@@ -195,7 +195,6 @@ class VaultServer(HTTPServer):
                                               if directory_write_token is not None else None)
         self.tls_context = tls_context
         self.advertised_device = advertised_device
-        self.rebind_to = None
         self.next_advertisement = 0
         super().__init__(address, Handler)
         if advertised_device is not None:
@@ -247,10 +246,60 @@ class VaultServer(HTTPServer):
             raise
 
 
+def interface_addresses(interface):
+    result = subprocess.run(
+        ["ip", "-j", "address", "show", "dev", interface],
+        capture_output=True, check=True, timeout=3,
+    )
+    addresses = []
+    for device in json.loads(result.stdout):
+        if device.get("ifname") != interface:
+            continue
+        for record in device.get("addr_info", []):
+            if record.get("scope") == "global" and not record.get("tentative"):
+                addresses.append(str(ipaddress.ip_address(record["local"])))
+    return {interface: addresses}
+
+
+def serve_on_interface(create_server, initial_address, interface):
+    """Reopen the listener only on addresses assigned to the selected interface."""
+    address = initial_address
+    server = None
+    next_check = 0
+    try:
+        while True:
+            now = time.monotonic()
+            if now >= next_check:
+                next_check = now + 5
+                try:
+                    candidate = select_rebind_address(address, interface, interface_addresses(interface))
+                except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+                    candidate = None
+                if server is not None and candidate != address:
+                    server.server_close()
+                    server = None
+                if server is None and candidate is not None:
+                    try:
+                        server = create_server(candidate)
+                        server.timeout = 1
+                        address = candidate
+                    except (OSError, ValueError) as error:
+                        logging.warning("Vault listener unavailable (%s)", type(error).__name__)
+            if server is None:
+                time.sleep(1)
+            else:
+                server.handle_request()
+                server.service_actions()
+    finally:
+        if server is not None:
+            server.server_close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bind", required=True, type=ipaddress.ip_address)
     parser.add_argument("--port", type=int, default=8443)
+    parser.add_argument("--follow-interface", help="Follow address changes on this Linux interface")
     parser.add_argument("--directory", required=True, type=Path)
     parser.add_argument("--quota-bytes", required=True, type=int)
     parser.add_argument("--token-file", required=True, type=Path)
@@ -359,17 +408,29 @@ def main():
         print("Certificate SHA-256:", fingerprint)
         return
     vault = Vault(args.directory, args.quota_bytes)
-    with VaultServer((str(args.bind), args.port), vault, token, context,
-                     retention_days=args.retention_days,
-                     upload_grace_hours=args.upload_grace_hours,
-                     directory_file=args.device_directory,
-                     directory_token=directory_token,
-                     directory_write_token=directory_write_token,
-                     advertised_device=advertised_device) as server:
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            pass
+    def create_server(bind):
+        return VaultServer((bind, args.port), vault, token, context,
+                           retention_days=args.retention_days,
+                           upload_grace_hours=args.upload_grace_hours,
+                           directory_file=args.device_directory,
+                           directory_token=directory_token,
+                           directory_write_token=directory_write_token,
+                           advertised_device=advertised_device)
+
+    try:
+        if args.follow_interface:
+            try:
+                addresses = interface_addresses(args.follow_interface)
+            except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+                parser.error("Cannot inspect the selected interface using ip")
+            if str(args.bind) not in addresses[args.follow_interface]:
+                parser.error("--bind must be assigned to --follow-interface at startup")
+            serve_on_interface(create_server, str(args.bind), args.follow_interface)
+        else:
+            with create_server(str(args.bind)) as server:
+                server.serve_forever()
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":

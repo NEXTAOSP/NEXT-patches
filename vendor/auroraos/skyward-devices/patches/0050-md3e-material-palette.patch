@@ -1,0 +1,765 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index a90c19c..35950c3 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -297,6 +297,29 @@ dependencies = [
+  "generic-array",
+ ]
+ 
++[[package]]
++name = "bon"
++version = "3.10.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a05442cd7005532d0cfedec676b5b9333d2b4c7c3afabe2b1a9ce2742fbe2ee6"
++dependencies = [
++ "bon-macros",
++]
++
++[[package]]
++name = "bon-macros"
++version = "3.10.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "93833e97ac7c46ba97045afcf247238c27057538fcf2f06344662ddd5f567be6"
++dependencies = [
++ "darling",
++ "ident_case",
++ "prettyplease",
++ "proc-macro2",
++ "quote",
++ "syn 3.0.9",
++]
++
+ [[package]]
+ name = "brotli-decompressor"
+ version = "6.1.1"
+@@ -632,6 +655,40 @@ dependencies = [
+  "cmov",
+ ]
+ 
++[[package]]
++name = "darling"
++version = "0.24.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ed17f5901b6630b993ca003def43f2f8ef4014fc13b047b57aad617ff32bc2ec"
++dependencies = [
++ "darling_core",
++ "darling_macro",
++]
++
++[[package]]
++name = "darling_core"
++version = "0.24.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6837e2cf7485aaae18f86181d2f0e9a7ed297a025e220aeabf63fdebd3a2ddff"
++dependencies = [
++ "ident_case",
++ "proc-macro2",
++ "quote",
++ "strsim",
++ "syn 3.0.9",
++]
++
++[[package]]
++name = "darling_macro"
++version = "0.24.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2ac7135c3ef02b2f7833bbeb1be5ba7f966dcde8a87c6b87f65a778d71a02785"
++dependencies = [
++ "darling_core",
++ "quote",
++ "syn 3.0.9",
++]
++
+ [[package]]
+ name = "data-encoding"
+ version = "2.11.1"
+@@ -1301,6 +1358,12 @@ dependencies = [
+  "zerovec",
+ ]
+ 
++[[package]]
++name = "ident_case"
++version = "1.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39"
++
+ [[package]]
+ name = "idna"
+ version = "1.1.0"
+@@ -1626,6 +1689,18 @@ dependencies = [
+  "crc",
+ ]
+ 
++[[package]]
++name = "material-color-utils"
++version = "0.1.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "675994c58762c15c884efab42998c09209f2c451be302e839222fa9e805363fa"
++dependencies = [
++ "bon",
++ "indexmap",
++ "papaya",
++ "thiserror",
++]
++
+ [[package]]
+ name = "md-5"
+ version = "0.10.6"
+@@ -1789,6 +1864,16 @@ dependencies = [
+  "sha2 0.10.9",
+ ]
+ 
++[[package]]
++name = "papaya"
++version = "0.2.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "da2442474a9404698c42509b8967f437249dbc7b50493e83020333d3943ec0ae"
++dependencies = [
++ "equivalent",
++ "seize",
++]
++
+ [[package]]
+ name = "pbkdf2"
+ version = "0.12.2"
+@@ -1931,6 +2016,16 @@ version = "0.4.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "9a65843dfefbafd3c879c683306959a6de478443ffe9c9adf02f5976432402d7"
+ 
++[[package]]
++name = "prettyplease"
++version = "0.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2bfe0f4c752e450fc2faf62654f1c134747922825d5b04ca717b8874f41a40c0"
++dependencies = [
++ "proc-macro2",
++ "syn 3.0.9",
++]
++
+ [[package]]
+ name = "primeorder"
+ version = "0.13.6"
+@@ -2309,6 +2404,16 @@ dependencies = [
+  "zeroize",
+ ]
+ 
++[[package]]
++name = "seize"
++version = "0.5.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5b55fb86dfd3a2f5f76ea78310a88f96c4ea21a3031f8d212443d56123fd0521"
++dependencies = [
++ "libc",
++ "windows-sys 0.61.2",
++]
++
+ [[package]]
+ name = "semver"
+ version = "1.0.28"
+@@ -2783,6 +2888,7 @@ dependencies = [
+  "icu_plurals",
+  "jiff",
+  "libc",
++ "material-color-utils",
+  "png",
+  "proc-macro2",
+  "quote",
+diff --git a/crates/skyward-ui/Cargo.toml b/crates/skyward-ui/Cargo.toml
+index 0ce7fc4..7bfeabc 100644
+--- a/crates/skyward-ui/Cargo.toml
++++ b/crates/skyward-ui/Cargo.toml
+@@ -9,6 +9,7 @@ workspace = true
+ 
+ [dependencies]
+ anyhow = { workspace = true }
++material-color-utils = { version = "=0.1.3", default-features = false }
+ ab_glyph = "0.2.32"
+ # The stock status bar's outlines are filled as glyphs are.
+ ab_glyph_rasterizer = "0.1.10"
+diff --git a/crates/skyward-ui/locales/de.toml b/crates/skyward-ui/locales/de.toml
+index 3be360f..ab7645a 100644
+--- a/crates/skyward-ui/locales/de.toml
++++ b/crates/skyward-ui/locales/de.toml
+@@ -559,6 +559,8 @@ switch_and_reboot = "Zum Wechseln und Neustarten schieben"
+ remove = "Zum Entfernen schieben"
+ 
+ [page]
++extract_partitions = "Partitionen extrahieren"
++recovery_credential = "Recovery-Passwort"
+ device_status = "Gerätestatus"
+ regular_flashing = "Flashen"
+ advanced_flashing = "Erweitert"
+diff --git a/crates/skyward-ui/locales/en.toml b/crates/skyward-ui/locales/en.toml
+index aa36425..2fbf7d8 100644
+--- a/crates/skyward-ui/locales/en.toml
++++ b/crates/skyward-ui/locales/en.toml
+@@ -640,6 +640,8 @@ remove = "Slide to remove"
+ # What pages are called, both on the rows that open them and in their own
+ # titles.
+ [page]
++extract_partitions = "Extract partitions"
++recovery_credential = "Recovery credential"
+ device_status = "Device status"
+ regular_flashing = "Flashing"
+ advanced_flashing = "Advanced"
+diff --git a/crates/skyward-ui/locales/es.toml b/crates/skyward-ui/locales/es.toml
+index aa4a0c5..c86db58 100644
+--- a/crates/skyward-ui/locales/es.toml
++++ b/crates/skyward-ui/locales/es.toml
+@@ -564,6 +564,8 @@ switch_and_reboot = "Desliza para cambiar y reiniciar"
+ remove = "Desliza para quitar"
+ 
+ [page]
++extract_partitions = "Extraer particiones"
++recovery_credential = "Credencial de recuperación"
+ device_status = "Estado del dispositivo"
+ regular_flashing = "Flasheo"
+ advanced_flashing = "Avanzado"
+diff --git a/crates/skyward-ui/locales/fr.toml b/crates/skyward-ui/locales/fr.toml
+index d170949..39f0562 100644
+--- a/crates/skyward-ui/locales/fr.toml
++++ b/crates/skyward-ui/locales/fr.toml
+@@ -564,6 +564,8 @@ switch_and_reboot = "Glisser pour basculer et redémarrer"
+ remove = "Glisser pour supprimer"
+ 
+ [page]
++extract_partitions = "Extraire les partitions"
++recovery_credential = "Code de récupération"
+ device_status = "État de l’appareil"
+ regular_flashing = "Installation"
+ advanced_flashing = "Avancé"
+diff --git a/crates/skyward-ui/locales/id.toml b/crates/skyward-ui/locales/id.toml
+index 89da28a..30c42ea 100644
+--- a/crates/skyward-ui/locales/id.toml
++++ b/crates/skyward-ui/locales/id.toml
+@@ -554,6 +554,8 @@ switch_and_reboot = "Geser untuk beralih dan mulai ulang"
+ remove = "Geser untuk hapus"
+ 
+ [page]
++extract_partitions = "Ekstrak partisi"
++recovery_credential = "Kredensial pemulihan"
+ device_status = "Status perangkat"
+ regular_flashing = "Pemasangan"
+ advanced_flashing = "Lanjutan"
+diff --git a/crates/skyward-ui/locales/it.toml b/crates/skyward-ui/locales/it.toml
+index 7cb0222..e64d36f 100644
+--- a/crates/skyward-ui/locales/it.toml
++++ b/crates/skyward-ui/locales/it.toml
+@@ -564,6 +564,8 @@ switch_and_reboot = "Scorri per cambiare e riavviare"
+ remove = "Scorri per rimuovere"
+ 
+ [page]
++extract_partitions = "Estrai partizioni"
++recovery_credential = "Credenziale di ripristino"
+ device_status = "Stato dispositivo"
+ regular_flashing = "Installazione"
+ advanced_flashing = "Avanzate"
+diff --git a/crates/skyward-ui/locales/ja.toml b/crates/skyward-ui/locales/ja.toml
+index 5d2a1ed..876ecd5 100644
+--- a/crates/skyward-ui/locales/ja.toml
++++ b/crates/skyward-ui/locales/ja.toml
+@@ -554,6 +554,8 @@ switch_and_reboot = "スライドして切り替えと再起動"
+ remove = "スライドして削除"
+ 
+ [page]
++extract_partitions = "パーティションを抽出"
++recovery_credential = "リカバリーの認証情報"
+ device_status = "デバイスの状態"
+ regular_flashing = "通常の書き込み"
+ advanced_flashing = "高度な操作"
+diff --git a/crates/skyward-ui/locales/pl.toml b/crates/skyward-ui/locales/pl.toml
+index b67fcaa..364ff60 100644
+--- a/crates/skyward-ui/locales/pl.toml
++++ b/crates/skyward-ui/locales/pl.toml
+@@ -569,6 +569,8 @@ switch_and_reboot = "Przesuń: przełącz i zrestartuj"
+ remove = "Przesuń, aby usunąć"
+ 
+ [page]
++extract_partitions = "Wyodrębnij partycje"
++recovery_credential = "Hasło odzyskiwania"
+ device_status = "Stan urządzenia"
+ regular_flashing = "Instalacja"
+ advanced_flashing = "Zaawansowane"
+diff --git a/crates/skyward-ui/locales/pt-BR.toml b/crates/skyward-ui/locales/pt-BR.toml
+index 83ce3f4..a13bd3f 100644
+--- a/crates/skyward-ui/locales/pt-BR.toml
++++ b/crates/skyward-ui/locales/pt-BR.toml
+@@ -564,6 +564,8 @@ switch_and_reboot = "Deslize para trocar e reiniciar"
+ remove = "Deslize para remover"
+ 
+ [page]
++extract_partitions = "Extrair partições"
++recovery_credential = "Credencial de recuperação"
+ device_status = "Estado do dispositivo"
+ regular_flashing = "Instalação"
+ advanced_flashing = "Avançado"
+diff --git a/crates/skyward-ui/locales/ru.toml b/crates/skyward-ui/locales/ru.toml
+index a58bad8..999020a 100644
+--- a/crates/skyward-ui/locales/ru.toml
++++ b/crates/skyward-ui/locales/ru.toml
+@@ -569,6 +569,8 @@ switch_and_reboot = "Свайп для переключения и переза
+ remove = "Свайп для удаления"
+ 
+ [page]
++extract_partitions = "Извлечь разделы"
++recovery_credential = "Пароль восстановления"
+ device_status = "Состояние устройства"
+ regular_flashing = "Прошивка"
+ advanced_flashing = "Расширенные"
+diff --git a/crates/skyward-ui/locales/tr.toml b/crates/skyward-ui/locales/tr.toml
+index 6e13a89..94191e9 100644
+--- a/crates/skyward-ui/locales/tr.toml
++++ b/crates/skyward-ui/locales/tr.toml
+@@ -559,6 +559,8 @@ switch_and_reboot = "Geçip yeniden başlatmak için kaydırın"
+ remove = "Kaldırmak için kaydırın"
+ 
+ [page]
++extract_partitions = "Bölümleri çıkar"
++recovery_credential = "Kurtarma parolası"
+ device_status = "Cihaz durumu"
+ regular_flashing = "Yükleme"
+ advanced_flashing = "Gelişmiş"
+diff --git a/crates/skyward-ui/locales/uk.toml b/crates/skyward-ui/locales/uk.toml
+index 0d759a8..1fbc1e8 100644
+--- a/crates/skyward-ui/locales/uk.toml
++++ b/crates/skyward-ui/locales/uk.toml
+@@ -569,6 +569,8 @@ switch_and_reboot = "Проведіть, щоб перемкнути й пере
+ remove = "Проведіть, щоб видалити"
+ 
+ [page]
++extract_partitions = "Витягти розділи"
++recovery_credential = "Пароль відновлення"
+ device_status = "Стан пристрою"
+ regular_flashing = "Прошивання"
+ advanced_flashing = "Розширені"
+diff --git a/crates/skyward-ui/locales/vi.toml b/crates/skyward-ui/locales/vi.toml
+index 01256b3..2385fca 100644
+--- a/crates/skyward-ui/locales/vi.toml
++++ b/crates/skyward-ui/locales/vi.toml
+@@ -559,6 +559,8 @@ switch_and_reboot = "Trượt để chuyển và khởi động lại"
+ remove = "Trượt để gỡ"
+ 
+ [page]
++extract_partitions = "Trích xuất phân vùng"
++recovery_credential = "Mật khẩu khôi phục"
+ device_status = "Trạng thái thiết bị"
+ regular_flashing = "Cài đặt gói"
+ advanced_flashing = "Nâng cao"
+diff --git a/crates/skyward-ui/locales/zh-Hans.toml b/crates/skyward-ui/locales/zh-Hans.toml
+index 3411df2..ae22db5 100644
+--- a/crates/skyward-ui/locales/zh-Hans.toml
++++ b/crates/skyward-ui/locales/zh-Hans.toml
+@@ -554,6 +554,8 @@ switch_and_reboot = "滑动以切换并重启"
+ remove = "滑动以删除"
+ 
+ [page]
++extract_partitions = "提取分区"
++recovery_credential = "Recovery 密码"
+ device_status = "设备状态"
+ regular_flashing = "常规刷机"
+ advanced_flashing = "高级刷机"
+diff --git a/crates/skyward-ui/locales/zh-Hant.toml b/crates/skyward-ui/locales/zh-Hant.toml
+index 40be61c..fb4d295 100644
+--- a/crates/skyward-ui/locales/zh-Hant.toml
++++ b/crates/skyward-ui/locales/zh-Hant.toml
+@@ -554,6 +554,8 @@ switch_and_reboot = "滑動以切換並重新啟動"
+ remove = "滑動以刪除"
+ 
+ [page]
++extract_partitions = "擷取分割區"
++recovery_credential = "Recovery 密碼"
+ device_status = "裝置狀態"
+ regular_flashing = "一般刷機"
+ advanced_flashing = "進階刷機"
+diff --git a/crates/skyward-ui/src/app/mod.rs b/crates/skyward-ui/src/app/mod.rs
+index 3b6b6f1..bf24ee7 100644
+--- a/crates/skyward-ui/src/app/mod.rs
++++ b/crates/skyward-ui/src/app/mod.rs
+@@ -14,6 +14,7 @@ use crate::font::Fonts;
+ use crate::geom::Rect;
+ use crate::glow::{self, GlowClock};
+ use crate::lang::{same, Lang, Text};
++use crate::material_color::Appearance;
+ use crate::motion::{self, Spring};
+ use crate::pages::{self, Band, Ctx};
+ use crate::sprite::{Blurs, Sprite};
+@@ -1077,6 +1078,7 @@ pub struct App {
+     /// scrolled and where the keys are on it.
+     stack: Vec<(Screen, f32, Focus)>,
+     tab_positions: [(f32, Focus); 4],
++    material_palette: std::cell::Cell<Option<(u32, bool, crate::theme::Palette)>>,
+     frame: Option<Frame>,
+     /// The controls of the page drawn, in the order the keys go through
+     /// them.
+@@ -1221,6 +1223,7 @@ impl App {
+             state: State::default(),
+             stack: vec![(start, 0.0, Focus::Unset)],
+             tab_positions: [(0.0, Focus::Unset); 4],
++            material_palette: std::cell::Cell::new(None),
+             frame: None,
+             spots: None,
+             // The touchscreen may run from the partitions fastboot leaves
+@@ -1290,7 +1293,22 @@ impl App {
+     }
+ 
+     pub fn theme(&self) -> Theme {
+-        Theme::for_style(self.w, self.h, self.px_per_dp, self.state.dark, self.state.style)
++        let dark = self.state.dark;
++        let style = self.state.style;
++        let mut theme = Theme::for_style(self.w, self.h, self.px_per_dp, dark, style);
++        if style == UiStyle::MaterialExpressive
++            && let Some(seed) = self.state.appearance.seed()
++        {
++            theme.pal = match self.material_palette.get() {
++                Some((cached, mode, palette)) if cached == seed && mode == dark => palette,
++                _ => {
++                    let palette = crate::material_color::palette(seed, dark, theme.pal);
++                    self.material_palette.set(Some((seed, dark, palette)));
++                    palette
++                }
++            };
++        }
++        theme
+     }
+ 
+     pub fn screen(&self) -> Screen {
+diff --git a/crates/skyward-ui/src/app/state.rs b/crates/skyward-ui/src/app/state.rs
+index f323f6f..ec6344f 100644
+--- a/crates/skyward-ui/src/app/state.rs
++++ b/crates/skyward-ui/src/app/state.rs
+@@ -13,6 +13,7 @@ pub struct State {
+     pub language_chosen: bool,
+     pub dark: bool,
+     pub style: UiStyle,
++    pub appearance: Appearance,
+     pub brightness: f32,
+     /// How long the screen stays on with nothing touched, by its place in
+     /// [`SCREEN_OFF`].
+@@ -213,6 +214,7 @@ impl Default for State {
+             language_chosen: false,
+             dark: false,
+             style: UiStyle::default(),
++            appearance: Appearance::default(),
+             brightness: SLIDER_START,
+             // Two minutes.
+             screen_off: 3,
+diff --git a/crates/skyward-ui/src/app/tabs.rs b/crates/skyward-ui/src/app/tabs.rs
+index 5331537..87acf5d 100644
+--- a/crates/skyward-ui/src/app/tabs.rs
++++ b/crates/skyward-ui/src/app/tabs.rs
+@@ -45,7 +45,7 @@ pub(super) fn dock(t: &Theme, f: &Fonts, lang: Lang, selected: Screen) -> Dock {
+         let r = Rect::new(left, cy - minimum / 2.0, width, minimum);
+         let ink = if active {
+             c.fill_round_rect(r.x, r.y, r.w, r.h, r.h / 2.0, t.pal.accent);
+-            t.pal.bg
++            t.pal.on_accent
+         } else {
+             t.pal.subtitle
+         };
+diff --git a/crates/skyward-ui/src/lib.rs b/crates/skyward-ui/src/lib.rs
+index 20019cd..769920a 100644
+--- a/crates/skyward-ui/src/lib.rs
++++ b/crates/skyward-ui/src/lib.rs
+@@ -13,6 +13,7 @@ pub mod geom;
+ pub mod glow;
+ pub mod icons;
+ pub mod lang;
++pub mod material_color;
+ pub mod motion;
+ pub mod pages;
+ pub mod search;
+diff --git a/crates/skyward-ui/src/material_color.rs b/crates/skyward-ui/src/material_color.rs
+new file mode 100644
+index 0000000..4478ac6
+--- /dev/null
++++ b/crates/skyward-ui/src/material_color.rs
+@@ -0,0 +1,92 @@
++//! Material 3 color roles from the default, manual or wallpaper seed.
++
++use crate::color::Rgba;
++use crate::theme::Palette;
++use material_color_utils::dynamic::color_spec::SpecVersion;
++use material_color_utils::dynamic::material_dynamic_colors::MaterialDynamicColors;
++use material_color_utils::hct::Hct;
++use material_color_utils::scheme::SchemeTonalSpot;
++use material_color_utils::utils::color_utils::Argb;
++use serde::{Deserialize, Serialize};
++
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(rename_all = "snake_case")]
++pub enum ColorSource {
++    Manual,
++    Wallpaper,
++    #[default]
++    #[serde(other)]
++    Default,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(default)]
++pub struct Appearance {
++    pub color_source: ColorSource,
++    pub manual_rgb: u32,
++    pub wallpaper_rgb: Option<u32>,
++    pub transparency: u8,
++}
++
++impl Default for Appearance {
++    fn default() -> Self {
++        Self { color_source: ColorSource::Default, manual_rgb: 0x7154a5, wallpaper_rgb: None, transparency: 15 }
++    }
++}
++
++impl Appearance {
++    pub fn normalized(self) -> Self {
++        Self {
++            manual_rgb: self.manual_rgb.min(0xffffff),
++            wallpaper_rgb: self.wallpaper_rgb.filter(|&rgb| rgb <= 0xffffff),
++            transparency: self.transparency.min(35),
++            ..self
++        }
++    }
++
++    pub fn seed(self) -> Option<u32> {
++        match self.color_source {
++            ColorSource::Manual => Some(self.manual_rgb),
++            ColorSource::Wallpaper => self.wallpaper_rgb,
++            ColorSource::Default => None,
++        }
++    }
++}
++
++pub(crate) fn palette(seed: u32, dark: bool, base: Palette) -> Palette {
++    let spec = SpecVersion::Spec2025;
++    let colors = MaterialDynamicColors::new_with_spec(spec);
++    let hct = Hct::from_argb(Argb(0xff000000 | seed));
++    let scheme = SchemeTonalSpot::builder(hct, dark, 0.0).spec_version(spec).build();
++    let ink = |role: std::sync::Arc<material_color_utils::dynamic::dynamic_color::DynamicColor>| {
++        let argb = role.get_argb(&scheme);
++        Rgba::rgb(argb.red(), argb.green(), argb.blue())
++    };
++    let surface = ink(colors.surface());
++    let on_surface = ink(colors.on_surface());
++    let variant = ink(colors.on_surface_variant());
++    Palette {
++        bg: surface,
++        card: ink(colors.surface_bright()),
++        accent: ink(colors.primary()),
++        on_accent: ink(colors.on_primary()),
++        badge: ink(colors.primary_container()),
++        text: on_surface,
++        subtitle: variant,
++        value: variant,
++        section: variant,
++        status: on_surface,
++        chevron: ink(colors.outline()),
++        outline: ink(colors.outline()),
++        track: ink(colors.secondary_container()),
++        switch_off: ink(colors.surface_container_high()),
++        search: ink(colors.surface_container_highest()),
++        search_icon: variant,
++        round: ink(colors.surface_container_highest()),
++        round_mark: variant,
++        popup: ink(colors.surface_container()),
++        danger: ink(colors.error()),
++        danger_soft: ink(colors.error_container()),
++        ..base
++    }
++}
+diff --git a/crates/skyward-ui/src/pages.rs b/crates/skyward-ui/src/pages.rs
+index bd02ee9..4192b58 100644
+--- a/crates/skyward-ui/src/pages.rs
++++ b/crates/skyward-ui/src/pages.rs
+@@ -315,7 +315,7 @@ fn material_home(cx: &Ctx) -> Frame {
+     let w = t.m.w as f32 - margin * 2.0;
+     let pad = t.m.dp(22.0);
+     let hero_h = t.m.dp(188.0);
+-    let ink = t.pal.bg;
++    let ink = t.pal.on_accent;
+     c.fill_round_rect(margin, top, w, hero_h, t.m.dp(28.0), t.pal.accent);
+     if w >= t.m.dp(200.0) {
+         let ring_x = margin + w - t.m.dp(65.0);
+@@ -422,13 +422,17 @@ fn material_advanced(cx: &Ctx) -> Frame {
+     let top = t.m.content_top;
+     let mut y = top;
+     let mut out = Vec::new();
+-    let mut tools = vec![(Row::new(l.pick(texts::page::MOUNT)).icon(t.pal.accent, Icon::Mount), Screen::Mount)];
++    let mut tools = vec![
++        (Row::new(l.pick(texts::page::EXTRACT_PARTITIONS)).icon(t.pal.accent, Icon::Folder), Screen::ExtractPartitions),
++        (Row::new(l.pick(texts::page::MOUNT)).icon(t.pal.accent, Icon::Mount), Screen::Mount),
++    ];
+     if cx.info.slot.is_some() {
+         tools.push((Row::new(l.pick(texts::slot::TITLE)).icon(t.pal.accent, Icon::Layers), Screen::Slot));
+     }
+     tool_group(cx, &mut c, &mut out, &mut y, &tools);
+     tool_group(cx, &mut c, &mut out, &mut y, &[
+         (Row::new(l.pick(texts::page::FILES)).icon(t.pal.accent, Icon::Folder), Screen::Files),
++        (Row::new(l.pick(texts::page::RECOVERY_CREDENTIAL)).icon(t.pal.accent, Icon::Lock), Screen::RecoveryLock),
+         (Row::new(l.pick(texts::page::TERMINAL)).icon(t.pal.accent, Icon::Terminal), Screen::Terminal),
+         (Row::new(l.pick(texts::page::RELABEL)).icon(t.pal.accent, Icon::Shield), Screen::Relabel),
+         (Row::new(l.pick(texts::page::FILESYSTEMS)).icon(t.pal.danger, Icon::Mount), Screen::Filesystems),
+@@ -471,14 +475,15 @@ pub fn settings(cx: &Ctx) -> Frame {
+     let mut c = long_page(cx);
+     let mut out = Vec::new();
+     let top = t.m.content_top;
+-    let themes = widgets::theme_picker(&mut c, t, f, l, top + t.m.dp(8.9));
+-    out.extend(hits(&themes.rows, &[Action::Theme { dark: false }, Action::Theme { dark: true }]));
+-    let style_bottom = if t.style == UiStyle::MaterialExpressive {
+-        material_wlan(cx, &mut c, &mut out, themes.bottom + t.m.card_gap)
++    let picks_at = if t.style == UiStyle::MaterialExpressive {
++        let after_network = material_wlan(cx, &mut c, &mut out, top);
++        style_choices(cx, &mut c, &mut out, after_network, after_network == top)
+     } else {
+-        themes.bottom
++        top + t.m.dp(8.9)
+     };
+-    let mut y = widgets::section(&mut c, t, f, style_bottom, l.pick(texts::settings::BRIGHTNESS));
++    let themes = widgets::theme_picker(&mut c, t, f, l, picks_at);
++    out.extend(hits(&themes.rows, &[Action::Theme { dark: false }, Action::Theme { dark: true }]));
++    let mut y = widgets::section(&mut c, t, f, themes.bottom, l.pick(texts::settings::BRIGHTNESS));
+     let off = fmt::screen_off(l, SCREEN_OFF[s.screen_off]);
+     let below = Row::new(l.pick(texts::page::SCREEN_TIMEOUT)).trail(Trail::Value(&off));
+     let slider = widgets::slider_card(&mut c, t, f, y, Caption::Sun, l.pick(texts::settings::SCREEN_BRIGHTNESS), s.brightness, Some(below));
+@@ -493,14 +498,12 @@ pub fn settings(cx: &Ctx) -> Frame {
+     if let Some(r) = vibration.below {
+         out.push(Hit { rect: r, action: Action::Toggle(Switch::Vibrate) });
+     }
+-    y = widgets::section(&mut c, t, f, vibration.bottom, l.pick(texts::settings::INTERFACE_STYLE));
+-    let styles = [UiStyle::Miuix, UiStyle::MaterialExpressive];
+-    let choices = widgets::list(&mut c, t, f, y, &[
+-        Row::new("Miuix").trail(Trail::Check(s.style == styles[0])),
+-        Row::new("Material 3 Expressive").trail(Trail::Check(s.style == styles[1])),
+-    ]);
+-    out.extend(hits(&choices.rows, &styles.map(Action::Style)));
+-    y = widgets::section(&mut c, t, f, choices.bottom, l.pick(texts::settings::GENERAL));
++    let bottom = if t.style == UiStyle::Miuix {
++        style_choices(cx, &mut c, &mut out, vibration.bottom, false)
++    } else {
++        vibration.bottom
++    };
++    y = widgets::section(&mut c, t, f, bottom, l.pick(texts::settings::GENERAL));
+     let general = widgets::list(&mut c, t, f, y, &[
+         Row::new(l.pick(texts::page::LANGUAGE)).icon(BLUE, Icon::Globe).trail(Trail::Value(l.name())),
+         Row::new(l.pick(texts::page::TIME_ZONE)).icon(ORANGE, Icon::Clock).trail(Trail::Value(s.zone_name())),
+@@ -529,6 +532,19 @@ pub fn settings(cx: &Ctx) -> Frame {
+     Frame::new(t, fit(c, t, about.bottom), out, l.pick(texts::page::SETTINGS), top)
+ }
+ 
++fn style_choices(cx: &Ctx, c: &mut Canvas, out: &mut Vec<Hit>, y: f32, first: bool) -> f32 {
++    let (t, f, l) = (cx.t, cx.f, cx.state.lang);
++    let label = l.pick(texts::settings::INTERFACE_STYLE);
++    let y = if first { widgets::section_first(c, t, f, y, label) } else { widgets::section(c, t, f, y, label) };
++    let styles = [UiStyle::Miuix, UiStyle::MaterialExpressive];
++    let choices = widgets::list(c, t, f, y, &[
++        Row::new("Miuix").trail(Trail::Check(cx.state.style == styles[0])),
++        Row::new("Material 3 Expressive").trail(Trail::Check(cx.state.style == styles[1])),
++    ]);
++    out.extend(hits(&choices.rows, &styles.map(Action::Style)));
++    choices.bottom
++}
++
+ /// What the settings page says beside its Skyward update entry: an update
+ /// under way, or a newer release found.
+ fn skyward_value(cx: &Ctx) -> Option<&'static str> {
+diff --git a/crates/skyward-ui/src/settings.rs b/crates/skyward-ui/src/settings.rs
+index 5cf846d..e5e8e26 100644
+--- a/crates/skyward-ui/src/settings.rs
++++ b/crates/skyward-ui/src/settings.rs
+@@ -6,6 +6,7 @@
+ //! name, so a later version that lists them otherwise reads them the same.
+ 
+ use crate::app::{Place, State, SystemZone, SCREEN_OFF, TIME_ZONES};
++use crate::material_color::Appearance;
+ use crate::theme::UiStyle;
+ use crate::Lang;
+ use anyhow::{Context, Result};
+@@ -39,6 +40,7 @@ pub struct Settings {
+     pub spoken: Option<String>,
+     pub dark: bool,
+     pub style: UiStyle,
++    pub appearance: Appearance,
+     /// The brightness slider's place, from 0 at its left end to 1.
+     pub brightness: f32,
+     /// How long the screen stays on with nothing touched, in seconds; 0
+@@ -129,6 +131,7 @@ impl Settings {
+             spoken: Some(state.lang.tag().to_string()),
+             dark: state.dark,
+             style: state.style,
++            appearance: state.appearance,
+             brightness: state.brightness,
+             screen_off: SCREEN_OFF[state.screen_off].map_or(0, |ms| ms / 1000),
+             follow_system_time_zone: state.follow_system_zone,
+@@ -182,6 +185,7 @@ impl Settings {
+         }
+         state.dark = self.dark;
+         state.style = self.style;
++        state.appearance = self.appearance.normalized();
+         if (0.0..=1.0).contains(&self.brightness) {
+             state.brightness = self.brightness;
+         }
+diff --git a/crates/skyward-ui/src/theme.rs b/crates/skyward-ui/src/theme.rs
+index 7674480..e975d40 100644
+--- a/crates/skyward-ui/src/theme.rs
++++ b/crates/skyward-ui/src/theme.rs
+@@ -22,6 +22,7 @@ pub struct Palette {
+     pub section: Rgba,
+     pub chevron: Rgba,
+     pub accent: Rgba,
++    pub on_accent: Rgba,
+     pub track: Rgba,
+     pub switch_off: Rgba,
+     pub search: Rgba,
+@@ -279,6 +280,7 @@ const LIGHT: Palette = Palette {
+     section: Rgba::rgb(143, 156, 174),
+     chevron: Rgba::rgb(178, 178, 178),
+     accent: Rgba::rgb(74, 128, 247),
++    on_accent: Rgba::rgb(255, 255, 255),
+     track: Rgba::rgb(240, 240, 240),
+     switch_off: Rgba::rgb(229, 229, 229),
+     search: Rgba::rgb(229, 229, 229),
+@@ -327,6 +329,7 @@ const DARK: Palette = Palette {
+     section: Rgba::rgb(107, 113, 134),
+     chevron: Rgba::rgb(77, 77, 77),
+     accent: Rgba::rgb(84, 136, 248),
++    on_accent: Rgba::rgb(255, 255, 255),
+     track: Rgba::rgb(46, 46, 46),
+     switch_off: Rgba::rgb(58, 58, 58),
+     search: Rgba::rgb(28, 28, 28),
+@@ -401,6 +404,7 @@ const MATERIAL_LIGHT: Palette = Palette {
+     section: Rgba::rgb(68, 71, 83),
+     chevron: Rgba::rgb(117, 119, 132),
+     accent: Rgba::rgb(56, 86, 146),
++    on_accent: Rgba::rgb(255, 255, 255),
+     track: Rgba::rgb(220, 227, 248),
+     switch_off: Rgba::rgb(232, 231, 242),
+     search: Rgba::rgb(232, 231, 242),
+@@ -421,6 +425,7 @@ const MATERIAL_DARK: Palette = Palette {
+     section: Rgba::rgb(197, 198, 210),
+     chevron: Rgba::rgb(143, 144, 158),
+     accent: Rgba::rgb(177, 197, 255),
++    on_accent: Rgba::rgb(23, 48, 96),
+     track: Rgba::rgb(59, 70, 95),
+     switch_off: Rgba::rgb(52, 53, 64),
+     search: Rgba::rgb(41, 42, 52),
+diff --git a/crates/skyward-ui/src/widgets.rs b/crates/skyward-ui/src/widgets.rs
+index 86e53c8..32e9f30 100644
+--- a/crates/skyward-ui/src/widgets.rs
++++ b/crates/skyward-ui/src/widgets.rs
+@@ -1430,7 +1430,7 @@ pub fn button(c: &mut Canvas, t: &Theme, f: &Fonts, top: f32, label: &str) -> Re
+     let m = &t.m;
+     let (x, w, h) = (m.margin, m.w as f32 - m.margin * 2.0, m.dp(48.0));
+     let (radius, ink) = if t.style == UiStyle::MaterialExpressive {
+-        (m.dp(18.0), t.pal.bg)
++        (m.dp(18.0), t.pal.on_accent)
+     } else {
+         (h / 2.0, Rgba::rgb(255, 255, 255))
+     };
+@@ -1905,7 +1905,7 @@ pub fn switch(c: &mut Canvas, t: &Theme, right: f32, cy: f32, on: bool) {
+     c.fill_round_rect(x, cy - h / 2.0, w, h, h / 2.0, if on { t.pal.accent } else { t.pal.switch_off });
+     let kx = if on { right - h / 2.0 } else { x + h / 2.0 };
+     if t.style == UiStyle::MaterialExpressive {
+-        let thumb = if on { t.pal.bg } else { t.pal.chevron };
++        let thumb = if on { t.pal.on_accent } else { t.pal.chevron };
+         let mark = if on { t.pal.accent } else { t.pal.bg };
+         let stroke = m.dp(1.8);
+         c.fill_circle(kx, cy, k / 2.0, thumb);

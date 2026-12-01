@@ -1,0 +1,70 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.aliveclean" android:versionCode="58" android:versionName="0.4.41-aurora">
+  <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
+  <uses-permission android:name="android.permission.SET_WALLPAPER"/>
+  <uses-permission android:name="android.permission.SET_WALLPAPER_COMPONENT"/>
+  <uses-permission android:name="android.permission.AMBIENT_WALLPAPER"/>
+  <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
+  <uses-permission android:name="android.permission.STATUS_BAR"/>
+  <uses-permission android:name="android.permission.BIND_WALLPAPER"/>
+  <uses-permission android:name="org.prismengine.permission.READ_ACTIVE_THEME"/>
+  <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
+  <uses-feature android:name="android.software.live_wallpaper" android:required="true"/>
+  <queries>
+    <intent><action android:name="android.service.wallpaper.CHANGE_LIVE_WALLPAPER"/></intent>
+    <intent><action android:name="android.service.wallpaper.LIVE_WALLPAPER_CHOOSER"/></intent>
+    <intent><action android:name="android.intent.action.SET_WALLPAPER"/></intent>
+    <package android:name="com.android.wallpaper.livepicker"/>
+    <package android:name="com.google.android.apps.wallpaper"/>
+    <package android:name="com.android.wallpaper"/>
+    <package android:name="com.android.thememanager"/>
+    <package android:name="com.miui.miwallpaper.earth"/>
+    <package android:name="com.miui.miwallpaper.moon"/>
+    <package android:name="com.miui.miwallpaper.mars"/>
+    <package android:name="com.miui.miwallpaper.saturn"/>
+    <package android:name="com.miui.miwallpaper.snowmountain"/>
+    <package android:name="com.miui.miwallpaper.geometry"/>
+    <package android:name="com.android.systemui"/>
+    <package android:name="org.prismengine.studio"/>
+    <package android:name="com.oplus.wallpapers"/>
+    <package android:name="com.heytap.themestore"/><package android:name="com.oplus.themestore"/>
+    <package android:name="com.coloros.gallery3d"/><package android:name="com.oplus.gallery3d"/>
+    <package android:name="com.android.documentsui"/><package android:name="com.google.android.documentsui"/>
+    <intent><action android:name="android.intent.action.PICK"/><data android:mimeType="image/*"/></intent>
+    <intent><action android:name="android.intent.action.PICK"/><data android:mimeType="video/*"/></intent>
+    <intent><action android:name="android.intent.action.OPEN_DOCUMENT"/><data android:mimeType="image/*"/></intent>
+  </queries>
+  <application android:label="OpenAlive" android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:extractNativeLibs="true" android:supportsRtl="true" android:forceQueryable="true">
+    <activity android:screenOrientation="portrait" android:name=".XiaomiLibraryActivity" android:exported="true"/>
+    <activity android:screenOrientation="portrait" android:name=".XiaomiDesktopSettingsActivity" android:exported="true"/>
+    <provider android:name=".XiaomiState" android:authorities="org.aliveclean.xiaomi" android:exported="false"/>
+    <service android:name=".SceneKeepAliveService" android:exported="false"/>
+    <activity android:screenOrientation="portrait" android:name=".XiaomiPreviewActivity$Earth" android:process=":xiaomi_preview_earth" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" android:launchMode="singleTop" android:theme="@android:style/Theme.Material.NoActionBar"/>
+    <service android:name=".XiaomiWallpaper$Earth" android:process=":xiaomi_earth" android:exported="true" android:permission="android.permission.BIND_WALLPAPER"><intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter><meta-data android:name="android.service.wallpaper" android:resource="@xml/xiaomi_wallpaper"/></service>
+    <activity android:screenOrientation="portrait" android:name=".XiaomiPreviewActivity$Moon" android:process=":xiaomi_preview_moon" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" android:launchMode="singleTop" android:theme="@android:style/Theme.Material.NoActionBar"/>
+    <service android:name=".XiaomiWallpaper$Moon" android:process=":xiaomi_moon" android:exported="true" android:permission="android.permission.BIND_WALLPAPER"><intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter><meta-data android:name="android.service.wallpaper" android:resource="@xml/xiaomi_wallpaper"/></service>
+    <activity android:screenOrientation="portrait" android:name=".XiaomiPreviewActivity$Mars" android:process=":xiaomi_preview_mars" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" android:launchMode="singleTop" android:theme="@android:style/Theme.Material.NoActionBar"/>
+    <service android:name=".XiaomiWallpaper$Mars" android:process=":xiaomi_mars" android:exported="true" android:permission="android.permission.BIND_WALLPAPER"><intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter><meta-data android:name="android.service.wallpaper" android:resource="@xml/xiaomi_wallpaper"/></service>
+    <activity android:screenOrientation="portrait" android:name=".XiaomiPreviewActivity$Saturn" android:process=":xiaomi_preview_saturn" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" android:launchMode="singleTop" android:theme="@android:style/Theme.Material.NoActionBar"/>
+    <service android:name=".XiaomiWallpaper$Saturn" android:process=":xiaomi_saturn" android:exported="true" android:permission="android.permission.BIND_WALLPAPER"><intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter><meta-data android:name="android.service.wallpaper" android:resource="@xml/xiaomi_wallpaper"/></service>
+    <activity android:screenOrientation="portrait" android:name=".XiaomiPreviewActivity$Snowmountain" android:process=":xiaomi_preview_snowmountain" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" android:launchMode="singleTop" android:theme="@android:style/Theme.Material.NoActionBar"/>
+    <service android:name=".XiaomiWallpaper$Snowmountain" android:process=":xiaomi_snowmountain" android:exported="true" android:permission="android.permission.BIND_WALLPAPER"><intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter><meta-data android:name="android.service.wallpaper" android:resource="@xml/xiaomi_wallpaper"/></service>
+    <activity android:screenOrientation="portrait" android:name=".XiaomiPreviewActivity$Geometry" android:process=":xiaomi_preview_geometry" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" android:launchMode="singleTop" android:theme="@android:style/Theme.Material.NoActionBar"/>
+    <service android:name=".XiaomiWallpaper$Geometry" android:process=":xiaomi_geometry" android:exported="true" android:permission="android.permission.BIND_WALLPAPER"><intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter><meta-data android:name="android.service.wallpaper" android:resource="@xml/xiaomi_wallpaper"/></service>
+    <activity android:screenOrientation="portrait" android:name=".VivoLibraryActivity" android:exported="true" />
+    <activity android:screenOrientation="portrait" android:name=".VivoEditorActivity" android:exported="true" android:theme="@style/Theme.Clean.Editor" />
+    <activity android:screenOrientation="portrait" android:name=".HomeActivity" android:exported="true">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <activity android:screenOrientation="portrait" android:name=".DynamicLibraryActivity" android:exported="true"/>
+    <activity android:screenOrientation="portrait" android:name=".NotificationSettingsActivity" android:exported="true"/>
+    <activity android:screenOrientation="portrait" android:name=".MainActivity" android:exported="true" android:theme="@style/Theme.Clean.Editor"/>
+    <activity android:screenOrientation="portrait" android:name=".FrameCropActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar"/>
+    <activity android:screenOrientation="portrait" android:name=".PhotoCropActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar"/>
+    <provider android:name=".SceneProvider" android:authorities="org.aliveclean.scene" android:exported="true" android:permission="android.permission.STATUS_BAR"/>
+    <provider android:name=".NativeClockStatusProvider" android:authorities="org.aliveclean.clock.runtime" android:exported="true" android:directBootAware="true"/>
+    <service android:name=".CleanWallpaper" android:exported="true" android:permission="android.permission.BIND_WALLPAPER">
+      <intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter>
+      <meta-data android:name="android.service.wallpaper" android:resource="@xml/wallpaper"/>
+    </service>
+  </application>
+</manifest>
