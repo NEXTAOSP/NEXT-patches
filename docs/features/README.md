@@ -9,10 +9,19 @@
 
 ## 索引
 
-2026-11-12 至 2026-11-14 的条目使用 uwuAOSP 基线。按本轮安排，移植完成后统一构建。旧版条目的状态对应其原基线。新版范围见 [重建设计](../AURORA-REBUILD.md)。
+- [锁屏液态玻璃与锁屏能力审计](20261204-lockscreen-audit.md) — 八处光学/落位错误、挂载矩阵、锁屏缺失能力清单、修复顺序与验收标准（2026-12-04）
+
+2026-11-12 起的条目基于 uwuAOSP 17.0 上游基线开发，项目品牌、产品目标、系统属性与构建输出统一为 **AuroraAOSP / aurora**（详见 [20261207-auroraaosp-rebrand-about-livedisplay.md](20261207-auroraaosp-rebrand-about-livedisplay.md)）。旧版历史条目的状态对应其原基线，保留历史原貌。新版范围见 [重建设计](../AURORA-REBUILD.md)。
 
 | 文档 | 状态 | 开关 | 说明 |
 |------|------|------|------|
+| [20261207-auroraaosp-rebrand-about-livedisplay.md](20261207-auroraaosp-rebrand-about-livedisplay.md) | 编译通过（真机待验收） | `patches/uwu/aurora-branding/` | 全链路品牌统一为 AuroraAOSP / aurora（文档、构建、属性、SELinux、UI、Updater）、关于本机极光卡片与模糊壁纸深浅色背景、LiveDisplay 彩蛋图 |
+| [20261202-prism-engine-repair.md](20261202-prism-engine-repair.md) | 源码修复 / 四应用构建通过 / Studio 切换通过 | `apply-uwu-prism-all.sh` | 修复 `JsonObject` 序列化导致主题无法发布；发布缓存、系统暂存告警、壁纸恢复；补全 Settings/Launcher/SettingsExt 宿主 |
+| [20261203-prism-system-channels.md](20261203-prism-system-channels.md) | 源码接入 / 编译通过 / 真机待验收 | `apply-uwu-prism-consumers.py` | 补齐 `system.icons/qs_header/udfps/haptics` 与系统 UI 音效的消费端；含 Launcher 图标、UDFPS 多帧动画与音效热重载 |
+| [20261202-liquid-glass-launcher.md](20261202-liquid-glass-launcher.md) | 源码接入 / 待真机验收 | `aurora_qs_glass` | Launcher Home/All Apps 搜索栏实时折射液态玻璃；闭源 Google 应用边界说明 |
+| [20261203-upstream-a17-lockscreen-audit.md](20261203-upstream-a17-lockscreen-audit.md) | 调研完成 / 可复用源已定位 | — | Penguin/Rising A17 现成锁屏时钟、天气、深度壁纸与液态玻璃盘点；EvoX 本地缺 SystemUI |
+| [20261202-prism-lockscreen-theme.md](20261202-prism-lockscreen-theme.md) | 源码接入 / 构建通过 / 真机待验收 | `system.lockscreen.v1` | 把 Axion 锁屏小组件布局纳入 Prism 主题包；声明式列/行/间距/圆角/对齐 |
+| [20261202-axion-lockscreen-port.md](20261202-axion-lockscreen-port.md) | 锁屏小组件源码接入并构建通过 / AxClock 等未接入 / 真机待验收 | — | 锁屏小组件已接入并构建；AxClock/深度壁纸/QuickLook 仍为 A16→A17 阻塞项 |
 | [20261129-thermal-runaway-guard.md](20261129-thermal-runaway-guard.md) | 源码已接入 / 独立补丁就绪 / 真机待验收 | `aurora_thermal_guard_enabled`（默认开） | 过热快速升温主动保护：多源温度融合、充电专项防误报、活跃操作抑制、1分钟通知→60秒不回退倒计时自动关机与自定义静默期 |
 | [20261129-cerro-qdcm-shadow.md](20261129-cerro-qdcm-shadow.md) | 源码接入 / 真机待验收 | `CERRO_QDCM_SHADOW` | Z60 Ultra PLUS 面板暗部校准 |
 | [20261129-prism-engine-integration.md](20261129-prism-engine-integration.md) | Soong 源码准备 / 待编译 | `prepare-uwu-prism-engine.py` | Prism Core、Runtime 和内置应用覆盖口径 |
@@ -92,8 +101,13 @@
 | [20261008-aurora-bootanim-z60u.md](20261008-aurora-bootanim-z60u.md) | 已接入 | `AURORA_BOOTANIMATION` | 默认开机动画换为 `AuroraAOSP-bootanim/phone-z60u`（1116×2480） |
 | [20260929-systemui-restart-fix.md](20260929-systemui-restart-fix.md) | 已接入（待刷机验证） | `AURORA_PERSONALIZATIONS` / `AURORA_ALPHADROID_PERSONALIZATIONS` | 重启 SystemUI 按钮/对话框无响应：修 restart-process 死命令 + STATUS_BAR 权限 + kill 回退 |
 | [20261129-oled-burnin-care.md](20261129-oled-burnin-care.md) | 已实现 / 编译通过（待真机验收） | `AURORA_OLED_BURNIN_CARE`（默认关） | OLED 扣放自适应防烧屏与均衡维护（低分辨率 RGB 累计应力热力图 + Doze 安全护栏 + Settings 预览） |
+| [20261206-aurora-display-optics.md](20261206-aurora-display-optics.md) | 已实现 / 增量 OTA 编译通过（待真机验收） | `patches/uwu/display-optics`（默认全关） | 伪 DC 调光（系统 CTM 通用 + 硬件节点自动探测）、极暗模式（安全护栏 + QS 磁贴）与屏幕颜色校准（刷新率校准 + PCHIP 交互式亮度曲线） |
+| [20261206-volume-panel-and-power-menu-prism.md](20261206-volume-panel-and-power-menu-prism.md) | 已实现 / 增量 OTA 编译通过（待真机验收） | `patches/uwu/volume-power-prism`（音量面板默认原生 / 电源菜单默认 Compose 网格） | PenguinOS 五样式音量面板 + RisingOS/EvoX 可自定义网格电源菜单（拖拽缩放/高级重启/手电筒/区域截屏），全量接入 Prism Engine 液态玻璃与 Studio/uwuSettingsExt |
 | [../qs-panel-expansion-squish-animation.md](../qs-panel-expansion-squish-animation.md) | 需求已确认 | `QS_PIXEL_SHADE_ANIMATION` | QS 下拉 squish；历史文档尚未迁入本目录 |
 | [../infinityx-lunaris-auroraos-layers.md](../infinityx-lunaris-auroraos-layers.md) | 分层说明 | `AURORA_SYSTEM` / `RESTORE_LUNARIS_SYSTEMUI` / `QS_INFINITY` | 不是单功能，但是接入前必读 |
 | [../PATCH-ONLY-REINSTALL.md](../PATCH-ONLY-REINSTALL.md) | 换机指南 | apply 全链 | 纯补丁重装 |
 
 尚未拆成独立 `docs/features/*.md` 的能力（开关仍以 `aurora-patch-toggles.md` 为准）：UDFPS、AppJump、Avium 锁屏、Personalizations、Gboard 默认输入法、Launcher 主题图标等。后续改到某个功能时，再按模板补文档，不要空造一篇。
+- [Prism 锁屏时钟与天气](20261203-prism-lockscreen-clock-weather.md) — ClockStyle ViewStub 修复、94 款表盘选择页、OmniJaws 天气接线（2026-12-03）
+- [Prism 通道覆盖与移植状态审计](20261203-prism-coverage-and-port-status.md) — 8 能力×消费端矩阵、不完整项、深度壁纸/液态玻璃可行性（2026-12-03）
+- [锁屏收口 · 液态玻璃 · 深度壁纸](20261203-prism-lockscreen-glass-depth.md) — reserved 通道、天气设置页、Scene 互斥、手选表盘优先、音效发送方校验、PrismLiquidGlass（AGSL 折射）、深度壁纸 Compose 页（2026-12-03）；20261204 真机回填见 §9.1（C3 Scene 渲染、B 锁屏板、C4 按下动画未验收）

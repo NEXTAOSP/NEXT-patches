@@ -1,0 +1,17 @@
+diff --cc src/com/android/settings/spa/about/AboutPhoneHeader.kt
+index 6e0b41a,188161f..0000000
+--- a/src/com/android/settings/spa/about/AboutPhoneHeader.kt
++++ b/src/com/android/settings/spa/about/AboutPhoneHeader.kt
+diff --git a/src/com/android/settings/spa/about/AboutPhone.kt b/src/com/android/settings/spa/about/AboutPhone.kt
+index 5342e63..1d03073 100644
+--- a/src/com/android/settings/spa/about/AboutPhone.kt
++++ b/src/com/android/settings/spa/about/AboutPhone.kt
+@@ -82,7 +82,7 @@ object AboutPhonePageProvider : SettingsPageProvider {
+         val title = getTitle(arguments)
+         val navController = LocalNavController.current
+         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+-        val wallpaper = rememberAboutHeaderWallpaper(context)
++        val wallpaper = AboutHeaderWallpaper.rememberDrawable(context, context.findActivity()?.window)
+         val isDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+             Configuration.UI_MODE_NIGHT_YES
+         val blurPx = with(LocalDensity.current) { (if (isDark) 24.dp else 28.dp).toPx() }

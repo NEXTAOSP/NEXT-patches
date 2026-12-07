@@ -1,0 +1,169 @@
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 7b00702..860b024 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -22,11 +22,19 @@
+     <uses-permission android:name="android.permission.ACCESS_SHORTCUTS" />
+     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+     <uses-permission android:name="android.permission.READ_LOGS" />
++    <uses-permission android:name="android.permission.SET_WALLPAPER" />
++    <!-- Depth wallpaper keeps a copy of the wallpaper it replaces so "撤销" can put it back;
++         reading it back needs the platform's wallpaper-read permission. -->
++    <uses-permission android:name="android.permission.READ_WALLPAPER_INTERNAL" />
+     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
++    <uses-permission android:name="com.android.systemui.permission.CONFIGURE_KEYGUARD_WIDGETS" />
++    <uses-permission android:name="com.android.systemui.permission.CONFIGURE_LOCK_SCREEN_CLOCK" />
+     <uses-permission android:name="android.permission.CHANGE_OVERLAY_PACKAGES" />
+     <uses-permission android:name="android.permission.UPDATE_FONTS" />
+ 
++    <uses-permission android:name="org.prismengine.permission.READ_ACTIVE_THEME" />
++
+     <application
+         android:allowBackup="false"
+         android:icon="@mipmap/ic_settings_ext"
+@@ -40,11 +48,26 @@
+             android:exported="true"
+             android:label="@string/app_name" />
+ 
++        <activity
++            android:name=".AuroraSettingsActivity"
++            android:exported="true"
++            android:label="@string/aurora_settings_title" />
++
+         <activity
+             android:name=".interfaceui.InterfaceSettingsActivity"
+             android:exported="false"
+             android:label="@string/interface_settings_title" />
+ 
++        <activity
++            android:name=".volumepanel.VolumePanelSettingsActivity"
++            android:exported="true"
++            android:label="音量面板自定义" />
++
++        <activity
++            android:name=".powermenu.PowerMenuSettingsActivity"
++            android:exported="true"
++            android:label="电源菜单自定义" />
++
+         <activity
+             android:name=".interfaceui.CustomFontActivity"
+             android:exported="false"
+@@ -55,6 +78,35 @@
+             android:exported="false"
+             android:label="@string/external_desktop_title" />
+ 
++        <activity
++            android:name=".depthwallpaper.DepthWallpaperActivity"
++            android:exported="false"
++            android:label="@string/depth_wallpaper_title" />
++
++        <service
++            android:name=".depthwallpaper.WallpaperSubjectExtractorService"
++            android:exported="false" />
++
++        <activity
++            android:name=".lockscreen.LockscreenEditorActivity"
++            android:exported="true"
++            android:label="锁屏编辑" />
++
++        <activity
++            android:name=".lockscreen.LockscreenClockPreviewActivity"
++            android:exported="true"
++            android:label="@string/clock_preview_title" />
++
++        <activity
++            android:name=".weather.LockscreenWeatherSettingsActivity"
++            android:exported="false"
++            android:label="@string/settings_ext_weather_title" />
++
++        <activity
++            android:name=".aod.AodWallpaperSettingsActivity"
++            android:exported="false"
++            android:label="@string/aod_wallpaper_title" />
++
+         <activity
+             android:name=".background.BackgroundManagementActivity"
+             android:exported="false"
+diff --git a/res/values-zh-rCN/strings.xml b/res/values-zh-rCN/strings.xml
+index b14b824..71d17a6 100644
+--- a/res/values-zh-rCN/strings.xml
++++ b/res/values-zh-rCN/strings.xml
+@@ -17,6 +17,16 @@
+ -->
+ <resources>
+     <string name="app_name">uwuAOSP 扩展功能</string>
++    <string name="aurora_settings_title">AuroraAOSP</string>
++    <string name="aurora_settings_category_prism">主题与 Prism</string>
++    <string name="aurora_settings_category_lockscreen">锁屏与壁纸</string>
++    <string name="aurora_settings_category_controls">系统交互</string>
++    <string name="aurora_lockscreen_editor_title">锁屏编辑</string>
++    <string name="aurora_lockscreen_editor_summary">表盘样式、字形液态玻璃、连贯时钟、字体颜色与边距全套自定义</string>
++    <string name="aurora_volume_panel_title">音量面板自定义</string>
++    <string name="aurora_volume_panel_summary">音量面板样式、布局与 Prism 材质</string>
++    <string name="aurora_power_menu_title">电源菜单自定义</string>
++    <string name="aurora_power_menu_summary">电源菜单样式、布局与 Prism 材质</string>
+     <string name="settings_ext_category_system_interface">系统与界面</string>
+     <string name="settings_ext_category_privacy_security">隐私与安全</string>
+     <string name="settings_ext_category_intelligence">智能功能</string>
+@@ -315,7 +325,19 @@
+         <item quantity="other">已排除 %d 个应用</item>
+     </plurals>
+ 
++    <string name="hide_developer_status_category">隐藏开发者状态</string>
++    <string name="hide_developer_status_title">隐藏开发者状态的应用</string>
++    <string name="hide_developer_status_empty">未选择应用</string>
++    <string name="hide_developer_status_footer">所选应用会将 USB 调试和开发者选项视为关闭。不改动 Keybox 或 PIF。更改名单后请重新启动相关应用。</string>
++    <plurals name="hide_developer_status_count">
++        <item quantity="other">已选择 %d 个应用</item>
++    </plurals>
++
++
+     <string name="moment_aspect_ratio_title">小窗比例</string>
+     <string name="moment_aspect_ratio_device">设备比例</string>
+     <string name="moment_aspect_ratio_fixed">16:9</string>
++    <string name="settings_ext_appearance_category">外观</string>
++    <string name="settings_ext_appearance_follow_title">跟随系统配色</string>
++    <string name="settings_ext_appearance_follow_summary">Prism 页面使用系统配色角色；主题包若明确声明自己的配色则优先。</string>
+ </resources>
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index de72607..7c8ee13 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -17,6 +17,16 @@
+ -->
+ <resources>
+     <string name="app_name">uwuAOSP Extensions</string>
++    <string name="aurora_settings_title">AuroraAOSP</string>
++    <string name="aurora_settings_category_prism">Theme &amp; Prism</string>
++    <string name="aurora_settings_category_lockscreen">Lockscreen &amp; wallpaper</string>
++    <string name="aurora_settings_category_controls">System controls</string>
++    <string name="aurora_lockscreen_editor_title">Lockscreen editor</string>
++    <string name="aurora_lockscreen_editor_summary">Clock styles, liquid glass glyphs, continuous clock, colors and layout</string>
++    <string name="aurora_volume_panel_title">Volume panel customization</string>
++    <string name="aurora_volume_panel_summary">Volume panel style, layout and Prism material</string>
++    <string name="aurora_power_menu_title">Power menu customization</string>
++    <string name="aurora_power_menu_summary">Power menu style, actions and Prism material</string>
+     <string name="settings_ext_category_system_interface">System &amp; interface</string>
+     <string name="settings_ext_category_privacy_security">Privacy &amp; security</string>
+     <string name="settings_ext_category_intelligence">Intelligence</string>
+@@ -322,7 +332,19 @@
+         <item quantity="other">%d excluded apps</item>
+     </plurals>
+ 
++    <string name="hide_developer_status_category">Hide developer status</string>
++    <string name="hide_developer_status_title">Apps that hide developer status</string>
++    <string name="hide_developer_status_empty">No apps selected</string>
++    <string name="hide_developer_status_footer">Selected apps see USB debugging and developer options as disabled. This does not change Keybox or PIF. Restart the app after changing the list.</string>
++    <plurals name="hide_developer_status_count">
++        <item quantity="one">%d app selected</item>
++        <item quantity="other">%d apps selected</item>
++    </plurals>
++
+     <string name="moment_aspect_ratio_title">Window aspect ratio</string>
+     <string name="moment_aspect_ratio_device">Device ratio</string>
+     <string name="moment_aspect_ratio_fixed">16:9</string>
++    <string name="settings_ext_appearance_category">Appearance</string>
++    <string name="settings_ext_appearance_follow_title">Follow system colours</string>
++    <string name="settings_ext_appearance_follow_summary">Prism pages use the system colour roles. A theme pack that declares its own palette still wins.</string>
+ </resources>

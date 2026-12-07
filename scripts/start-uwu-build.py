@@ -25,7 +25,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "source"
-DEFAULT_PRODUCT = "uwu_cerro-cp2a-userdebug"
+DEFAULT_PRODUCT = "aurora_cerro-cp2a-userdebug"
 OFFICIAL_GUIDE = "https://uwuaosp.uwuniverse.org/en/guide/platform-manifests/uwu-17.0.html"
 OFFICIAL_UNI = "https://uwuaosp.uwuniverse.org/en/docs/uni/"
 OFFICIAL_BRINGUP = "https://uwuaosp.uwuniverse.org/en/docs/bringup-17/"
@@ -37,7 +37,7 @@ export PATH="$1/.work/tools:$1/source/uwuCLI:$PATH"
 cd "$1/source"
 unset -f grep 2>/dev/null || true
 source build/envsetup.sh
-if [[ "${2%%-*}" == uwu_cerro ]]; then
+if [[ "${2%%-*}" == aurora_cerro || "${2%%-*}" == uwu_cerro ]]; then
     bash "$1/scripts/apply-cerro-qdcm-shadow.sh" "$1/source"
 fi
 lunch "$2"
@@ -54,7 +54,11 @@ if [[ "$4" == host-tests ]]; then
     m -j"$3" "${modules[@]}"
     atest --host --no-metrics --disable-upload-result -t "${@:6}"
 else
-    uni -j"$3" "${@:6}"
+    if [[ -x "$1/source/build/soong/bin/mio" ]]; then
+        "$1/source/build/soong/bin/mio" --plain -j"$3" "${@:6}"
+    else
+        uni -j"$3" "${@:6}"
+    fi
 fi
 """
 
@@ -128,29 +132,25 @@ def check_product(product):
             file=sys.stderr,
         )
         return
-    if stem != "uwu_cerro":
+    if stem not in {"aurora_cerro", "uwu_cerro"}:
         return
     device = SOURCE / "device/nubia/cerro"
     if not device.is_dir():
         raise SystemExit(
-            "缺少 device/nubia/cerro，当前 uwu 源码树还没有 cerro 设备树。\n"
+            "缺少 device/nubia/cerro，当前源码树还没有 cerro 设备树。\n"
             "请先运行: bash scripts/prepare-uwu-cerro-manifest.sh\n"
             "然后在 source/ 里 repo sync，把 cerro 的 device/kernel/vendor 拉下来，\n"
-            "再用官方 uwuCLI 迁移产品定义:\n"
-            "  uwu product migrate lineage apply --device cerro --type phone --telephony\n"
+            f"再配置 {stem}.mk 产品定义。\n"
             f"官方 lunch/编译说明: {OFFICIAL_GUIDE}\n"
             f"bringup: {OFFICIAL_BRINGUP}"
         )
     android_products = device / "AndroidProducts.mk"
     text = android_products.read_text(errors="replace") if android_products.is_file() else ""
-    makefiles = list(device.glob("uwu_cerro.mk")) + list(device.glob("*uwu_cerro*.mk"))
-    if "uwu_cerro" not in text and not makefiles:
+    makefiles = list(device.glob(f"{stem}.mk")) + list(device.glob(f"*{stem}*.mk"))
+    if stem not in text and not makefiles:
         raise SystemExit(
-            "已有 device/nubia/cerro，但还没有 uwu_cerro 产品定义"
-            "（可能仍是 lineage_ 或 custom_ 前缀）。\n"
-            "请在 source/ 中按官方 bringup 执行:\n"
-            "  source build/envsetup.sh\n"
-            "  uwu product migrate lineage apply --device cerro --type phone --telephony\n"
+            f"已有 device/nubia/cerro，但还没有 {stem} 产品定义。\n"
+            f"请确认 device/nubia/cerro/{stem}.mk 与 AndroidProducts.mk 已就绪，\n"
             f"然后再 lunch {DEFAULT_PRODUCT} && uni otapackage\n"
             f"参见 {OFFICIAL_BRINGUP}"
         )
@@ -268,7 +268,8 @@ def main():
     unbounded = args.unbounded or (ota and not args.bounded)
     stop_oom = args.stop_oomd or (ota and not args.keep_oomd)
     skyward = not args.host_tests and (args.skyward or skyward_enabled())
-    ensure_uni()
+    if not (SOURCE / "build/soong/bin/mio").is_file():
+        ensure_uni()
     check_product(args.product)
     if stop_oom:
         stop_oomd()

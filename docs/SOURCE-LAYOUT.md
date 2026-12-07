@@ -67,7 +67,7 @@ python3 scripts/fetch-reference-sources.py --only liquidtab wooboxnx
 - 根目录废弃的 `.repo/local_manifests/` 与旧 ASCP 初始化脚本已归档；真正的 Repo 元数据在 `source/.repo/`。
 - 已有 `vendor/`、`devices/`、`patches/`、历史参考树和此前未提交改动保留，没有自动删除旧功能真相源。
 
-旧 `apply-all.sh` 和 `apply-cerro-lunaris-build.sh` 仍会检查 Voltage manifest，拒绝操作当前 uwuAOSP 树，避免误用旧补丁链。`scripts/build-cerro.sh` 已改为 uwuAOSP 17.0 官方入口：`lunch uwu_cerro-cp2a-userdebug` 后 `uni otapackage`，通过 `scripts/start-uwu-build.py` 在用户级 systemd 服务中执行。cerro 设备树需先 `bash scripts/prepare-uwu-cerro-manifest.sh` 再 repo sync，并用 `uwu product migrate lineage` 生成 `uwu_cerro` 产品定义。
+旧 `apply-all.sh` 和 `apply-cerro-lunaris-build.sh` 仍会检查 Voltage manifest，拒绝操作当前 uwuAOSP 17.0 基线树，避免误用旧补丁链。`scripts/build-cerro.sh` 默认使用 AuroraAOSP 产品入口：`lunch aurora_cerro-cp2a-userdebug` 后 `uni otapackage`（输出 `aurora_cerro-ota.zip`，保留 `uwu_cerro` 兼容），通过 `scripts/start-uwu-build.py` 在用户级 systemd 服务中执行。cerro 设备树需先 `bash scripts/prepare-uwu-cerro-manifest.sh` 再 repo sync，并在 `device/nubia/cerro/` 使用 `aurora_cerro.mk` 产品定义。
 
 ## 验证范围
 

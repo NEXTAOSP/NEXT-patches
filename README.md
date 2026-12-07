@@ -1,10 +1,10 @@
 # AuroraAOSP
 
-面向日常体验、整体一致性与多机型适配的 Android 定制工程。新版基于 **uwuAOSP**；本仓库保存自有源码、补丁、产品配置与开发工具。
+面向日常体验、整体一致性与多机型适配的 Android 定制工程。项目品牌、产品配置、系统属性与构建产物统一为 **AuroraAOSP / aurora**，上游 AOSP 基线采用 **uwuAOSP 17.0**；本仓库保存自有源码、补丁、产品配置与开发工具。
 
 ## 当前源码入口
 
-系统检出树位于 `source/`，基线使用 uwuAOSP 官方固定发布清单 **17.0.181**。仓库与分支定义见 [config/sources.json](config/sources.json)。
+系统检出树位于 `source/`，上游基线使用 uwuAOSP 官方固定发布清单 **17.0.184**。仓库与分支定义见 [config/sources.json](config/sources.json)。
 
 ```bash
 bash scripts/init-source.sh
@@ -40,7 +40,7 @@ python3 scripts/apply-uwu-first-five.py check
 python3 scripts/apply-uwu-first-five.py apply
 ```
 
-编译由助手会话外的用户级 systemd 服务独立执行，通过日志和服务退出状态确认结果，避免在工具会话内持有编译进程。uwuAOSP 17.0 官方设备 OTA 路径是 `lunch uwu_cerro-cp2a-userdebug` 后执行 `uni -j12 otapackage`（见 [Uni 文档](https://uwuaosp.uwuniverse.org/en/docs/uni/) 与 [17.0 指南](https://uwuaosp.uwuniverse.org/en/guide/platform-manifests/uwu-17.0.html)），入口为 `scripts/build-cerro.sh` 或 `scripts/start-uwu-build.py`。若源码树尚未接入 cerro 设备树，先运行 `bash scripts/prepare-uwu-cerro-manifest.sh`，再在 `source/` 里 repo sync，并用官方 uwuCLI 把产品定义迁成 `uwu_cerro`。
+编译由助手会话外的用户级 systemd 服务独立执行，通过日志和服务退出状态确认结果，避免在工具会话内持有编译进程。当前 AuroraAOSP 设备 OTA 路径是 `lunch aurora_cerro-cp2a-userdebug` 后执行 `uni -j12 otapackage`（输出 `aurora_cerro-ota.zip`，上游仍兼容 `uwu_cerro`；见 [Uni 文档](https://uwuaosp.uwuniverse.org/en/docs/uni/) 与 [17.0 指南](https://uwuaosp.uwuniverse.org/en/guide/platform-manifests/uwu-17.0.html)），入口为 `scripts/build-cerro.sh` 或 `scripts/start-uwu-build.py`。若源码树尚未接入 cerro 设备树，先运行 `bash scripts/prepare-uwu-cerro-manifest.sh`，再在 `source/` 里 repo sync 并接入 `aurora_cerro` 产品定义。
 
 ## 开发与迁移
 

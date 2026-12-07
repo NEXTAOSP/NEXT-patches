@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# 按 uwuAOSP 17.0 官方方式为 nubia Z60 Ultra (cerro) 打 OTA 包。
+# 为 nubia Z60 Ultra (cerro) 打 AuroraAOSP OTA 包（上游基线：uwuAOSP 17.0）。
 # https://uwuaosp.uwuniverse.org/en/guide/platform-manifests/uwu-17.0.html
 # https://uwuaosp.uwuniverse.org/en/docs/uni/
 #
 #   source build/envsetup.sh
-#   lunch uwu_cerro-cp2a-userdebug
+#   lunch aurora_cerro-cp2a-userdebug
 #   uni -jN otapackage
 #
 # 实际编译在用户级 systemd 服务里运行（scripts/start-uwu-build.py），
@@ -16,7 +16,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/scripts/proxy-env.sh"
 SOURCE_DIR="${SOURCE_DIR:-$ROOT/source}"
 JOBS="${JOBS:-12}"
-LUNCH_TARGET="${LUNCH_TARGET:-uwu_cerro-cp2a-userdebug}"
+LUNCH_TARGET="${LUNCH_TARGET:-aurora_cerro-cp2a-userdebug}"
 
 if [[ ! -f "$SOURCE_DIR/build/envsetup.sh" ]]; then
   echo "[build-cerro] 错误: 源码未就绪，请先 bash scripts/init-uwu-source.sh" >&2

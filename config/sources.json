@@ -2,7 +2,7 @@
   "baseline": {
     "manifest_url": "https://github.com/uwuAOSP/platform_vendor_uwu-versions.git",
     "branch": "main",
-    "manifest": "manifest/17.0.182.xml",
+    "manifest": "manifest/17.0.184.xml",
     "repo_url": "https://github.com/UwUniverse/git-repo.git",
     "repo_branch": "main"
   },

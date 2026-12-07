@@ -1,0 +1,192 @@
+diff --git a/res/values-zh-rCN/uwu_strings.xml b/res/values-zh-rCN/uwu_strings.xml
+index a87c3c5..bd588f2 100644
+--- a/res/values-zh-rCN/uwu_strings.xml
++++ b/res/values-zh-rCN/uwu_strings.xml
+@@ -5,7 +5,7 @@
+     <string name="smartspacer_install_summary">获取天气、媒体和其他实时资讯卡片。</string>
+     <string name="smartspacer_install_action">下载</string>
+     <string name="at_a_glance_provider_title">资讯一览数据提供者</string>
+-    <string name="at_a_glance_provider_uwu_launcher_summary">使用 uwuLauncher 内置的资讯。</string>
++    <string name="at_a_glance_provider_uwu_launcher_summary">使用 AuroraLauncher 内置的资讯。</string>
+     <string name="at_a_glance_provider_smartspacer_summary">使用 Smartspacer 提供的卡片和实时资讯。</string>
+     <string name="at_a_glance_title">资讯一览</string>
+     <string name="at_a_glance_switch_title">使用资讯一览</string>
+@@ -58,8 +58,8 @@
+     <string name="settings_icons_section">图标外观</string>
+     <string name="settings_dock_section">Dock 和搜索</string>
+     <string name="version_info">版本信息</string>
+-    <string name="launcher_release_name" translatable="false">uwuLauncher</string>
+-    <string name="launcher_release_summary" translatable="false">uwuLauncher %1$s</string>
++    <string name="launcher_release_name" translatable="false">AuroraLauncher</string>
++    <string name="launcher_release_summary" translatable="false">AuroraLauncher %1$s</string>
+     <string name="settings_search">搜索设置</string>
+     <string name="settings_search_results">搜索结果</string>
+     <string name="settings_search_no_results">没有匹配的设置</string>
+diff --git a/res/values/uwu_strings.xml b/res/values/uwu_strings.xml
+index 55184dc..c8f78ed 100644
+--- a/res/values/uwu_strings.xml
++++ b/res/values/uwu_strings.xml
+@@ -5,8 +5,8 @@
+     <string name="smartspacer_install_summary">Get weather, media, and other live information cards.</string>
+     <string name="smartspacer_install_action">Download</string>
+     <string name="at_a_glance_provider_title">At a Glance provider</string>
+-    <string name="at_a_glance_provider_uwu_launcher" translatable="false">uwuLauncher</string>
+-    <string name="at_a_glance_provider_uwu_launcher_summary">Use uwuLauncher’s built-in information.</string>
++    <string name="at_a_glance_provider_uwu_launcher" translatable="false">AuroraLauncher</string>
++    <string name="at_a_glance_provider_uwu_launcher_summary">Use AuroraLauncher’s built-in information.</string>
+     <string name="at_a_glance_provider_smartspacer" translatable="false">Smartspacer</string>
+     <string name="at_a_glance_provider_smartspacer_summary">Use cards and live information from Smartspacer.</string>
+     <string name="at_a_glance_title">Show At a Glance</string>
+@@ -92,8 +92,8 @@
+     <string name="settings_icons_section">Icon appearance</string>
+     <string name="settings_dock_section">Dock and search</string>
+     <string name="version_info">Version information</string>
+-    <string name="launcher_release_name" translatable="false">uwuLauncher</string>
+-    <string name="launcher_release_summary" translatable="false">uwuLauncher %1$s</string>
++    <string name="launcher_release_name" translatable="false">AuroraLauncher</string>
++    <string name="launcher_release_summary" translatable="false">AuroraLauncher %1$s</string>
+     <string name="settings_search">Search settings</string>
+     <string name="settings_search_results">Search results</string>
+     <string name="settings_search_no_results">No matching settings</string>
+diff --git a/src/com/android/launcher3/settings/LauncherSettingsScreen.kt b/src/com/android/launcher3/settings/LauncherSettingsScreen.kt
+index 4ceef23..b641f58 100644
+--- a/src/com/android/launcher3/settings/LauncherSettingsScreen.kt
++++ b/src/com/android/launcher3/settings/LauncherSettingsScreen.kt
+@@ -15,6 +15,7 @@
+  */
+ package com.android.launcher3.settings
+ 
++import com.android.launcher3.pixelmotion.PixelMotionPrefs // AuroraOS: PixelMotionSuite motion
+ import android.content.Context
+ import android.content.Intent
+ import android.os.SystemProperties
+@@ -206,17 +207,13 @@ fun LauncherSettingsScreen(startRoute: String? = null) {
+                 }
+             }
+             composable(SEARCH_ROUTE) {
+-                SettingsScaffold(
+-                    title = context.getString(R.string.search_bar_settings),
+-                    actions = {
+-                        ResetAction {
+-                            resetSearchSettings(context)
+-                            recreateSettings(context)
+-                        }
++                SearchSettingsContent(
++                    onBack = { navController.popBackStack() },
++                    onReset = {
++                        resetSearchSettings(context)
++                        recreateSettings(context)
+                     },
+-                ) { padding ->
+-                    SearchSettingsContent(padding)
+-                }
++                )
+             }
+             composable(DRAWER_ROUTE) {
+                 SettingsScaffold(
+@@ -573,6 +570,57 @@ private fun MainSettingsContent(
+                     }
+                 )
+             }
++            // AuroraOS: PixelMotionSuite motion Pixel Motion toggles (restart Launcher to apply)
++            Category(title = context.getString(R.string.pixel_motion_section_title)) {
++                PixelMotionSwitchPreference(
++                    context,
++                    PixelMotionPrefs.PREF_PIXEL_MOTION_ICON,
++                    R.string.pixel_motion_icon_title,
++                    R.string.pixel_motion_icon_summary,
++                    Icons.Outlined.AutoAwesome,
++                    SettingsIconTone.Tertiary,
++                )
++                PixelMotionSwitchPreference(
++                    context,
++                    PixelMotionPrefs.PREF_PIXEL_MOTION_WORKSPACE,
++                    R.string.pixel_motion_workspace_title,
++                    R.string.pixel_motion_workspace_summary,
++                    Icons.Outlined.GridView,
++                    SettingsIconTone.Primary,
++                )
++                PixelMotionSwitchPreference(
++                    context,
++                    PixelMotionPrefs.PREF_PIXEL_MOTION_PAGE,
++                    R.string.pixel_motion_page_title,
++                    R.string.pixel_motion_page_summary,
++                    Icons.Outlined.Gesture,
++                    SettingsIconTone.Secondary,
++                )
++                PixelMotionSwitchPreference(
++                    context,
++                    PixelMotionPrefs.PREF_PIXEL_RECENTS_DOCK,
++                    R.string.pixel_recents_dock_title,
++                    R.string.pixel_recents_dock_summary,
++                    Icons.Outlined.GridView,
++                    SettingsIconTone.Primary,
++                )
++                PixelMotionSwitchPreference(
++                    context,
++                    PixelMotionPrefs.PREF_PIXEL_RECENTS_FLOAT,
++                    R.string.pixel_recents_float_title,
++                    R.string.pixel_recents_float_summary,
++                    Icons.Outlined.AutoAwesome,
++                    SettingsIconTone.Tertiary,
++                )
++                PixelMotionSwitchPreference(
++                    context,
++                    PixelMotionPrefs.PREF_PIXEL_SPLASH_LAYERS,
++                    R.string.pixel_splash_layers_title,
++                    R.string.pixel_splash_layers_summary,
++                    Icons.Outlined.Palette,
++                    SettingsIconTone.Secondary,
++                )
++            }
+             Category(title = context.getString(R.string.settings_icons_section)) {
+                 Preference(
+                     model = object : PreferenceModel {
+@@ -617,7 +665,8 @@ private fun MainSettingsContent(
+                 )
+             }
+             Category {
+-                val release = SystemProperties.get("ro.uwu.release", "")
++                val release = SystemProperties.get("ro.aurora.release", "")
++                    .ifBlank { SystemProperties.get("ro.uwu.release", "") }
+                 Preference(
+                     model = object : PreferenceModel {
+                         override val title = context.getString(R.string.version_info)
+@@ -690,6 +739,37 @@ private fun NavigationBarHintPreference(context: Context) {
+     )
+ }
+ 
++// AuroraOS: PixelMotionSuite motion default-on switch backed by the launcher shared preferences (see PixelMotionPrefs).
++@Composable
++private fun PixelMotionSwitchPreference(
++    context: Context,
++    key: String,
++    titleRes: Int,
++    summaryRes: Int,
++    imageVector: ImageVector,
++    tone: SettingsIconTone,
++) {
++    val sharedPrefs =
++        remember {
++            context.getSharedPreferences(LauncherFiles.SHARED_PREFERENCES_KEY, Context.MODE_PRIVATE)
++        }
++    var enabled by remember(key) { mutableStateOf(sharedPrefs.getBoolean(key, true)) }
++
++    SwitchPreference(
++        model =
++            object : SwitchPreferenceModel {
++                override val title = context.getString(titleRes)
++                override val icon = settingsPreferenceIcon(imageVector, tone)
++                override val summary = { context.getString(summaryRes) }
++                override val checked = { enabled }
++                override val onCheckedChange = { newChecked: Boolean ->
++                    enabled = newChecked
++                    sharedPrefs.edit().putBoolean(key, newChecked).apply()
++                }
++            }
++    )
++}
++
+ @Composable
+ private fun AddIconsToHomePreference(context: Context) {
+     val sharedPrefs =

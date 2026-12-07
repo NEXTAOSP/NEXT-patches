@@ -1,0 +1,23 @@
+diff --git a/AndroidProducts.mk b/AndroidProducts.mk
+index fe081cf..1e1f303 100644
+--- a/AndroidProducts.mk
++++ b/AndroidProducts.mk
+@@ -4,4 +4,17 @@
+ #
+ 
+ PRODUCT_MAKEFILES := \
+-    $(LOCAL_DIR)/lineage_cerro.mk
++    $(LOCAL_DIR)/aurora_cerro.mk \
++    $(LOCAL_DIR)/lineage_cerro.mk \
++    $(LOCAL_DIR)/uwu_cerro.mk \
++    $(LOCAL_DIR)/penguin_cerro.mk
++
++COMMON_LUNCH_CHOICES := \
++    aurora_cerro-cp2a-user \
++    aurora_cerro-cp2a-userdebug \
++    lineage_cerro-bp2a-user \
++    lineage_cerro-bp2a-userdebug \
++    uwu_cerro-cp2a-user \
++    uwu_cerro-cp2a-userdebug \
++    penguin_cerro-bp2a-user \
++    penguin_cerro-bp2a-userdebug

@@ -1,0 +1,48 @@
+diff --cc version.mk
+index ad4e679,3919c23..0000000
+--- a/version.mk
++++ b/version.mk
+@@@ -1,22 -1,25 +1,29 @@@
+ -# Canonical AuroraAOSP source version (upstream base: uwuAOSP 17.0.182).
+ -# Keep the revision as an integer. Display padding is applied by consumers.
+ -AURORA_VERSION_MAJOR := 17
+ -AURORA_VERSION_QPR := 0
+ -AURORA_VERSION_REVISION := 182
+++# Canonical AuroraAOSP source version (upstream base: uwuAOSP 17.0.184).
+ +# Android Make forbids reading TARGET_RELEASE directly. Use the release SDK flag.
+ +ifeq ($(RELEASE_PLATFORM_SDK_VERSION_FULL),37.0)
+ +include vendor/uwu-versions/versions/17.0.mk
+ +else ifeq ($(RELEASE_PLATFORM_SDK_VERSION_FULL),37.2)
+ +include vendor/uwu-versions/versions/17.2.mk
+ +else
+ +$(error Unsupported RELEASE_PLATFORM_SDK_VERSION_FULL for uwuAOSP: '$(RELEASE_PLATFORM_SDK_VERSION_FULL)')
+ +endif
+  
+- ifeq ($(shell test $(UWU_VERSION_REVISION) -lt 1000 && printf true),true)
+- UWU_RELEASE_REVISION_DISPLAY := $(shell printf '%03d' '$(UWU_VERSION_REVISION)')
+ -UWU_VERSION_MAJOR := $(AURORA_VERSION_MAJOR)
+ -UWU_VERSION_QPR := $(AURORA_VERSION_QPR)
+ -UWU_VERSION_REVISION := $(AURORA_VERSION_REVISION)
+++AURORA_VERSION_MAJOR := $(UWU_VERSION_MAJOR)
+++AURORA_VERSION_QPR := $(UWU_VERSION_QPR)
+++AURORA_VERSION_REVISION := $(UWU_VERSION_REVISION)
++ 
++ ifeq ($(shell test $(AURORA_VERSION_REVISION) -lt 1000 && printf true),true)
++ AURORA_RELEASE_REVISION_DISPLAY := $(shell printf '%03d' '$(AURORA_VERSION_REVISION)')
+  else
+- UWU_RELEASE_REVISION_DISPLAY := $(UWU_VERSION_REVISION)
++ AURORA_RELEASE_REVISION_DISPLAY := $(AURORA_VERSION_REVISION)
+  endif
+  
+- UWU_RELEASE_VERSION := $(UWU_VERSION_MAJOR).$(UWU_VERSION_QPR).$(UWU_RELEASE_REVISION_DISPLAY)
++ AURORA_RELEASE_VERSION := $(AURORA_VERSION_MAJOR).$(AURORA_VERSION_QPR).$(AURORA_RELEASE_REVISION_DISPLAY)
++ UWU_RELEASE_REVISION_DISPLAY := $(AURORA_RELEASE_REVISION_DISPLAY)
++ UWU_RELEASE_VERSION := $(AURORA_RELEASE_VERSION)
+  
+- PRODUCT_VERSION_MAJOR := $(UWU_VERSION_MAJOR)
+- PRODUCT_VERSION_MINOR := $(UWU_VERSION_QPR)
++ PRODUCT_VERSION_MAJOR := $(AURORA_VERSION_MAJOR)
++ PRODUCT_VERSION_MINOR := $(AURORA_VERSION_QPR)
+  
+  ifeq ($(UWU_VERSION_APPEND_TIME_OF_DAY),true)
+  UWU_BUILD_DATE := $(shell date -u +%Y%m%d_%H%M%S)

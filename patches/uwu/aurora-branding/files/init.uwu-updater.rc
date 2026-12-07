@@ -1,0 +1,3 @@
+on post-fs-data
+    mkdir /data/aurora_updates 0770 system cache encryption=Require
+    restorecon_recursive /data/aurora_updates

@@ -4,7 +4,7 @@
 
 ## 1. 基线与范围
 
-- 新版基于 **uwuAOSP**，面向多机型；不再以多套 ROM 功能集合叠加作为开发方式。
+- 新版上游 AOSP 基线为 **uwuAOSP 17.0.182**，项目品牌、产品目标（`aurora_<device>`）、系统属性（`ro.aurora.*`、`ro.modversion`）与构建产物统一为 **AuroraAOSP / aurora**，面向多机型；不再以多套 ROM 功能集合叠加作为开发方式。
 - 2026-11-12 已归档本地工作并删除旧 Voltage 编译树；`source/` 切换到 uwuAOSP 官方发布清单；**2026-11-22 已升到 `17.0.182`**（`config/sources.json`），同步与 verify 见当日日志。旧功能尚未全部迁移。
 - 基线仓库、清单和参考源码清单记录在 `config/sources.json`，目录与下载方式见 [源码布局](SOURCE-LAYOUT.md)。
 - `cerro` 是现有设备适配与实测经验来源，不是公共系统能力的唯一目标。新增机型需提供独立产品配置、能力声明与测试记录。

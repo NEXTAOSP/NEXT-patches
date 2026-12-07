@@ -1,0 +1,26 @@
+diff --git a/uwuComponentGallery/res/values-zh-rCN/strings.xml b/uwuComponentGallery/res/values-zh-rCN/strings.xml
+index 74d5374..8f51d4b 100644
+--- a/uwuComponentGallery/res/values-zh-rCN/strings.xml
++++ b/uwuComponentGallery/res/values-zh-rCN/strings.xml
+@@ -191,7 +191,7 @@
+     <string name="search_demo_settings_placeholder">搜索设置</string>
+     <string name="search_demo_clear">清除搜索</string>
+     <string name="glif_title">个性化设置</string>
+-    <string name="glif_description">选择适合你的 uwuAOSP 设置。</string>
++    <string name="glif_description">选择适合你的 AuroraAOSP 设置。</string>
+     <string name="glif_content_title">逐步完成设置</string>
+     <string name="glif_content_body">GlifScaffold 会适配紧凑和宽屏窗口，并保留下一步操作。</string>
+     <string name="glif_ready">可以继续设置了。</string>
+diff --git a/uwuComponentGallery/res/values/strings.xml b/uwuComponentGallery/res/values/strings.xml
+index a0b29e5..64feceb 100644
+--- a/uwuComponentGallery/res/values/strings.xml
++++ b/uwuComponentGallery/res/values/strings.xml
+@@ -100,7 +100,7 @@
+ 
+     <!-- Glif page -->
+     <string name="glif_title">Personalize your experience</string>
+-    <string name="glif_description">Take a moment to choose the options that make uwuAOSP feel at home.</string>
++    <string name="glif_description">Take a moment to choose the options that make AuroraAOSP feel at home.</string>
+     <string name="glif_content_title">One clear step at a time</string>
+     <string name="glif_content_body">GlifScaffold adapts its layout for compact and wide screens while keeping the next action close at hand.</string>
+     <string name="glif_ready">Your setup is ready to continue.</string>

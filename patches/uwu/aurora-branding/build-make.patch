@@ -1,0 +1,32 @@
+diff --git a/core/config.mk b/core/config.mk
+index 7ca9fa4..c112b28 100644
+--- a/core/config.mk
++++ b/core/config.mk
+@@ -499,8 +499,8 @@ endif
+ FIND_LEAVES_EXCLUDES := $(addprefix --prune=, $(SCAN_EXCLUDE_DIRS) .repo .git)
+ 
+ ifeq ($(UWU_BUILD),)
+-ifneq ($(filter uwu_%,$(TARGET_PRODUCT)),)
+-UWU_BUILD := $(patsubst uwu_%,%,$(TARGET_PRODUCT))
++ifneq ($(filter aurora_% uwu_%,$(TARGET_PRODUCT)),)
++UWU_BUILD := $(patsubst uwu_%,%,$(patsubst aurora_%,%,$(TARGET_PRODUCT)))
+ endif
+ endif
+ 
+diff --git a/envsetup.sh b/envsetup.sh
+index 37f02ce..6c57d14 100644
+--- a/envsetup.sh
++++ b/envsetup.sh
+@@ -593,8 +593,10 @@ function lunch()
+         fi
+     fi
+ 
+-    # Keep uwuAOSP board configuration available during build variable setup.
+-    if [[ "$product" == uwu_* ]]; then
++    # Keep AuroraAOSP / uwuAOSP board configuration available during build variable setup.
++    if [[ "$product" == aurora_* ]]; then
++        export UWU_BUILD="${product#aurora_}"
++    elif [[ "$product" == uwu_* ]]; then
+         export UWU_BUILD="${product#uwu_}"
+     else
+         unset UWU_BUILD

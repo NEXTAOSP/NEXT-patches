@@ -1,0 +1,69 @@
+diff --git a/build/envsetup.sh b/build/envsetup.sh
+index 05063c3..1c336ef 100644
+--- a/build/envsetup.sh
++++ b/build/envsetup.sh
+@@ -39,7 +39,7 @@ function breakfast()
+             variant="userdebug"
+         fi
+ 
+-        lunch "uwu_$target" "$aosp_target_release" "$variant"
++        lunch "aurora_$target" "$aosp_target_release" "$variant"
+     fi
+ }
+ 
+@@ -143,7 +143,7 @@ function dopush()
+         echo "Device Found."
+     fi
+ 
+-    if [ "$FORCE_PUSH" = "true" ] || { [ -n "$UWU_BUILD" ] && [ "$(adb shell getprop ro.uwu.device | tr -d '\r')" = "$UWU_BUILD" ]; };
++    if [ "$FORCE_PUSH" = "true" ] || { [ -n "$UWU_BUILD" ] && { [ "$(adb shell getprop ro.aurora.device | tr -d '\r')" = "$UWU_BUILD" ] || [ "$(adb shell getprop ro.uwu.device | tr -d '\r')" = "$UWU_BUILD" ]; }; };
+     then
+     # retrieve IP and PORT info if we're using a TCP connection
+     TCPIPPORT=$(adb devices \
+diff --git a/build/soong/bin/hmm b/build/soong/bin/hmm
+index d64dc45..134ac7f 100644
+--- a/build/soong/bin/hmm
++++ b/build/soong/bin/hmm
+@@ -1,8 +1,8 @@
+ function __print_uwu_functions_help() {
+ cat <<EOF
+-Additional uwuAOSP functions:
++Additional AuroraAOSP functions:
+ - brunch:          Runs "breakfast" and "m otapackage" for the provided device target.
+-- breakfast:       Selects a uwuAOSP lunch target.
++- breakfast:       Selects an AuroraAOSP lunch target.
+ - mmp:             Temporarily unavailable.
+ - mmmp:            Temporarily unavailable.
+ - mkap:            Temporarily unavailable.
+diff --git a/sepolicy/private/file_contexts b/sepolicy/private/file_contexts
+index c8c9417..b44afef 100644
+--- a/sepolicy/private/file_contexts
++++ b/sepolicy/private/file_contexts
+@@ -1,2 +1,6 @@
+ # OTA packages
++/data/aurora_updates(/.*)?              u:object_r:ota_package_file:s0
+ /data/uwuaosp_updates(/.*)?             u:object_r:ota_package_file:s0
++
++# PrismEngine active theme staging directory
++/data/system/prism(/.*)?                u:object_r:prism_theme_data_file:s0
+diff --git a/sepolicy/private/property_contexts b/sepolicy/private/property_contexts
+index 1a19f73..7de08ad 100644
+--- a/sepolicy/private/property_contexts
++++ b/sepolicy/private/property_contexts
+@@ -1,4 +1,15 @@
+-# uwuAOSP version
++# AuroraAOSP version
++ro.aurora.brand                        u:object_r:build_prop:s0 exact string
++ro.aurora.release                      u:object_r:build_prop:s0 exact string
++ro.aurora.version                      u:object_r:build_prop:s0 exact string
++ro.aurora.display.version              u:object_r:build_prop:s0 exact string
++ro.aurora.build.version                u:object_r:build_prop:s0 exact string
++ro.aurora.releasetype                  u:object_r:build_prop:s0 exact string
++ro.aurora.device                       u:object_r:build_prop:s0 exact string
++ro.aurora.maintainer                   u:object_r:build_prop:s0 exact string
++ro.modversion                          u:object_r:build_prop:s0 exact string
++
++# Legacy uwuAOSP version (read-fallback compatibility)
+ ro.uwu.release                         u:object_r:build_prop:s0 exact string
+ ro.uwu.version                         u:object_r:build_prop:s0 exact string
+ ro.uwu.display.version                 u:object_r:build_prop:s0 exact string
