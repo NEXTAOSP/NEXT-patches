@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ZeroTier 账户</string>
+    <string name="app_subtitle">恢复本机的 ZeroTier 网络身份</string>
+
+    <string name="section_status">状态</string>
+    <string name="status_idle">未连接</string>
+    <string name="status_checking">正在检测…</string>
+    <string name="status_online">已在线 · 节点 %1$s</string>
+    <string name="status_connecting">正在连接…</string>
+    <string name="status_retrying">正在重试…</string>
+    <string name="status_failed">ZeroTier 启动失败</string>
+    <string name="status_service_missing">系统 ZeroTier 服务不可用</string>
+    <string name="status_no_config">还没有保存的网络配置</string>
+    <string name="detail_ids">IMEI …%1$s · 序列号 …%2$s</string>
+    <string name="detail_ids_missing">尚未读取本机识别码</string>
+    <string name="detail_network">已保存网络 %1$s</string>
+    <string name="detail_account">账号 %1$s · %2$d/%3$d 台设备</string>
+
+    <string name="btn_join">检测并自动入网</string>
+    <string name="btn_refresh">刷新状态</string>
+    <string name="switch_auto_join">启用后台互联自动恢复</string>
+
+    <string name="section_pairing">服务器配对</string>
+    <string name="hint_pairing">粘贴 AURORA-ZT-ACCOUNT-1 配对串</string>
+    <string name="btn_paste">粘贴配对串</string>
+    <string name="hint_server">服务器地址</string>
+    <string name="hint_fingerprint">TLS SHA-256 指纹（使用 CA 证书时留空）</string>
+    <string name="hint_device">设备名称</string>
+    <string name="btn_save_pairing">保存配对</string>
+    <string name="pairing_saved">配对已保存</string>
+    <string name="pairing_invalid">配对信息无效</string>
+
+    <string name="section_account">账号</string>
+    <string name="account_line">已登录 %1$s</string>
+    <string name="quota_line">%1$d / %2$d 台设备</string>
+    <string name="btn_web">打开网页</string>
+    <string name="btn_logout">退出登录</string>
+    <string name="btn_delete_device">删除本设备</string>
+    <string name="delete_confirm_title">删除设备</string>
+    <string name="delete_confirm_message">从服务器删除本机？下次需要重新注册。</string>
+    <string name="btn_delete">删除</string>
+    <string name="btn_cancel">取消</string>
+
+    <string name="section_auth">注册或恢复</string>
+    <string name="hint_username">用户名</string>
+    <string name="hint_password">密码</string>
+    <string name="hint_network">ZeroTier 网络 ID（16 位十六进制）</string>
+    <string name="btn_register">创建账号并添加本机</string>
+    <string name="btn_login">登录并添加本机</string>
+    <string name="auth_hint">创建账号会先加入网络并保存本机节点身份。登录会恢复已注册设备，或把本机添加到已有账号。</string>
+
+    <string name="section_privacy">隐私</string>
+    <string name="privacy_text">IMEI 和序列号只出现在加密请求中，服务器只保存 HMAC 标签。ZeroTier 配置在磁盘上加密。响应带签名，TLS 证书指纹固定。</string>
+
+    <string name="error_permission">读取 IMEI 和序列号需要电话状态权限</string>
+    <string name="error_ids">无法读取 IMEI 和序列号</string>
+    <string name="error_no_imei">此设备没有可用的 IMEI，无法用本应用注册</string>
+    <string name="error_server">服务器地址无效</string>
+    <string name="error_fingerprint">TLS 指纹必须是 64 位十六进制</string>
+    <string name="error_network">ZeroTier 网络 ID 必须是 16 位十六进制</string>
+    <string name="error_credentials">用户名或密码错误</string>
+    <string name="error_device_conflict">本机识别码已绑定到其他账号</string>
+    <string name="error_account_exists">用户名已存在，请改用登录</string>
+    <string name="error_device_limit">账号已达到 10 台设备上限</string>
+    <string name="error_service">系统 ZeroTier 服务不可用</string>
+    <string name="error_reauth">本机已注册，但本机密钥已变化。请输入账号密码恢复。</string>
+    <string name="error_unregistered">本机尚未注册。请创建账号，或登录已有账号添加本机。</string>
+    <string name="error_username">用户名需要 2-32 个字符</string>
+    <string name="error_password">密码至少需要 8 个字符</string>
+    <string name="error_no_network">添加本机需要填写网络 ID</string>
+    <string name="error_tls">TLS 证书指纹不匹配</string>
+    <string name="error_generic">操作失败：%1$s</string>
+    <string name="error_http">服务器返回 HTTP %1$d</string>
+    <string name="error_bad_signature">服务器响应签名校验失败</string>
+    <string name="error_bad_envelope">服务器响应无效</string>
+    <string name="error_no_server">请先配置服务器</string>
+    <string name="error_network_io">网络错误：%1$s</string>
+
+    <string name="msg_joining">正在加入 ZeroTier 网络并生成节点身份…</string>
+    <string name="msg_registering">正在向服务器注册…</string>
+    <string name="msg_looking_up">正在向服务器查询…</string>
+    <string name="msg_restoring">正在恢复 ZeroTier 身份…</string>
+    <string name="msg_logged_out">已退出登录</string>
+    <string name="msg_device_deleted">设备已删除</string>
+    <string name="msg_saved">已保存</string>
+    <string name="msg_clipboard_empty">剪贴板为空</string>
+    <string name="account_unknown">已登录</string>
+    <string name="node_unknown">节点未知</string>
+    <string name="section_interconnect">Aurora 互联</string>
+    <string name="interconnect_hint">后台恢复使用 JobScheduler：连接不到服务器时每 2 分钟重试，收到服务器响应后改为每 3 小时一次。无常驻通知、不持唤醒锁。</string>
+</resources>

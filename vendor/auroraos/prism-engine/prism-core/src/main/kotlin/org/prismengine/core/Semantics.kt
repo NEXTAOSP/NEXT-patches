@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.prismengine.core
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 
@@ -14,10 +15,20 @@ enum class TileSpan(val columns: Int, val rows: Int) {
 data class LiveTileMeta(val preferredSpan: TileSpan? = null, val metric: String? = null)
 
 @Immutable
-data class NodeLabel(val id: String, val title: String, val subtitle: String? = null, val icon: String? = null)
+data class NodeLabel(
+    val id: String,
+    val title: String,
+    val subtitle: String? = null,
+    val icon: String? = null,
+)
 
 @Stable
-sealed class PrismNode(val label: NodeLabel, val kind: NodeKind, val liveTile: LiveTileMeta?) {
+sealed class PrismNode(
+    val label: NodeLabel,
+    val kind: NodeKind,
+    val liveTile: LiveTileMeta?,
+    val iconContent: (@Composable () -> Unit)? = null,
+) {
     val id get() = label.id
     val title get() = label.title
 
@@ -25,12 +36,14 @@ sealed class PrismNode(val label: NodeLabel, val kind: NodeKind, val liveTile: L
         label: NodeLabel, val checked: Boolean, val onChange: (Boolean) -> Unit,
         liveTile: LiveTileMeta? = null, val onSecondaryDetail: (() -> Unit)? = null,
         val enabled: Boolean = true,
-    ) : PrismNode(label, NodeKind.Toggle, liveTile)
+        iconContent: (@Composable () -> Unit)? = null,
+    ) : PrismNode(label, NodeKind.Toggle, liveTile, iconContent)
 
     class Action(
         label: NodeLabel, val invoke: () -> Unit, val value: String? = null,
         liveTile: LiveTileMeta? = null, val enabled: Boolean = true,
-    ) : PrismNode(label, NodeKind.Action, liveTile)
+        iconContent: (@Composable () -> Unit)? = null,
+    ) : PrismNode(label, NodeKind.Action, liveTile, iconContent)
 
     class Slider(
         label: NodeLabel, val value: Float, val range: ClosedFloatingPointRange<Float>,
@@ -45,6 +58,12 @@ sealed class PrismNode(val label: NodeLabel, val kind: NodeKind, val liveTile: L
 
     class Metric(label: NodeLabel, val value: String, liveTile: LiveTileMeta? = null) :
         PrismNode(label, NodeKind.Metric, liveTile)
+
+    class Custom(
+        label: NodeLabel,
+        liveTile: LiveTileMeta? = LiveTileMeta(TileSpan.Banner),
+        val content: @Composable () -> Unit,
+    ) : PrismNode(label, NodeKind.Metric, liveTile)
 }
 
 @Stable

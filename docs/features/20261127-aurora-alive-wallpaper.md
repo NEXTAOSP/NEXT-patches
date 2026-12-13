@@ -11,6 +11,15 @@
 2. **息屏显示无壁纸（真机日志：息屏时 `onVisibilityChanged(false)`，画面仅有时钟）**：内置 `ImageWallpaper` 没有 `WallpaperInfo`，`WallpaperService.Engine.reportVisibility()` 在 `DOZE` 状态下因 `supportsAmbientMode=false` 把壁纸报告为不可见。新增 `Engine.supportsAmbientVisibility()` 钩子，`ImageWallpaper` 在 Alive 息屏启用且作用于锁屏时返回 `true`。
 3. **独立设置页**：Alive 相关设置从「显示」页迁出到 `AuroraAliveSettings`，显示页仅保留一个入口。
 
+## 2026-12-01 熄屏亮度过渡与构建默认项
+
+1. **熄屏变暗改为按亮度差匀速过渡**：`DozeScreenBrightness.startScreenOffBrightnessTransition()` 原先把桌面→AOD 的压暗固定为 650 ms，亮度差大时首帧就掉到目标附近，观感像"按电源键瞬间暗一大截"。现在由 `AuroraAodBrightnessMath.rampDurationMs()` 按 `DIM_RAMP_RATE_PER_SEC = 0.6`/秒 推算时长，并夹在 `MIN_DIM_RAMP_MS = 450` 与 `MAX_DIM_RAMP_MS = 2200` 之间：明亮环境下 1.0 → 0.33 约 1.1 s，本来就很暗时退回最小 450 ms。环境光首个采样到达时也走同一算法，不再用固定值。
+2. **NaN/Inf 边界**：`rampDurationMs()` 先经 `sanitizeBrightness()` 归一，非有限输入只会得到 `MIN_DIM_RAMP_MS`，任何路径都不会把 NaN 或负时长交给 `ValueAnimator`。主机 JVM 测试新增第 7 组 `testRampDuration()`，覆盖 NaN/Inf/零差/超差/全样本区间有界性。
+3. **构建默认 AuroraLynx recovery**：`docs/aurora-patch-toggles.md` 的 `AURORA_SKYWARD` 由 0 改为 1，OTA 默认打包 Skyward（AuroraLynx）recovery；`AURORA_KSU_GRANT=1` 保持默认开启，晚加载 root 随包提供。要回 AOSP recovery 需显式把该项改回 0。
+4. **旧方案已归档不编译**：旧 Alive 渲染实现（`AuroraAliveRenderer` / `AuroraAliveMotion` / `AuroraAliveDepthRenderer` / `AuroraAliveXiaomi`）在 `archive/alive-legacy/`，源码保留但不在产品 Makefile 或 SystemUI 编译列表中。
+
+验证范围：补丁回写 `patches/uwu/alive-wallpaper/frameworks-base.patch`，`scripts/apply-uwu-alive-wallpaper.py check --require-applied` 通过；`scripts/test-uwu-alive-wallpaper.py`（7 组 JVM 测试 + 补丁重放/回退 + 资源一致性）通过。真机观感（变暗是否跟随动画、AOD 亮度随环境光、抬起显示、超时回落）待在 OTA 刷入后验收。
+
 ## 已修复的视觉、几何与转场缺陷
 
 1. **小米超级壁纸横向压扁与右偏（`1.612x` 拉伸、`+375px` 偏移）**：

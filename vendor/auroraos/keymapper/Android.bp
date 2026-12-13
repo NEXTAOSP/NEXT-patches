@@ -1,0 +1,13 @@
+android_app {
+    name: "AuroraKeyMapper",
+    manifest: "AndroidManifest.xml",
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    sdk_version: "system_current",
+    certificate: "platform",
+    privileged: true,
+    product_specific: true,
+    optimize: {
+        enabled: false,
+    },
+}

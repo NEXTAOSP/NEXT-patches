@@ -1,0 +1,115 @@
+From db3f338a580a8a51e8a3bb264a89eb47478957d9 Mon Sep 17 00:00:00 2001
+From: ycrrongos <innovatorycr@gmail.com>
+Date: Sat, 12 Dec 2026 01:03:46 +0800
+Subject: [PATCH] AuroraAOSP: fix external display flicker, SurfaceFlinger
+ empty blurRegions, and External Desktop issues
+
+---
+ .../com/android/launcher3/taskbar/DexDock.kt  | 21 +++++++++++++-
+ .../taskbar/TaskbarActivityContext.java       | 28 +++++++++++++------
+ .../allapps/TaskbarAllAppsController.java     |  3 +-
+ 3 files changed, 40 insertions(+), 12 deletions(-)
+
+diff --git a/quickstep/src/com/android/launcher3/taskbar/DexDock.kt b/quickstep/src/com/android/launcher3/taskbar/DexDock.kt
+index 0d94774..95420bd 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/DexDock.kt
++++ b/quickstep/src/com/android/launcher3/taskbar/DexDock.kt
+@@ -25,6 +25,9 @@ internal class DexDock {
+     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+     private var blur: BackgroundBlurDrawable? = null
++    private var blurViewRoot: android.view.ViewRootImpl? = null
++    private var lastBlurRadius = -1
++    private var lastCornerRadius = -1f
+ 
+     /**
+      * Draws the dock around the taskbar icons against the bottom of its window.
+@@ -83,11 +86,27 @@ internal class DexDock {
+         }
+         blur?.let { return it }
+         val viewRoot = host.viewRootImpl ?: return null
++        val blurRadius = (BLUR_DP * density).roundToInt()
++        val existing = blur
++        if (existing != null && blurViewRoot === viewRoot) {
++            if (lastBlurRadius != blurRadius) {
++                existing.setBlurRadius(blurRadius)
++                lastBlurRadius = blurRadius
++            }
++            if (lastCornerRadius != radius) {
++                existing.setCornerRadius(radius)
++                lastCornerRadius = radius
++            }
++            return existing
++        }
+         return viewRoot.createBackgroundBlurDrawable().apply {
+-            setBlurRadius((BLUR_DP * density).roundToInt())
++            setBlurRadius(blurRadius)
+             setCornerRadius(radius)
+             setColor(Color.TRANSPARENT)
+             blur = this
++            blurViewRoot = viewRoot
++            lastBlurRadius = blurRadius
++            lastCornerRadius = radius
+         }
+     }
+ 
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
+index 4e00025..77a9823 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
+@@ -518,18 +518,28 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+                 && mControllers.taskbarDesktopModeController.isInDesktopMode(getDisplayId());
+     }
+ 
++    private long mLastDexSettingsCheckMs = -1L;
++    private boolean mCachedDexSettingsEnabled = false;
++
+     /** The external display can show the DeX taskbar before the first app is launched. */
+     public boolean isDexDesktop() {
+         final Display display = getDisplay();
+-        return display != null && display.getDisplayId() != Display.DEFAULT_DISPLAY
+-                && (display.getFlags() & (Display.FLAG_TRUSTED | Display.FLAG_PRIVATE))
+-                        == Display.FLAG_TRUSTED
+-                && display.canHostTasks()
+-                && (isInDesktopMode() || showDesktopTaskbarForFreeformDisplay())
+-                && Settings.Secure.getInt(getContentResolver(),
+-                        Settings.Secure.UWU_EXTERNAL_DESKTOP_ENABLED, 0) != 0
+-                && Settings.Secure.getInt(getContentResolver(),
+-                        Settings.Secure.MIRROR_BUILT_IN_DISPLAY, 0) == 0;
++        if (display == null || display.getDisplayId() == Display.DEFAULT_DISPLAY
++                || (display.getFlags() & (Display.FLAG_TRUSTED | Display.FLAG_PRIVATE))
++                        != Display.FLAG_TRUSTED
++                || !display.canHostTasks()
++                || !(isInDesktopMode() || showDesktopTaskbarForFreeformDisplay())) {
++            return false;
++        }
++        final long now = android.os.SystemClock.uptimeMillis();
++        if (mLastDexSettingsCheckMs < 0 || now - mLastDexSettingsCheckMs >= 1000L) {
++            mLastDexSettingsCheckMs = now;
++            mCachedDexSettingsEnabled = Settings.Secure.getInt(getContentResolver(),
++                            Settings.Secure.UWU_EXTERNAL_DESKTOP_ENABLED, 0) != 0
++                    && Settings.Secure.getInt(getContentResolver(),
++                            Settings.Secure.MIRROR_BUILT_IN_DISPLAY, 0) == 0;
++        }
++        return mCachedDexSettingsEnabled;
+     }
+ 
+     @Override
+diff --git a/quickstep/src/com/android/launcher3/taskbar/allapps/TaskbarAllAppsController.java b/quickstep/src/com/android/launcher3/taskbar/allapps/TaskbarAllAppsController.java
+index 8e57929..d4ff918 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/allapps/TaskbarAllAppsController.java
++++ b/quickstep/src/com/android/launcher3/taskbar/allapps/TaskbarAllAppsController.java
+@@ -105,9 +105,8 @@ public final class TaskbarAllAppsController {
+     public void onDestroy() {
+         if (mDexLaunchpad != null) {
+             mDexLaunchpad.close(false);
+-        } else {
+-            cleanUpOverlay();
+         }
++        cleanUpOverlay();
+     }
+ 
+     /** Updates the current {@link AppInfo} instances. */
+-- 
+2.56.1
+

@@ -1,0 +1,23 @@
+{
+  "baseline": "uwuAOSP 17.0.182",
+  "projects": [
+    {
+      "path": "packages/apps/Launcher3",
+      "revision": "4f1431e699952cd5d2497621cc11428b0699521a",
+      "patch": "Launcher3.patch",
+      "baseline": false
+    },
+    {
+      "path": "packages/apps/Settings",
+      "revision": "cdce3f1923125ef0915ee20fb35fa5261deefdae",
+      "patch": "Settings.patch",
+      "baseline": false
+    },
+    {
+      "path": "packages/apps/uwuSettingsExt",
+      "revision": "6e8e0d3a2c9197649308fb6e01fc03485603417f",
+      "patch": "uwuSettingsExt.patch",
+      "baseline": false
+    }
+  ]
+}

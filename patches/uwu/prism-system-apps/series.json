@@ -1,21 +1,21 @@
 {
-  "baseline": "uwuAOSP 17.0.182",
+  "baseline": "uwuAOSP 17.0.184",
   "projects": [
     {
       "path": "uwu-sdk",
-      "revision": "9f64aea097480cebb5dde9da752d2eb3686d3f81",
+      "revision": "a3d32865e1ea377d326cbc59a6c504ee57f39aae",
       "patch": "uwu-sdk-prism.patch",
       "baseline": false
     },
     {
       "path": "packages/apps/Kotj",
-      "revision": "b6ab42ec0eb8f28c329f68407a7c8211a65c2e2d",
+      "revision": "ee424d52ae6f2cacb01f349ca22996b916350252",
       "patch": "kotj-prism.patch",
       "baseline": false
     },
     {
       "path": "packages/apps/Settings",
-      "revision": "cdce3f1923125ef0915ee20fb35fa5261deefdae",
+      "revision": "d4be382f6bf254e23393d6bd8be137c8ea4a9532",
       "patch": "settings-prism-homepage.patch",
       "baseline": false
     }

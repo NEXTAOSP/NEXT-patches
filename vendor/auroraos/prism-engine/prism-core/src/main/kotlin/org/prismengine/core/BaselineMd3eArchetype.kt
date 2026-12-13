@@ -2,14 +2,16 @@
 package org.prismengine.core
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 
 object BaselineMd3eArchetype : PrismArchetype {
     const val ID = "md3-expressive"
-    val appearance = PrismAppearance()
+    // Aligned with uwuAOSP Plus MD3E geometry (24dp outer card radius, 2dp item gap, 16dp page margin).
+    val appearance = PrismAppearance(corner = 24f, gap = 2f, outerPadding = 16f)
 
     override val recipe = LayoutRecipe(
-        shell = ShellTopology.BottomBar,
+        shell = ShellTopology.FloatingCapsule,
         collection = CollectionTopology.GroupedCards,
         byRole = mapOf(CollectionRole.Details to CollectionTopology.VerticalList),
         slots = NodeKind.entries.associateWith { kind ->
@@ -23,7 +25,7 @@ object BaselineMd3eArchetype : PrismArchetype {
                     add(SlotTree.Leaf(SlotKind.Metric))
                 },
                 weight = 1f,
-                gap = 3f,
+                gap = 2f,
             )
             SlotTree.Branch(
                 SlotContainer.Row,
@@ -32,8 +34,8 @@ object BaselineMd3eArchetype : PrismArchetype {
                     add(details)
                     if (kind == NodeKind.Toggle) add(SlotTree.Leaf(SlotKind.Control))
                 },
-                padding = 12f,
-                gap = 12f,
+                padding = 16f,
+                gap = 16f,
             )
         },
     )
@@ -45,6 +47,15 @@ object BaselineMd3eArchetype : PrismArchetype {
 }
 
 @Composable
-fun PrismHost(shell: PrismShell, modifier: Modifier = Modifier, archetype: PrismArchetype = BaselineMd3eArchetype) {
-    archetype.Render(shell, modifier)
+fun PrismHost(
+    shell: PrismShell,
+    modifier: Modifier = Modifier,
+    archetype: PrismArchetype = BaselineMd3eArchetype,
+    resourceLoader: ((String) -> ByteArray?)? = null,
+) {
+    val ambient = LocalPrismResourceLoader.current
+    val loader = resourceLoader ?: ambient
+    CompositionLocalProvider(LocalPrismResourceLoader provides loader) {
+        archetype.Render(shell, modifier)
+    }
 }

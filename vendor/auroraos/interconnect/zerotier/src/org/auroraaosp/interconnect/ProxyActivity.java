@@ -30,6 +30,13 @@ public final class ProxyActivity extends InterconnectActivity {
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
+    final Intent standalone = new Intent("org.auroraaosp.proxy.ACTION_OPEN");
+    standalone.setPackage("org.auroraaosp.proxy");
+    if (standalone.resolveActivity(getPackageManager()) != null) {
+      startActivity(standalone);
+      finish();
+      return;
+    }
     setTitle(R.string.proxy_title);
     final LinearLayout content = column();
     status = new TextView(this);

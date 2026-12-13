@@ -59,21 +59,42 @@ fun applyPrismFonts(
     if (body == null && display == null) return base
     val bodyFamily = body ?: display
     val displayFamily = display ?: body
+    fun androidx.compose.ui.text.TextStyle.withBody() = copy(fontFamily = bodyFamily)
+    fun androidx.compose.ui.text.TextStyle.withDisplay() = copy(fontFamily = displayFamily)
     return base.copy(
-        displayLarge = base.displayLarge.copy(fontFamily = displayFamily),
-        displayMedium = base.displayMedium.copy(fontFamily = displayFamily),
-        displaySmall = base.displaySmall.copy(fontFamily = displayFamily),
-        headlineLarge = base.headlineLarge.copy(fontFamily = displayFamily),
-        headlineMedium = base.headlineMedium.copy(fontFamily = displayFamily),
-        headlineSmall = base.headlineSmall.copy(fontFamily = displayFamily),
-        titleLarge = base.titleLarge.copy(fontFamily = displayFamily),
-        titleMedium = base.titleMedium.copy(fontFamily = bodyFamily),
-        titleSmall = base.titleSmall.copy(fontFamily = bodyFamily),
-        bodyLarge = base.bodyLarge.copy(fontFamily = bodyFamily),
-        bodyMedium = base.bodyMedium.copy(fontFamily = bodyFamily),
-        bodySmall = base.bodySmall.copy(fontFamily = bodyFamily),
-        labelLarge = base.labelLarge.copy(fontFamily = bodyFamily),
-        labelMedium = base.labelMedium.copy(fontFamily = bodyFamily),
-        labelSmall = base.labelSmall.copy(fontFamily = bodyFamily),
+        // Classic 15-style scale.
+        displayLarge = base.displayLarge.withDisplay(),
+        displayMedium = base.displayMedium.withDisplay(),
+        displaySmall = base.displaySmall.withDisplay(),
+        headlineLarge = base.headlineLarge.withDisplay(),
+        headlineMedium = base.headlineMedium.withDisplay(),
+        headlineSmall = base.headlineSmall.withDisplay(),
+        titleLarge = base.titleLarge.withDisplay(),
+        titleMedium = base.titleMedium.withBody(),
+        titleSmall = base.titleSmall.withBody(),
+        bodyLarge = base.bodyLarge.withBody(),
+        bodyMedium = base.bodyMedium.withBody(),
+        bodySmall = base.bodySmall.withBody(),
+        labelLarge = base.labelLarge.withBody(),
+        labelMedium = base.labelMedium.withBody(),
+        labelSmall = base.labelSmall.withBody(),
+        // Material 3 Expressive adds 15 emphasized styles; a custom font must cover them too,
+        // otherwise any M3E component that switches to an Emphasized style silently falls back to
+        // the system font.
+        displayLargeEmphasized = base.displayLargeEmphasized.withDisplay(),
+        displayMediumEmphasized = base.displayMediumEmphasized.withDisplay(),
+        displaySmallEmphasized = base.displaySmallEmphasized.withDisplay(),
+        headlineLargeEmphasized = base.headlineLargeEmphasized.withDisplay(),
+        headlineMediumEmphasized = base.headlineMediumEmphasized.withDisplay(),
+        headlineSmallEmphasized = base.headlineSmallEmphasized.withDisplay(),
+        titleLargeEmphasized = base.titleLargeEmphasized.withDisplay(),
+        titleMediumEmphasized = base.titleMediumEmphasized.withBody(),
+        titleSmallEmphasized = base.titleSmallEmphasized.withBody(),
+        bodyLargeEmphasized = base.bodyLargeEmphasized.withBody(),
+        bodyMediumEmphasized = base.bodyMediumEmphasized.withBody(),
+        bodySmallEmphasized = base.bodySmallEmphasized.withBody(),
+        labelLargeEmphasized = base.labelLargeEmphasized.withBody(),
+        labelMediumEmphasized = base.labelMediumEmphasized.withBody(),
+        labelSmallEmphasized = base.labelSmallEmphasized.withBody(),
     )
 }

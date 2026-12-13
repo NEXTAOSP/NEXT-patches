@@ -1,0 +1,19 @@
+# Aurora KSU state properties.
+#
+# The late-load grant script publishes manager/status values for the Aurora
+# Settings UI. Third-party apps must not be able to read them: label the
+# namespace with a dedicated property type and grant read access only to
+# init, shell, system apps and the grant domain.
+
+system_internal_prop(aurora_ksu_prop)
+
+get_prop(init, aurora_ksu_prop)
+get_prop(shell, aurora_ksu_prop)
+get_prop(system_app, aurora_ksu_prop)
+get_prop(system_server, aurora_ksu_prop)
+get_prop(platform_app, aurora_ksu_prop)
+get_prop(aurora_ksu_grant, aurora_ksu_prop)
+set_prop(aurora_ksu_grant, aurora_ksu_prop)
+set_prop(system_app, aurora_ksu_prop)
+set_prop(platform_app, aurora_ksu_prop)
+set_prop(shell, aurora_ksu_prop)

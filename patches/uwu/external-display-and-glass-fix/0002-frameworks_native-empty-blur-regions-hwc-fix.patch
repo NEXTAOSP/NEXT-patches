@@ -1,0 +1,85 @@
+From 1ddfda0b9cbe4966043422e6cba41fbadb62f092 Mon Sep 17 00:00:00 2001
+From: ycrrongos <innovatorycr@gmail.com>
+Date: Sat, 12 Dec 2026 01:03:42 +0800
+Subject: [PATCH] AuroraAOSP: fix external display flicker, SurfaceFlinger
+ empty blurRegions, and External Desktop issues
+
+---
+ .../surfaceflinger/FrontEnd/LayerSnapshot.cpp   | 16 +++++++++++++---
+ .../FrontEnd/LayerSnapshotBuilder.cpp           | 17 ++++++++++++++---
+ 2 files changed, 27 insertions(+), 6 deletions(-)
+
+diff --git a/services/surfaceflinger/FrontEnd/LayerSnapshot.cpp b/services/surfaceflinger/FrontEnd/LayerSnapshot.cpp
+index 025f07b..464873a 100644
+--- a/services/surfaceflinger/FrontEnd/LayerSnapshot.cpp
++++ b/services/surfaceflinger/FrontEnd/LayerSnapshot.cpp
+@@ -610,14 +610,24 @@ void LayerSnapshot::merge(const RequestedLayerState& requested, bool forceUpdate
+         } else {
+             postProcessEffect = nullptr;
+         }
+-        isTextureSamplingBehind =
+-                postProcessEffect && postProcessTarget == layer_state_t::SampleTarget::Behind;
+     }
+ 
++    auto isRegionGlassWithEmptyBlur = [&]() -> bool {
++        if (!blurRegions.empty() || !postProcessUniforms || postProcessUniforms->size() < sizeof(float)) {
++            return false;
++        }
++        float magic = 0.0f;
++        std::memcpy(&magic, postProcessUniforms->data(), sizeof(float));
++        return magic == 170184.0f;
++    };
++    const bool activePostProcess = postProcessEffect != nullptr && !isRegionGlassWithEmptyBlur();
++    isTextureSamplingBehind =
++            activePostProcess && postProcessTarget == layer_state_t::SampleTarget::Behind;
++
+     forceClientComposition = shadowSettings.length > 0 || stretchEffect.hasEffect() ||
+             edgeExtensionEffect.hasEffect() || borderSettings.strokeWidth > 0 ||
+             !boxShadowSettings.boxShadows.empty() || hasSmpte2094_50 ||
+-            postProcessEffect != nullptr || renderCommandBuffer != nullptr;
++            activePostProcess || renderCommandBuffer != nullptr;
+ }
+ 
+ char LayerSnapshot::classifyCompositionForDebug(
+diff --git a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
+index 1f9aa0d..4f7dd43 100644
+--- a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
++++ b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
+@@ -890,8 +890,6 @@ void LayerSnapshotBuilder::updateSnapshot(LayerSnapshot& snapshot, const Args& a
+         } else {
+             snapshot.postProcessEffect = nullptr;
+         }
+-        snapshot.isTextureSamplingBehind = snapshot.postProcessEffect &&
+-                snapshot.postProcessTarget == layer_state_t::SampleTarget::Behind;
+     }
+ 
+     if (forceUpdate ||
+@@ -1113,11 +1111,24 @@ void LayerSnapshotBuilder::updateSnapshot(LayerSnapshot& snapshot, const Args& a
+     }
+ 
+     // computed snapshot properties
++    auto isRegionGlassWithEmptyBlur = [&]() -> bool {
++        if (!snapshot.blurRegions.empty() || !snapshot.postProcessUniforms ||
++            snapshot.postProcessUniforms->size() < sizeof(float)) {
++            return false;
++        }
++        float magic = 0.0f;
++        std::memcpy(&magic, snapshot.postProcessUniforms->data(), sizeof(float));
++        return magic == 170184.0f;
++    };
++    const bool activePostProcess =
++            snapshot.postProcessEffect != nullptr && !isRegionGlassWithEmptyBlur();
++    snapshot.isTextureSamplingBehind = activePostProcess &&
++            snapshot.postProcessTarget == layer_state_t::SampleTarget::Behind;
+     snapshot.forceClientComposition = snapshot.shadowSettings.length > 0 ||
+             snapshot.stretchEffect.hasEffect() || snapshot.edgeExtensionEffect.hasEffect() ||
+             snapshot.borderSettings.strokeWidth > 0 ||
+             !snapshot.boxShadowSettings.boxShadows.empty() ||
+-            snapshot.renderCommandBuffer != nullptr || snapshot.postProcessEffect != nullptr ||
++            snapshot.renderCommandBuffer != nullptr || activePostProcess ||
+             hasSmpte2094_50;
+ 
+     snapshot.contentOpaque = snapshot.isContentOpaque();
+-- 
+2.56.1
+

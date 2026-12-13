@@ -1,5 +1,5 @@
 diff --git a/uwuCompose/Android.bp b/uwuCompose/Android.bp
-index ab2d1ca..e016c55 100644
+index 714db56..f6c0388 100644
 --- a/uwuCompose/Android.bp
 +++ b/uwuCompose/Android.bp
 @@ -8,10 +8,11 @@ android_library {
@@ -13,8 +13,8 @@ index ab2d1ca..e016c55 100644
      static_libs: [
 +        "aurora_prism_runtime",
          "androidx.compose.animation_animation",
+         "androidx.compose.animation_animation-core",
          "androidx.compose.foundation_foundation",
-         "androidx.compose.foundation_foundation-layout",
 diff --git a/uwuCompose/AndroidManifest.xml b/uwuCompose/AndroidManifest.xml
 index 509f103..374e15c 100644
 --- a/uwuCompose/AndroidManifest.xml
@@ -31,11 +31,351 @@ index 509f103..374e15c 100644
 +        <provider android:authorities="org.prismengine.studio.theme" />
 +    </queries>
 +</manifest>
+diff --git a/uwuCompose/src/org/uwuaosp/compose/framework/theme/PrismSettingsCompat.kt b/uwuCompose/src/org/uwuaosp/compose/framework/theme/PrismSettingsCompat.kt
+new file mode 100644
+index 0000000..f33d173
+--- /dev/null
++++ b/uwuCompose/src/org/uwuaosp/compose/framework/theme/PrismSettingsCompat.kt
+@@ -0,0 +1,326 @@
++/*
++ * SPDX-FileCopyrightText: The AuroraAOSP Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package org.uwuaosp.compose.framework.theme
++
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.ColumnScope
++import androidx.compose.foundation.layout.size
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.SideEffect
++import androidx.compose.runtime.Stable
++import androidx.compose.runtime.compositionLocalOf
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.unit.dp
++import org.prismengine.core.BaselineMd3eArchetype
++import org.prismengine.core.CollectionRole
++import org.prismengine.core.CollectionTopology
++import org.prismengine.core.ControlStyle
++import org.prismengine.core.LiveTileMeta
++import org.prismengine.core.NodeLabel
++import org.prismengine.core.PrismArchetype
++import org.prismengine.core.PrismCollection
++import org.prismengine.core.PrismNode
++import org.prismengine.core.PrismSection
++import org.prismengine.core.ShellTopology
++import org.prismengine.core.TileSpan
++
++/**
++ * Ambient semantic collector provided by [org.uwuaosp.compose.widget.scaffold.SettingsScaffold]
++ * when the active Prism archetype requests a non-default topology.
++ *
++ * When non-null, standard uwuCompose settings widgets register their semantic intent here
++ * instead of emitting Material3 views, allowing existing settings screens to gain full
++ * cross-topology Prism rendering with zero page rewrites.
++ */
++internal val LocalPrismSettingsCollector = compositionLocalOf<PrismSettingsCollector?> { null }
++
++internal fun shouldDelegateToPrismHost(
++    archetype: PrismArchetype,
++    packId: String? = null,
++    forceHost: Boolean = false,
++): Boolean {
++    if (forceHost) return true
++    if (archetype === BaselineMd3eArchetype) return false
++    if (packId != null && packId != BaselineMd3eArchetype.ID) return true
++    val recipe = archetype.recipe
++    return (recipe.shell != ShellTopology.BottomBar && recipe.shell != ShellTopology.FloatingCapsule) ||
++        recipe.collection != CollectionTopology.GroupedCards ||
++        recipe.controls != ControlStyle.Expressive
++}
++
++@Stable
++internal class PrismSettingsCollector {
++    var sections by mutableStateOf<List<PrismSection>>(emptyList())
++        private set
++
++    var captureCompleted by mutableStateOf(false)
++        private set
++
++    val hasCapturedNodes: Boolean
++        get() = sections.any { section -> section.collections.any { it.nodes.isNotEmpty() } }
++
++    private val actionCallbacks = HashMap<String, () -> Unit>()
++    private val toggleCallbacks = HashMap<String, (Boolean) -> Unit>()
++    private val secondaryCallbacks = HashMap<String, () -> Unit>()
++
++    private var defaultTitle: String = ""
++    private val pendingSections = mutableListOf<SectionDraft>()
++    private var currentSection: SectionDraft? = null
++    private var currentCollection: CollectionDraft? = null
++    private var nodeCounter: Int = 0
++    private var lastFingerprint: Int = 0
++
++    private class SectionDraft(
++        val id: String,
++        val title: String,
++        val collections: MutableList<CollectionDraft> = mutableListOf(),
++    )
++
++    private class CollectionDraft(
++        val id: String,
++        val title: String?,
++        val role: CollectionRole,
++        val nodes: MutableList<PrismNode> = mutableListOf(),
++    )
++
++    fun beginFrame(defaultSectionTitle: String) {
++        defaultTitle = defaultSectionTitle
++        pendingSections.clear()
++        currentSection = null
++        currentCollection = null
++        nodeCounter = 0
++    }
++
++    fun beginSection(title: String) {
++        val index = pendingSections.size
++        val section = SectionDraft(id = "sec_$index", title = title.ifBlank { defaultTitle })
++        pendingSections += section
++        currentSection = section
++        currentCollection = null
++    }
++
++    fun endSection() {
++        currentSection = null
++        currentCollection = null
++    }
++
++    fun beginGroup() {
++        val section = ensureSection()
++        val col = CollectionDraft(
++            id = "${section.id}_col_${section.collections.size}",
++            title = null,
++            role = CollectionRole.PrimaryControls,
++        )
++        section.collections += col
++        currentCollection = col
++    }
++
++    fun endGroup() {
++        currentCollection = null
++    }
++
++    fun addAction(
++        title: String,
++        subtitle: String? = null,
++        enabled: Boolean = true,
++        iconContent: (@Composable () -> Unit)? = null,
++        onClick: (() -> Unit)? = null,
++    ) {
++        val col = ensureCollection(CollectionRole.PrimaryControls)
++        val id = nextNodeId(col.id)
++        if (onClick != null) {
++            actionCallbacks[id] = onClick
++        } else {
++            actionCallbacks.remove(id)
++        }
++        col.nodes += PrismNode.Action(
++            label = NodeLabel(
++                id = id,
++                title = title,
++                subtitle = subtitle?.takeIf { it.isNotBlank() },
++            ),
++            invoke = { actionCallbacks[id]?.invoke() },
++            enabled = enabled && onClick != null,
++            iconContent = iconContent,
++        )
++    }
++
++    fun addToggle(
++        title: String,
++        subtitle: String? = null,
++        checked: Boolean,
++        enabled: Boolean = true,
++        iconContent: (@Composable () -> Unit)? = null,
++        onCheckedChange: (Boolean) -> Unit,
++        onSecondaryDetail: (() -> Unit)? = null,
++        preferredSpan: TileSpan? = null,
++    ) {
++        val col = ensureCollection(CollectionRole.PrimaryControls)
++        val id = nextNodeId(col.id)
++        toggleCallbacks[id] = onCheckedChange
++        if (onSecondaryDetail != null) {
++            secondaryCallbacks[id] = onSecondaryDetail
++        } else {
++            secondaryCallbacks.remove(id)
++        }
++        col.nodes += PrismNode.Toggle(
++            label = NodeLabel(
++                id = id,
++                title = title,
++                subtitle = subtitle?.takeIf { it.isNotBlank() },
++            ),
++            checked = checked,
++            onChange = { next -> toggleCallbacks[id]?.invoke(next) },
++            liveTile = preferredSpan?.let { LiveTileMeta(preferredSpan = it) },
++            onSecondaryDetail = if (onSecondaryDetail != null) {
++                { secondaryCallbacks[id]?.invoke() }
++            } else {
++                null
++            },
++            enabled = enabled,
++            iconContent = iconContent,
++        )
++    }
++
++    fun addInfo(title: String, value: String = "") {
++        val section = ensureSection()
++        val existingDetails = section.collections.lastOrNull { it.role == CollectionRole.Details }
++        val col = existingDetails ?: CollectionDraft(
++            id = "${section.id}_details_${section.collections.size}",
++            title = null,
++            role = CollectionRole.Details,
++        ).also { section.collections += it }
++        val id = nextNodeId(col.id)
++        col.nodes += PrismNode.Metric(
++            label = NodeLabel(id = id, title = title),
++            value = value,
++        )
++    }
++
++    fun commitFrame() {
++        val built = pendingSections.mapNotNull { sec ->
++            val cols = sec.collections.mapNotNull { col ->
++                if (col.nodes.isEmpty()) {
++                    null
++                } else {
++                    PrismCollection(
++                        id = col.id,
++                        title = col.title,
++                        nodes = col.nodes.toList(),
++                        role = col.role,
++                    )
++                }
++            }
++            if (cols.isEmpty()) {
++                null
++            } else {
++                PrismSection(
++                    id = sec.id,
++                    title = sec.title,
++                    icon = "",
++                    collections = cols,
++                )
++            }
++        }
++        val fp = computeFingerprint(built)
++        if (!captureCompleted || fp != lastFingerprint) {
++            lastFingerprint = fp
++            sections = built
++            captureCompleted = true
++        }
++    }
++
++    private fun ensureSection(): SectionDraft {
++        currentSection?.let { return it }
++        pendingSections.lastOrNull()?.let {
++            currentSection = it
++            return it
++        }
++        val fallback = SectionDraft(id = "sec_0", title = defaultTitle)
++        pendingSections += fallback
++        currentSection = fallback
++        return fallback
++    }
++
++    private fun ensureCollection(role: CollectionRole): CollectionDraft {
++        currentCollection?.let { if (it.role == role) return it }
++        val section = ensureSection()
++        val last = section.collections.lastOrNull()
++        if (last != null && last.role == role) {
++            currentCollection = last
++            return last
++        }
++        val created = CollectionDraft(
++            id = "${section.id}_col_${section.collections.size}",
++            title = null,
++            role = role,
++        )
++        section.collections += created
++        currentCollection = created
++        return created
++    }
++
++    private fun nextNodeId(prefix: String): String = "${prefix}_n${nodeCounter++}"
++
++    private fun computeFingerprint(sections: List<PrismSection>): Int {
++        var h = 17
++        for (s in sections) {
++            h = 31 * h + s.id.hashCode()
++            h = 31 * h + s.title.hashCode()
++            for (c in s.collections) {
++                h = 31 * h + c.id.hashCode()
++                h = 31 * h + c.role.ordinal
++                for (n in c.nodes) {
++                    h = 31 * h + n.id.hashCode()
++                    h = 31 * h + n.kind.ordinal
++                    h = 31 * h + n.title.hashCode()
++                    h = 31 * h + (n.label.subtitle?.hashCode() ?: 0)
++                    when (n) {
++                        is PrismNode.Toggle -> {
++                            h = 31 * h + (if (n.checked) 1 else 0)
++                            h = 31 * h + (if (n.enabled) 1 else 0)
++                            h = 31 * h + (if (n.onSecondaryDetail != null) 1 else 0)
++                        }
++                        is PrismNode.Action -> {
++                            h = 31 * h + (n.value?.hashCode() ?: 0)
++                            h = 31 * h + (if (n.enabled) 1 else 0)
++                        }
++                        is PrismNode.Metric -> {
++                            h = 31 * h + n.value.hashCode()
++                        }
++                        else -> Unit
++                    }
++                }
++            }
++        }
++        return h
++    }
++}
++
++/**
++ * Runs [content] in an isolated zero-sized composition pass with [LocalPrismSettingsCollector]
++ * provided, so standard settings widgets register semantic nodes without rendering duplicate UI.
++ */
++@Composable
++internal fun PrismSemanticCapture(
++    collector: PrismSettingsCollector,
++    defaultSectionTitle: String,
++    content: @Composable ColumnScope.() -> Unit,
++) {
++    collector.beginFrame(defaultSectionTitle)
++    CompositionLocalProvider(LocalPrismSettingsCollector provides collector) {
++        Column(modifier = Modifier.size(0.dp)) {
++            content()
++        }
++    }
++    SideEffect {
++        collector.commitFrame()
++    }
++}
 diff --git a/uwuCompose/src/org/uwuaosp/compose/framework/theme/SettingsTheme.kt b/uwuCompose/src/org/uwuaosp/compose/framework/theme/SettingsTheme.kt
-index 7b11a6e..b9c9849 100644
+index 7b11a6e..a0d50a0 100644
 --- a/uwuCompose/src/org/uwuaosp/compose/framework/theme/SettingsTheme.kt
 +++ b/uwuCompose/src/org/uwuaosp/compose/framework/theme/SettingsTheme.kt
-@@ -18,9 +18,48 @@ import androidx.compose.material3.dynamicLightColorScheme
+@@ -6,6 +6,7 @@
+ package org.uwuaosp.compose.framework.theme
+ 
+ import android.os.Build
++import android.provider.Settings
+ import androidx.compose.foundation.isSystemInDarkTheme
+ import androidx.compose.material3.ColorScheme
+ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+@@ -18,9 +19,56 @@ import androidx.compose.material3.dynamicLightColorScheme
  import androidx.compose.material3.lightColorScheme
  import androidx.compose.runtime.Composable
  import androidx.compose.runtime.CompositionLocalProvider
@@ -61,6 +401,14 @@ index 7b11a6e..b9c9849 100644
 -/** Applies system colors and fonts with the Material Expressive motion scheme. */
 +val LocalPrismAppearance = compositionLocalOf<PrismAppearance?> { null }
 +val LocalPrismArchetype = compositionLocalOf<PrismArchetype> { BaselineMd3eArchetype }
++val LocalPrismPackId = compositionLocalOf<String?> { null }
++
++/**
++ * QA-only switch (`Settings.Secure.prism_settings_force_host`) that forces the settings compat
++ * layer through [PrismSettingsHost] even when the active pack is the MD3E baseline. Used to
++ * acceptance-test the Prism renderer against stock MD3E before enabling Metro.
++ */
++val LocalPrismSettingsForceHost = compositionLocalOf { false }
 +
 +@Composable
 +fun rememberPrismText(text: String, scope: TextScope = TextScope.All): String {
@@ -85,7 +433,7 @@ index 7b11a6e..b9c9849 100644
  @OptIn(ExperimentalMaterial3ExpressiveApi::class)
  @Composable
  fun SettingsTheme(
-@@ -29,8 +68,41 @@ fun SettingsTheme(
+@@ -29,8 +77,60 @@ fun SettingsTheme(
      colorScheme: ColorScheme = settingsColorScheme(darkTheme, dynamicColor),
      content: @Composable () -> Unit,
  ) {
@@ -99,11 +447,28 @@ index 7b11a6e..b9c9849 100644
 +    val slice = remember(pack, context.packageName) {
 +        pack?.resolveForApp(context.packageName)
 +    }
-+    val archetype = remember(snapshot, context.packageName) {
++    val resolvedArchetype = remember(snapshot, context.packageName) {
 +        runCatching { snapshot.archetype(context.packageName) }.getOrDefault(BaselineMd3eArchetype)
 +    }
++    val forceHost = remember(context) {
++        runCatching {
++            Settings.Secure.getInt(context.contentResolver, "prism_settings_force_host", 0) != 0
++        }.getOrDefault(false)
++    }
++    val isBaselinePack = pack == null || pack.manifest.id == BaselineMd3eArchetype.ID
++    val archetype = if (forceHost && isBaselinePack) BaselineMd3eArchetype else resolvedArchetype
++    val followHostColors = remember(context) {
++        runCatching {
++            Settings.Secure.getInt(context.contentResolver, "prism_follow_system_colors", 1) != 0
++        }.getOrDefault(true)
++    }
 +    val effectiveColorScheme = if (slice != null) {
-+        resolvePrismColorScheme(slice.appearance, darkTheme)
++        resolvePrismColorScheme(
++            slice.appearance,
++            darkTheme,
++            hostColorScheme = colorScheme,
++            followHostColors = followHostColors,
++        )
 +    } else {
 +        colorScheme
 +    }
@@ -125,25 +490,99 @@ index 7b11a6e..b9c9849 100644
          CompositionLocalProvider(
 +            LocalPrismAppearance provides slice?.appearance,
 +            LocalPrismArchetype provides archetype,
++            LocalPrismPackId provides pack?.manifest?.id,
++            LocalPrismSettingsForceHost provides forceHost,
              LocalContentColor provides MaterialTheme.colorScheme.onSurface,
              content = content,
          )
+diff --git a/uwuCompose/src/org/uwuaosp/compose/widget/preference/SelectionPreference.kt b/uwuCompose/src/org/uwuaosp/compose/widget/preference/SelectionPreference.kt
+index a36a2a3..b760530 100644
+--- a/uwuCompose/src/org/uwuaosp/compose/widget/preference/SelectionPreference.kt
++++ b/uwuCompose/src/org/uwuaosp/compose/widget/preference/SelectionPreference.kt
+@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.Role
+ import androidx.compose.ui.semantics.selected
+ import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.unit.dp
++import org.uwuaosp.compose.framework.theme.LocalPrismSettingsCollector
+ import org.uwuaosp.compose.framework.theme.SettingsDimension
+ 
+ /** Owns the selection target; the Material checkbox only draws its current state. */
+@@ -29,6 +30,17 @@ fun CheckboxPreferenceRow(
+     summary: String? = null,
+     enabled: Boolean = true,
+ ) {
++    val collector = LocalPrismSettingsCollector.current
++    if (collector != null) {
++        collector.addToggle(
++            title = title,
++            subtitle = summary,
++            checked = checked,
++            enabled = enabled,
++            onCheckedChange = onCheckedChange,
++        )
++        return
++    }
+     PreferenceSurface(
+         modifier = modifier,
+         enabled = enabled,
+@@ -58,6 +70,17 @@ fun RadioPreferenceRow(
+     summary: String? = null,
+     enabled: Boolean = true,
+ ) {
++    val collector = LocalPrismSettingsCollector.current
++    if (collector != null) {
++        collector.addToggle(
++            title = title,
++            subtitle = summary,
++            checked = selected,
++            enabled = enabled,
++            onCheckedChange = { onSelect() },
++        )
++        return
++    }
+     PreferenceSurface(
+         modifier = modifier.semantics { this.selected = selected },
+         enabled = enabled,
 diff --git a/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsGroup.kt b/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsGroup.kt
-index 0a163c3..561c626 100644
+index 0a163c3..0e97bc7 100644
 --- a/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsGroup.kt
 +++ b/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsGroup.kt
-@@ -17,7 +17,9 @@ import androidx.compose.runtime.compositionLocalOf
+@@ -17,7 +17,10 @@ import androidx.compose.runtime.compositionLocalOf
  import androidx.compose.ui.Modifier
  import androidx.compose.ui.unit.Dp
  import androidx.compose.ui.unit.dp
 +import org.prismengine.core.TextScope
++import org.uwuaosp.compose.framework.theme.LocalPrismSettingsCollector
  import org.uwuaosp.compose.framework.theme.SettingsDimension
 +import org.uwuaosp.compose.framework.theme.rememberPrismText
  
  internal enum class PreferenceGroupPosition {
      Single,
-@@ -70,7 +72,7 @@ fun SettingsSection(
+@@ -50,6 +53,13 @@ fun SettingsPreferenceGroup(
+     content: SettingsPreferenceGroupScope.() -> Unit,
  ) {
+     val items = buildList { SettingsPreferenceGroupScope(this).content() }
++    val collector = LocalPrismSettingsCollector.current
++    if (collector != null) {
++        collector.beginGroup()
++        items.forEach { item -> item() }
++        collector.endGroup()
++        return
++    }
+ 
+     Column(modifier = modifier) {
+         items.forEachIndexed { index, item ->
+@@ -68,9 +78,16 @@ fun SettingsSection(
+     modifier: Modifier = Modifier,
+     content: SettingsPreferenceGroupScope.() -> Unit,
+ ) {
++    val collector = LocalPrismSettingsCollector.current
++    if (collector != null) {
++        collector.beginSection(title)
++        SettingsPreferenceGroup(content = content)
++        collector.endSection()
++        return
++    }
      Column(modifier = modifier) {
          Text(
 -            text = title,
@@ -151,9 +590,21 @@ index 0a163c3..561c626 100644
              color = MaterialTheme.colorScheme.primary,
              style = MaterialTheme.typography.labelLarge,
              modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
-@@ -87,7 +89,7 @@ fun SettingsSectionSpacer() {
+@@ -81,13 +98,19 @@ fun SettingsSection(
+ 
+ @Composable
+ fun SettingsSectionSpacer() {
++    if (LocalPrismSettingsCollector.current != null) return
+     Spacer(modifier = Modifier.height(SettingsDimension.sectionSpacing))
+ }
+ 
  @Composable
  fun SettingsSectionHeader(title: String, modifier: Modifier = Modifier, bottomPadding: Dp = 8.dp) {
++    val collector = LocalPrismSettingsCollector.current
++    if (collector != null) {
++        collector.beginSection(title)
++        return
++    }
      Text(
 -        text = title,
 +        text = rememberPrismText(title, TextScope.Heading),
@@ -188,20 +639,44 @@ index cd0a198..3ce83c1 100644
          PreferenceGroupPosition.Single -> RoundedCornerShape(outer)
          PreferenceGroupPosition.Top -> RoundedCornerShape(outer, outer, inner, inner)
 diff --git a/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsPreference.kt b/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsPreference.kt
-index 7dce32f..7bd9db7 100644
+index 7dce32f..181ecb4 100644
 --- a/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsPreference.kt
 +++ b/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsPreference.kt
-@@ -33,7 +33,9 @@ import androidx.compose.ui.semantics.role
+@@ -33,7 +33,10 @@ import androidx.compose.ui.semantics.role
  import androidx.compose.ui.semantics.semantics
  import androidx.compose.ui.text.style.TextOverflow
  import androidx.compose.ui.unit.dp
 +import org.prismengine.core.TextScope
++import org.uwuaosp.compose.framework.theme.LocalPrismSettingsCollector
  import org.uwuaosp.compose.framework.theme.SettingsDimension
 +import org.uwuaosp.compose.framework.theme.rememberPrismText
  import org.uwuaosp.compose.widget.ui.PreferenceLeadingIcon
  
  @Composable
-@@ -149,7 +151,7 @@ internal fun PreferenceIcon(icon: ImageVector?) {
+@@ -50,6 +53,22 @@ fun PreferenceRow(
+     showSummary: Boolean = true,
+     onClick: (() -> Unit)? = null,
+ ) {
++    val collector = LocalPrismSettingsCollector.current
++    if (collector != null) {
++        val resolvedIcon: (@Composable () -> Unit)? = when {
++            iconContent != null -> iconContent
++            icon != null -> { { Icon(icon, contentDescription = null, modifier = Modifier.size(SettingsDimension.itemIconSize)) } }
++            else -> null
++        }
++        collector.addAction(
++            title = title,
++            subtitle = if (showSummary) summary else null,
++            enabled = enabled,
++            iconContent = resolvedIcon,
++            onClick = onClick,
++        )
++        return
++    }
+     PreferenceSurface(
+         modifier = modifier,
+         enabled = enabled,
+@@ -149,7 +168,7 @@ internal fun PreferenceIcon(icon: ImageVector?) {
  @Composable
  internal fun PreferenceTitle(title: String) {
      Text(
@@ -210,7 +685,7 @@ index 7dce32f..7bd9db7 100644
          color = MaterialTheme.colorScheme.onSurface,
          style = MaterialTheme.typography.titleMedium,
          maxLines = 2,
-@@ -161,7 +163,7 @@ internal fun PreferenceTitle(title: String) {
+@@ -161,7 +180,7 @@ internal fun PreferenceTitle(title: String) {
  internal fun PreferenceSummary(summary: String) {
      Spacer(modifier = Modifier.height(2.dp))
      Text(
@@ -219,3 +694,256 @@ index 7dce32f..7bd9db7 100644
          color = MaterialTheme.colorScheme.onSurfaceVariant,
          style = MaterialTheme.typography.bodyMedium,
          maxLines = 3,
+diff --git a/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsSwitch.kt b/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsSwitch.kt
+index 860b0df..53a4c6c 100644
+--- a/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsSwitch.kt
++++ b/uwuCompose/src/org/uwuaosp/compose/widget/preference/SettingsSwitch.kt
+@@ -34,6 +34,8 @@ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.graphics.vector.ImageVector
+ import androidx.compose.ui.semantics.Role
+ import androidx.compose.ui.unit.dp
++import org.prismengine.core.TileSpan
++import org.uwuaosp.compose.framework.theme.LocalPrismSettingsCollector
+ import org.uwuaosp.compose.framework.theme.SettingsDimension
+ import org.uwuaosp.compose.widget.ui.PreferenceLeadingIcon
+ 
+@@ -44,6 +46,17 @@ fun MainSwitchPreference(
+     onCheckedChange: (Boolean) -> Unit,
+     modifier: Modifier = Modifier,
+ ) {
++    val collector = LocalPrismSettingsCollector.current
++    if (collector != null) {
++        collector.addToggle(
++            title = title?.takeIf { it.isNotBlank() } ?: "On",
++            checked = checked,
++            enabled = true,
++            onCheckedChange = onCheckedChange,
++            preferredSpan = TileSpan.Banner,
++        )
++        return
++    }
+     Row(
+         modifier =
+             modifier
+@@ -84,6 +97,23 @@ fun SwitchPreferenceRow(
+     itemCount: Int = 1,
+     showSummary: Boolean = true,
+ ) {
++    val collector = LocalPrismSettingsCollector.current
++    if (collector != null) {
++        val resolvedIcon: (@Composable () -> Unit)? = when {
++            iconContent != null -> iconContent
++            icon != null -> { { Icon(icon, contentDescription = null, modifier = Modifier.size(SettingsDimension.itemIconSize)) } }
++            else -> null
++        }
++        collector.addToggle(
++            title = title,
++            subtitle = if (showSummary) summary else null,
++            checked = checked,
++            enabled = enabled,
++            iconContent = resolvedIcon,
++            onCheckedChange = onCheckedChange,
++        )
++        return
++    }
+     PreferenceSurface(
+         modifier = modifier,
+         enabled = enabled,
+@@ -134,6 +164,24 @@ fun PrimarySwitchPreferenceRow(
+     itemCount: Int = 1,
+     showSummary: Boolean = true,
+ ) {
++    val collector = LocalPrismSettingsCollector.current
++    if (collector != null) {
++        val resolvedIcon: (@Composable () -> Unit)? = when {
++            iconContent != null -> iconContent
++            icon != null -> { { Icon(icon, contentDescription = null, modifier = Modifier.size(SettingsDimension.itemIconSize)) } }
++            else -> null
++        }
++        collector.addToggle(
++            title = title,
++            subtitle = if (showSummary) summary else null,
++            checked = checked == true,
++            enabled = enabled && switchEnabled && checked != null && onCheckedChange != null,
++            iconContent = resolvedIcon,
++            onCheckedChange = { onCheckedChange?.invoke(it) },
++            onSecondaryDetail = if (enabled) onClick else null,
++        )
++        return
++    }
+     val position =
+         if (itemCount > 1) {
+             preferenceGroupPosition(index, itemCount)
+diff --git a/uwuCompose/src/org/uwuaosp/compose/widget/scaffold/SettingsScaffold.kt b/uwuCompose/src/org/uwuaosp/compose/widget/scaffold/SettingsScaffold.kt
+index 2552201..b7162d4 100644
+--- a/uwuCompose/src/org/uwuaosp/compose/widget/scaffold/SettingsScaffold.kt
++++ b/uwuCompose/src/org/uwuaosp/compose/widget/scaffold/SettingsScaffold.kt
+@@ -10,6 +10,7 @@ package org.uwuaosp.compose.widget.scaffold
+ import android.app.Activity
+ import android.content.Context
+ import android.content.ContextWrapper
++import android.util.Log
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+@@ -36,6 +37,7 @@ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.mutableFloatStateOf
+ import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.setValue
+@@ -51,7 +53,17 @@ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.platform.LocalLayoutDirection
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
++import org.prismengine.core.NodeLabel
++import org.prismengine.core.PrismNode
++import org.prismengine.core.PrismShell
++import org.uwuaosp.compose.framework.theme.LocalPrismArchetype
++import org.uwuaosp.compose.framework.theme.LocalPrismPackId
++import org.uwuaosp.compose.framework.theme.LocalPrismSettingsForceHost
++import org.uwuaosp.compose.framework.theme.PrismSemanticCapture
++import org.uwuaosp.compose.framework.theme.PrismSettingsCollector
++import org.uwuaosp.compose.framework.theme.PrismSettingsHost
+ import org.uwuaosp.compose.framework.theme.SettingsDimension
++import org.uwuaosp.compose.framework.theme.shouldDelegateToPrismHost
+ import org.uwuaosp.compose.widget.ui.SettingsContent
+ 
+ /** Hosts content that owns its scrolling and applies the supplied window padding. */
+@@ -99,6 +111,57 @@ fun SettingsScaffold(
+     contentTopPadding: Dp = 0.dp,
+     content: @Composable ColumnScope.() -> Unit,
+ ) {
++    val archetype = LocalPrismArchetype.current
++    val packId = LocalPrismPackId.current
++    val forceHost = LocalPrismSettingsForceHost.current
++    if (shouldDelegateToPrismHost(archetype, packId, forceHost)) {
++        val context = LocalContext.current
++        LaunchedEffect(context, title) { context.findSettingsActivity()?.title = title }
++        if (forceHost) {
++            LaunchedEffect(title) {
++                Log.i("PrismSettingsCompat", "forceHost page=$title archetype=${archetype.javaClass.simpleName}")
++            }
++        }
++        val collector = remember { PrismSettingsCollector() }
++        PrismSemanticCapture(
++            collector = collector,
++            defaultSectionTitle = title,
++            content = content,
++        )
++        val sections = collector.sections
++        if (sections.isNotEmpty()) {
++            var selectedSection by remember { mutableStateOf(sections.first().id) }
++            val effectiveSelected =
++                if (sections.any { it.id == selectedSection }) selectedSection
++                else sections.first().id
++            val commands = remember(showBackButton, onNavigateUp) {
++                if (showBackButton) {
++                    listOf(
++                        PrismNode.Action(
++                            label = NodeLabel(id = "nav_back", title = "Back"),
++                            invoke = onNavigateUp,
++                        )
++                    )
++                } else {
++                    emptyList()
++                }
++            }
++            PrismSettingsHost(
++                shell = PrismShell(
++                    title = title,
++                    sections = sections,
++                    selectedSection = effectiveSelected,
++                    onSelectSection = { selectedSection = it },
++                    commands = commands,
++                ),
++                modifier = modifier.fillMaxSize(),
++            )
++            return
++        }
++        if (!collector.captureCompleted) {
++            return
++        }
++    }
+     SettingsPageScaffold(
+         title = title,
+         modifier = modifier,
+diff --git a/uwuCompose/src/org/uwuaosp/compose/widget/ui/SettingsFooter.kt b/uwuCompose/src/org/uwuaosp/compose/widget/ui/SettingsFooter.kt
+index f29beba..2ebe915 100644
+--- a/uwuCompose/src/org/uwuaosp/compose/widget/ui/SettingsFooter.kt
++++ b/uwuCompose/src/org/uwuaosp/compose/widget/ui/SettingsFooter.kt
+@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.vector.ImageVector
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
++import org.uwuaosp.compose.framework.theme.LocalPrismSettingsCollector
+ 
+ @Composable
+ @JvmOverloads
+@@ -35,6 +36,11 @@ fun SettingsFooter(
+     icon: ImageVector = Icons.Outlined.Info,
+ ) {
+     if (text.isEmpty()) return
++    val collector = LocalPrismSettingsCollector.current
++    if (collector != null) {
++        collector.addInfo(title = text)
++        return
++    }
+     SettingsFooter(modifier = modifier, icon = icon) {
+         Text(
+             text = text,
+@@ -53,6 +59,11 @@ fun SettingsFooterLegacy(
+     icon: ImageVector = Icons.Outlined.Info,
+ ) {
+     if (text.isEmpty()) return
++    val collector = LocalPrismSettingsCollector.current
++    if (collector != null) {
++        collector.addInfo(title = text)
++        return
++    }
+     SettingsFooterLegacy(modifier = modifier, icon = icon) {
+         Text(
+             text = text,
+diff --git a/uwuCompose/src/org/uwuaosp/compose/widget/ui/SettingsIllustrationHeader.kt b/uwuCompose/src/org/uwuaosp/compose/widget/ui/SettingsIllustrationHeader.kt
+index d731f47..d73cf4f 100644
+--- a/uwuCompose/src/org/uwuaosp/compose/widget/ui/SettingsIllustrationHeader.kt
++++ b/uwuCompose/src/org/uwuaosp/compose/widget/ui/SettingsIllustrationHeader.kt
+@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.ContentScale
+ import androidx.compose.ui.res.painterResource
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
++import org.uwuaosp.compose.framework.theme.LocalPrismSettingsCollector
+ 
+ private val DefaultIllustrationHeight = 240.dp
+ 
+@@ -27,6 +28,7 @@ fun SettingsIllustrationHeader(
+     modifier: Modifier = Modifier,
+     height: Dp = DefaultIllustrationHeight,
+ ) {
++    if (LocalPrismSettingsCollector.current != null) return
+     Box(modifier = modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
+         Image(
+             painter = painterResource(imageRes),
+diff --git a/uwuCompose/src/org/uwuaosp/compose/widget/ui/SettingsTopIntro.kt b/uwuCompose/src/org/uwuaosp/compose/widget/ui/SettingsTopIntro.kt
+index b203f85..4f9d4a2 100644
+--- a/uwuCompose/src/org/uwuaosp/compose/widget/ui/SettingsTopIntro.kt
++++ b/uwuCompose/src/org/uwuaosp/compose/widget/ui/SettingsTopIntro.kt
+@@ -12,10 +12,16 @@ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.unit.dp
++import org.uwuaosp.compose.framework.theme.LocalPrismSettingsCollector
+ 
+ @Composable
+ fun SettingsTopIntro(text: String, modifier: Modifier = Modifier) {
+     if (text.isEmpty()) return
++    val collector = LocalPrismSettingsCollector.current
++    if (collector != null) {
++        collector.addInfo(title = text)
++        return
++    }
+     Text(
+         text = text,
+         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -1,0 +1,89 @@
+From 351794e976f14ca4a1fc5163106ff8e119617fcd Mon Sep 17 00:00:00 2001
+From: ycrrongos <innovatorycr@gmail.com>
+Date: Sat, 12 Dec 2026 01:03:37 +0800
+Subject: [PATCH] AuroraAOSP: fix external display flicker, SurfaceFlinger
+ empty blurRegions, and External Desktop issues
+
+---
+ .../ui/viewmodel/ConnectingDisplayViewModel.kt |  3 +--
+ .../ExternalDesktopStartable.kt                | 12 ++++++++++--
+ .../color/AuroraDisplayOpticsController.java   | 18 ++++++++++++++++++
+ 3 files changed, 29 insertions(+), 4 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/display/ui/viewmodel/ConnectingDisplayViewModel.kt b/packages/SystemUI/src/com/android/systemui/display/ui/viewmodel/ConnectingDisplayViewModel.kt
+index 3ccac524f..12933827c 100644
+--- a/packages/SystemUI/src/com/android/systemui/display/ui/viewmodel/ConnectingDisplayViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/display/ui/viewmodel/ConnectingDisplayViewModel.kt
+@@ -249,8 +249,7 @@ constructor(
+                     isDesktopModeSupported = desktopState.canEnterDesktopMode,
+                 )
+             }
+-            externalDesktopEnabled && desktopState.canEnterDesktopMode &&
+-                pendingDisplay.connectionType != MIRROR -> {
++            externalDesktopEnabled && desktopState.canEnterDesktopMode -> {
+                 pendingDisplay.enableForExternalDesktopProjection()
+                 handleA11y(isConnected = true)
+             }
+diff --git a/packages/SystemUI/src/com/android/systemui/externaldesktop/ExternalDesktopStartable.kt b/packages/SystemUI/src/com/android/systemui/externaldesktop/ExternalDesktopStartable.kt
+index 36b7b52b9..a405539e7 100644
+--- a/packages/SystemUI/src/com/android/systemui/externaldesktop/ExternalDesktopStartable.kt
++++ b/packages/SystemUI/src/com/android/systemui/externaldesktop/ExternalDesktopStartable.kt
+@@ -72,6 +72,7 @@ constructor(
+             }
+ 
+             override fun onDisplayChanged(displayId: Int) {
++                if (displayId == Display.DEFAULT_DISPLAY) return
+                 val wasExternal = externalDisplayIds.contains(displayId)
+                 val display = displayManager.getDisplay(displayId)
+                 val isExternal = isExternalDesktopDisplay(display)
+@@ -169,8 +170,15 @@ constructor(
+                 setPadding((32 * density).toInt(), 0, (32 * density).toInt(), 0)
+                 setBackgroundColor(Color.BLACK)
+                 isClickable = true
+-                setOnTouchListener { _, _ ->
+-                    focusExternalDisplay()
++                var lastFocusRequestMs = 0L
++                setOnTouchListener { _, event ->
++                    if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
++                        val now = android.os.SystemClock.uptimeMillis()
++                        if (now - lastFocusRequestMs >= 300L) {
++                            lastFocusRequestMs = now
++                            focusExternalDisplay()
++                        }
++                    }
+                     true
+                 }
+                 systemUiVisibility =
+diff --git a/services/core/java/com/android/server/display/color/AuroraDisplayOpticsController.java b/services/core/java/com/android/server/display/color/AuroraDisplayOpticsController.java
+index 5c6d46c61..d6f7ebc6d 100644
+--- a/services/core/java/com/android/server/display/color/AuroraDisplayOpticsController.java
++++ b/services/core/java/com/android/server/display/color/AuroraDisplayOpticsController.java
+@@ -736,7 +736,25 @@ public final class AuroraDisplayOpticsController implements AuroraDisplayOpticsI
+         setColorMatrix(LEVEL_COLOR_MATRIX_AURORA_COLOR_CALIBRATION, null);
+     }
+ 
++    private final android.util.SparseArray<float[]> mAppliedColorMatrices =
++            new android.util.SparseArray<>();
++
+     private void setColorMatrix(int level, @Nullable float[] matrix) {
++        synchronized (mAppliedColorMatrices) {
++            final int idx = mAppliedColorMatrices.indexOfKey(level);
++            if (matrix == null) {
++                if (idx < 0 || mAppliedColorMatrices.valueAt(idx) == null) {
++                    return;
++                }
++                mAppliedColorMatrices.put(level, null);
++            } else {
++                final float[] prev = idx >= 0 ? mAppliedColorMatrices.valueAt(idx) : null;
++                if (prev != null && java.util.Arrays.equals(prev, matrix)) {
++                    return;
++                }
++                mAppliedColorMatrices.put(level, java.util.Arrays.copyOf(matrix, matrix.length));
++            }
++        }
+         final DisplayTransformManager dtm = LocalServices.getService(DisplayTransformManager.class);
+         if (dtm != null) {
+             dtm.setColorMatrix(level, matrix);
+-- 
+2.56.1
+

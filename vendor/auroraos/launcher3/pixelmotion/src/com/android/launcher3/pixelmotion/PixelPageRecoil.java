@@ -64,9 +64,12 @@ public final class PixelPageRecoil {
         if (!(scroller instanceof Scroller) || !((Scroller) scroller).releasing) return 0;
         if (sourcePage == targetPage || direction == 0 || pageWidth <= 0) return 0;
         if (direction != Integer.signum(delta)) return 0;
+        PrismMotionConfig.PageRecoil cfg = PrismMotionConfig.current().pageRecoil;
+        if (cfg.overshootTension <= 0f || cfg.maxOvershootFraction <= 0f) return 0;
         int overshoot = MotionCurve.pageOvershoot(pageWidth, spaceBeyond, releasePxPerSec);
-        overshoot = Math.min(overshoot, Math.abs(delta) / 3);
-        overshoot = Math.round(overshoot * RECOIL_SCALE);
+        int maxByFrac = Math.round(pageWidth * cfg.maxOvershootFraction);
+        overshoot = Math.min(overshoot, Math.min(Math.abs(delta) / 3, maxByFrac));
+        overshoot = Math.round(overshoot * RECOIL_SCALE * cfg.overshootTension);
         if (overshoot < 3) return 0;
         MotionCurve.PageSpring spring = new MotionCurve.PageSpring(
                 Math.abs(delta), overshoot, releasePxPerSec, pageWidth);

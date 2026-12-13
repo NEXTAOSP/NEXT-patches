@@ -1,0 +1,14 @@
+diff --git a/proguard-rules.pro b/proguard-rules.pro
+index f9845bf..984f459 100644
+--- a/proguard-rules.pro
++++ b/proguard-rules.pro
+@@ -15,3 +15,9 @@
+ #
+ 
+ # Intentionally empty.
++
++# PrismEngine: archetype implementations are invoked through the PrismArchetype
++# interface. R8 must not remove the overridden @Composable Render bridge.
++-keep class org.prismengine.** { *; }
++-keep interface org.prismengine.** { *; }
++-keepclassmembers class org.prismengine.** { *; }

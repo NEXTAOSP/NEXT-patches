@@ -140,6 +140,43 @@ class SkywardStagingTest(unittest.TestCase):
         self.stage("--platform-file", library)
         self.assertEqual(native.read_bytes(), b"native recovery library")
 
+    def test_strips_adopted_version_props_and_enables_ota_downgrade(self):
+        (self.root / "prop.default").write_text(
+            "ro.product.vendor.model=Generic Device\n"
+            "ro.build.ab_update=true\n"
+            "ro.build.version.release=17\n"
+            "ro.build.version.security_patch=2026-11-05\n"
+            "ro.vendor.build.security_patch=2026-11-05\n"
+            "ro.ota.allow_downgrade=false\n"
+        )
+        vendor_prop = self.root / "vendor/build.prop"
+        vendor_prop.parent.mkdir(parents=True)
+        vendor_prop.write_text(
+            "ro.vendor.build.security_patch=2026-11-05\n"
+            "ro.vendor.other=keep\n"
+        )
+        self.stage()
+        self.stage()
+        prop_default = (self.root / "prop.default").read_text().splitlines()
+        self.assertNotIn("ro.build.version.release=17", prop_default)
+        self.assertNotIn("ro.build.version.security_patch=2026-11-05", prop_default)
+        self.assertNotIn("ro.vendor.build.security_patch=2026-11-05", prop_default)
+        self.assertEqual(prop_default.count("ro.ota.allow_downgrade=true"), 1)
+        self.assertEqual(vendor_prop.read_text(), "ro.vendor.other=keep\n")
+
+    def test_rewrites_recovery_vintf_device_manifests_to_framework(self):
+        manifest = self.root / "system/etc/vintf/manifest/boot-service.qti.xml"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(
+            '<manifest version="9.0" type="device">\n'
+            '  <hal format="aidl"><name>android.hardware.boot</name></hal>\n'
+            '</manifest>\n'
+        )
+        self.stage()
+        self.stage()
+        self.assertIn('type="framework"', manifest.read_text())
+        self.assertNotIn('type="device"', manifest.read_text())
+
 
 if __name__ == "__main__":
     unittest.main()

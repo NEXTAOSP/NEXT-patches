@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# user 构建上允许已授权主机 adb root（persist.sys.adb.root_ok；Settings 默认开，不编进 build.prop）。
+# user 构建默认跳过 adb root（防风控检测），仅在显式 AURORA_FORCE_USER_ADB_ROOT=1 时注入。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,6 +9,12 @@ source "$ROOT/scripts/load-aurora-patch-toggles.sh"
 
 if ! patch_enabled AURORA_ADB_ROOT; then
   echo "[adb-root] OFF AURORA_ADB_ROOT (skip)"
+  exit 0
+fi
+
+BUILD_VARIANT="${TARGET_BUILD_VARIANT:-${AURORA_BUILD_VARIANT:-user}}"
+if [[ "$BUILD_VARIANT" == "user" && "${AURORA_FORCE_USER_ADB_ROOT:-0}" != "1" ]]; then
+  echo "[adb-root] SKIP on user build (set AURORA_FORCE_USER_ADB_ROOT=1 to force)"
   exit 0
 fi
 
@@ -51,4 +57,4 @@ PY
 strip_root_ok "$SOURCE_DIR/device/nubia/cerro/voltage_cerro.mk"
 strip_root_ok "$ROOT/devices/nubia/cerro/voltage_cerro.mk"
 
-echo "[adb-root] done (AuroraOS: user adb root)"
+echo "[adb-root] done (AuroraOS: variant=${BUILD_VARIANT} adb root)"

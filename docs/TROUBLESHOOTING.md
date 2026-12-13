@@ -8,6 +8,16 @@
 
 ---
 
+## 2026-12-08 — 液态玻璃花屏：Region Glass 需要匹配的 surfaceflinger
+
+- **现象**：QS 展开后整个窗口被紫绿摩尔纹/条纹覆盖，磁贴没有独立模糊，看起来「液态玻璃没模糊、折射很简陋」；关闭玻璃后重启 SystemUI 恢复正常。
+- **根因 1**：`SystemUI`（`setPostProcess` magic `170184`）已更新，但设备 `/system/bin/surfaceflinger` 仍是 16:40 构建，二进制中没有 Region Glass magic（`170184.0f` 字节 `00 32 26 48` 计数为 0）。旧 SF 把窗口 post-process 当成整窗 shader 执行，导致全屏摩尔纹和无模糊。
+- **根因 2**：Region Glass 源码 `SkiaRenderEngine.cpp` 曾使用不存在的 `BlurRegion::cornerRadiusTL`，从未编译成功；16:40 的 SF 是更早版本。
+- **修复**：C++ 改用 `cornerRadiusTLX`，160B uniform（112B 降级纯模糊），无 region 不强制合成；`SystemUI` v2 shader 去 UV clamp、Kyant/HyperLight 双管线；**同时构建/刷入 system + system_ext**，只重编 SystemUI 不会生效。
+- **测试期 SF 热替换（AVB locked）**：`mount --bind` 新 SF 后 `setprop ctl.restart surfaceflinger` 会因 `SurfaceFlingerAIDL` lazy service 无法重新注册而卡死；需 reboot。bind source 在 `/data`（nosuid）时 init 报 `avc: denied { nosuid_transition }` + `cannot execv ... Permission denied`，必须让 source 位于 suid 文件系统（临时 `mount -o remount,suid /data` 或 tmpfs），并把文件标为 `u:object_r:surfaceflinger_exec:s0`（不是 `system_file`，否则无 domain transition）。
+- **构建陷阱**：`start-uwu-build.py` 会根据 `AURORA_SKYWARD` 自动设置 `AURORA_SKYWARD_OVERLAY`；与上一次 system_ext 构建环境不一致时 soong 命令哈希全变，出现 142k/118k 全量重编。要复用对象，必须保持同一 env（skyward 开关、目标、jobs 不改变命令）或用 `m` 与上次一致的路径。
+- **验证**：新 SF 二进制含 magic；QS/音量面板/电源菜单/锁屏时钟均出现真实模糊+折射；网格测试图下可见透镜位移与色散。证据见 `docs/features/evidence-20261207-glass-v2/`。
+
 ## 条目模板（复制后填，不要改模板本身）
 
 ```md
@@ -26,6 +36,29 @@
 ---
 
 ## 条目
+
+### 2026-12-11 — Soong `out/.lock` 被外部构建占用，单模块编译无法启动
+
+- **功能 / 上下文**：`docs/features/20261211-zerotier-account-server.md`；`m AuroraZTAccount`
+- **症状**：`soong_ui` 等待 10 秒后报 `Tried to lock out/.lock, but timed out ... Make sure no other Soong process is using it`。`flock -n source/out/.lock` 持续失败；`out/soong/build.aurora_cerro.ninja` 仍在增长，说明另一个独立构建持有同一输出目录。
+- **尝试过的方法**：
+  1. 等待并重试 `m AuroraZTAccount`（结果：锁始终被占用）。
+  2. 用 `OUT_DIR=out-zt` 独立输出重新生成（结果：Soong 分析完成并生成约 1.46 GB Ninja，但进程被外部 SIGTERM 终止，尚未编译模块）。
+  3. 直接对 `out-zt/soong/build.aurora_cerro.ninja` 运行 ninja（结果：生成过程被杀，文件末尾截断，`unexpected EOF`）。
+- **原因**：同一 `source/out` 上有另一个构建在运行/生成；Soong 的 advisory lock 不会因为等待方超时而释放。不可删除 `out/.lock` 或强抢锁。
+- **绕过与验证**：不要并行写同一 `out`。等待期间用 `aapt2 link` + `javac`（AIDL/R）+ `kotlinc` + `d8` + `apksigner` 做了静态/打包验证；锁在 23:41 释放后，`m AuroraZTAccount` 于 23:49 成功（452 步），产出 `system_ext/priv-app/AuroraZTAccount/AuroraZTAccount.apk`、privapp 权限 XML 和 odex/vdex。
+- **后续**：再遇到锁占用先确认外部构建；不要删除 `out/.lock` 或强抢。单模块验证可在锁释放后增量执行。
+
+### 2026-12-07 — 17.0.184 合并把 SettingsFooter 的 Prism 收集钩子弄丢
+
+- **功能 / 上下文**：`docs/features/20261204-prism-settings-compat-layer.md`；Prism 设置兼容层（uwuCompose）
+- **症状**：切 Metro（或开启 `prism_settings_force_host`）后，`uwuSettingsExt` 页面底部说明文字消失；原版 MD3E 路径正常。
+- **尝试过的方法**：
+  1. 检查 `Collector.addInfo` 与 `PrismNode.Metric` 渲染链（结果：正常，问题在采集入口）。
+  2. 对比 17.0.184 前后的 `SettingsFooter.kt`（结果：定位到重载迁移）。
+- **最终原因**：17.0.184 上游把 `SettingsFooterLegacy` 并入 `SettingsFooter.kt`，并新增 `SettingsFooter(text)` 重载；本地解合并冲突时只在 `SettingsFooterLegacy(text)` 上保留了 `LocalPrismSettingsCollector` 判断，用户页面普遍调用的 `SettingsFooter(text)` 没有钩子。
+- **解决方法**：在 `SettingsFooter(text, modifier, icon)` 内补 `LocalPrismSettingsCollector` 判断与 `addInfo`；重导 `patches/uwu/prism-system-apps/uwu-sdk-prism.patch` 并确认 `git apply --check --reverse` 通过；`prism-system-apps` / `prism-spa-compat` 的 `series.json` 同步到 17.0.184 HEAD，Spa 补丁接入 `apply-uwu-prism-all.sh`。
+- **后续**：G1 真机验收时逐个页面确认页脚/说明节点；其余 prism 系列的 pin/补丁仍停留在 17.0.182，需另立任务重放；17.0.184 起 `uni` 已弃用，构建改用 `mio`/`meow`。
 
 ### 2026-11-30 — 只刷 system_ext 导致 SystemUI Resources$NotFoundException（framework-res ID 偏移）
 
@@ -2355,3 +2388,74 @@ Gramophone 本体）；且其 debug 构建存在上游自认的崩溃 bug。
 - 当前旧 `system_ext.img` 中查不到 `/etc/aurora-alive/xiaomi-lib/moon/libfilament-jni.so`，更新后的编译暂存树有该库。这说明编译暂存树和可刷镜像要分别验收。
 - Aurora 的两条小米运行路径都要求从 `/system_ext/etc/aurora-alive/xiaomi-lib/<family>` 读取预置库。缺库或大小不符时报告错误并回退。按 AOSP 文件上下文，该目录使用 `system_file`，应用可执行映射该类型。Vivo 渲染器使用已安装或 APK 内嵌库。相关变更保留平台策略。
 - 主机已逐字节核对六景共 46 个预置库。cerro 已重新连接，旧镜像仍在 Permissive。后续验收需要核对新镜像内的文件和标签，刷入匹配的分区，再在 Enforcing 下逐个验证两条入口及三态。刷前的壁纸席位、图层与分区记录见 [Alive 迁移与验收记录](features/20261128-flyme-alive-native-port.md#cerro-面板验收取证)。
+
+## 2026-12-01 — OTA 里没有 KSU 晚加载载荷（源码树 device.mk 丢了接线）
+
+- **症状**：用户报告设备上晚加载 root 没了、暂时无法取得 root。核对已构建的 `uwu_cerro-ota.zip`，target files 的 `SYSTEM_EXT/etc/init/` 只有 `aurora_zerotier_system.rc`，`priv-app/` 没有 `AuroraKsuLoading`，`bin/` 没有 `aurora_ksu_grant.sh`。
+- **证据**：`source/device/nubia/cerro/device.mk` 里完全没有 `aurora_ksu_grant` / `AuroraKsuLoading` 引用；而仓库里的 `devices/nubia/cerro/device.mk` 有这两段。`source/device/nubia/cerro/aurora_ksu_grant/` 下只有 rc 和 sh，说明脚本跑过一部分。`out/.../obj/APPS/AuroraKsuLoading_intermediates` 存在，是更早一次构建的残留。
+- **原因**：`device.mk` 本身在源码检出树里、不受本仓库版本管理；重放/同步后没有重新执行 `scripts/apply-aurora-ksu-grant.sh`，追加的产品块就丢了。`scripts/apply-all.sh` 只调用 `apply-cerro-lunaris-build.sh`，不含 KSU 步骤，所以"一键重放"也不会把它带回来。
+- **处理**：确认 `AURORA_KSU_GRANT=1` 后重跑 `bash scripts/apply-aurora-ksu-grant.sh`，脚本按存在性判断追加 `PRODUCT_COPY_FILES` 与 `PRODUCT_PACKAGES += AuroraKsuLoading`，并把加载页重新 stage 到 `source/packages/apps/AuroraKsuLoading`。之后重新构建 OTA，再核对 target files 里这三项都在。
+- **遗留**：`apply-all.sh` 仍未纳入 KSU grant 步骤。后续要么把各功能 apply 脚本串成一条完整重放链，要么在同步流程里显式列出。仅凭 `AURORA_KSU_GRANT=1` 不会让设备长出 root——它只控制脚本是否执行。
+
+## 2026-12-05 — cerro 开机循环进 Recovery（截断的 SystemUI.apk + AuroraLynx 解析 `zh_CN_#Hans` 崩溃）
+
+- **症状**：设备开机直接掉进 recovery，且 AuroraLynx 界面黑屏无法显示任何内容，重启仍循环回 recovery。
+- **证据**：
+  1. recovery `dmesg` 显示 BCB 含 `boot-recovery --prompt_and_wipe_data --reason=RescueParty,com.android.systemui --locale=zh_CN_#Hans`，紧接着报错 `skyward: recovery failed: read the locale "zh_CN_#Hans": Invalid subtag`，`init` 每隔数秒重拉 `recovery` 均以 `status 1` 退出，导致界面无法渲染且无法清除 BCB。
+  2. 备份并清零 `/dev/block/by-name/misc` 前 2048 字节后重启抓开机 `logcat`（留存 `/tmp/cerro-systemui-scan-20261205.log`）：`PackageManager: Failed to scan /system_ext/priv-app/SystemUI: No APK Signature Scheme v2 signature in package /system_ext/priv-app/SystemUI/SystemUI.apk`，随后 `system_server` 因 `NameNotFoundException: com.android.systemui` 在 `SelectionToolbarManagerService` 持续崩溃触发 `RescueParty`。
+  3. 核对文件大小：设备上 `/system_ext/priv-app/SystemUI/SystemUI.apk`（`12-05 00:05`）仅 `46,723,072` 字节（44.5 MB），而宿主机完整产物为 `53 MB` 且具备完整 V3 签名，确认是热推阶段写入截断导致签名块缺失。
+- **处理**：
+  1. 立即执行 `adb reboot fastboot` 停掉崩溃循环，设备稳定停在 `fastbootd`（槽位 `b`，温度 25°C）。
+  2. 修复 AuroraLynx（`vendor/auroraos/skyward`）：在 `crates/skyward-ui/src/lang.rs` 新增 `normalize_android_locale()`，把 Java `Locale.toString()` 风格的 `zh_CN_#Hans` / `zh_TW_#Hant` 归一化为标准 BCP-47（`zh-Hans-CN` 等），并通过 `cargo test -p skyward-ui a_locale_picks` 单测；在 `crates/skyward/src/ui.rs` 将无法解析的 `--locale` 改为记 `kmsg` 后回退默认语言，避免 recovery 进程退出循环。
+  3. 重新构建同批次对齐的 `systemextimage` 并经 `fastbootd` 刷入恢复（取代热推单 APK）。
+  4. **二次坑与秒解**：重刷完整的 `SystemUI.apk` 后，因前一次开机 `PackageManager` 曾把 `com.android.systemui` 视为未安装而清除了 `/data/system/users/0/runtime-permissions.xml` 中的运行时权限，导致新开机时 `SystemUIService` 报 `SecurityException: Need android.permission.BLUETOOTH_CONNECT`。通过 `adb shell pm grant com.android.systemui android.permission.BLUETOOTH_CONNECT`（及 `BLUETOOTH_SCAN` / `POST_NOTIFICATIONS` / `READ_PHONE_STATE` 等标准权限）立刻恢复，SystemUI 稳定运行（0 崩溃，32.0°C）。
+- **教训与遗留**：严禁在接近满容量的 `/system_ext` 上热推大体积 `SystemUI.apk`；任何系统特权 APK 被扫描剔除后重刷时，需检查并补发丢失的运行时权限；修复后的 AuroraLynx 需随下次 `recovery` / `vendor_boot` 重编刷入生效。
+
+## 2026-12-06 — 刷入新 OTA 后多进程 `SIGSEGV`（`adb remount` 残留 `/mnt/scratch/overlay` 遮蔽新分区）
+
+- **症状**：刷入 `2026-12-06` 新编 `uwu_cerro-ota.zip` 开机后，`com.android.phone`、`com.android.bluetooth`、`com.android.vending`、`org.auroraaosp.interconnect`、`com.google.pixel.livewallpaper` 等大量应用持续 `SIGSEGV` 崩溃循环（`ExecuteNterpImpl` / `art_jni_trampoline` -> `/system/framework/arm64/boot-framework.oat`）。
+- **证据**：
+  1. `adb shell mount` 显示 `/system`、`/system_ext`、`/product` 仍挂载着 `adb remount` 的 overlayfs（`upperdir=/mnt/scratch/overlay/<part>/upper`）。
+  2. `/mnt/scratch/overlay/system/upper/` 中残留 `2026-12-04` 热推的 `framework.jar`、`services.jar`、`boot-framework.{art,oat,vdex}`、`surfaceflinger`，`/mnt/scratch/overlay/system_ext/upper/` 中残留 `2026-12-05` 的 `SystemUI.apk`、`Launcher3QuickStep.apk`、`AuroraPrismStudio.apk`。
+  3. 这些旧文件完全遮蔽了新 OTA 写入的底层分区，导致新版 ART APEX（`libart.so`）执行旧版 `boot-framework.oat` 引发大面积 `SIGSEGV`。
+- **处理**：`adb root` 清空 `/mnt/scratch/overlay/{system,system_ext,product}/{upper,work}/*` 并 `sync && adb reboot`（不动 `/data` 用户数据）。
+- **教训**：凡是此前做过 `adb remount` 热推的测试机，在刷入全量 OTA 前/后必须清理 `/mnt/scratch/overlay`（或执行 `adb enable-verity`），否则旧 scratch 层会静默遮蔽新 OTA 分区并引发 ART/framework ABI 错配崩溃。
+
+## 2026-12-07 — AuroraProxy 启动必失败（"proxy core is not running"）且停止卡死
+
+- **症状**：AuroraProxy 点启动后守护进程报 `proxy core is not running` 或 `routing route-add failed for IPv4`；`curl /v1/stop` 长时间超时，`/v1/status` 永久停在 `stopping`，核心进程仍在；仪表盘长时间显示错误。
+- **证据**：
+  1. `aurora_proxy_daemon`（uid 0，init 拉起）`CapEff=0x35c1`，**不含 `CAP_KILL`/`CAP_SYS_PTRACE`**；`aurora_proxy_core` 已降权到 `net_raw(3004)`。因此 `kill(core_pid, 0)`、`SIGTERM`、`SIGKILL` 全部 `EPERM`（DAC 拒绝，不产生 AVC），旧的“`kill` 探活 + 信号停止”必然失败；`Stop()` 在信号失败后无条件 `<-exitCh`，于是请求永久挂起。
+  2. `/proc` 挂载为 `hidepid=invisible,gid=3009`，无 `readproc` 组的守护进程读不到核心的 `/proc/<pid>/stat`（`processStart` 报失败）。
+  3. Enforcing 下 `/v1/start` 的 AVC 依次暴露：`proc_net_tcp_udp:file read`（Android 17 的 `/proc/self/net/{tcp,udp}` 标签，不是 `proc_net`）、`net_data_file:dir search` 与 `:file read`（`ip` 读 `/data/misc/net/rt_tables`）、`netlink_route_socket nlmsg_write`（`ip route/rule add|del`；`create_socket_perms_no_ioctl` 不含 `nlmsg_*`）、`fs_bpf*` 探测（iptables 初始化扩展，属 `bpfloader.te` neverallow 范围）。
+  4. Permissive 下可完整跑通，说明代码逻辑与内核状态无误，剩余差异全部在策略。
+- **处理**：
+  1. 健康判据改为 `/proc/self/net/*` 四个 `17893` 回环监听归属 `coreUID`（核心死亡时 socket 一并消失）；删除 `kill(pid,0)` 依赖。
+  2. 核心改读 stdin，EOF 即优雅退出；守护进程持写端，`Stop()` 先关写端，信号仅 best-effort，等待加 5s+3s 上界并返回错误。
+  3. 启动失败（事务回滚完成、租约释放后）主动结束核心，避免 `error` 状态留下孤儿核心。
+  4. 新增核心就绪凭据 `core-home/core-ready.json`（随机 token/pid/uid/属主校验），在旧策略下作为 `/proc/self/net` 被拒时的回退；策略更新后自动走监听校验。
+  5. SELinux 规则补进 `vendor/auroraos/proxy/sepolicy/private/aurora_proxy_daemon.te`：`proc_net_tcp_udp` 读、`net_data_file` 读/搜索、`netlink_route_socket nlmsg_write`；`fs_bpf`/`fs_bpf_netd_shared` 与 `tun_device` 仅 `dontaudit`。用宿主编译的 `secilc`（设备自带 CIL + neverallow 检查）验证通过。
+  6. 二进制经 `scripts/prepare-aurora-proxy.py` 重编并暂存 `source/vendor/aurora-proxy/`；真机热推后在 Permissive 下复核：真实 TProxy 连接与流量、`/v1/stop` 6s 内干净退出。
+- **遗留**：设备现有镜像的策略早于本轮补丁，**Enforcing 下启动仍会因缺 `nlmsg_write` 被拒**，必须重编并刷入 `system`（plat policy）与 `system_ext`（二进制/rc）后再做 Enforcing 验收。未采用 `cat > /sys/fs/selinux/load` 热替换：用设备 CIL 自行编译的策略体积与运行中策略不一致（1.78 MB vs 2.39 MB），无法证明等价，不做未验证的策略替换。
+
+## 2026-12-08 热推 SystemUI APK 的 bind mount 堆叠导致新包不生效
+
+- **现象**：热推新 `SystemUI.apk` 后进程重启，但 `sha256sum /system_ext/priv-app/SystemUI/SystemUI.apk` 仍是旧包；`mount --bind` 报 `No such file or directory`；`mount | grep SystemUI` 出现多条同一目标的 mount 记录。
+- **原因**：`mount --bind` 到已是 mount point 的目标会**堆叠**；多次热推后最上层仍是旧文件，新的 bind 失败/未生效；手机重启前不会自动清理。
+- **处理**：`adb reboot` 清空临时挂载，再重新 `mount --bind` 新 APK + empty-oat；或先 `umount -l` 所有旧目标再 bind。确认 `sha256sum` 与本地新 APK 一致后再 kill SystemUI。
+- **预防**：热推脚本 bind 前检查 `mount | grep <target>`，非空先 `umount -l`；不要只依赖 `kill` 重启。
+
+## 2026-12-08 — AuroraProxy 在 Enforcing 下 iptables 提交失败（netd 的 pinned xt_bpf 规则）
+
+- **症状**：Enforcing 下 `aurora_proxy_daemon` 的 `iptables-restore --noflush`（或任何修改 mangle 表的命令）以 `iptables: Permission denied.` / `iptables-restore: line N failed` 失败，`routing restore failed for IPv4`，代理无法启动；Permissive 下同一请求完全正常。`CapEff=0x35c1` 含 `CAP_NET_ADMIN`，`ip route/rule` 正常，IPv4/IPv6 读操作（`-L`）也正常，且 **dmesg 里没有该域的任何 AVC**。
+- **证据**：
+  1. 用 `setenforce 0` 复跑同一条命令，立刻成功，并在 dmesg 抓到唯一相关拒绝：`avc: denied { prog_run } for comm="iptables" scontext=u:r:aurora_proxy_daemon tcontext=u:r:bpfloader tclass=bpf`。
+  2. mangle 表里有 netd 的带宽规则：`-A bw_mangle_POSTROUTING ... -m bpf --object-pinned /sys/fs/bpf/netd_shared/prog_netd_skfilter_egress_xtbpf`。`iptables` 在读写整表（`--noflush` 保留既有规则、或 `-N/-A` 这类读改写）时会重新解析这条 `-m bpf` 规则并通过 `bpf(BPF_OBJ_GET)` 取回 pinned 程序，内核的 `selinux_bpf_prog` 钩子按 `bpf:prog_run` 检查 —— 不被允许时就表现为 setsockopt 提交阶段的 `EACCES`（Denial 不是文件名/套接字权限，故常见 AVC 检索容易漏掉）。
+  3. AOSP 策略对此有专门注释与放行：`netutils_wrapper.te` 的 “For vendor code that update the iptables rules at runtime. They need to reload the whole chain including the xt_bpf rules.”，并允许 `bpfloader:bpf prog_run` 与 `fs_bpf*` 读取；`bpfdomain.te` 又要求 `bpfdomain` 域不得持有 `net_admin/net_raw`（例外表里列了 netd/netutils_wrapper/system_server 等）。
+- **处理**：
+  1. 平台策略新增 `system/sepolicy/private/aurora_proxy_daemon.te`，在 plat 侧声明 `aurora_proxy_daemon` 域（`domain, coredomain, mlstrustedsubject`），使 neverallow 能引用该类型。
+  2. `bpfdomain.te` 的能力 neverallow 例外表加入 `-aurora_proxy_daemon`（代理需要同时持有 net_admin/net_raw 与 bpf 访问）。
+  3. `bpfloader.te` 的 `fs_bpf_netd_shared:file` 读取 neverallow 例外表加入 `-aurora_proxy_daemon`。
+  4. 模块策略 `vendor/auroraos/proxy/sepolicy/private/aurora_proxy_daemon.te` 增加 `typeattribute aurora_proxy_daemon bpfdomain;`、`allow ... bpfloader:bpf prog_run;`、`fs_bpf`/`fs_bpf_netd_shared` 的 dir search 与 file read，并移除此前只做静默的 `dontaudit`。
+  5. 上述平台改动以补丁形式保存在 `patches/` 并由脚本重放；`source/system/sepolicy` 的改动会随 OTA 一起编入 plat policy（system 分区）。
+- **教训**：Android 的 mangle 表并非“空表”，netd 的 xt_bpf 带宽规则会让任何整表读改写都需要 `bpf:prog_run`；任何要在 Android 上操持 iptables 的系统守护进程都必须按 `netutils_wrapper` 的模式申请 pinned BPF 访问，或改走 netutils wrapper。仅看 `ip route`/`iptables -L` 通过不能说明写路径可用。

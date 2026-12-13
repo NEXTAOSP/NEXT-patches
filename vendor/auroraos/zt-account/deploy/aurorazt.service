@@ -1,0 +1,29 @@
+[Unit]
+Description=Aurora ZeroTier Account
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aurorazt
+Group=aurorazt
+WorkingDirectory=/var/lib/aurorazt
+ExecStart=/opt/aurorazt/aurora-zt-account serve --root /var/lib/aurorazt --bind 127.0.0.1 --port 18443 --no-tls --name "Aurora ZeroTier Account"
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/aurorazt
+LimitNOFILE=4096
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

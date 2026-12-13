@@ -3,6 +3,7 @@ package org.prismengine.studio
 
 import android.app.Application
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
@@ -18,11 +19,12 @@ import org.prismengine.bridge.PrismSystemBridge
 import org.prismengine.importers.MtzToPrismConverter
 import org.prismengine.runtime.*
 
-internal const val METRO_ASSET = "win10-metro.prism"
-private const val MAX_IMPORT_BYTES = 32L * 1024 * 1024
+private const val MAX_IMPORT_BYTES = 128L * 1024 * 1024
+private const val TAG = "PrismStudio"
 private const val BASELINE_ASSET = "md3-expressive.prism"
+private const val NEKOHA_ASSET = "nekoha-shizuku.prism"
 
-internal enum class MixSource { Default, Metro, Imported }
+internal enum class MixSource { Default, Imported }
 
 internal data class StudioState(
     val snapshot: PackSnapshot = PackSnapshot(),
@@ -30,6 +32,13 @@ internal data class StudioState(
     val message: String? = null,
     val importReport: String? = null,
     val mixDonor: PrismPack? = null,
+    val glass: SystemGlassSpec = SystemGlassSpec(),
+    val motion: SystemMotionSpec = SystemMotionSpec(),
+    val volumePanel: SystemVolumePanelSpec = SystemVolumePanelSpec(),
+    val powerMenu: SystemPowerMenuSpec = SystemPowerMenuSpec(),
+    val batteryBar: SystemBatteryBarSpec = SystemBatteryBarSpec(),
+    val cutoutRing: SystemCutoutRingSpec = SystemCutoutRingSpec(),
+    val dynamicBar: SystemDynamicBarSpec = SystemDynamicBarSpec(),
 )
 
 internal class StudioModel(private val app: Application) : AndroidViewModel(app) {
@@ -42,7 +51,7 @@ internal class StudioModel(private val app: Application) : AndroidViewModel(app)
     val state = mutableState.asStateFlow()
     private var subscription: PackSubscription? = null
     private var baseline: PrismPack? = null
-    private var metro: PrismPack? = null
+    private var bridgeWarning: String? = null
 
     var section: String
         get() = settings.getString("section", "themes") ?: "themes"
@@ -51,7 +60,6 @@ internal class StudioModel(private val app: Application) : AndroidViewModel(app)
     init {
         run("启动") {
             baseline = app.assets.open(BASELINE_ASSET).use { PackIo.import(it, imports) }
-            metro = app.assets.open(METRO_ASSET).use { PackIo.import(it, imports) }
             subscription = PackSubscription(session) {
                 viewModelScope.launch {
                     writes.withLock {
@@ -65,14 +73,140 @@ internal class StudioModel(private val app: Application) : AndroidViewModel(app)
                     }
                 }
             }
-            StudioState(session.load(), ready = true)
+            val loaded = session.load()
+            val seeded = if (loaded.pack == null && loaded.diagnostic == null && baseline != null) {
+                publish(session.activate(requireNotNull(baseline)))
+            } else {
+                loaded
+            }
+            StudioState(
+                snapshot = seeded,
+                ready = true,
+                glass = systemBridge.readActiveGlass(),
+                motion = systemBridge.readActiveMotion(),
+                volumePanel = systemBridge.readActiveVolumePanel(),
+                powerMenu = systemBridge.readActivePowerMenu(),
+                batteryBar = systemBridge.readActiveBatteryBar(),
+                cutoutRing = systemBridge.readActiveCutoutRing(),
+                dynamicBar = systemBridge.readActiveDynamicBar(),
+            )
         }
     }
 
-    fun baseline() = run("恢复默认") { it.copy(snapshot = publish(session.reset()), message = "已启用 MD3 Expressive", importReport = null) }
+    fun updateGlass(transform: (SystemGlassSpec) -> SystemGlassSpec) = run("更新液态玻璃") { current ->
+        val next = transform(current.glass)
+        if (next == current.glass) return@run current
+        val ok = systemBridge.writeActiveGlass(next)
+        current.copy(
+            glass = next,
+            message = if (ok) "液态玻璃参数已实时生效" else "写入 glass.json 失败（请检查系统权限）",
+        )
+    }
 
-    fun demo() = run("启用示范主题") {
-        it.copy(snapshot = publish(session.activate(requireNotNull(metro))), message = "已启用 Metro · Panorama", importReport = null)
+    fun resetGlass() = updateGlass { SystemGlassSpec() }
+
+    fun applyBundledNekoha() = run("应用内置「猫羽雫」主题") { current ->
+        val pack = app.assets.open(NEKOHA_ASSET).use { PackIo.import(it, imports) }
+        val activated = publish(session.activate(pack))
+        current.copy(
+            snapshot = activated,
+            importReport = null,
+            message = bridgeWarning ?: "已应用内置主题：${pack.manifest.name}",
+            glass = systemBridge.readActiveGlass(),
+            motion = systemBridge.readActiveMotion(),
+            volumePanel = systemBridge.readActiveVolumePanel(),
+            powerMenu = systemBridge.readActivePowerMenu(),
+            batteryBar = systemBridge.readActiveBatteryBar(),
+            cutoutRing = systemBridge.readActiveCutoutRing(),
+            dynamicBar = systemBridge.readActiveDynamicBar(),
+        )
+    }
+
+    fun updateFluidClock(transform: (SystemFluidClockMotionSpec) -> SystemFluidClockMotionSpec) =
+        run("更新连贯时钟动画") { current ->
+            val nextFc = transform(current.motion.fluidClock)
+            if (nextFc == current.motion.fluidClock) return@run current
+            val nextMotion = current.motion.copy(fluidClock = nextFc)
+            val ok = systemBridge.writeActiveMotion(nextMotion)
+            current.copy(
+                motion = nextMotion,
+                message = if (ok) "连贯时钟动画参数已实时生效" else "写入 motion.json 失败（请检查系统权限）",
+            )
+        }
+
+    fun resetFluidClock() = updateFluidClock { SystemFluidClockMotionSpec() }
+
+    fun updateVolumePanel(transform: (SystemVolumePanelSpec) -> SystemVolumePanelSpec) =
+        run("更新音量面板") { current ->
+            val next = transform(current.volumePanel)
+            if (next == current.volumePanel) return@run current
+            val ok = systemBridge.writeActiveVolumePanel(next)
+            current.copy(
+                volumePanel = next,
+                message = if (ok) "音量面板 Prism 参数已实时生效" else "写入 volume_panel.json 失败",
+            )
+        }
+
+    fun resetVolumePanel() = updateVolumePanel { SystemVolumePanelSpec() }
+
+    fun updatePowerMenu(transform: (SystemPowerMenuSpec) -> SystemPowerMenuSpec) =
+        run("更新电源菜单") { current ->
+            val next = transform(current.powerMenu)
+            if (next == current.powerMenu) return@run current
+            val ok = systemBridge.writeActivePowerMenu(next)
+            current.copy(
+                powerMenu = next,
+                message = if (ok) "电源菜单 Prism 参数已实时生效" else "写入 power_menu.json 失败",
+            )
+        }
+
+    fun resetPowerMenu() = updatePowerMenu { SystemPowerMenuSpec() }
+
+    fun updateBatteryBar(transform: (SystemBatteryBarSpec) -> SystemBatteryBarSpec) =
+        run("更新顶部电量条") { current ->
+            val next = transform(current.batteryBar)
+            if (next == current.batteryBar) return@run current
+            val ok = systemBridge.writeActiveBatteryBar(next)
+            current.copy(
+                batteryBar = next,
+                message = if (ok) "顶部电量条 Prism 参数已实时生效" else "写入 battery_bar.json 失败",
+            )
+        }
+
+    fun resetBatteryBar() = updateBatteryBar { SystemBatteryBarSpec() }
+
+    fun updateCutoutRing(transform: (SystemCutoutRingSpec) -> SystemCutoutRingSpec) =
+        run("更新镜头环") { current ->
+            val next = transform(current.cutoutRing)
+            if (next == current.cutoutRing) return@run current
+            val ok = systemBridge.writeActiveCutoutRing(next)
+            current.copy(
+                cutoutRing = next,
+                message = if (ok) "镜头环 Prism 参数已实时生效" else "写入 cutout_ring.json 失败",
+            )
+        }
+
+    fun resetCutoutRing() = updateCutoutRing { SystemCutoutRingSpec() }
+
+    fun updateDynamicBar(transform: (SystemDynamicBarSpec) -> SystemDynamicBarSpec) =
+        run("更新动态栏") { current ->
+            val next = transform(current.dynamicBar)
+            if (next == current.dynamicBar) return@run current
+            val ok = systemBridge.writeActiveDynamicBar(next)
+            current.copy(
+                dynamicBar = next,
+                message = if (ok) "动态栏 Prism 参数已实时生效" else "写入 dynamic_bar.json 失败",
+            )
+        }
+
+    fun resetDynamicBar() = updateDynamicBar { SystemDynamicBarSpec() }
+
+    fun baseline() = run("恢复默认") {
+        it.copy(
+            snapshot = publish(session.activate(requireNotNull(baseline))),
+            message = status("已启用 MD3 Expressive"),
+            importReport = null,
+        )
     }
 
     fun loadMixDonor(uri: Uri) = run("读取混搭来源") {
@@ -85,13 +219,12 @@ internal class StudioModel(private val app: Application) : AndroidViewModel(app)
         val current = it.snapshot.pack ?: requireNotNull(baseline)
         val donor = requireNotNull(when (source) {
             MixSource.Default -> baseline
-            MixSource.Metro -> metro
             MixSource.Imported -> it.mixDonor
         })
         val mixed = current.withComponentFrom(component, donor)
         it.copy(
             snapshot = publish(session.activate(mixed)),
-            message = "已应用 ${donor.manifest.name} 的${componentLabel(component)}",
+            message = status("已应用 ${donor.manifest.name} 的${componentLabel(component)}"),
             importReport = null,
         )
     }
@@ -101,7 +234,7 @@ internal class StudioModel(private val app: Application) : AndroidViewModel(app)
         if (current == null || current.manifest.id != pack) return@run it
         if (value != null && current.value(id) == value) return@run it
         val updated = if (value == null) current.resetProperty(id) else current.withProperty(id, value)
-        it.copy(snapshot = publish(session.activate(updated)), message = null)
+        it.copy(snapshot = publish(session.activate(updated)), message = bridgeWarning)
     }
 
     fun import(uri: Uri) = run("导入主题") {
@@ -128,7 +261,7 @@ internal class StudioModel(private val app: Application) : AndroidViewModel(app)
                 val active = publish(session.activate(converted.pack))
                 it.copy(
                     snapshot = active,
-                    message = "已转换小米主题 ${converted.pack.manifest.name}",
+                    message = status("已转换小米主题 ${converted.pack.manifest.name}"),
                     importReport = converted.report.summaryText(),
                 )
             } else {
@@ -136,7 +269,7 @@ internal class StudioModel(private val app: Application) : AndroidViewModel(app)
                 val loaded = publish(session.activate(pack))
                 it.copy(
                     snapshot = loaded,
-                    message = "已导入 ${pack.manifest.name}",
+                    message = status("已导入 ${pack.manifest.name}"),
                     importReport = null,
                 )
             }
@@ -146,16 +279,44 @@ internal class StudioModel(private val app: Application) : AndroidViewModel(app)
         }
     }
 
+    /** Imports a global icon set ZIP into the active pack (`system/icons.json` + bitmaps). */
+    fun importSystemIcons(uri: Uri) = run("导入系统图标") { current ->
+        val pack = current.snapshot.pack ?: requireNotNull(baseline)
+        val input = requireNotNull(app.contentResolver.openInputStream(uri)) { "无法打开图标包" }
+        val set = input.use { SystemIconSetImporter.read(it) }
+        val updated = pack.withSystemIcons(set.spec, set.resources)
+        current.copy(
+            snapshot = publish(session.activate(updated)),
+            message = status("已导入系统图标：系统 ${set.spec.system.size} · 桌面 ${set.spec.launcher.size}"),
+            importReport = set.report.joinToString("\n"),
+        )
+    }
+
+    /** Drops the global icon set so every system drawable / launcher icon falls back to stock. */
+    fun clearSystemIcons() = run("清除系统图标") { current ->
+        val pack = current.snapshot.pack ?: requireNotNull(baseline)
+        current.copy(
+            snapshot = publish(session.activate(pack.withoutSystemIcons())),
+            message = status("已恢复原生系统图标"),
+            importReport = null,
+        )
+    }
+
     private fun publish(snapshot: PackSnapshot): PackSnapshot {
         val pack = snapshot.pack
-        if (pack != null) {
-            systemBridge.apply(pack)
-        } else {
-            systemBridge.restoreDefaults()
+        val warnings = runCatching {
+            if (pack != null) systemBridge.apply(pack).warnings else systemBridge.restoreDefaults().warnings
+        }.getOrElse { failure ->
+            Log.e(TAG, "Unable to apply system theme assets", failure)
+            listOf("系统资源应用失败：${failure.message ?: failure.javaClass.simpleName}")
         }
+        bridgeWarning = warnings.takeIf { it.isNotEmpty() }?.joinToString("；")
+        if (bridgeWarning != null) Log.w(TAG, "Prism system bridge: $bridgeWarning")
         app.contentResolver.notifyChange(PrismThemePublication.activeUri, null, 0)
         return snapshot
     }
+
+    private fun status(base: String): String = bridgeWarning?.let { "$base · $it" } ?: base
 
     fun export(uri: Uri) = run("导出主题") {
         val pack = it.snapshot.pack ?: requireNotNull(baseline)
@@ -172,6 +333,7 @@ internal class StudioModel(private val app: Application) : AndroidViewModel(app)
                     withContext(Dispatchers.IO) { update(current) }
                 } catch (failure: Exception) {
                     if (failure is kotlinx.coroutines.CancellationException) throw failure
+                    Log.e(TAG, "$action failed", failure)
                     current.copy(message = "${action}失败 · ${failure.message ?: failure.javaClass.simpleName}")
                 }
             }

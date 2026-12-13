@@ -1,0 +1,12 @@
+diff --git a/Android.bp b/Android.bp
+index 13642fb..f81c850 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -600,6 +601,7 @@ android_library {
+     static_libs: [
+         "SystemUI-statsd",
+         "QuickstepResLib",
++        "aurora_prism_runtime",
+         // SettingsLib Spa (Compose settings components) used by the Compose settings UI.
+         "SpaLib",
+         // Compose dep

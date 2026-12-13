@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ext_keyguard_widgets_title">Lock screen widgets</string>
+    <string name="settings_ext_keyguard_widgets_summary">Add an app widget below the lock screen clock</string>
+    <string name="settings_ext_keyguard_widgets_count">%d widget(s) added · tap to add another</string>
+</resources>

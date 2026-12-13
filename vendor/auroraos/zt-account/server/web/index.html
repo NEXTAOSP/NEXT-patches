@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Aurora ZeroTier 账户</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="aurora" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 48 48" role="img" aria-label="Aurora">
+          <path d="M24 5c7 8 5 13 12 18-7 5-5 11-12 20-7-9-5-15-12-20 7-5 5-10 12-18Z"></path>
+          <path class="logo-line" d="M18 27h12M21 33h6"></path>
+        </svg>
+      </span>
+      <div>
+        <h1>Aurora ZeroTier</h1>
+        <p data-i18n="tagline">设备身份与网络恢复</p>
+      </div>
+    </div>
+    <button id="lang-toggle" class="ghost" type="button" aria-label="Switch language">EN</button>
+  </header>
+
+  <main id="app">
+    <section id="loading" class="card loading" aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div>
+      <p data-i18n="connecting">正在建立加密连接…</p>
+    </section>
+
+    <section id="auth-view" class="card hidden" aria-labelledby="auth-title">
+      <h2 id="auth-title" data-i18n="account_title">账户</h2>
+      <p class="hint" data-i18n="account_hint">网页用于管理账号和设备。新设备请在系统应用 AuroraZTAccount 中注册。</p>
+
+      <div class="tabs" role="tablist">
+        <button id="tab-login" class="tab active" type="button" role="tab" aria-selected="true" data-i18n="login">登录</button>
+        <button id="tab-register" class="tab" type="button" role="tab" aria-selected="false" data-i18n="register">注册</button>
+      </div>
+
+      <form id="login-form" class="form" autocomplete="on">
+        <label>
+          <span data-i18n="username">用户名</span>
+          <input id="login-username" name="username" type="text" autocomplete="username" maxlength="32" required>
+        </label>
+        <label>
+          <span data-i18n="password">密码</span>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+        </label>
+        <button id="login-submit" class="primary" type="submit" data-i18n="login_action">登录</button>
+      </form>
+
+      <form id="register-form" class="form hidden" autocomplete="on">
+        <label>
+          <span data-i18n="username">用户名</span>
+          <input id="register-username" name="username" type="text" autocomplete="username" maxlength="32" required>
+        </label>
+        <label>
+          <span data-i18n="password">密码</span>
+          <input id="register-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+        </label>
+        <label>
+          <span data-i18n="password_confirm">确认密码</span>
+          <input id="register-confirm" name="confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+        </label>
+        <p class="hint" data-i18n="register_hint">账号最多绑定 10 台手机。注册后请在手机上登录并添加设备。</p>
+        <button id="register-submit" class="primary" type="submit" data-i18n="register_action">创建账号</button>
+      </form>
+
+      <p id="auth-error" class="error" role="alert" aria-live="assertive"></p>
+    </section>
+
+    <section id="dashboard-view" class="hidden">
+      <div class="card summary">
+        <div class="summary-head">
+          <div>
+            <p class="eyebrow" data-i18n="signed_in">已登录</p>
+            <h2 id="account-name">—</h2>
+            <p class="hint" id="account-created"></p>
+          </div>
+          <button id="logout" class="ghost danger" type="button" data-i18n="logout">退出登录</button>
+        </div>
+
+        <div class="quota">
+          <div class="quota-row">
+            <span data-i18n="devices_used">已绑定设备</span>
+            <strong id="device-count">0 / 10</strong>
+          </div>
+          <div class="progress" aria-hidden="true"><span id="device-progress"></span></div>
+        </div>
+
+        <div class="summary-actions">
+          <button id="password-toggle" class="ghost" type="button" data-i18n="change_password">修改密码</button>
+          <button id="refresh" class="ghost" type="button" data-i18n="refresh">刷新</button>
+        </div>
+      </div>
+
+      <div id="password-card" class="card hidden" aria-labelledby="password-title">
+        <h2 id="password-title" data-i18n="change_password">修改密码</h2>
+        <form id="password-form" class="form">
+          <label>
+            <span data-i18n="current_password">当前密码</span>
+            <input id="current-password" type="password" autocomplete="current-password" maxlength="128" required>
+          </label>
+          <label>
+            <span data-i18n="new_password">新密码</span>
+            <input id="new-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+          </label>
+          <label>
+            <span data-i18n="password_confirm">确认密码</span>
+            <input id="new-confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+          </label>
+          <div class="row">
+            <button class="primary" type="submit" data-i18n="save">保存</button>
+            <button id="password-cancel" class="ghost" type="button" data-i18n="cancel">取消</button>
+          </div>
+          <p id="password-error" class="error" role="alert"></p>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 data-i18n="my_devices">我的设备</h2>
+          <span class="hint" data-i18n="device_hint">删除后该手机需要重新注册</span>
+        </div>
+        <p id="devices-empty" class="empty hidden" data-i18n="devices_empty">还没有绑定设备。打开手机上的 AuroraZTAccount 登录并添加设备。</p>
+        <ul id="device-list" class="device-list"></ul>
+        <p id="devices-error" class="error" role="alert"></p>
+      </div>
+
+      <div id="pairing-card" class="card">
+        <div class="card-head">
+          <h2 data-i18n="pairing_title">手机配对</h2>
+          <button id="copy-pairing" class="ghost" type="button" data-i18n="copy">复制</button>
+        </div>
+        <p class="hint" data-i18n="pairing_hint">在手机应用里粘贴下面整行，或填入同一个地址和 TLS 指纹。</p>
+        <code id="pairing-string" class="codeblock">—</code>
+        <dl class="facts">
+          <dt data-i18n="server_url">服务器地址</dt>
+          <dd id="server-url">—</dd>
+          <dt data-i18n="tls_fingerprint">TLS 指纹</dt>
+          <dd id="tls-fingerprint" class="mono">—</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section id="fatal-view" class="card hidden" aria-labelledby="fatal-title">
+      <h2 id="fatal-title" data-i18n="fatal_title">无法连接</h2>
+      <p id="fatal-message" class="error"></p>
+      <p class="hint" data-i18n="fatal_hint">请确认地址和 TLS 证书指纹正确，并检查服务器是否在运行。</p>
+      <button id="retry" class="primary" type="button" data-i18n="retry">重试</button>
+    </section>
+  </main>
+
+  <footer>
+    <span data-i18n="footer">AuroraAOSP · 单端口 HTTPS · RSA-OAEP + AES-256-GCM</span>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <template id="device-template">
+    <li class="device">
+      <div class="device-main">
+        <strong class="device-name"></strong>
+        <span class="device-meta"></span>
+        <span class="device-network mono"></span>
+      </div>
+      <button class="ghost danger device-delete" type="button" data-i18n="delete">删除</button>
+    </li>
+  </template>
+
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>

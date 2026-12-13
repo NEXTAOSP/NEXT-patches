@@ -1,0 +1,84 @@
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/elements/ClockRegionElementProvider.kt b/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/elements/ClockRegionElementProvider.kt
+index 5e0e169b0..9fe944a34 100644
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/elements/ClockRegionElementProvider.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/elements/ClockRegionElementProvider.kt
+@@ -17,6 +17,9 @@
+ package com.android.systemui.keyguard.ui.composable.elements
+ 
+ import android.content.Context
++import android.os.UserHandle
++import android.provider.Settings
++import android.view.LayoutInflater
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+@@ -31,8 +34,10 @@ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.res.dimensionResource
++import androidx.compose.ui.viewinterop.AndroidView
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import com.android.compose.animation.scene.ElementContentScope
++import com.android.systemui.clocks.ClockStyle
+ import com.android.systemui.customization.clocks.R as clocksR
+ import com.android.systemui.dagger.SysUISingleton
+ import com.android.systemui.keyguard.ui.viewmodel.KeyguardClockViewModel
+@@ -166,12 +171,25 @@ constructor(
+                         ),
+                     modifier = Modifier.fillMaxWidth().weight(1f),
+                 ) {
+-                    with(LocalDensity.current) {
+-                        LockscreenElement(
+-                            Clock.Large,
+-                            Modifier.widthIn(min = clockBounds.width.toDp())
+-                                .heightIn(min = clockBounds.height.toDp()),
++                    if (hasPrismClock(androidx.compose.ui.platform.LocalContext.current)) {
++                        PrismClockStyle(
++                            modifier =
++                                Modifier.fillMaxWidth()
++                                    .heightIn(
++                                        min =
++                                            with(LocalDensity.current) {
++                                                clockBounds.height.toDp()
++                                            }
++                                    ),
+                         )
++                    } else {
++                        with(LocalDensity.current) {
++                            LockscreenElement(
++                                Clock.Large,
++                                Modifier.widthIn(min = clockBounds.width.toDp())
++                                    .heightIn(min = clockBounds.height.toDp()),
++                            )
++                        }
+                     }
+                     if (shouldDateWeatherBeBelowLargeClock) {
+                         LockscreenElement(Smartspace.DWA.LargeClock.Below)
+@@ -181,3 +199,27 @@ constructor(
+         }
+     }
+ }
++
++
++private fun hasPrismClock(context: Context): Boolean =
++    runCatching {
++        Settings.Secure.getIntForUser(
++            context.contentResolver,
++            ClockStyle.CLOCK_STYLE_KEY,
++            0,
++            UserHandle.USER_CURRENT,
++        ) != 0
++    }.getOrDefault(false)
++
++/** Hosts the Penguin A17 ClockStyle View inside the A17 Compose lock-screen scene. */
++@Composable
++private fun PrismClockStyle(modifier: Modifier = Modifier) {
++    val context = androidx.compose.ui.platform.LocalContext.current
++    AndroidView(
++        factory = {
++            LayoutInflater.from(context)
++                .inflate(R.layout.keyguard_clock_style, null) as ClockStyle
++        },
++        modifier = modifier,
++    )
++}

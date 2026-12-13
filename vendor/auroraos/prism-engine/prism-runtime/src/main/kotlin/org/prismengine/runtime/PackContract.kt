@@ -38,6 +38,7 @@ internal enum class SpanContract(val span: TileSpan) {
 internal enum class ControlContract(val style: ControlStyle) {
     @SerialName("expressive") Expressive(ControlStyle.Expressive),
     @SerialName("angular_flat") AngularFlat(ControlStyle.AngularFlat),
+    @SerialName("hyper_smooth") HyperSmooth(ControlStyle.HyperSmooth),
 }
 
 @Serializable
@@ -83,6 +84,109 @@ internal class SlotBudget {
 }
 
 @Serializable
+internal data class SwitchRecipeContract(
+    val trackWidthDp: Float? = null,
+    val trackHeightDp: Float? = null,
+    val cornerDp: Float? = null,
+    val borderWidthDp: Float? = null,
+    val trackPaddingDp: Float? = null,
+    val thumbWidthDp: Float? = null,
+    val thumbHeightDp: Float? = null,
+    val thumbOffWidthDp: Float? = null,
+    val thumbOffHeightDp: Float? = null,
+    val thumbPressedWidthDp: Float? = null,
+    val thumbCornerDp: Float? = null,
+    val showCheckGlyph: Boolean? = null,
+    val filledOffTrack: Boolean? = null,
+    val springDamping: Float? = null,
+    val springStiffness: Float? = null,
+) {
+    fun mergeOnto(base: SwitchRecipe) = base.copy(
+        trackWidthDp = (trackWidthDp ?: base.trackWidthDp).coerceIn(24f, 96f),
+        trackHeightDp = (trackHeightDp ?: base.trackHeightDp).coerceIn(16f, 48f),
+        cornerDp = (cornerDp ?: base.cornerDp).coerceIn(-1f, 48f),
+        borderWidthDp = (borderWidthDp ?: base.borderWidthDp).coerceIn(0f, 6f),
+        trackPaddingDp = (trackPaddingDp ?: base.trackPaddingDp).coerceIn(0f, 12f),
+        thumbWidthDp = (thumbWidthDp ?: base.thumbWidthDp).coerceIn(6f, 40f),
+        thumbHeightDp = (thumbHeightDp ?: base.thumbHeightDp).coerceIn(6f, 40f),
+        thumbOffWidthDp = (thumbOffWidthDp ?: base.thumbOffWidthDp).coerceIn(6f, 40f),
+        thumbOffHeightDp = (thumbOffHeightDp ?: base.thumbOffHeightDp).coerceIn(6f, 40f),
+        thumbPressedWidthDp = (thumbPressedWidthDp ?: base.thumbPressedWidthDp).coerceIn(6f, 44f),
+        thumbCornerDp = (thumbCornerDp ?: base.thumbCornerDp).coerceIn(-1f, 48f),
+        showCheckGlyph = showCheckGlyph ?: base.showCheckGlyph,
+        filledOffTrack = filledOffTrack ?: base.filledOffTrack,
+        springDamping = (springDamping ?: base.springDamping).coerceIn(0.3f, 1.2f),
+        springStiffness = (springStiffness ?: base.springStiffness).coerceIn(120f, 1500f),
+    )
+}
+
+@Serializable
+internal data class SliderRecipeContract(
+    val trackHeightDp: Float? = null,
+    val cornerDp: Float? = null,
+    val thumbWidthDp: Float? = null,
+    val thumbHeightDp: Float? = null,
+    val thumbCornerDp: Float? = null,
+    val pressedScaleY: Float? = null,
+    val springDamping: Float? = null,
+    val springStiffness: Float? = null,
+) {
+    fun mergeOnto(base: SliderRecipe) = base.copy(
+        trackHeightDp = (trackHeightDp ?: base.trackHeightDp).coerceIn(2f, 40f),
+        cornerDp = (cornerDp ?: base.cornerDp).coerceIn(-1f, 48f),
+        thumbWidthDp = (thumbWidthDp ?: base.thumbWidthDp).coerceIn(0f, 36f),
+        thumbHeightDp = (thumbHeightDp ?: base.thumbHeightDp).coerceIn(4f, 40f),
+        thumbCornerDp = (thumbCornerDp ?: base.thumbCornerDp).coerceIn(-1f, 48f),
+        pressedScaleY = (pressedScaleY ?: base.pressedScaleY).coerceIn(0.9f, 1.3f),
+        springDamping = (springDamping ?: base.springDamping).coerceIn(0.3f, 1.2f),
+        springStiffness = (springStiffness ?: base.springStiffness).coerceIn(120f, 1500f),
+    )
+}
+
+@Serializable
+internal data class ChoiceRecipeContract(
+    val cornerDp: Float? = null,
+    val borderWidthDp: Float? = null,
+    val filledSurface: Boolean? = null,
+    val menuCornerDp: Float? = null,
+    val pressedScale: Float? = null,
+) {
+    fun mergeOnto(base: ChoiceRecipe) = base.copy(
+        cornerDp = (cornerDp ?: base.cornerDp).coerceIn(-1f, 48f),
+        borderWidthDp = (borderWidthDp ?: base.borderWidthDp).coerceIn(0f, 6f),
+        filledSurface = filledSurface ?: base.filledSurface,
+        menuCornerDp = (menuCornerDp ?: base.menuCornerDp).coerceIn(-1f, 48f),
+        pressedScale = (pressedScale ?: base.pressedScale).coerceIn(0.9f, 1f),
+    )
+}
+
+@Serializable
+internal data class ControlRecipeContract(
+    val switch: SwitchRecipeContract? = null,
+    val slider: SliderRecipeContract? = null,
+    val choice: ChoiceRecipeContract? = null,
+) {
+    fun compile(base: ControlRecipe) = ControlRecipe(
+        switch = switch?.mergeOnto(base.switch) ?: base.switch,
+        slider = slider?.mergeOnto(base.slider) ?: base.slider,
+        choice = choice?.mergeOnto(base.choice) ?: base.choice,
+    )
+}
+
+@Serializable
+internal data class ShaderBindingsContract(
+    val surface: String? = null,
+    val capsule: String? = null,
+) {
+    fun compile(): ShaderBindings {
+        val valid = Regex("[a-z0-9_-]{1,48}")
+        surface?.let { require(valid.matches(it)) { "Invalid surface shader name: $it" } }
+        capsule?.let { require(valid.matches(it)) { "Invalid capsule shader name: $it" } }
+        return ShaderBindings(surface = surface, capsule = capsule)
+    }
+}
+
+@Serializable
 internal data class ArchetypeContract(
     val shell: ShellContract, val collection: CollectionContract,
     val byRole: Map<String, CollectionContract> = emptyMap(),
@@ -90,6 +194,8 @@ internal data class ArchetypeContract(
     val spans: Map<String, SpanContract> = emptyMap(), val trackCount: Int = 4,
     val controls: ControlContract = ControlContract.Expressive,
     val overlays: OverlayContract = OverlayContract.Expressive,
+    val controlRecipe: ControlRecipeContract? = null,
+    val shaders: ShaderBindingsContract? = null,
 ) {
     fun compile(): LayoutRecipe {
         require(trackCount in 4..12) { "Tile grid track count must be 4–12" }
@@ -103,11 +209,14 @@ internal data class ArchetypeContract(
             }
         }
         require(trees.keys == NodeKind.entries.toSet()) { "Slot recipe required for every semantic node" }
+        val baseControlRecipe = ControlRecipe.fromStyle(controls.style)
         return LayoutRecipe(
             shell.topology, collection.topology, trees,
             byRole.mapKeys { enumValueOf<CollectionRole>(it.key) }.mapValues { it.value.topology },
             spans.mapKeys { enumValueOf<NodeKind>(it.key) }.mapValues { it.value.span },
             trackCount, controls.style, overlays.style,
+            controlRecipe = controlRecipe?.compile(baseControlRecipe),
+            shaders = shaders?.compile() ?: ShaderBindings(),
         )
     }
 }
@@ -163,6 +272,7 @@ internal data class TokensContract(
     val label: String = "", val showSectionHeading: Boolean = true,
     val text: TextPipelineContract = TextPipelineContract(),
     val font: String = "", val displayFont: String = "",
+    val iconFont: String = "", val iconMap: Map<String, String> = emptyMap(),
 ) {
     fun compile(): PrismAppearance {
         require(corner in 0f..48f && gap in 0f..32f && outerPadding in 0f..48f)
@@ -170,10 +280,20 @@ internal data class TokensContract(
         require((tilePressedCorner ?: corner) in 0f..48f && label.length <= 80)
         validateFontSpec(font)
         validateFontSpec(displayFont)
+        validateFontSpec(iconFont)
+        require(iconMap.size <= 512) { "Icon vocabulary limit exceeded" }
+        iconMap.forEach { (token, codepoint) ->
+            require(token.length in 1..64 && token.none { it.isWhitespace() }) { "Invalid icon token: $token" }
+            require(codepoint.length in 1..6 && codepoint.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) {
+                "Invalid icon codepoint: $codepoint"
+            }
+            require(codepoint.toInt(16) in 0..0x10FFFF) { "Icon codepoint out of range: $codepoint" }
+        }
         return PrismAppearance(
             color(seed), enumValueOf<PaletteMode>(palette), roles.compile(), darkRoles.compile(),
             corner, gap, outerPadding, pivotTitleSize, headingWeight, tileTrackHeight, tilePressedCorner ?: corner,
             label, showSectionHeading, text.compile(), font.trim(), displayFont.trim(),
+            iconFont.trim(), iconMap.mapValues { it.value.toInt(16) },
         )
     }
 }

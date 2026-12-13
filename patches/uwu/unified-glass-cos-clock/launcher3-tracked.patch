@@ -1,0 +1,152 @@
+diff --git a/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java b/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
+index 8511f72..7105ab6 100644
+--- a/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
++++ b/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
+@@ -298,6 +298,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
+     private DesktopRecentsTransitionController mDesktopRecentsTransitionController;
+ 
+     private SafeCloseable mViewCapture;
++    private com.android.quickstep.cos.CosClockPlacer mCosClockPlacer;
+ 
+     private boolean mEnableWidgetDepth;
+ 
+@@ -665,6 +666,10 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
+             recentsView.destroy();
+         }
+ 
++        if (mCosClockPlacer != null) {
++            mCosClockPlacer.destroy();
++            mCosClockPlacer = null;
++        }
+         super.onDestroy();
+         if (mViewCapture != null) mViewCapture.close();
+         removeBackAnimationCallback(mSplitSelectStateController.getSplitBackHandler());
+@@ -794,6 +799,8 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
+         OverviewComponentObserver.INSTANCE.get(this)
+                 .addOverviewChangeListener(mOverviewChangeListener);
+         new TraceStateLoggerHelper(this).startTraceStateLogger();
++        mCosClockPlacer = new com.android.quickstep.cos.CosClockPlacer(this);
++        mCosClockPlacer.start();
+     }
+ 
+     @Override
+@@ -898,6 +905,9 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
+         if (ti != null) {
+             ti.onLauncherResume();
+         }
++        if (mCosClockPlacer != null && mCosClockPlacer.getUnlockController() != null) {
++            mCosClockPlacer.getUnlockController().dispatchClockState();
++        }
+     }
+ 
+     @Override
+@@ -1340,13 +1350,18 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
+             // This is needed in case items are rebound while the unfold animation is in progress.
+             mLauncherUnfoldAnimationController.updateRegisteredViewsIfNeeded();
+         }
++        if (mCosClockPlacer != null) {
++            mCosClockPlacer.sync();
++        }
+     }
+ 
+     @NonNull
+     @Override
+     public ActivityOptionsWrapper getActivityLaunchOptions(View v, @Nullable ItemInfo item) {
++        ItemInfo resolvedItem = item != null ? item : (ItemInfo) v.getTag();
++        com.android.launcher3.pixelmotion.splash.HomeSplashSender.maybeSend(this, v, resolvedItem);
+         ActivityOptionsWrapper activityOptions = mAppTransitionManager.getActivityLaunchOptions(
+-                v, item != null ? item : (ItemInfo) v.getTag());
++                v, resolvedItem);
+         if (mLastTouchUpTime > 0) {
+             activityOptions.options.setSourceInfo(ActivityOptions.SourceInfo.TYPE_LAUNCHER,
+                     mLastTouchUpTime);
+diff --git a/src/com/android/launcher3/dagger/LauncherModelModule.kt b/src/com/android/launcher3/dagger/LauncherModelModule.kt
+index 6521624..510b760 100644
+--- a/src/com/android/launcher3/dagger/LauncherModelModule.kt
++++ b/src/com/android/launcher3/dagger/LauncherModelModule.kt
+@@ -20,6 +20,7 @@ import com.android.launcher3.ConstantItem
+ import com.android.launcher3.LauncherModel
+ import com.android.launcher3.LifecycleTracker
+ import com.android.launcher3.ModelReloader
++import com.android.launcher3.cos.LockscreenClockWidget
+ import com.android.launcher3.dagger.LauncherAppSingleton
+ import com.android.launcher3.graphics.ThemeManager.Companion.ICON_FACTORY_DAGGER_KEY
+ import com.android.launcher3.graphics.theme.IconThemeFactory
+@@ -89,6 +90,12 @@ abstract class LauncherModelModule {
+         @JvmStatic
+         fun monoSearchCustomWidget(): CustomWidget = OseCustomWidget
+ 
++        @Provides
++        @IntoSet
++        @Named(NAMED_CUSTOM_WIDGETS)
++        @JvmStatic
++        fun lockscreenClockWidget(): CustomWidget = LockscreenClockWidget
++
+         @Provides
+         @JvmStatic
+         @ElementsIntoSet
+diff --git a/src/com/android/launcher3/qsb/SearchBarUI.kt b/src/com/android/launcher3/qsb/SearchBarUI.kt
+index 5f8a739..32bec32 100644
+--- a/src/com/android/launcher3/qsb/SearchBarUI.kt
++++ b/src/com/android/launcher3/qsb/SearchBarUI.kt
+@@ -13,22 +13,39 @@ import android.graphics.drawable.InsetDrawable
+ import android.view.View
+ import com.android.launcher3.LauncherPrefs
+ import com.android.launcher3.R
++import com.android.launcher3.glass.PrismKyantGlass
+ import com.android.launcher3.util.Themes
+ import kotlin.math.roundToInt
+ 
+ /** Shared visual styling for the Home and All Apps search bars. */
+ object SearchBarUI {
+-    /** Applies Home QSB colors, transparency, corner radius, and stroke to [view]. */
++    /** Applies Home QSB colors, transparency, corner radius, and unified Prism Kyant0 liquid glass. */
+     @JvmStatic
+     @JvmOverloads
+     fun applyBackground(view: View, insetVerticalPadding: Boolean = false) {
+-        view.background = createBackground(view.context, insetVerticalPadding)
++        val glass = PrismKyantGlass.isEnabled(PrismKyantGlass.Scope.LAUNCHER_SEARCH)
++        view.background = createBackground(view.context, insetVerticalPadding, glass)
++        if (glass) {
++            PrismKyantGlass.apply(
++                view,
++                PrismKyantGlass.Scope.LAUNCHER_SEARCH,
++                -1f,
++            ) {
++                view.background = createBackground(view.context, insetVerticalPadding, false)
++            }
++        } else {
++            PrismKyantGlass.detach(view)
++        }
+     }
+ 
+     /** Creates the common search bar background, optionally inset like the All Apps field. */
+     @JvmStatic
+     @JvmOverloads
+-    fun createBackground(context: Context, insetVerticalPadding: Boolean = false): Drawable {
++    fun createBackground(
++        context: Context,
++        insetVerticalPadding: Boolean = false,
++        glass: Boolean = false,
++    ): Drawable {
+         val prefs = LauncherPrefs.get(context)
+         val themed = prefs.get(LauncherPrefs.HOTSEAT_QSB_THEMED)
+         val nightMode = context.resources.configuration.uiMode and
+@@ -44,7 +61,7 @@ object SearchBarUI {
+         val shape = GradientDrawable().apply {
+             setColor(
+                 Color.argb(
+-                    alpha,
++                    if (glass) 0 else alpha,
+                     Color.red(baseColor),
+                     Color.green(baseColor),
+                     Color.blue(baseColor),
+@@ -57,7 +74,7 @@ object SearchBarUI {
+                 prefs.get(LauncherPrefs.HOTSEAT_QSB_CORNER_RADIUS)
+ 
+             val strokeWidth = prefs.get(LauncherPrefs.HOTSEAT_QSB_STROKE_WIDTH)
+-            if (strokeWidth > 0f) {
++            if (!glass && strokeWidth > 0f) {
+                 val configuredStrokeColor = prefs.get(LauncherPrefs.HOTSEAT_QSB_STROKE_COLOR)
+                 setStroke(
+                     strokeWidth.roundToInt(),

@@ -1,51 +1,102 @@
 {
   "shell": "panorama_pivot",
-  "collection": "tile_grid",
+  "collection": "vertical_list",
   "controls": "angular_flat",
   "overlays": "full_bleed_band",
+  "controlRecipe": {
+    "switch": {
+      "trackWidthDp": 48,
+      "trackHeightDp": 22,
+      "cornerDp": 0,
+      "borderWidthDp": 2,
+      "trackPaddingDp": 3,
+      "thumbWidthDp": 12,
+      "thumbHeightDp": 12,
+      "thumbOffWidthDp": 12,
+      "thumbOffHeightDp": 12,
+      "thumbPressedWidthDp": 12,
+      "thumbCornerDp": 0,
+      "showCheckGlyph": false,
+      "filledOffTrack": false,
+      "springDamping": 0.95,
+      "springStiffness": 700
+    },
+    "slider": {
+      "trackHeightDp": 3,
+      "cornerDp": 0,
+      "thumbWidthDp": 10,
+      "thumbHeightDp": 24,
+      "thumbCornerDp": 0,
+      "pressedScaleY": 1.0,
+      "springDamping": 0.95,
+      "springStiffness": 700
+    },
+    "choice": {
+      "cornerDp": 0,
+      "borderWidthDp": 2,
+      "filledSurface": false,
+      "menuCornerDp": 0,
+      "pressedScale": 0.98
+    }
+  },
   "slots": {
     "Toggle": {
-      "type": "LayeredTile",
+      "type": "Column",
       "children": [
         {
-          "type": "@icon",
-          "alignment": "Center",
-          "size": 32
+          "type": "@title",
+          "maxLines": 2
         },
         {
           "type": "@subtitle",
-          "alignment": "TopStart",
-          "maxLines": 1
+          "maxLines": 2
         },
         {
-          "type": "@title",
-          "alignment": "BottomStart",
-          "maxLines": 2
+          "type": "Row",
+          "children": [
+            {
+              "type": "@control"
+            },
+            {
+              "type": "@badge",
+              "maxLines": 1
+            }
+          ],
+          "gap": 12
         }
       ],
-      "padding": 10,
-      "fill": "CheckedAccent"
+      "padding": 12,
+      "gap": 6
     },
     "Action": {
-      "type": "LayeredTile",
+      "type": "Row",
       "children": [
         {
           "type": "@icon",
-          "alignment": "Center",
           "size": 28
         },
         {
-          "type": "@value",
-          "alignment": "TopEnd",
-          "maxLines": 2
-        },
-        {
-          "type": "@title",
-          "alignment": "BottomStart",
-          "maxLines": 2
+          "type": "Column",
+          "children": [
+            {
+              "type": "@title",
+              "maxLines": 2
+            },
+            {
+              "type": "@subtitle",
+              "maxLines": 2
+            },
+            {
+              "type": "@value",
+              "maxLines": 1
+            }
+          ],
+          "weight": 1,
+          "gap": 2
         }
       ],
-      "padding": 10
+      "padding": 12,
+      "gap": 14
     },
     "Slider": {
       "type": "Column",
@@ -69,52 +120,45 @@
           "type": "@control"
         }
       ],
-      "padding": 10,
-      "gap": 2
+      "padding": 12,
+      "gap": 4
     },
     "Choice": {
-      "type": "Row",
+      "type": "Column",
       "children": [
         {
           "type": "@title",
-          "weight": 0.45,
           "maxLines": 1
         },
         {
-          "type": "@control",
-          "weight": 0.55
+          "type": "@control"
         }
       ],
-      "padding": 10,
-      "gap": 10
+      "padding": 12,
+      "gap": 6
     },
     "Metric": {
-      "type": "LayeredTile",
+      "type": "Column",
       "children": [
         {
           "type": "@title",
-          "alignment": "TopStart",
-          "maxLines": 1
+          "maxLines": 3
         },
         {
           "type": "@value",
-          "alignment": "BottomStart"
-        },
-        {
-          "type": "@icon",
-          "alignment": "TopEnd",
-          "size": 24
+          "maxLines": 2
         }
       ],
-      "padding": 10
+      "padding": 12,
+      "gap": 2
     }
   },
   "spans": {
-    "Toggle": "2x2",
-    "Action": "2x2",
+    "Toggle": "4x1",
+    "Action": "4x1",
     "Slider": "4x1",
     "Choice": "4x1",
-    "Metric": "2x2"
+    "Metric": "4x1"
   },
   "trackCount": 4
 }

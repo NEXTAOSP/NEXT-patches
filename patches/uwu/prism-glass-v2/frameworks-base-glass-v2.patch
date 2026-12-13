@@ -1,0 +1,762 @@
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismLiquidGlass.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismLiquidGlass.kt
+new file mode 100644
+index 000000000..3904b9556
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismLiquidGlass.kt
+@@ -0,0 +1,756 @@
++// SPDX-License-Identifier: Apache-2.0
++/*
++ * The rounded-rectangle signed distance field, analytical gradient, circular lens refraction
++ * profile, 7-band chromatic dispersion, and directional Fresnel rim highlight in the AGSL shader
++ * are derived from Kyant0's AndroidLiquidGlass:
++ *
++ *     https://github.com/Kyant0/AndroidLiquidGlass
++ *     Copyright 2025 Kyant — Licensed under the Apache License, Version 2.0
++ */
++package com.android.systemui.prism
++
++import android.graphics.Color
++import android.graphics.Rect
++import android.os.IBinder
++import android.os.SystemClock
++import android.util.Log
++import android.view.SurfaceControl
++import android.view.View
++import android.view.ViewGroup
++import com.android.systemui.res.R
++import java.io.File
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import java.util.WeakHashMap
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.roundToInt
++import org.json.JSONObject
++
++/**
++ * Optics of a Prism liquid-glass surface, mirrored from the pack's `system/glass.json`.
++ *
++ * Parameters are clamped to physically sensible optical ranges so extreme values cannot produce
++ * green lens artifacts or broken geometry.
++ */
++internal data class PrismGlassParams(
++    val refraction: Float = 0.36f,
++    val blurRadiusDp: Float = 14f,
++    val edgeHighlight: Float = 0.28f,
++    val chromatic: Float = 0.08f,
++    val cornerRadiusDp: Float = 28f,
++    val tint: Int? = null,
++    val qs: Boolean = true,
++    val lock: Boolean = true,
++)
++
++/**
++ * Reads the glass document staged by the privileged Prism bridge.
++ */
++internal object PrismGlassConfig {
++    private const val TAG = "PrismGlassConfig"
++    private val FILES = listOf(
++        "/data/system/prism/active/glass.json",
++        "/data/system/prism/active/system/glass.json",
++    )
++    private const val RECHECK_MS = 500L
++
++    private val listeners = mutableListOf<() -> Unit>()
++
++    @Volatile private var cached: PrismGlassParams? = null
++    @Volatile private var cachedStamp = Long.MIN_VALUE
++    @Volatile private var checkedAt = Long.MIN_VALUE
++
++    fun params(): PrismGlassParams? {
++        val now = SystemClock.elapsedRealtime()
++        if (checkedAt != Long.MIN_VALUE && now - checkedAt in 0L..RECHECK_MS) return cached
++        checkedAt = now
++        val file = FILES.map(::File).firstOrNull { it.isFile }
++        if (file == null) {
++            cached = null
++            cachedStamp = Long.MIN_VALUE
++            return null
++        }
++        val stamp = file.lastModified()
++        if (stamp == cachedStamp && cached != null) return cached
++        cached = runCatching { parse(JSONObject(file.readText())) }.getOrElse {
++            Log.w(TAG, "Invalid glass.json, liquid glass disabled", it)
++            null
++        }
++        cachedStamp = stamp
++        return cached
++    }
++
++    fun qsEnabled(): Boolean = params()?.qs == true
++
++    fun lockEnabled(): Boolean = params()?.lock == true
++
++    fun invalidate() {
++        checkedAt = Long.MIN_VALUE
++        cachedStamp = Long.MIN_VALUE
++    }
++
++    fun registerListener(listener: () -> Unit) {
++        listeners.add(listener)
++    }
++
++    fun notifyChanged() {
++        invalidate()
++        listeners.toList().forEach {
++            runCatching(it).onFailure { e -> Log.w(TAG, "Glass listener failed", e) }
++        }
++    }
++
++    private fun parse(json: JSONObject): PrismGlassParams = PrismGlassParams(
++        refraction = json.optDouble("refraction", 0.36).toFloat().coerceIn(0f, 0.85f),
++        blurRadiusDp = json.optDouble("blurRadiusDp", 14.0).toFloat().coerceIn(0f, 36f),
++        edgeHighlight = json.optDouble("edgeHighlight", 0.28).toFloat().coerceIn(0f, 0.85f),
++        chromatic = json.optDouble("chromatic", 0.08).toFloat().coerceIn(0f, 0.25f),
++        cornerRadiusDp = json.optDouble("cornerRadiusDp", 28.0).toFloat().coerceIn(4f, 44f),
++        tint = json.optString("tint").takeIf { it.isNotBlank() }
++            ?.let { value -> runCatching { Color.parseColor(value) }.getOrNull() },
++        qs = json.optBoolean("qs", true),
++        lock = json.optBoolean("lock", true),
++    )
++}
++
++/**
++ * Probes AGSL compositor post-process capability once and caches the result so unsupported devices
++ * never drop a first frame on exception-driven fallback.
++ */
++private object PrismGlassCapabilities {
++    private const val TAG = "PrismGlassCap"
++    @Volatile private var probed = false
++    @Volatile private var agslSupported = false
++
++    fun isAgslSupported(shaderSource: String): Boolean {
++        if (probed) return agslSupported
++        synchronized(this) {
++            if (probed) return agslSupported
++            agslSupported = runCatching {
++                val token = SurfaceControl.registerShader("PrismLiquidGlassProbe", shaderSource)
++                if (token != null) {
++                    runCatching { SurfaceControl.unregisterShader(token) }
++                    true
++                } else {
++                    false
++                }
++            }.onFailure {
++                Log.w(TAG, "AGSL post-process probe failed, using hardware blur only", it)
++            }.getOrDefault(false)
++            probed = true
++            Log.i(TAG, "AGSL post-process supported=$agslSupported")
++            return agslSupported
++        }
++    }
++}
++
++/**
++ * Renders a two-layer Prism liquid-glass plate behind a resolved container rect:
++ *
++ * 1. `blurLayer` (z = -2): hardware compositor Gaussian/Kawase backdrop blur via
++ *    `setBackgroundBlurRadius`, eliminating 8-tap box-blur artifacts and freeing GPU shader cost.
++ * 2. `lensLayer` (z = -1): pure AGSL optical lens (Kyant0 circular refraction profile, 7-band
++ *    chromatic dispersion, directional Fresnel rim highlight + inner specular hairline + tint)
++ *    with `setBackgroundBlurRadius(0)` and explicit non-opaque alpha (`0.999f`) + `SAMPLE_BEHIND`.
++ */
++internal class PrismLiquidGlass(
++    private val onLayoutChanged: () -> Unit = {},
++    private val boundsResolver: (View, Rect) -> Boolean = ::resolveQsGlassBounds,
++    private val enabledCheck: () -> Boolean = PrismGlassConfig::qsEnabled,
++) : View.OnAttachStateChangeListener {
++    private var root: View? = null
++    private var parent: SurfaceControl? = null
++    private var lensLayer: SurfaceControl? = null
++    private var shader: IBinder? = null
++    private var shaderBroken = false
++    private var failed = false
++
++    private var lastExpansion = 0f
++    private var pressAmount = 0f
++    private val bounds = Rect()
++    private val lastBounds = Rect()
++    private var lastStamp = Long.MIN_VALUE
++    private val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
++        onLayoutChanged()
++    }
++
++    val isActive: Boolean
++        get() = lensLayer != null
++
++    fun attach(view: View?) {
++        if (view === root) return
++        root?.let {
++            it.removeOnAttachStateChangeListener(this)
++            it.removeOnLayoutChangeListener(layoutListener)
++        }
++        release()
++        root = view
++        failed = false
++        shaderBroken = !PrismGlassCapabilities.isAgslSupported(SHADER)
++        view?.let {
++            it.addOnAttachStateChangeListener(this)
++            it.addOnLayoutChangeListener(layoutListener)
++        }
++    }
++
++    fun setPress(amount: Float) {
++        val clamped = amount.coerceIn(0f, 1f)
++        if (clamped == pressAmount) return
++        pressAmount = clamped
++        if (lastExpansion > 0f) update(lastExpansion)
++    }
++
++    fun update(expansion: Float) {
++        val params = PrismGlassConfig.params()
++        val exp = expansion.coerceIn(0f, 1f)
++        lastExpansion = exp
++        if (params == null || !enabledCheck() || exp <= 0.01f || failed) {
++            release()
++            return
++        }
++        val root = root ?: return
++        val surface = root.viewRootImpl?.surfaceControl
++        bounds.setEmpty()
++        if (surface == null || !surface.isValid || !boundsResolver(root, bounds) || bounds.isEmpty) {
++            release()
++            return
++        }
++        val density = root.resources.displayMetrics.density
++        if (parent !== surface) release()
++
++        // Smoothly interpolate optical strength with expansion and interactive press.
++        val interactiveScale = 1f + pressAmount * 0.14f
++        val effectiveCorner = min(
++            (params.cornerRadiusDp * (1f + pressAmount * 0.08f)) * density,
++            min(bounds.width(), bounds.height()) / 2f,
++        )
++        val effectiveBlurPx = (params.blurRadiusDp * density * exp).roundToInt().coerceAtLeast(0)
++        val effectiveRefraction = (params.refraction * exp * interactiveScale).coerceIn(0f, 0.9f)
++        val effectiveHighlight = (params.edgeHighlight * exp * interactiveScale).coerceIn(0f, 0.9f)
++        val effectiveChromatic = (params.chromatic * exp).coerceIn(0f, 0.25f)
++
++        val stamp = computeStamp(
++            params, bounds, effectiveCorner, effectiveBlurPx,
++            effectiveRefraction, effectiveHighlight, effectiveChromatic,
++        )
++        if (isActive && stamp == lastStamp) return
++
++        try {
++            if (shaderBroken) {
++                applyHardwareBlurOnly(surface, effectiveBlurPx, effectiveCorner)
++            } else {
++                applyOpticalLens(
++                    surface = surface,
++                    params = params,
++                    density = density,
++                    blurPx = effectiveBlurPx,
++                    radius = effectiveCorner,
++                    refraction = effectiveRefraction,
++                    highlight = effectiveHighlight,
++                    chromatic = effectiveChromatic,
++                )
++            }
++            lastBounds.set(bounds)
++            lastStamp = stamp
++            Log.d(TAG, "applied blurOnly=$shaderBroken bounds=$bounds blurPx=$effectiveBlurPx r=${effectiveCorner.roundToInt()}")
++        } catch (error: RuntimeException) {
++            if (shaderBroken) {
++                Log.w(TAG, "Hardware blur fallback failed, disabling liquid glass", error)
++                release()
++                failed = true
++            } else {
++                Log.w(TAG, "AGSL lens failed at runtime, degrading to hardware blur", error)
++                shaderBroken = true
++                release()
++                runCatching { applyHardwareBlurOnly(surface, max(effectiveBlurPx, 8), effectiveCorner) }
++                    .onFailure {
++                        Log.w(TAG, "Hardware blur unsupported, liquid glass disabled", it)
++                        release()
++                        failed = true
++                    }
++            }
++        }
++    }
++
++    private fun ensureLensLayer(surface: SurfaceControl): SurfaceControl = lensLayer ?: run {
++        SurfaceControl.Builder()
++            .setName(NAME)
++            .setParent(surface)
++            .setEffectLayer()
++            .setHidden(true)
++            .build()
++            .also {
++                lensLayer = it
++                parent = surface
++            }
++    }
++
++    private fun applyOpticalLens(
++        surface: SurfaceControl,
++        params: PrismGlassParams,
++        density: Float,
++        blurPx: Int,
++        radius: Float,
++        refraction: Float,
++        highlight: Float,
++        chromatic: Float,
++    ) {
++        val token = shader ?: SurfaceControl.registerShader(NAME, SHADER)?.also { shader = it }
++            ?: error("Could not register Prism liquid glass shader")
++        val lensSc = ensureLensLayer(surface)
++
++        val minDim = min(bounds.width(), bounds.height()).toFloat()
++        val refractionHeight = (minDim * 0.24f).coerceIn(16f * density, 58f * density)
++        val refractionAmount = (28f * density * refraction).coerceIn(0f, 38f * density)
++        val tint = params.tint
++        val tintAlpha = if (tint == null) {
++            0.08f * lastExpansion
++        } else {
++            ((Color.alpha(tint) / 255f) * (1f + pressAmount * 0.15f)).coerceIn(0f, 0.42f)
++        }
++        val tintR = if (tint == null) 1f else Color.red(tint) / 255f
++        val tintG = if (tint == null) 1f else Color.green(tint) / 255f
++        val tintB = if (tint == null) 1f else Color.blue(tint) / 255f
++
++        val uniforms = ByteBuffer.allocate(48).order(ByteOrder.nativeOrder())
++            .putFloat(bounds.width().toFloat())
++            .putFloat(bounds.height().toFloat())
++            .putFloat(radius)
++            .putFloat(refractionHeight)
++            .putFloat(refractionAmount)
++            .putFloat(0.28f)
++            .putFloat(highlight)
++            .putFloat(chromatic)
++            .putFloat(tintR)
++            .putFloat(tintG)
++            .putFloat(tintB)
++            .putFloat(tintAlpha)
++            .array()
++
++        // SurfaceFlinger only allocates the offscreen backdrop texture for SAMPLE_BEHIND when
++        // backgroundBlurRadius > 0. Passing the desired hardware Gaussian blur radius directly
++        // here lets RenderEngine perform the high-quality Gaussian blur in hardware and hands the
++        // blurred backdrop to our Kyant0 AGSL refraction/dispersion/Fresnel shader in one pass.
++        val hwBlur = max(blurPx, 1)
++        SurfaceControl.Transaction().use { tx ->
++            tx.setLayer(lensSc, -1)
++                .setPosition(lensSc, bounds.left.toFloat(), bounds.top.toFloat())
++                .setWindowCrop(lensSc, bounds.width(), bounds.height())
++                .setCornerRadius(lensSc, radius)
++                .setBackgroundBlurRadius(lensSc, hwBlur)
++                .setPostProcess(lensSc, token, uniforms, SurfaceControl.Transaction.SAMPLE_BEHIND)
++                .show(lensSc)
++                .apply()
++        }
++    }
++
++    /** Clean hardware-blur-only fallback for devices without AGSL post-processing. */
++    private fun applyHardwareBlurOnly(surface: SurfaceControl, blurPx: Int, radius: Float) {
++        val sc = ensureLensLayer(surface)
++        SurfaceControl.Transaction().use { tx ->
++            tx.setLayer(sc, -1)
++                .setPosition(sc, bounds.left.toFloat(), bounds.top.toFloat())
++                .setWindowCrop(sc, bounds.width(), bounds.height())
++                .setCornerRadius(sc, radius)
++                .setBackgroundBlurRadius(sc, max(blurPx, 1))
++                .show(sc)
++                .apply()
++        }
++    }
++
++    override fun onViewAttachedToWindow(view: View) {
++        failed = false
++        val expansion = lastExpansion
++        if (expansion <= 0f) return
++        view.postOnAnimation { update(expansion) }
++        view.postDelayed({ update(expansion) }, HOST_ATTACH_RETRY_MS)
++    }
++
++    override fun onViewDetachedFromWindow(view: View) {
++        release()
++        shader?.let { token ->
++            runCatching { SurfaceControl.unregisterShader(token) }
++                .onFailure { Log.w(TAG, "Could not unregister Prism liquid glass shader", it) }
++        }
++        shader = null
++    }
++
++    private fun release() {
++        releaseLayer(lensLayer)
++        lensLayer = null
++        parent = null
++        lastStamp = Long.MIN_VALUE
++    }
++
++    private fun releaseLayer(layer: SurfaceControl?) {
++        layer ?: return
++        try {
++            if (layer.isValid) {
++                SurfaceControl.Transaction().use { it.remove(layer).apply() }
++            }
++        } catch (error: RuntimeException) {
++            Log.w(TAG, "Could not remove Prism liquid glass layer", error)
++        } finally {
++            layer.release()
++        }
++    }
++
++    private fun computeStamp(
++        params: PrismGlassParams,
++        rect: Rect,
++        radius: Float,
++        blurPx: Int,
++        refraction: Float,
++        highlight: Float,
++        chromatic: Float,
++    ): Long {
++        var h = params.hashCode().toLong()
++        h = 31 * h + rect.left
++        h = 31 * h + rect.top
++        h = 31 * h + rect.width()
++        h = 31 * h + rect.height()
++        h = 31 * h + radius.roundToInt()
++        h = 31 * h + blurPx
++        h = 31 * h + (refraction * 1000f).roundToInt()
++        h = 31 * h + (highlight * 1000f).roundToInt()
++        h = 31 * h + (chromatic * 1000f).roundToInt()
++        return h
++    }
++
++    companion object {
++        private const val TAG = "PrismLiquidGlass"
++        private const val NAME = "PrismLiquidGlass"
++        private const val BLUR_NAME = "PrismLiquidGlassBlur"
++        private const val HOST_ATTACH_RETRY_MS = 300L
++
++        // Kyant0/AndroidLiquidGlass optical kernel:
++        // - Analytical rounded-rect SDF + exact gradient (zero finite-difference jitter)
++        // - Circular lens displacement profile across refractionHeight + continuous interior depth
++        // - 7-band spectral chromatic dispersion along the refraction normal
++        // - Directional Fresnel rim light (top-left lit) + crisp inner hairline + subtle outer edge
++        //
++        // Uniform packing (48 bytes):
++        //   geometry  = (w, h, cornerRadius, refractionHeight)
++        //   optics    = (refractionAmount, depthEffect, edgeHighlight, chromatic)
++        //   tintColor = (r, g, b, alpha)
++        private val SHADER = """
++            uniform shader inLayer;
++            uniform float4 geometry;
++            uniform float4 optics;
++            uniform float4 tintColor;
++
++            float sdRoundedRect(float2 coord, float2 halfSize, float radius) {
++                float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
++                float outside = length(max(cornerCoord, 0.0)) - radius;
++                float inside = min(max(cornerCoord.x, cornerCoord.y), 0.0);
++                return outside + inside;
++            }
++
++            float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
++                float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
++                if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
++                    return sign(coord) * normalize(max(cornerCoord, 0.0));
++                } else {
++                    float gradX = step(cornerCoord.y, cornerCoord.x);
++                    return sign(coord) * float2(gradX, 1.0 - gradX);
++                }
++            }
++
++            float circleMap(float x) {
++                float c = clamp(x, 0.0, 0.9995);
++                return 1.0 - sqrt(1.0 - c * c);
++            }
++
++            half4 main(float2 coord) {
++                float2 size = geometry.xy;
++                float2 halfSize = max(size * 0.5, float2(1.0));
++                float radius = min(geometry.z, min(halfSize.x, halfSize.y));
++                float refractionHeight = max(geometry.w, 4.0);
++                float refractionAmount = optics.x;
++                float depthEffect = optics.y;
++                float edgeHighlight = optics.z;
++                float chromatic = optics.w;
++
++                float2 centeredCoord = coord - halfSize;
++                float sd = sdRoundedRect(centeredCoord, halfSize, radius);
++                float insideDist = max(-sd, 0.0);
++
++                // Analytical surface normal blended with gentle interior lens curvature.
++                float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
++                float2 sdGrad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
++                float centerLen = length(centeredCoord);
++                float2 radial = centerLen > 0.001 ? (centeredCoord / centerLen) : float2(0.0, -1.0);
++                float2 grad = normalize(sdGrad + depthEffect * radial);
++
++                // Continuous lens displacement: gentle curve inside, strong circular bend at rim.
++                float rimT = clamp(1.0 - insideDist / refractionHeight, 0.0, 1.0);
++                float rimBend = circleMap(rimT) * refractionAmount;
++                float interiorBend = (centerLen / max(length(halfSize), 1.0)) * refractionAmount * 0.14;
++                float totalDisp = rimBend + interiorBend;
++                float2 refractedCoord = clamp(coord - totalDisp * grad, float2(0.0), size - float2(1.0));
++
++                // 7-band spectral chromatic dispersion (Kyant0).
++                half4 color;
++                if (chromatic > 0.002 && totalDisp > 0.25) {
++                    float diag = abs((centeredCoord.x * centeredCoord.y) / max(halfSize.x * halfSize.y, 1.0));
++                    float dispScale = chromatic * (0.45 + 0.85 * diag) * rimT;
++                    float2 disp = totalDisp * grad * dispScale;
++
++                    color = half4(0.0);
++                    half4 red    = inLayer.eval(clamp(refractedCoord + disp, float2(0.0), size - float2(1.0)));
++                    half4 orange = inLayer.eval(clamp(refractedCoord + disp * 0.6667, float2(0.0), size - float2(1.0)));
++                    half4 yellow = inLayer.eval(clamp(refractedCoord + disp * 0.3333, float2(0.0), size - float2(1.0)));
++                    half4 green  = inLayer.eval(refractedCoord);
++                    half4 cyan   = inLayer.eval(clamp(refractedCoord - disp * 0.3333, float2(0.0), size - float2(1.0)));
++                    half4 blue   = inLayer.eval(clamp(refractedCoord - disp * 0.6667, float2(0.0), size - float2(1.0)));
++                    half4 purple = inLayer.eval(clamp(refractedCoord - disp, float2(0.0), size - float2(1.0)));
++
++                    color.r = (red.r + orange.r + yellow.r) / half(3.5) + purple.r / half(7.0);
++                    color.g = orange.g / half(7.0) + (yellow.g + green.g + cyan.g) / half(3.5);
++                    color.b = (cyan.b + blue.b + purple.b) / half(3.0);
++                    color.a = (red.a + orange.a + yellow.a + green.a + cyan.a + blue.a + purple.a) / half(7.0);
++                } else {
++                    color = inLayer.eval(refractedCoord);
++                }
++
++                // Subtle glass tint.
++                color.rgb = mix(color.rgb, tintColor.rgb, half(tintColor.a));
++
++                // Directional Fresnel rim highlight (top-left lit) + crisp inner hairline.
++                float2 lightDir = normalize(float2(-0.58, -0.81));
++                float facing = max(dot(sdGrad, lightDir), 0.0);
++                float opposite = max(dot(sdGrad, -lightDir), 0.0);
++                float directional = pow(facing, 1.8) + 0.28 * pow(opposite, 2.4);
++
++                float innerHairline = 1.0 - smoothstep(0.0, 2.2, insideDist);
++                float softRim = pow(rimT, 3.0);
++                float spec = edgeHighlight * (innerHairline * (0.55 + 0.95 * directional) + softRim * 0.35 * directional);
++
++                color.rgb = clamp(color.rgb + half3(spec, spec, spec), half3(0.0), half3(1.0));
++                return color;
++            }
++        """.trimIndent()
++    }
++}
++
++/**
++ * Resolves the QS glass card bounds.
++ *
++ * Prefers the actual QS panel card (`quick_settings_panel`); when Scene mode falls back to the
++ * full-window `qs_frame`, insets the plate cleanly so its refracting edges remain visible inside
++ * the viewport rather than clipped against the screen borders.
++ */
++internal fun resolveQsGlassBounds(root: View, outRect: Rect): Boolean {
++    val panel = root.findViewById<View>(R.id.quick_settings_panel)
++    val target = panel ?: root.findViewById<View>(R.id.qs_frame) ?: return false
++    if (!target.getLocalVisibleRect(outRect) || outRect.isEmpty) return false
++    val loc = IntArray(2)
++    target.getLocationInSurface(loc)
++    outRect.offset(loc[0], loc[1])
++    if (panel == null) {
++        val density = root.resources.displayMetrics.density
++        val insetX = (12f * density).roundToInt()
++        val insetTop = (44f * density).roundToInt()
++        val insetBottom = (16f * density).roundToInt()
++        if (outRect.width() > insetX * 4 && outRect.height() > insetTop + insetBottom + 100) {
++            outRect.inset(insetX, 0)
++            outRect.top += insetTop
++            outRect.bottom -= insetBottom
++        }
++    }
++    return !outRect.isEmpty
++}
++
++/**
++ * Resolves a container-level glass plate covering the lock-screen clock group (clock + Smartspace
++ * date/weather when adjacent), with balanced padding so adjacent elements never slice a straight
++ * edge across the lens.
++ */
++internal fun resolveLockClockGlassBounds(root: View, outRect: Rect): Boolean {
++    val clock = findLockClockView(root) ?: return false
++    val clockRect = Rect()
++    if (!viewRectInSurface(clock, clockRect)) return false
++
++    val union = Rect(clockRect)
++    val smartspace = findAdjacentSmartspaceView(root, clockRect)
++    if (smartspace != null) {
++        val smartRect = Rect()
++        if (viewRectInSurface(smartspace, smartRect)) {
++            union.union(smartRect)
++        }
++    }
++
++    val density = root.resources.displayMetrics.density
++    val padX = (22f * density).roundToInt()
++    val padY = (14f * density).roundToInt()
++    val marginX = (16f * density).roundToInt()
++    val marginTop = (40f * density).roundToInt()
++    val rootWidth = root.width.takeIf { it > 0 } ?: (union.right + padX)
++    val rootHeight = root.height.takeIf { it > 0 } ?: (union.bottom + padY)
++
++    outRect.set(
++        max(marginX, union.left - padX),
++        max(marginTop, union.top - padY),
++        min(rootWidth - marginX, union.right + padX),
++        min(rootHeight - marginX, union.bottom + padY),
++    )
++    return !outRect.isEmpty && outRect.width() > 40 && outRect.height() > 40
++}
++
++private fun viewRectInSurface(view: View, out: Rect): Boolean {
++    if (!view.isAttachedToWindow || !view.isShown || view.width <= 0 || view.height <= 0) return false
++    if (!view.getLocalVisibleRect(out) || out.isEmpty) return false
++    val loc = IntArray(2)
++    view.getLocationInSurface(loc)
++    out.offset(loc[0], loc[1])
++    return !out.isEmpty
++}
++
++private fun findAdjacentSmartspaceView(root: View, clockRect: Rect): View? {
++    val stack = ArrayDeque<View>()
++    stack.addLast(root)
++    val candidateRect = Rect()
++    val maxVerticalGap = (clockRect.height() * 1.1f).roundToInt().coerceAtLeast(180)
++    var best: View? = null
++    while (stack.isNotEmpty()) {
++        val view = stack.removeLast()
++        val idName = runCatching {
++            if (view.id != View.NO_ID) view.resources.getResourceEntryName(view.id) else ""
++        }.getOrDefault("")
++        val className = view.javaClass.simpleName
++        val isSmartspace = idName.contains("smartspace", ignoreCase = true) ||
++            className.contains("Smartspace", ignoreCase = true)
++        if (isSmartspace && viewRectInSurface(view, candidateRect)) {
++            val verticalGap = max(candidateRect.top - clockRect.bottom, clockRect.top - candidateRect.bottom)
++            if (verticalGap <= maxVerticalGap) {
++                val cur = best
++                if (cur == null || view.width * view.height > cur.width * cur.height) {
++                    best = view
++                }
++            }
++        }
++        if (view is ViewGroup && view.childCount > 0) {
++            for (i in 0 until view.childCount) stack.addLast(view.getChildAt(i))
++        }
++    }
++    return best
++}
++
++internal fun findLockClockView(root: View): View? {
++    val stack = ArrayDeque<View>()
++    stack.addLast(root)
++    var best: View? = null
++    var bestShown: View? = null
++    while (stack.isNotEmpty()) {
++        val view = stack.removeLast()
++        val name = view.javaClass.simpleName
++        val sized = view.width > 0 && view.height > 0
++        if (name.contains("Clock", ignoreCase = true) && sized) {
++            val current = best
++            if (current == null || view.width * view.height > current.width * current.height) best = view
++            if (view.isShown) {
++                val shown = bestShown
++                if (shown == null || view.width * view.height > shown.width * shown.height) {
++                    bestShown = view
++                }
++            }
++        }
++        if (view is ViewGroup && view.childCount > 0) {
++            for (index in 0 until view.childCount) stack.addLast(view.getChildAt(index))
++        }
++    }
++    return bestShown ?: best
++}
++
++/**
++ * Manages lock-screen liquid-glass plates and hot-reloads them on `THEME_CHANGED`.
++ */
++object PrismGlassSupport {
++    private const val TAG = "PrismGlassSupport"
++
++    private val plates = WeakHashMap<View, PrismLiquidGlass>()
++    private var lockPlate: PrismLiquidGlass? = null
++    private var lockHost: View? = null
++    private var lockRetryPending = false
++    private var lockLayoutListener: View.OnLayoutChangeListener? = null
++
++    init {
++        PrismGlassConfig.registerListener {
++            plates.values.toList().forEach { it.update(1f) }
++            lockPlate?.update(1f)
++        }
++    }
++
++    fun attachLockToShade(shade: View) {
++        if (!PrismGlassConfig.lockEnabled()) {
++            detachLock()
++            return
++        }
++        if (lockHost !== shade) {
++            detachLock()
++            val plate = PrismLiquidGlass(
++                onLayoutChanged = { lockPlate?.update(1f) },
++                boundsResolver = ::resolveLockClockGlassBounds,
++                enabledCheck = PrismGlassConfig::lockEnabled,
++            )
++            plate.attach(shade)
++            val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
++                lockPlate?.update(1f)
++            }
++            shade.addOnLayoutChangeListener(layoutListener)
++            lockLayoutListener = layoutListener
++            lockPlate = plate
++            lockHost = shade
++        }
++        val plate = lockPlate ?: return
++        val wasActive = plate.isActive
++        plate.update(1f)
++        if (wasActive != plate.isActive) {
++            Log.d(TAG, "lock plate active=${plate.isActive}")
++        }
++        if (!plate.isActive && !lockRetryPending) {
++            lockRetryPending = true
++            shade.postDelayed({
++                lockRetryPending = false
++                if (lockHost === shade) lockPlate?.update(1f)
++            }, LOCK_ATTACH_RETRY_MS)
++        }
++    }
++
++    fun detachLock() {
++        lockHost?.let { host ->
++            lockLayoutListener?.let { host.removeOnLayoutChangeListener(it) }
++        }
++        lockLayoutListener = null
++        lockHost = null
++        lockPlate?.attach(null)
++        lockPlate = null
++    }
++
++    fun attachToClock(view: View) {
++        if (!PrismGlassConfig.lockEnabled()) {
++            detach(view)
++            return
++        }
++        val plate = plates.getOrPut(view) {
++            PrismLiquidGlass(
++                onLayoutChanged = { plates[view]?.update(1f) },
++                boundsResolver = { v, rect -> viewRectInSurface(v, rect) },
++                enabledCheck = PrismGlassConfig::lockEnabled,
++            )
++        }
++        plate.attach(view)
++        plate.update(1f)
++        view.postDelayed(
++            { if (view.isAttachedToWindow) plates[view]?.update(1f) },
++            LOCK_ATTACH_RETRY_MS,
++        )
++    }
++
++    private const val LOCK_ATTACH_RETRY_MS = 400L
++
++    fun detach(view: View) {
++        plates.remove(view)?.attach(null)
++    }
++}

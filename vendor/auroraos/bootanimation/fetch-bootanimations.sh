@@ -6,7 +6,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 DEST="$ROOT/vendor/auroraos/bootanimation/prebuilts"
 SOURCE_DIR="${SOURCE_DIR:-$ROOT/source}"
-PHONE_ZIP="$ROOT/AuroraAOSP-bootanim/phone-z60u/bootanimation.zip"
+PHONE_ZIP="$ROOT/AuroraAOSP-bootanim/phone-z60u-aurora/bootanimation.zip"
+LEGACY_ZIP="$ROOT/AuroraAOSP-bootanim/phone-z60u/bootanimation.zip"
 NAMED_ZIP="$DEST/bootanimation_aurora_z60u.zip"
 
 mkdir -p "$DEST"
@@ -16,7 +17,12 @@ if [[ -f "$PHONE_ZIP" ]]; then
   cp -a "$PHONE_ZIP" "$DEST/bootanimation.zip"
   cp -a "$PHONE_ZIP" "$NAMED_ZIP"
   DEFAULT_ZIP="$DEST/bootanimation.zip"
-  echo "[fetch-bootanimations] default <- AuroraAOSP-bootanim/phone-z60u ($(du -h "$DEFAULT_ZIP" | awk '{print $1}'))"
+  echo "[fetch-bootanimations] default <- AuroraAOSP-bootanim/phone-z60u-aurora ($(du -h "$DEFAULT_ZIP" | awk '{print $1}'))"
+elif [[ -f "$LEGACY_ZIP" ]]; then
+  cp -a "$LEGACY_ZIP" "$DEST/bootanimation.zip"
+  cp -a "$LEGACY_ZIP" "$NAMED_ZIP"
+  DEFAULT_ZIP="$DEST/bootanimation.zip"
+  echo "[fetch-bootanimations] default <- legacy phone-z60u ($(du -h "$DEFAULT_ZIP" | awk '{print $1}'))"
 elif [[ -f "$NAMED_ZIP" ]]; then
   cp -a "$NAMED_ZIP" "$DEST/bootanimation.zip"
   DEFAULT_ZIP="$DEST/bootanimation.zip"

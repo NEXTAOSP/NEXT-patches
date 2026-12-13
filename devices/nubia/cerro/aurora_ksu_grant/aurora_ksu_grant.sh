@@ -466,8 +466,13 @@ ensure_selinux_hide() {
   ksud_bin="$1"
   [ -n "$ksud_bin" ] && [ -x "$ksud_bin" ] || return 1
   if "$ksud_bin" feature set selinux_hide 1 2>/dev/null; then
+    # SukiSU Nova ships avc_spoof (id 10003) in addition to selinux_hide.
+    # It masks AVC audit render tsids; harmless to skip when unsupported.
+    if "$ksud_bin" feature list 2>/dev/null | grep -q 'avc_spoof'; then
+      "$ksud_bin" feature set avc_spoof 1 2>/dev/null && log_msg "avc_spoof enabled"
+    fi
     "$ksud_bin" feature save 2>/dev/null || true
-    log_msg "selinux_hide enabled+saved"
+    log_msg "selinux_hide enabled+saved ($("$ksud_bin" feature check selinux_hide 2>/dev/null || echo unknown))"
     return 0
   fi
   log_msg "WARN: selinux_hide set failed (manager/ksud may lack feature)"

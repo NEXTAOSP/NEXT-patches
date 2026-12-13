@@ -1,0 +1,28 @@
+:root{--bg:#08090b;--fg:#f2f3f5;--muted:#8b8f98;--line:#1c1f25;--accent:#c8b6ff}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--fg);font:16px/1.65 ui-sans-serif,system-ui,-apple-system,"Noto Sans SC",sans-serif}
+body{margin:0;min-height:100vh;background:radial-gradient(120% 80% at 70% -10%,#1a1428 0%,transparent 55%),var(--bg)}
+nav,main,footer{max-width:1080px;margin:0 auto;padding:0 24px}
+nav{display:flex;justify-content:space-between;align-items:center;padding-top:28px;padding-bottom:20px}
+.brand{color:var(--fg);text-decoration:none;font-weight:650;letter-spacing:.02em}
+.links{display:flex;gap:22px}
+a{color:inherit}
+.links a{color:var(--muted);text-decoration:none;font-size:14px;transition:color .35s cubic-bezier(.16,1,.3,1)}
+.links a:hover{color:var(--fg)}
+.hero{padding:clamp(70px,14vw,150px) 0 56px}
+.eyebrow{color:var(--accent);font-size:13px;letter-spacing:.12em;text-transform:uppercase;margin:0 0 18px}
+h1{font-size:clamp(40px,7.4vw,86px);line-height:1.04;letter-spacing:-.045em;margin:0 0 28px;font-weight:620}
+.lede{color:var(--muted);font-size:clamp(15px,1.8vw,18px);max-width:620px;margin:0}
+.actions{display:flex;gap:28px;margin-top:38px;flex-wrap:wrap}
+.text-action{display:inline-flex;gap:10px;align-items:center;color:var(--fg);text-decoration:none;font-size:15px;padding:6px 0;border-bottom:1px solid transparent;transition:border-color .45s cubic-bezier(.16,1,.3,1),color .45s}
+.text-action span{color:var(--accent);transition:transform .55s cubic-bezier(.16,1,.3,1)}
+.text-action:hover{border-color:var(--fg)}
+.text-action:hover span{transform:translate(3px,-2px)}
+.preview{margin:24px 0 90px;opacity:0;transform:translateY(18px);animation:reveal .9s cubic-bezier(.16,1,.3,1) .1s forwards}
+.preview-inner{aspect-ratio:16/9;border-radius:22px;background:linear-gradient(135deg,#171425,#0e1014 58%,#191521);display:grid;place-items:center;color:#6f7280;font-size:14px;letter-spacing:.08em;overflow:hidden}
+section{padding:58px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(24px,3vw,34px);letter-spacing:-.03em;margin:0 0 16px;font-weight:600}
+section p{color:var(--muted);max-width:680px;margin:0 0 20px}
+footer{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;color:#62666e;font-size:13px;padding-top:30px;padding-bottom:48px;border-top:1px solid var(--line)}
+@keyframes reveal{to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.preview{opacity:1;transform:none}}

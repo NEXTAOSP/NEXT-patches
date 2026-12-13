@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ZeroTier Account</string>
+    <string name="app_subtitle">Restore this phone\'s ZeroTier identity</string>
+
+    <string name="section_status">Status</string>
+    <string name="status_idle">Not connected</string>
+    <string name="status_checking">Checking…</string>
+    <string name="status_online">Online · node %1$s</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_retrying">Retrying…</string>
+    <string name="status_failed">ZeroTier failed to start</string>
+    <string name="status_service_missing">System ZeroTier service is unavailable</string>
+    <string name="status_no_config">No saved network configuration</string>
+    <string name="detail_ids">IMEI …%1$s · serial …%2$s</string>
+    <string name="detail_ids_missing">Phone identifiers are not available yet</string>
+    <string name="detail_network">Saved network %1$s</string>
+    <string name="detail_account">Account %1$s · %2$d/%3$d devices</string>
+
+    <string name="btn_join">Detect and join</string>
+    <string name="btn_refresh">Refresh status</string>
+    <string name="switch_auto_join">Enable background interconnect recovery</string>
+
+    <string name="section_pairing">Server pairing</string>
+    <string name="hint_pairing">Paste the AURORA-ZT-ACCOUNT-1 pairing line</string>
+    <string name="btn_paste">Paste pairing line</string>
+    <string name="hint_server">Server URL</string>
+    <string name="hint_fingerprint">TLS SHA-256 fingerprint (empty for a CA certificate)</string>
+    <string name="hint_device">Device name</string>
+    <string name="btn_save_pairing">Save pairing</string>
+    <string name="pairing_saved">Pairing saved</string>
+    <string name="pairing_invalid">Invalid pairing information</string>
+
+    <string name="section_account">Account</string>
+    <string name="account_line">Signed in as %1$s</string>
+    <string name="quota_line">%1$d / %2$d devices</string>
+    <string name="btn_web">Open web page</string>
+    <string name="btn_logout">Sign out</string>
+    <string name="btn_delete_device">Delete this device</string>
+    <string name="delete_confirm_title">Delete device</string>
+    <string name="delete_confirm_message">Delete this phone from the server? It will need to register again.</string>
+    <string name="btn_delete">Delete</string>
+    <string name="btn_cancel">Cancel</string>
+
+    <string name="section_auth">Register or restore</string>
+    <string name="hint_username">Username</string>
+    <string name="hint_password">Password</string>
+    <string name="hint_network">ZeroTier network ID (16 hex digits)</string>
+    <string name="btn_register">Create account and add this phone</string>
+    <string name="btn_login">Sign in and add this phone</string>
+    <string name="auth_hint">Creating an account joins the network and stores this phone\'s node identity. Signing in restores an existing device or adds a new one to the account.</string>
+
+    <string name="section_privacy">Privacy</string>
+    <string name="privacy_text">IMEI and serial are sent only inside the encrypted request and are stored as HMAC tags. ZeroTier configuration is encrypted at rest. Responses are signed and the TLS certificate is pinned.</string>
+
+    <string name="error_permission">Phone state permission is required to read IMEI and serial</string>
+    <string name="error_ids">Could not read IMEI and serial</string>
+    <string name="error_no_imei">This device does not expose an IMEI; this app cannot register it</string>
+    <string name="error_server">Server URL is invalid</string>
+    <string name="error_fingerprint">TLS fingerprint must be 64 hex characters</string>
+    <string name="error_network">ZeroTier network ID must be 16 hex characters</string>
+    <string name="error_credentials">Wrong username or password</string>
+    <string name="error_device_conflict">This phone is already registered to another account</string>
+    <string name="error_account_exists">Username already exists; use sign in instead</string>
+    <string name="error_device_limit">This account already has 10 devices</string>
+    <string name="error_service">System ZeroTier service is unavailable</string>
+    <string name="error_reauth">This phone is registered but its key changed. Sign in with the account password to restore it.</string>
+    <string name="error_unregistered">This phone is not registered. Create an account or sign in to add it.</string>
+    <string name="error_username">Username must be 2-32 characters</string>
+    <string name="error_password">Password must be at least 8 characters</string>
+    <string name="error_no_network">Enter a network ID to add this phone</string>
+    <string name="error_tls">TLS certificate pin mismatch</string>
+    <string name="error_generic">Operation failed: %1$s</string>
+    <string name="error_http">Server returned HTTP %1$d</string>
+    <string name="error_bad_signature">Server signature verification failed</string>
+    <string name="error_bad_envelope">Invalid server response</string>
+    <string name="error_no_server">Configure the server first</string>
+    <string name="error_network_io">Network error: %1$s</string>
+
+    <string name="msg_joining">Joining the ZeroTier network and creating a node identity…</string>
+    <string name="msg_registering">Registering with the server…</string>
+    <string name="msg_looking_up">Checking the server…</string>
+    <string name="msg_restoring">Restoring the ZeroTier identity…</string>
+    <string name="msg_logged_out">Signed out</string>
+    <string name="msg_device_deleted">Device deleted</string>
+    <string name="msg_saved">Saved</string>
+    <string name="msg_clipboard_empty">Clipboard is empty</string>
+    <string name="account_unknown">Signed in</string>
+    <string name="node_unknown">node unknown</string>
+    <string name="section_interconnect">Aurora Interconnect</string>
+    <string name="interconnect_hint">Background recovery uses JobScheduler. It retries every 2 minutes while the server is unreachable, then every 3 hours after any server response. No persistent notification, no wake lock.</string>
+</resources>

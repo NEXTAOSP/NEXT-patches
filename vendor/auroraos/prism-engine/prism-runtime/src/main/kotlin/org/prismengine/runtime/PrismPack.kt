@@ -9,6 +9,7 @@ internal val PackJson = Json { prettyPrint = true }
 internal val CAPABILITIES = setOf("archetype.layout.v1", "motion.vm.v1", "editor.properties.v1") + SystemCapabilities.ALL
 private val PACK_ID = Regex("[a-z][a-z0-9-]{0,63}")
 internal val PACKAGE_NAME = Regex("[a-zA-Z][a-zA-Z0-9_]*(?:\\.[a-zA-Z][a-zA-Z0-9_]*)+")
+private val SYSTEM_ICON_RESOURCE = Regex("resources/[0-9a-f]{64}\\.(png|webp)")
 
 enum class ThemeComponent(val document: String) {
     Layout("archetype"),
@@ -34,6 +35,8 @@ class PrismPack private constructor(
     private val compiledOverrides: Map<String, ResolvedPackSlice>,
     internal val systemDocs: Map<String, JsonObject> = emptyMap(),
     val systemTheme: PrismSystemTheme = PrismSystemTheme(),
+    /** Non-fatal problems found while compiling the system theme (e.g. reserved capabilities). */
+    val warnings: List<String> = emptyList(),
 ) {
     private val propertyIndex = properties.associateBy { it.id }
     val resourceNames: Set<String> get() = resources.keys.toSet()
@@ -72,6 +75,45 @@ class PrismPack private constructor(
     }
 
     fun resetProperty(id: String) = withProperty(id, propertyIndex.getValue(id).default)
+
+    /**
+     * Attaches a global icon set (see [SystemIconSetImporter]) to this pack.
+     *
+     * This is the engine-level authoring API behind Prism Studio's "系统图标" import: the pack
+     * gains the `system.icons.v1` capability plus a `system/icons.json` document, and the bitmaps
+     * are content-addressed like every other pack resource. The privileged bridge then stages
+     * `system_map.json` / `launcher_map.json` for `PrismIconRegistry` (framework drawables) and
+     * `PrismLauncherIcons` (desktop icons) to consume.
+     */
+    fun withSystemIcons(icons: SystemIconsSpec, extraResources: Map<String, ByteArray>): PrismPack {
+        require(icons.system.isNotEmpty() || icons.launcher.isNotEmpty()) { "System icon set is empty" }
+        require(extraResources.keys.all { SYSTEM_ICON_RESOURCE.matches(it) }) { "Invalid system icon resource" }
+        for ((name, bytes) in extraResources) {
+            require(resources[name]?.contentEquals(bytes) ?: true) { "Conflicting system icon resource: $name" }
+        }
+        val document = PackJson.encodeToJsonElement(SystemIconsSpec.serializer(), icons).jsonObject
+        return compile(
+            manifest.copy(capabilities = manifest.capabilities + SystemCapabilities.ICONS),
+            documents,
+            properties,
+            resources + extraResources,
+            appOverrides,
+            systemDocs = systemDocs + ("icons" to document),
+        )
+    }
+
+    /** Removes the global icon set, restoring every system drawable / launcher icon to stock. */
+    fun withoutSystemIcons(): PrismPack {
+        if ("icons" !in systemDocs && SystemCapabilities.ICONS !in manifest.capabilities) return this
+        return compile(
+            manifest.copy(capabilities = manifest.capabilities - SystemCapabilities.ICONS),
+            documents,
+            properties,
+            resources,
+            appOverrides,
+            systemDocs = systemDocs - "icons",
+        )
+    }
 
     fun withComponentFrom(component: ThemeComponent, donor: PrismPack): PrismPack {
         val docKey = component.document
@@ -140,7 +182,7 @@ class PrismPack private constructor(
             fun motion(trees: Map<String, JsonObject>) =
                 PackJson.decodeStrict<MotionContract>(trees.getValue("motion")).compile()
             fun verifyFontResources(appearance: PrismAppearance) {
-                for (spec in listOf(appearance.font, appearance.displayFont)) {
+                for (spec in listOf(appearance.font, appearance.displayFont, appearance.iconFont)) {
                     if (spec.startsWith("resources/")) {
                         require(spec in resources) { "Missing referenced font resource: $spec" }
                     }
@@ -186,10 +228,11 @@ class PrismPack private constructor(
             }
             require(systemDocs.keys.all { it in SYSTEM_DOCUMENTS }) { "Unknown system document" }
             val systemTheme = compileSystemTheme(systemDocs, manifest.capabilities, resources)
+            val warnings = SystemCapabilities.reservedWarnings(manifest.capabilities)
             return PrismPack(
                 manifest, documents, properties, resources,
                 globalLayout, globalMotion, globalAppearance,
-                appOverrides, compiledOverrides, systemDocs, systemTheme,
+                appOverrides, compiledOverrides, systemDocs, systemTheme, warnings,
             )
         }
     }

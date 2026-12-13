@@ -1,0 +1,218 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const W = parseInt(q.get('w') || '1116', 10);
+  const H = parseInt(q.get('h') || '2480', 10);
+  const FPS = parseFloat(q.get('fps') || '30');
+  const LOOP = parseFloat(q.get('loop') || '6');
+  const N0 = parseInt(q.get('n0') || '84', 10);
+  const N1 = parseInt(q.get('n1') || '180', 10);
+  const MODE = q.get('mode') || 'full';
+  const QUALITY = parseFloat(q.get('q') || '0.93');
+
+  const canvas = document.getElementById('c');
+  canvas.width = W; canvas.height = H;
+
+  const TEXT = 'AuroraAOSP';
+  const WORD_WIDTH = 0.775;   // fraction of screen width
+  const WORD_Y = 0.505;       // center, 0 = bottom
+
+  const clamp01 = v => Math.min(1, Math.max(0, v));
+  const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+
+  function log(...a) {
+    fetch('/log', { method: 'POST', body: a.join(' ') }).catch(() => {});
+  }
+
+  async function buildMask() {
+    const sharp = document.createElement('canvas');
+    sharp.width = W; sharp.height = H;
+    const s = sharp.getContext('2d');
+    let size = Math.round(H * 0.085);
+    const fit = () => { s.font = `900 ${size}px AuroraWordmark`; return s.measureText(TEXT).width; };
+    let w = fit();
+    while (w > W * WORD_WIDTH && size > 8) { size -= 2; w = fit(); }
+    const tracking = size * 0.045;
+    const cy = H * (1 - WORD_Y);
+    s.textBaseline = 'alphabetic';
+    s.textAlign = 'left';
+    const m0 = s.measureText(TEXT);
+    const ascent = m0.actualBoundingBoxAscent || size * 0.72;
+    const descent = m0.actualBoundingBoxDescent || size * 0.02;
+    const baseline = cy + (ascent - descent) / 2;
+    const widths = [...TEXT].map(ch => s.measureText(ch).width);
+    const total = widths.reduce((a, b) => a + b, 0) + tracking * (TEXT.length - 1);
+    let x = (W - total) / 2;
+
+    const grad = s.createLinearGradient(0, baseline - ascent, 0, baseline + descent);
+    grad.addColorStop(0.00, '#8a54ff');
+    grad.addColorStop(0.34, '#49c4ff');
+    grad.addColorStop(0.66, '#3cffcf');
+    grad.addColorStop(1.00, '#2bff72');
+    s.fillStyle = grad;
+    [...TEXT].forEach((ch, i) => { s.fillText(ch, x, baseline); x += widths[i] + tracking; });
+
+    const glow = document.createElement('canvas');
+    glow.width = W; glow.height = H;
+    const g = glow.getContext('2d');
+    g.filter = `blur(${Math.round(size * 0.22)}px)`;
+    g.drawImage(sharp, 0, 0);
+
+    return { sharp, glow };
+  }
+
+  function compile(gl, type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) + '\n' + src);
+    return sh;
+  }
+
+  async function main() {
+    const ff = new FontFace('AuroraWordmark', 'url(/fonts/Roboto-Black.ttf)');
+    await ff.load();
+    document.fonts.add(ff);
+
+    const { sharp: mask, glow } = await buildMask();
+
+    const gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false, alpha: false });
+    if (!gl) throw new Error('no webgl');
+
+    const vsSrc = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }';
+    const fsSrc = await (await fetch('/shader.glsl')).text();
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    gl.useProgram(prog);
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, 'p');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    const upload = (unit, src) => {
+      const tex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    };
+    upload(0, mask);
+    upload(1, glow);
+
+    const U = {};
+    for (const n of ['uRes', 'uPhase', 'uIntro', 'uDescend', 'uMountain', 'uWipe', 'uText', 'uMask', 'uGlow', 'uDebug'])
+      U[n] = gl.getUniformLocation(prog, n);
+    gl.uniform1i(U.uMask, 0);
+    gl.uniform1i(U.uGlow, 1);
+    gl.uniform1f(U.uDebug, 0);
+    gl.uniform2f(U.uRes, W, H);
+
+    function draw(phase, intro, descend, mountain, wipe, text) {
+      gl.viewport(0, 0, W, H);
+      gl.uniform1f(U.uPhase, phase);
+      gl.uniform1f(U.uIntro, intro);
+      gl.uniform1f(U.uDescend, descend);
+      gl.uniform1f(U.uMountain, mountain);
+      gl.uniform1f(U.uWipe, wipe);
+      gl.uniform1f(U.uText, text);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.finish();
+    }
+
+    function blob() {
+      return new Promise(r => canvas.toBlob(r, 'image/jpeg', QUALITY));
+    }
+
+    async function post(name) {
+      const b = await blob();
+      const res = await fetch('/frame?name=' + encodeURIComponent(name), { method: 'POST', body: b });
+      if (!res.ok) throw new Error('post failed ' + name);
+    }
+
+    if (MODE === 'debug') {
+      for (const [name, dbg] of [['dbg_reveal', 1], ['dbg_sharp', 2], ['dbg_glow', 3]]) {
+        gl.uniform1f(U.uDebug, dbg);
+        draw(0.0, 1, 1, 1, -0.35, 1);
+        await post(name + '.jpg');
+      }
+      await fetch('/done');
+      return;
+    }
+
+    if (MODE === 'sheet') {
+      const shots = [
+        ['a_intro', 0.45, -0.35, 0.0],
+        ['b_mountain', 1.20, -0.35, 0.0],
+        ['c_wipe30', 1.95, 0.35, 0.0],
+        ['d_wipe70', 2.25, 0.85, 0.0],
+        ['e_final', 2.80, 1.60, 0.30],
+      ];
+      for (const [name, e, wipe, phase] of shots) {
+        draw(phase, smooth(0, 0.40, e), smooth(0.05, 1.35, e), smooth(0.75, 1.65, e), wipe, 1);
+        await post(name + '.jpg');
+      }
+      await fetch('/done');
+      return;
+    }
+
+    if (MODE === 'still') {
+      draw(
+        parseFloat(q.get('phase') || '0.15'),
+        parseFloat(q.get('intro') || '1'),
+        parseFloat(q.get('descend') || '1'),
+        parseFloat(q.get('mountain') || '1'),
+        parseFloat(q.get('wipe') || '1.6'),
+        parseFloat(q.get('text') || '1')
+      );
+      await post(q.get('name') || 'still.jpg');
+      await fetch('/done');
+      return;
+    }
+
+    // part0: intro, ends exactly at loop phase 0
+    for (let i = 0; i < N0; i++) {
+      const t = (i - (N0 - 1)) / FPS;          // ...0
+      const e = t + N0 / FPS;                  // 0 ... N0/FPS
+      const phase = t / LOOP;
+      const intro = smooth(0.00, 0.40, e);
+      const descend = smooth(0.05, 1.35, e);
+      const mountain = smooth(0.75, 1.65, e);
+      const wipe = -0.35 + 1.95 * smooth(1.45, 2.55, e);
+      draw(phase, intro, descend, mountain, wipe, 1.0);
+      await post('part0/' + String(i).padStart(5, '0') + '.jpg');
+      if (i % 10 === 0) log('part0', i, '/', N0);
+    }
+
+    // part1: seamless loop, phase 0..(N1-1)/N1
+    for (let i = 0; i < N1; i++) {
+      draw(i / N1, 1, 1, 1, 1.6, 1.0);
+      await post('part1/' + String(i).padStart(5, '0') + '.jpg');
+      if (i % 30 === 0) log('part1', i, '/', N1);
+    }
+
+    await fetch('/done');
+  }
+
+  main().catch(e => { log('ERROR', String(e && e.stack || e)); fetch('/done?error=1'); });
+})();
+</script>
+</body>
+</html>

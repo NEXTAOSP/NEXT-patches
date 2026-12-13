@@ -1,0 +1,54 @@
+diff --git a/private/bpfdomain.te b/private/bpfdomain.te
+index 6589e8f..8e1a467 100644
+--- a/private/bpfdomain.te
++++ b/private/bpfdomain.te
+@@ -7,6 +7,7 @@ neverallow {
+   -netutils_wrapper
+   -network_stack
+   -system_server
++  -aurora_proxy_daemon
+ } self:global_capability_class_set { net_admin net_raw };
+ 
+ # any domain which uses bpf is a bpfdomain
+diff --git a/private/bpfloader.te b/private/bpfloader.te
+index af4920c..4473f7a 100644
+--- a/private/bpfloader.te
++++ b/private/bpfloader.te
+@@ -61,7 +61,7 @@ neverallow { domain -bpfloader
+ neverallow { domain -bpfloader                                                              -network_stack                                            } fs_bpf_net_private:file    { getattr read };
+ neverallow { domain -bpfloader                                                              -network_stack -system_server                             } fs_bpf_net_shared:file     { getattr read };
+ neverallow { domain -bpfloader                                      -netd                   -network_stack -system_server                             } fs_bpf_netd_readonly:file  { getattr read };
+-neverallow { domain -bpfloader                                      -netd -netutils_wrapper -network_stack -system_server                             } fs_bpf_netd_shared:file    { getattr read };
++neverallow { domain -bpfloader                                      -netd -netutils_wrapper -network_stack -system_server -aurora_proxy_daemon        } fs_bpf_netd_shared:file    { getattr read };
+ neverallow { domain -bpfloader                                                              -network_stack                                            } fs_bpf_tethering:file      { getattr read };
+ neverallow { domain -bpfloader                                                                                                           -uprobestats } fs_bpf_uprobestats:file   { getattr read };
+ neverallow { domain -bpfloader -gpuservice -lmkd                    -netd -netutils_wrapper -network_stack -system_server -traced_probes -uprobestats } { bpffs_type -fs_bpf_vendor }:file write;
+diff --git a/private/aurora_proxy_daemon.te b/private/aurora_proxy_daemon.te
+new file mode 100644
+index 0000000..7d91f8a
+--- /dev/null
++++ b/private/aurora_proxy_daemon.te
+@@ -0,0 +1,8 @@
++# SPDX-License-Identifier: Apache-2.0
++# AuroraAOSP: AuroraProxy system daemon domain.
++#
++# Declared in platform policy (rather than in the AuroraProxy system_ext policy) because
++# bpfdomain.te and bpfloader.te neverallows need to name this domain: the daemon must be
++# able to reload netd's pinned xt_bpf rule when it rewrites the mangle table, which is the
++# same pinned-BPF access netutils_wrapper is granted for iptables reloads.
++type aurora_proxy_daemon, domain, coredomain, mlstrustedsubject;
+diff --git a/private/network_stack.te b/private/network_stack.te
+index 4146519..397a63a 100644
+--- a/private/network_stack.te
++++ b/private/network_stack.te
+@@ -122,8 +122,8 @@ neverallow netd fs_bpf_netd_readonly:file write;
+ 
+ # T+: Only the bpfloader, netd, netutils_wrapper, network_stack and system_server should ever touch 'fs_bpf_netd_shared' programs/maps.
+ # netutils_wrapper requires access to be able to run iptables and only needs readonly access
+-neverallow { domain -bpfloader -netd -netutils_wrapper -network_stack -system_server } fs_bpf_netd_shared:dir ~getattr;
+-neverallow { domain -bpfloader -netd -netutils_wrapper -network_stack -system_server } fs_bpf_netd_shared:file *;
++neverallow { domain -bpfloader -netd -netutils_wrapper -network_stack -system_server -aurora_proxy_daemon } fs_bpf_netd_shared:dir ~getattr;
++neverallow { domain -bpfloader -netd -netutils_wrapper -network_stack -system_server -aurora_proxy_daemon } fs_bpf_netd_shared:file *;
+ neverallow netutils_wrapper fs_bpf_netd_shared:file write;
+ 
+ # S+: Only the bpfloader and the network_stack should ever touch 'fs_bpf_tethering' programs/maps.

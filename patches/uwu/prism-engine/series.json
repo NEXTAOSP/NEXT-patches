@@ -6,6 +6,12 @@
       "revision": "feebe7314d364c2542556ed799f577aa367b4de5",
       "patch": "vendor-uwu.patch",
       "baseline": false
+    },
+    {
+      "path": "vendor/auroraos/prism-engine",
+      "revision": "ca72d65752e08bc6d51b58d8a36f59273564e57b",
+      "patch": "prism-runtime-glass-reserved.patch",
+      "baseline": false
     }
   ]
 }

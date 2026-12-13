@@ -29754,10 +29754,10 @@ index b99881ed9..8b22a9b56 100644
      }
 diff --git a/packages/SystemUI/src/com/android/systemui/doze/AuroraAodBrightnessMath.java b/packages/SystemUI/src/com/android/systemui/doze/AuroraAodBrightnessMath.java
 new file mode 100644
-index 000000000..702caf9a5
+index 000000000..7c2a2afd1
 --- /dev/null
 +++ b/packages/SystemUI/src/com/android/systemui/doze/AuroraAodBrightnessMath.java
-@@ -0,0 +1,218 @@
+@@ -0,0 +1,250 @@
 +/*
 + * SPDX-License-Identifier: Apache-2.0
 + */
@@ -29782,6 +29782,16 @@ index 000000000..702caf9a5
 +    public static final int DEFAULT_TIMEOUT_SEC = 10;
 +    public static final int MIN_TIMEOUT_SEC = 3;
 +    public static final int MAX_TIMEOUT_SEC = 60;
++
++    /**
++     * Screen-off dimming runs at a constant perceptual rate instead of a fixed duration, so the
++     * drop from the desktop brightness to the AOD brightness always reads as one continuous ramp:
++     * a large drop (bright room) spreads over the doze entrance animation, a small drop (already
++     * dim) collapses to the minimum so it cannot look like a late step.
++     */
++    public static final float DIM_RAMP_RATE_PER_SEC = 0.6f;
++    public static final long MIN_DIM_RAMP_MS = 450L;
++    public static final long MAX_DIM_RAMP_MS = 2200L;
 +
 +    public static final float BRIGHTNESS_MIN = 0.0f;
 +    public static final float BRIGHTNESS_MAX = 1.0f;
@@ -29956,6 +29966,28 @@ index 000000000..702caf9a5
 +    /**
 +     * NaN-safe linear interpolation clamped cleanly to [BRIGHTNESS_MIN, BRIGHTNESS_MAX].
 +     */
++    /**
++     * Duration of a brightness ramp, derived from the size of the change at
++     * {@link #DIM_RAMP_RATE_PER_SEC}, clamped to [MIN_DIM_RAMP_MS, MAX_DIM_RAMP_MS].
++     *
++     * <p>Non-finite inputs are sanitized first, so a NaN sensor or brightness value can only ever
++     * produce a bounded duration, never a NaN/negative animator duration.
++     */
++    public static long rampDurationMs(float from, float to) {
++        float safeFrom = sanitizeBrightness(from, FALLBACK_SAFE_BRIGHTNESS);
++        float safeTo = sanitizeBrightness(to, FALLBACK_SAFE_BRIGHTNESS);
++        float delta = Math.abs(safeTo - safeFrom);
++        if (!Float.isFinite(delta) || delta <= 1e-4f) {
++            return MIN_DIM_RAMP_MS;
++        }
++        float rawMs = delta / DIM_RAMP_RATE_PER_SEC * 1000f;
++        if (!Float.isFinite(rawMs) || rawMs <= 0f) {
++            return MIN_DIM_RAMP_MS;
++        }
++        long ms = Math.round(rawMs);
++        return Math.max(MIN_DIM_RAMP_MS, Math.min(MAX_DIM_RAMP_MS, ms));
++    }
++
 +    public static float lerpBrightness(float from, float to, float fraction) {
 +        float safeFrom = sanitizeBrightness(from, FALLBACK_SAFE_BRIGHTNESS);
 +        float safeTo = sanitizeBrightness(to, FALLBACK_SAFE_BRIGHTNESS);
@@ -29977,7 +30009,7 @@ index 000000000..702caf9a5
 +    }
 +}
 diff --git a/packages/SystemUI/src/com/android/systemui/doze/DozeScreenBrightness.java b/packages/SystemUI/src/com/android/systemui/doze/DozeScreenBrightness.java
-index 59310bfef..b21c5c8c0 100644
+index 59310bfef..1de3850da 100644
 --- a/packages/SystemUI/src/com/android/systemui/doze/DozeScreenBrightness.java
 +++ b/packages/SystemUI/src/com/android/systemui/doze/DozeScreenBrightness.java
 @@ -22,10 +22,15 @@ import static com.android.systemui.keyguard.WakefulnessLifecycle.WAKEFULNESS_GOI
@@ -30019,11 +30051,10 @@ index 59310bfef..b21c5c8c0 100644
  
      @DevicePostureController.DevicePostureInt
      private int mDevicePosture;
-@@ -117,6 +126,67 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
+@@ -117,6 +126,69 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
      private int mLastSensorValue = -1;
      private DozeMachine.State mState = DozeMachine.State.UNINITIALIZED;
  
-+    private static final long SCREEN_OFF_FADE_MS = 650L;
 +    private static final long LIFT_RAMP_MS = 450L;
 +    private static final long RESTING_DIM_MS = 600L;
 +    private static final long PULSE_OFF_FADE_MS = 400L;
@@ -30075,7 +30106,10 @@ index 59310bfef..b21c5c8c0 100644
 +                    ? mTargetAnimatedBrightness
 +                    : mCurrentAppliedBrightness;
 +            if (reference < 0f || Math.abs(desired - reference) >= 0.015f) {
-+                animateBrightnessTo(desired, firstSample ? SCREEN_OFF_FADE_MS : LUX_RAMP_MS, null);
++                final long duration = firstSample
++                        ? AuroraAodBrightnessMath.rampDurationMs(reference, desired)
++                        : LUX_RAMP_MS;
++                animateBrightnessTo(desired, duration, null);
 +            }
 +        }
 +
@@ -30087,7 +30121,7 @@ index 59310bfef..b21c5c8c0 100644
      /**
       * Debug value used for emulating various display brightness buckets:
       *
-@@ -177,6 +247,11 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
+@@ -177,6 +249,11 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
          mSensorToBrightness = sensorToBrightness;
          mSensorToScrimOpacity = alwaysOnDisplayPolicy.dimmingScrimArray;
          mSensorToWallpaperScrimOpacity = alwaysOnDisplayPolicy.wallpaperDimmingScrimArray;
@@ -30099,7 +30133,7 @@ index 59310bfef..b21c5c8c0 100644
  
          mDevicePostureController.addCallback(mDevicePostureCallback);
      }
-@@ -187,21 +262,37 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
+@@ -187,21 +264,37 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
          switch (newState) {
              case INITIALIZED:
                  startListeningForWallpaperSupportsAmbientMode();
@@ -30138,7 +30172,7 @@ index 59310bfef..b21c5c8c0 100644
                  break;
              case FINISH:
                  onDestroy();
-@@ -214,6 +305,8 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
+@@ -214,6 +307,8 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
      }
  
      private void onDestroy() {
@@ -30147,7 +30181,7 @@ index 59310bfef..b21c5c8c0 100644
          stopListeningForWallpaperSupportsAmbientMode();
          setLightSensorEnabled(false);
          mDevicePostureController.removeCallback(mDevicePostureCallback);
-@@ -235,6 +328,12 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
+@@ -235,6 +330,12 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
      }
  
      public void updateBrightnessAndReady(boolean force) {
@@ -30160,7 +30194,7 @@ index 59310bfef..b21c5c8c0 100644
          if (force || mRegistered || mDebugBrightnessBucket != -1) {
              int sensorValue = mDebugBrightnessBucket == -1
                      ? mLastSensorValue : mDebugBrightnessBucket;
-@@ -323,12 +422,232 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
+@@ -323,12 +424,236 @@ public class DozeScreenBrightness extends BroadcastReceiver implements DozeMachi
      }
  
      private void resetBrightnessToDefault() {
@@ -30253,13 +30287,17 @@ index 59310bfef..b21c5c8c0 100644
 +    private void startScreenOffBrightnessTransition() {
 +        final float start = AuroraAodBrightnessMath.sanitizeBrightness(
 +                getScreenBrightness(), mDefaultDozeBrightness);
++        final float target = computeAuroraActiveBrightness();
++        // Dim at a constant rate so the whole desktop -> AOD drop reads as one ramp that spans the
++        // doze entrance animation, instead of a fixed short fade that looks like an instant step.
++        final long durationMs = AuroraAodBrightnessMath.rampDurationMs(start, target);
 +        applyBrightness(start);
 +        mDozeHost.setAodDimmingScrim(0f);
 +        mDozeHost.setAodWallpaperDimmingScrim(0f);
 +        mAmbientLux = Float.NaN;
 +        mLastLuxApplyMs = 0L;
 +        setAmbientLightSensorEnabled(isAuroraAutoAodEnabled());
-+        enterActiveStage(start, SCREEN_OFF_FADE_MS);
++        enterActiveStage(start, durationMs);
 +    }
 +
 +    private void enterActiveStage(float fromBrightness, long durationMs) {

@@ -1,0 +1,23 @@
+{
+  "baseline": "uwuAOSP 17.0.184 / AuroraAOSP rebrand",
+  "projects": [
+    {
+      "path": "frameworks/native",
+      "revision": "fd15460643d03cafceba0fe39ccb180a10a47430",
+      "patch": "frameworks-native-region-glass-v2.patch",
+      "baseline": false
+    },
+    {
+      "path": "frameworks/base",
+      "revision": "4f0eb95989b3bd89614612d5bf69e70b9b832336",
+      "patch": "frameworks-base-systemui-glass-v2.patch",
+      "baseline": false
+    },
+    {
+      "path": "packages/apps/uwuSettingsExt",
+      "revision": "9e44c0b850f57fff7df1c5c85b80f61b98ec1e49",
+      "patch": "uwu-settings-ext-glass-v2.patch",
+      "baseline": false
+    }
+  ]
+}

@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aurora Backup</string>
+    <string name="app_subtitle">Scheduled directory push over the system ZeroTier network</string>
+
+    <string name="section_zerotier">ZeroTier network</string>
+    <string name="zt_checking">Checking aurorazt0…</string>
+    <string name="btn_refresh">Refresh</string>
+
+    <string name="section_server">Backup host</string>
+    <string name="hint_host">ZeroTier address (for example 10.186.55.5)</string>
+    <string name="hint_port">Port</string>
+    <string name="hint_token">Access token</string>
+    <string name="hint_fingerprint">Certificate SHA-256 fingerprint (required for self-signed HTTPS)</string>
+    <string name="hint_device">Device name</string>
+    <string name="switch_tls">Use HTTPS</string>
+    <string name="switch_require_zt">Only connect through ZeroTier</string>
+    <string name="btn_test">Test connection</string>
+    <string name="btn_import_pairing">Import pairing file</string>
+    <string name="pairing_imported">Pairing imported. Review the values and save.</string>
+    <string name="pairing_invalid">That file is not a valid Aurora Backup pairing.</string>
+    <string name="test_idle">Not tested yet.</string>
+    <string name="test_running">Connecting…</string>
+    <string name="test_ok">Connected: protocol v%1$d, %2$s per-file limit, %3$s free</string>
+    <string name="test_failed">Connection failed: %1$s</string>
+
+    <string name="section_dirs">Directories</string>
+    <string name="dir_empty">No directories selected yet.</string>
+    <string name="btn_add_dir">Add directory</string>
+    <string name="dir_remove">Remove</string>
+    <string name="dir_removed">Removed %1$s</string>
+    <string name="dir_added">Added %1$s</string>
+    <string name="dir_duplicate">That directory is already in the list.</string>
+
+    <string name="section_schedule">Schedule</string>
+    <string name="hint_interval">Backup interval</string>
+    <string name="interval_1h">Every hour</string>
+    <string name="interval_6h">Every 6 hours</string>
+    <string name="interval_12h">Every 12 hours</string>
+    <string name="interval_24h">Every day</string>
+    <string name="interval_72h">Every 3 days</string>
+    <string name="schedule_note">The system decides the exact run time. Scheduled backups resume after reboot, and only run when the phone is unlocked.</string>
+
+    <string name="btn_save">Save settings</string>
+    <string name="btn_run">Back up now</string>
+
+    <string name="section_status">Status</string>
+    <string name="last_never">No successful backup yet.</string>
+    <string name="last_success">Last success: %1$s</string>
+    <string name="status_text">%1$s</string>
+
+    <string name="section_about">About</string>
+    <string name="about_text">This is a standalone tool, independent of Aurora Interconnect and NectarLink. It sends the selected directories incrementally through the system ZeroTier interface aurorazt0 to a device running aurora-backup-host. The host stores file content and immutable snapshots. Settings and the access token stay on this phone; the token is encrypted with Android Keystore.</string>
+    <string name="about_limits">Only regular files are backed up. Empty directories, symlinks and file permissions are not preserved. Files larger than the host limit are skipped. A file modified while it is being uploaded is retried once.</string>
+
+    <string name="toast_saved">Settings saved. The schedule was updated.</string>
+    <string name="toast_save_failed">Could not save settings: %1$s</string>
+    <string name="toast_running">A backup is already running.</string>
+    <string name="toast_started">Backup started.</string>
+    <string name="toast_not_configured">Fill in and save the host and at least one directory first.</string>
+
+    <string name="err_no_host">Enter the host address.</string>
+    <string name="err_bad_port">The port must be between 1 and 65535.</string>
+    <string name="err_no_token">Enter the access token.</string>
+    <string name="err_no_dirs">Add at least one directory.</string>
+    <string name="err_no_device">Enter a device name.</string>
+    <string name="err_host_invalid">Enter only the address, without a scheme, path or port.</string>
+    <string name="err_bad_token">The access token is not valid for this host.</string>
+    <string name="err_bad_fingerprint">The certificate fingerprint must be 64 hexadecimal characters.</string>
+    <string name="err_pick_dir">Could not read that directory.</string>
+    <string name="err_persist">The system did not grant persistent access to that directory.</string>
+    <string name="err_not_configured">The host and at least one directory must be configured first.</string>
+
+    <string name="zt_missing">The system ZeroTier interface aurorazt0 was not found. Connect a network in Aurora Proxy first.</string>
+    <string name="zt_down">aurorazt0 is not up. Connect a network in Aurora Proxy first.</string>
+    <string name="zt_no_address">aurorazt0 has no routable address yet.</string>
+    <string name="zt_ok">aurorazt0 is ready: %1$s</string>
+    <string name="zt_target_ok">Target %1$s is inside the ZeroTier subnet.</string>
+    <string name="zt_target_outside">Target %1$s is outside the ZeroTier subnet (%2$s).</string>
+    <string name="zt_target_not_ip">The target is not a numeric IP address, so it cannot be checked against the ZeroTier subnet.</string>
+
+    <string name="sync_checking_zt">Checking the ZeroTier interface…</string>
+    <string name="sync_scanning">Scanning %1$s…</string>
+    <string name="sync_uploading">Uploading file %1$d of %2$d</string>
+    <string name="sync_committing">Publishing snapshot %1$s…</string>
+    <string name="sync_done">Backup complete: %1$d files, %2$s</string>
+    <string name="sync_nothing">Everything is already up to date.</string>
+    <string name="sync_failed">Backup failed: %1$s</string>
+    <string name="sync_cancelled">Backup cancelled. It will resume next time.</string>
+    <string name="sync_partial">Partially complete: %1$s</string>
+    <string name="sync_skipped">%1$d files were skipped because they exceed the host limit.</string>
+    <string name="sync_truncated">The directory contains more files than the host accepts; this run was not published.</string>
+    <string name="sync_scan_errors">The directory could not be scanned completely; this run was not published: %1$s</string>
+    <string name="sync_file_too_large">A previously backed-up file grew beyond the host limit; this run was not published: %1$s</string>
+    <string name="sync_unsupported">The host uses an unsupported protocol version (%1$d).</string>
+    <string name="status_running">Backup is running…</string>
+    <string name="zt_enter_host">Enter the host address to check the ZeroTier subnet.</string>
+    <string name="err_network">Cannot reach the host: %1$s</string>
+    <string name="err_tls">TLS certificate verification failed: %1$s</string>
+
+    <string name="notif_channel">Backup</string>
+    <string name="notif_channel_desc">Backup progress and results</string>
+    <string name="notif_progress_title">Backing up</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="notif_progress_text">%1$s</string>
+    <string name="notif_scanning">Scanning…</string>
+    <string name="notif_ok_title">Backup complete</string>
+    <string name="notif_ok_text">%1$d files updated, %2$s</string>
+    <string name="notif_fail_title">Backup failed</string>
+    <string name="notif_fail_text">%1$s</string>
+    <string name="notif_cancelled_title">Backup cancelled</string>
+
+    <string name="open_app">Open Aurora Backup</string>
+</resources>

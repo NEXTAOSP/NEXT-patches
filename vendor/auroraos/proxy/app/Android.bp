@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+
+android_app {
+    name: "AuroraProxy",
+    srcs: ["src/main/kotlin/**/*.kt"],
+    manifest: "AndroidManifest.xml",
+    resource_dirs: ["res"],
+    platform_apis: true,
+    min_sdk_version: "33",
+    target_sdk_version: "35",
+    system_ext_specific: true,
+    privileged: true,
+    certificate: "platform",
+    required: [
+        "aurora_proxy_privapp_permissions",
+        "aurora_proxy_daemon",
+        "aurora_proxy_core",
+        "aurora-proxy-network-reservation",
+    ],
+    optimize: {
+        proguard_flags_files: ["proguard-rules.pro"],
+    },
+    static_libs: [
+        "aurora_prism_runtime",
+        "aurora_zerotier_system_interface-java",
+        "kotlinx_serialization_json",
+        "androidx.activity_activity-compose",
+        "androidx.compose.foundation_foundation",
+        "androidx.compose.foundation_foundation-layout",
+        "androidx.compose.material3_material3",
+        "androidx.compose.runtime_runtime",
+        "androidx.compose.ui_ui",
+        "androidx.lifecycle_lifecycle-runtime-compose",
+        "androidx.lifecycle_lifecycle-viewmodel",
+    ],
+}

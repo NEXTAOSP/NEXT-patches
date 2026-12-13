@@ -1,0 +1,30 @@
+diff --git a/prebuilt/common/etc/init/init.uwu-system_ext.rc b/prebuilt/common/etc/init/init.uwu-system_ext.rc
+index a91881a..1e1f39a 100644
+--- a/prebuilt/common/etc/init/init.uwu-system_ext.rc
++++ b/prebuilt/common/etc/init/init.uwu-system_ext.rc
+@@ -10,3 +10,10 @@ service uwu-bugreport /system/bin/dumpstate -d -p -z
+     disabled
+     oneshot
+     keycodes 114 115 116
++
++# PrismEngine system theme staging. The privileged Studio is not uid 1000, so
++# /data/system is not writable by DAC; create the pinned directory for it and
++# let SELinux restrict which domains may read/write the staged assets.
++on post-fs-data
++    mkdir /data/system/prism 0777 system system
++    restorecon_recursive /data/system/prism
+diff --git a/sepolicy/private/prism_staging.te b/sepolicy/private/prism_staging.te
+new file mode 100644
+index 0000000..3f7f9f7
+--- /dev/null
++++ b/sepolicy/private/prism_staging.te
+@@ -0,0 +1,9 @@
++# SPDX-License-Identifier: Apache-2.0
++# Let init create the Prism staging directory created by init.uwu-system_ext.rc.
++
++allow init system_data_file:dir { add_name write search };
++allow init prism_theme_data_file:dir create_dir_perms;
++allow init prism_theme_data_file:file create_file_perms;
++allow init system_data_file:dir relabelfrom;
++allow init prism_theme_data_file:dir { relabelfrom relabelto };
++allow init prism_theme_data_file:file { relabelfrom relabelto };

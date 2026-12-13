@@ -16,7 +16,7 @@ def main():
     actual = [(name, int(width)) for name, width in fields]
     if actual != expected:
         raise RuntimeError('netd fwmark layout changed; review proxy allocation before porting')
-    planner = (ROOT / 'vendor/auroraos/interconnect/proxy/policy/routing.go').read_text()
+    planner = (ROOT / 'vendor/auroraos/proxy/daemon/policy/routing.go').read_text()
     mark = re.search(r'const proxyMark = "(0x[0-9a-f]+)/\1"', planner)
     if not mark or int(mark[1], 16) != 1 << 28:
         raise RuntimeError('Proxy mark no longer matches reviewed netd reserved bit')
@@ -26,7 +26,7 @@ def main():
     priorities = [int(n) for n in re.findall(r'constexpr int32_t RULE_PRIORITY_\w+\s*=\s*(\d+)', route)]
     if not priorities or min(priorities) != 10000:
         raise RuntimeError('netd route priority boundary changed; review proxy priority allocation')
-    reservation = json.loads((ROOT / 'vendor/auroraos/interconnect/proxy/runtime/reservation.json').read_text())
+    reservation = json.loads((ROOT / 'vendor/auroraos/proxy/init/reservation.json').read_text())
     fields = {'table_min':'AURORA_PROXY_TABLE_MIN', 'table_max':'AURORA_PROXY_TABLE_MAX',
               'priority_min':'AURORA_PROXY_PRIORITY_MIN', 'priority_max':'AURORA_PROXY_PRIORITY_MAX'}
     for key, name in fields.items():
@@ -38,8 +38,8 @@ def main():
     if not (255 < reservation['table_min'] <= reservation['table_max'] < 1000
             and 0 < reservation['priority_min'] <= reservation['priority_max'] < 10000):
         raise RuntimeError('Invalid reserved resource bounds')
-    importer = (ROOT / 'vendor/auroraos/interconnect/proxy/config-import/main.go').read_text()
-    port = re.search(r'const proxyPort = (\d+)', importer) or re.search(r'"tproxy-port":\s*(\d+)', importer)
+    importer = (ROOT / 'vendor/auroraos/proxy/core/compile.go').read_text()
+    port = re.search(r'\bproxyPort\s*=\s*(\d+)', importer) or re.search(r'"tproxy-port":\s*(\d+)', importer)
     if not port or '--on-port ' + port[1] not in planner:
         raise RuntimeError('Proxy listener and routing port differ')
     if '"tproxy-port":' in importer:

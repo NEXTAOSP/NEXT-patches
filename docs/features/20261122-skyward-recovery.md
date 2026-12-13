@@ -104,3 +104,16 @@ Gatekeeper 启动日志显示 init 进入服务后约 3 ms 内以 1 退出，VIN
 真机验收需覆盖输入与删除、两套主题、Wi-Fi 开关和重启后重连，以及连接失败后手动改选。
 
 Cerro B 槽本轮单独构建 `recoveryimage`，AVB 校验与镜像内 ELF 对比通过。使用 fastbootd 备份后刷入 `recovery_b`，重新引导后通过 ADB 核对运行 ELF 与构建一致。新版 `adb root` 成功，临时文件系统挂载、写入及卸载通过。尚未完成 Wi-Fi 重连、键盘交互和刷入日志的真机验收。TWRP 专用命令、备份流协议和蜂窝拨号仍缺。
+
+## 跨系统解密加固、错误隔离与刷机警告放行
+
+- **跨系统 `/data` 挂载与解密**（仍仅需类原生设备树）：
+  - `scripts/generate-skyward-config.py` 在 staging 阶段剥离 recovery 属性文件中的 `ro.build.version.release`、`ro.build.version.security_patch`、`ro.vendor.build.security_patch`，避免 `init` 固化构建期旧值导致换到其他系统时 `adopt_installed_version()` 被拒；同时写入 `ro.ota.allow_downgrade=true` 供用户显式忽略降级警告时放行 `update_engine_sideload`。
+  - `locksettings.rs` / `keystore2.rs` 在检测到非空 `-wal` 文件时，将 SQLite 数据库及 WAL/SHM 复制到临时目录回放后再只读查询，避免 `immutable=1` 忽略未 checkpoint 的密码/密钥变更且不写原 `/data`。
+  - `fscrypt.rs` / `encryption.rs` 兼容 `wrappedkey_v1`；`data.rs` / `decrypt.rs` 对 vendor fstab 声明加密但实际为明文文件系统（如 DFE）的场景增加明文探测回退，次要用户解密失败不阻塞主用户；`secure.rs` 的 APEX 加载失败改为降级记录而不阻断服务发现；`main.rs` 的 `bring_up` 与 `adopt_installed_version` 逐阶段隔离错误。
+- **错误隔离与防挂死**：
+  - `skyward-sys` 新增 `record_error()`，将非致命错误与全局 panic hook 输出同步写入 `/skyward/run/errors.log`、`/skyward/run/recovery.log` 和 `/dev/kmsg`。
+  - `ui.rs` 主循环对 `begin()`、`Sleeper`、`uevent::Listener` 及 `turn()` 内各子系统回调做逐项错误隔离与 `catch_unwind` 防护，出错时记录日志并在界面提示，不中断其他功能使用。
+- **刷机拦截增加“忽略警告并继续”**：
+  - `skyward-install` 与 `skyward-ui` 为可覆盖的策略警告（OTA 时间戳降级、安全补丁降级、设备代号/序列号不匹配、低电量、未合并 VAB 快照、脚本 zip 未签名/签名未通过）新增交互式 `Event::Warning` / `Install::Warning` 危险确认滑块，允许用户显式忽略警告继续执行或返回取消（无人值守的 `Origin::Asked` 仍保持硬拒绝）。
+- **验证**：2026-12-05 通过 `scripts/test-skyward-config.py`（10/10）、`fetch-skyward.sh` 从上游干净重放、`skyward-sys` / `skyward-crypto` / `skyward-install` / `skyward-ui` / `skyward` 宿主单元测试全通过，以及 `cerro` `arm64` release 交叉编译（退出码 0，日志 `logs/builds/auroralynx-hardening-arm64.log`）。上述改动尚未进行实机跨 ROM 解密与降级刷写验收。

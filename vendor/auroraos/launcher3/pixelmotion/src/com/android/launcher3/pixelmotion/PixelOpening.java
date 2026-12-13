@@ -40,7 +40,8 @@ public final class PixelOpening {
     }
 
     public static long durationMs(OpeningTiming timing) {
-        return timing != null ? OpeningTiming.TOTAL_MS : DEFAULT_OPEN_TOTAL_MS;
+        PrismMotionConfig.Opening cfg = PrismMotionConfig.current().opening;
+        return timing != null ? cfg.a10TotalMs : Math.round(STOCK_OPEN_MS * cfg.fallbackDurationScale);
     }
 
     /** Interpolators for one opening run; null timing uses stretched A11 defaults. */
@@ -49,15 +50,24 @@ public final class PixelOpening {
     }
 
     public static Curve curveFor(OpeningTiming timing) {
+        PrismMotionConfig.Opening cfg = PrismMotionConfig.current().opening;
         if (timing != null) {
-            return new Curve(timing.x, timing.y, OpeningTiming.SCALE, OpeningTiming.CROP_AND_RADIUS,
-                    OpeningTiming.CROP_AND_RADIUS, timing.fade);
+            int total = cfg.a10TotalMs;
+            PrismMotionConfig.ZoneTiming z = timing == OpeningTiming.LOWER_OR_NEAR_CENTER
+                    ? cfg.lowerOrNearCenter : cfg.upper;
+            Interpolator dx = MotionCurve.withDuration(cfg.positionCurve, z.dxMs, total);
+            Interpolator dy = MotionCurve.withDuration(cfg.positionCurve, z.dyMs, total);
+            Interpolator scale = MotionCurve.withDuration(cfg.scaleCurve, cfg.scaleMs, total);
+            Interpolator crop = MotionCurve.withDuration(cfg.cropCurve, cfg.cropRadiusMs, total);
+            Interpolator fade = fraction -> Math.max(0f, Math.min(1f,
+                    (fraction * total - z.iconFadeDelayMs) / (float) z.iconFadeMs));
+            return new Curve(dx, dy, scale, crop, crop, fade);
         }
-        int total = DEFAULT_OPEN_TOTAL_MS;
-        float factor = OPEN_DURATION_SCALE;
+        float factor = cfg.fallbackDurationScale;
+        int total = Math.round(STOCK_OPEN_MS * factor);
         return new Curve(
-                MotionCurve.a11Aggressive(Math.round(360 * factor), total),
-                MotionCurve.a11Aggressive(Math.round(200 * factor), total),
+                MotionCurve.withDuration(cfg.positionCurve, Math.round(360 * factor), total),
+                MotionCurve.withDuration(cfg.positionCurve, Math.round(200 * factor), total),
                 MotionCurve.a11Exaggerated(Math.round(450 * factor), total),
                 MotionCurve.a11Exaggerated(Math.round(375 * factor), total),
                 MotionCurve.a11Exaggerated(),

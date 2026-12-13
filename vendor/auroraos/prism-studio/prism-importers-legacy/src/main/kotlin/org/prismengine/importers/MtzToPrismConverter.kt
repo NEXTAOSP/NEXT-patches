@@ -64,10 +64,12 @@ data class MtzConversionResult(
  * - Encrypted/non-ZIP payloads are never decrypted; they are skipped and reported transparently.
  */
 object MtzToPrismConverter {
-    private const val MAX_ARCHIVE_BYTES = 32 * 1024 * 1024L
-    private const val MAX_ENTRY_BYTES = 4 * 1024 * 1024
+    private const val MAX_ARCHIVE_BYTES = 128 * 1024 * 1024L
+    private const val MAX_ENTRY_BYTES = 8 * 1024 * 1024
     private const val MAX_FONT_BYTES = 16 * 1024 * 1024
-    private const val MAX_RESOURCE_COUNT = 24
+    private const val MAX_BOOTANIM_BYTES = 32 * 1024 * 1024
+    private const val MAX_ICONS_ZIP_BYTES = 48 * 1024 * 1024
+    private const val MAX_RESOURCE_COUNT = 512
     private const val MAX_XML_BYTES = 512 * 1024
 
     private data class ExtractedFont(val originalName: String, val resourcePath: String, val size: Int)
@@ -75,7 +77,7 @@ object MtzToPrismConverter {
     private val APP_PACKAGE_NAME = Regex("[a-zA-Z][a-zA-Z0-9_]*(?:\\.[a-zA-Z][a-zA-Z0-9_]*)+")
     private val GLOBAL_MODULES = setOf("framework-res", "framework-miui-res")
     private val UNMAPPED_KNOWN_MODULES = setOf(
-        "lockscreen", "boots", "bootanimation", "ringtone", "alarm", "notification", "aod", "clock_2x4",
+        "lockscreen", "ringtone", "alarm", "notification",
     )
 
     private val ACCENT_KEYS = listOf(
@@ -145,6 +147,15 @@ object MtzToPrismConverter {
         val perAppDark = linkedMapOf<String, MutableMap<String, String>>()
         val resources = linkedMapOf<String, ByteArray>()
         val extractedFonts = mutableListOf<ExtractedFont>()
+        val launcherIcons = linkedMapOf<String, String>()
+        var homeWallpaper: String? = null
+        var lockWallpaper: String? = null
+        var bootAnimArchive: String? = null
+        var udfpsIcon: String? = null
+        var clockWidgetBg: String? = null
+        val clockWidgetDigits = linkedMapOf<String, String>()
+        val aodFrames = mutableListOf<String>()
+        val aodDigits = linkedMapOf<String, String>()
 
         val parsedModules = mutableListOf<String>()
         val skippedEncrypted = mutableListOf<String>()
@@ -164,8 +175,18 @@ object MtzToPrismConverter {
                 val name = entry.name
                 if (name == "description.xml" || name.startsWith("preview/") || name.startsWith("META-INF/")) continue
 
-                // Direct static media inside fonts/ or wallpaper/
-                if (name.startsWith("fonts/") || name.startsWith("wallpaper/")) {
+                // Direct static media inside fonts/, wallpaper/, or boots/
+                if (name.startsWith("fonts/") || name.startsWith("wallpaper/") || name == "boots/bootanimation.zip") {
+                    if (name == "boots/bootanimation.zip") {
+                        val content = readBoundedOrNull(zip.getInputStream(entry), MAX_BOOTANIM_BYTES)
+                        if (content != null && isZipPayload(content)) {
+                            val resPath = "resources/${sha256(content)}.zip"
+                            resources[resPath] = content
+                            bootAnimArchive = resPath
+                            parsedModules.add("boots/bootanimation.zip")
+                        }
+                        continue
+                    }
                     val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
                     val isFont = ext == "ttf" || ext == "otf"
                     val limit = if (isFont) MAX_FONT_BYTES else MAX_ENTRY_BYTES
@@ -176,6 +197,10 @@ object MtzToPrismConverter {
                             resources[resPath] = content
                             if (isFont) {
                                 extractedFonts.add(ExtractedFont(name.substringAfterLast('/'), resPath, content.size))
+                            } else if (name.startsWith("wallpaper/")) {
+                                val lower = name.lowercase(Locale.ROOT)
+                                if ("lock" in lower) lockWallpaper = resPath else homeWallpaper = resPath
+                                parsedModules.add("wallpaper")
                             }
                         }
                     }
@@ -192,12 +217,16 @@ object MtzToPrismConverter {
 
                 val isGlobal = name in GLOBAL_MODULES
                 val isAppModule = APP_PACKAGE_NAME.matches(name)
-                if (!isGlobal && !isAppModule && name != "icons" && name != "fonts") {
+                if (!isGlobal && !isAppModule && name !in setOf("icons", "fonts", "clock_2x4", "aod")) {
                     unmappedModules.add(name)
                     continue
                 }
 
-                val payloadLimit = if (name == "fonts") MAX_FONT_BYTES else MAX_ENTRY_BYTES
+                val payloadLimit = when (name) {
+                    "fonts" -> MAX_FONT_BYTES
+                    "icons" -> MAX_ICONS_ZIP_BYTES
+                    else -> MAX_ENTRY_BYTES
+                }
                 val payload = readBoundedOrNull(zip.getInputStream(entry), payloadLimit)
                 if (payload == null) {
                     unmappedModules.add(name)
@@ -210,17 +239,28 @@ object MtzToPrismConverter {
 
                 parsedModules.add(name)
                 if (name == "icons") {
-                    extractIconsSample(payload, resources)
+                    extractLauncherIcons(payload, resources, launcherIcons)
                     continue
                 }
                 if (name == "fonts") {
                     extractFontsModule(payload, resources, extractedFonts)
                     continue
                 }
+                if (name == "clock_2x4") {
+                    clockWidgetBg = extractClockWidgetModule(payload, resources, clockWidgetDigits)
+                    continue
+                }
+                if (name == "aod") {
+                    extractAodModule(payload, resources, aodFrames, aodDigits)
+                    continue
+                }
 
                 val lightColors = linkedMapOf<String, String>()
                 val darkColors = linkedMapOf<String, String>()
                 parseModuleZipColors(payload, lightColors, darkColors)
+                if (name == "com.android.systemui" && udfpsIcon == null) {
+                    udfpsIcon = extractUdfpsFromSystemUi(payload, resources)
+                }
 
                 if (isGlobal) {
                     globalLight.putAll(lightColors)
@@ -242,6 +282,64 @@ object MtzToPrismConverter {
             globalDark.putAll(fallback)
         }
 
+        val systemDocs = linkedMapOf<String, JsonObject>()
+        val extraCaps = linkedSetOf<String>()
+        if (homeWallpaper != null || lockWallpaper != null) {
+            extraCaps.add("system.wallpaper.v1")
+            systemDocs["wallpaper"] = buildJsonObject {
+                homeWallpaper?.let { put("home", it) }
+                lockWallpaper?.let { put("lock", it) }
+            }
+        }
+        if (launcherIcons.isNotEmpty()) {
+            extraCaps.add("system.icons.v1")
+            systemDocs["icons"] = buildJsonObject {
+                putJsonObject("launcher") {
+                    launcherIcons.forEach { (pkg, path) -> put(pkg, path) }
+                }
+            }
+        }
+        if (bootAnimArchive != null) {
+            extraCaps.add("system.bootanimation.v1")
+            systemDocs["bootanimation"] = buildJsonObject {
+                put("archive", bootAnimArchive!!)
+            }
+        }
+        if (udfpsIcon != null) {
+            extraCaps.add("system.udfps.v1")
+            systemDocs["udfps"] = buildJsonObject {
+                put("icon", udfpsIcon!!)
+                put("sizeDp", 64)
+            }
+        }
+        if (clockWidgetBg != null || clockWidgetDigits.isNotEmpty()) {
+            extraCaps.add("system.clock_widget.v1")
+            systemDocs["clock_widget"] = buildJsonObject {
+                clockWidgetBg?.let { put("background", it) }
+                if (clockWidgetDigits.isNotEmpty()) {
+                    putJsonObject("digitImages") {
+                        clockWidgetDigits.forEach { (k, v) -> put(k, v) }
+                    }
+                }
+            }
+        }
+        if (aodFrames.isNotEmpty() || aodDigits.isNotEmpty()) {
+            extraCaps.add("system.aod.v1")
+            systemDocs["aod"] = buildJsonObject {
+                aodFrames.lastOrNull()?.let { put("image", it) }
+                if (aodFrames.size >= 2) {
+                    putJsonArray("animationFrames") { aodFrames.forEach { add(it) } }
+                    put("frameDurationMs", 60)
+                    put("loop", false)
+                }
+                if (aodDigits.isNotEmpty()) {
+                    putJsonObject("clockDigits") {
+                        aodDigits.forEach { (k, v) -> put(k, v) }
+                    }
+                }
+            }
+        }
+
         val packId = sanitizePackId(title)
         val manifestJson = buildJsonObject {
             put("id", packId)
@@ -253,6 +351,7 @@ object MtzToPrismConverter {
                 add("archetype.layout.v1")
                 add("motion.vm.v1")
                 add("editor.properties.v1")
+                extraCaps.forEach { add(it) }
             }
             put("author", author.take(120))
             put("license", "Imported-Local-MTZ")
@@ -321,6 +420,7 @@ object MtzToPrismConverter {
             tokens = globalTokens,
             properties = propertiesJson,
             appOverrides = appOverrideJsons,
+            systemDocs = systemDocs,
             resources = resources,
         )
 
@@ -361,19 +461,134 @@ object MtzToPrismConverter {
         }
     }
 
-    private fun extractIconsSample(zipBytes: ByteArray, resources: MutableMap<String, ByteArray>) {
+    private fun extractLauncherIcons(
+        zipBytes: ByteArray,
+        resources: MutableMap<String, ByteArray>,
+        launcherOut: MutableMap<String, String>,
+    ) {
+        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+            while (resources.size < MAX_RESOURCE_COUNT && launcherOut.size < 256) {
+                val entry = zis.nextEntry ?: break
+                if (entry.isDirectory) continue
+                val fileName = entry.name.substringAfterLast('/')
+                val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                if (ext !in setOf("png", "webp")) continue
+                val pkg = fileName.substringBeforeLast('.')
+                if (!APP_PACKAGE_NAME.matches(pkg)) continue
+                val content = readBoundedOrNull(zis, 1024 * 1024) ?: continue
+                if (isValidStaticMedia(content, ext)) {
+                    val resPath = "resources/${sha256(content)}.$ext"
+                    resources[resPath] = content
+                    launcherOut[pkg] = resPath
+                }
+            }
+        }
+    }
+
+    private fun extractClockWidgetModule(
+        zipBytes: ByteArray,
+        resources: MutableMap<String, ByteArray>,
+        digitsOut: MutableMap<String, String>,
+    ): String? {
+        var bg: String? = null
         ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
             while (resources.size < MAX_RESOURCE_COUNT) {
                 val entry = zis.nextEntry ?: break
                 if (entry.isDirectory) continue
-                val ext = entry.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                if (ext !in setOf("png", "webp")) continue
-                val content = readBoundedOrNull(zis, 512 * 1024) ?: continue
-                if (isValidStaticMedia(content, ext)) {
-                    resources["resources/${sha256(content)}.$ext"] = content
+                val fileName = entry.name.substringAfterLast('/')
+                val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                if (ext !in setOf("png", "jpg", "webp")) continue
+                val content = readBoundedOrNull(zis, 2 * 1024 * 1024) ?: continue
+                if (!isValidStaticMedia(content, ext)) continue
+                val base = fileName.substringBeforeLast('.').lowercase(Locale.ROOT)
+                val digitKey = when {
+                    base.matches(Regex("(?:time_|d_)([0-9])")) -> base.last().toString()
+                    base == "time_dot" || base == "d_dot" -> "colon"
+                    else -> null
+                }
+                val resPath = "resources/${sha256(content)}.$ext"
+                if (digitKey != null && ext in setOf("png", "webp")) {
+                    resources[resPath] = content
+                    digitsOut[digitKey] = resPath
+                } else if (bg == null && (base == "1" || base == "bg" || base == "background")) {
+                    resources[resPath] = content
+                    bg = resPath
                 }
             }
         }
+        return bg
+    }
+
+    private fun extractAodModule(
+        zipBytes: ByteArray,
+        resources: MutableMap<String, ByteArray>,
+        framesOut: MutableList<String>,
+        digitsOut: MutableMap<String, String>,
+    ) {
+        val rawFrames = mutableListOf<Pair<Int, Pair<String, ByteArray>>>()
+        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+            while (true) {
+                val entry = zis.nextEntry ?: break
+                if (entry.isDirectory) continue
+                val fileName = entry.name.substringAfterLast('/')
+                val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                if (ext !in setOf("png", "jpg", "webp")) continue
+                val content = readBoundedOrNull(zis, 1024 * 1024) ?: continue
+                if (!isValidStaticMedia(content, ext)) continue
+                val base = fileName.substringBeforeLast('.').lowercase(Locale.ROOT)
+                val digitKey = when {
+                    base.matches(Regex("(?:d_|time_)([0-9])")) -> base.last().toString()
+                    base == "d_dot" || base == "time_dot" -> "colon"
+                    else -> null
+                }
+                if (digitKey != null && ext in setOf("png", "webp") && resources.size < MAX_RESOURCE_COUNT) {
+                    val resPath = "resources/${sha256(content)}.$ext"
+                    resources[resPath] = content
+                    digitsOut[digitKey] = resPath
+                    continue
+                }
+                val frameMatch = Regex("bg_(\\d+)").matchEntire(base)
+                if (frameMatch != null) {
+                    rawFrames.add(frameMatch.groupValues[1].toInt() to (ext to content))
+                }
+            }
+        }
+        rawFrames.sortBy { it.first }
+        if (rawFrames.isNotEmpty()) {
+            val maxFrames = 36
+            val step = (rawFrames.size.toFloat() / maxFrames).coerceAtLeast(1f)
+            var idx = 0f
+            while (idx.toInt() < rawFrames.size && framesOut.size < maxFrames && resources.size < MAX_RESOURCE_COUNT) {
+                val (_, pair) = rawFrames[idx.toInt()]
+                val (ext, bytes) = pair
+                val resPath = "resources/${sha256(bytes)}.$ext"
+                resources[resPath] = bytes
+                framesOut.add(resPath)
+                idx += step
+            }
+        }
+    }
+
+    private fun extractUdfpsFromSystemUi(
+        zipBytes: ByteArray,
+        resources: MutableMap<String, ByteArray>,
+    ): String? {
+        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+            while (resources.size < MAX_RESOURCE_COUNT) {
+                val entry = zis.nextEntry ?: break
+                if (entry.isDirectory) continue
+                val fileName = entry.name.substringAfterLast('/').lowercase(Locale.ROOT)
+                if (fileName == "finger_image_normal.png" || fileName == "finger_image_light.png") {
+                    val content = readBoundedOrNull(zis, 512 * 1024) ?: continue
+                    if (isValidStaticMedia(content, "png")) {
+                        val resPath = "resources/${sha256(content)}.png"
+                        resources[resPath] = content
+                        return resPath
+                    }
+                }
+            }
+        }
+        return null
     }
 
     private fun extractFontsModule(
@@ -572,6 +787,7 @@ object MtzToPrismConverter {
         tokens: JsonObject,
         properties: JsonArray,
         appOverrides: Map<String, JsonObject>,
+        systemDocs: Map<String, JsonObject>,
         resources: Map<String, ByteArray>,
     ) {
         val json = Json { prettyPrint = true }
@@ -588,6 +804,9 @@ object MtzToPrismConverter {
             put("properties.json", json.encodeToString(properties).toByteArray())
             appOverrides.toSortedMap().forEach { (pkg, obj) ->
                 put("apps/$pkg/tokens.json", json.encodeToString(obj).toByteArray())
+            }
+            systemDocs.toSortedMap().forEach { (doc, obj) ->
+                put("system/$doc.json", json.encodeToString(obj).toByteArray())
             }
             resources.toSortedMap().forEach { (path, bytes) ->
                 put(path, bytes)

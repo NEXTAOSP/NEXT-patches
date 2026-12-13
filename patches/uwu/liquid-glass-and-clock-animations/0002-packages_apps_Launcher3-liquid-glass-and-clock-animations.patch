@@ -1,0 +1,494 @@
+From c384afd74bbe412c649f0a4078b089ba0d17a07f Mon Sep 17 00:00:00 2001
+From: ycrrongos <124893015+ycrrongos@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 23:52:48 +0800
+Subject: [PATCH 1/2] Launcher3: support zero-frame glass handoff takeover and
+ sync Settings.Secure.prism_glass_json
+
+---
+ .../launcher3/glass/PrismKyantGlass.kt        |  49 ++++++---
+ .../glass/PrismLauncherClockGlass.kt          | 100 ++++++++++++------
+ 2 files changed, 103 insertions(+), 46 deletions(-)
+
+diff --git a/src/com/android/launcher3/glass/PrismKyantGlass.kt b/src/com/android/launcher3/glass/PrismKyantGlass.kt
+index c69a57a72e..bb0d221289 100644
+--- a/src/com/android/launcher3/glass/PrismKyantGlass.kt
++++ b/src/com/android/launcher3/glass/PrismKyantGlass.kt
+@@ -21,6 +21,7 @@ import android.graphics.Shader
+ import android.graphics.drawable.InsetDrawable
+ import android.os.IBinder
+ import android.os.SystemClock
++import android.provider.Settings
+ import android.util.Log
+ import android.view.SurfaceControl
+ import android.view.View
+@@ -39,6 +40,7 @@ import org.json.JSONObject
+ object PrismKyantGlass {
+     private const val TAG = "PrismKyantGlass"
+     private const val ACTION_THEME_CHANGED = "org.prismengine.action.THEME_CHANGED"
++    private const val SECURE_GLASS_KEY = "prism_glass_json"
+     private const val REGION_GLASS_MAGIC = 170184.0f
+     private val PATHS = arrayOf(
+         "/data/system/prism/active/glass.json",
+@@ -108,6 +110,8 @@ object PrismKyantGlass {
+         }
+     }
+ 
++    @Volatile private var appContext: Context? = null
++    @Volatile private var lastSecure: String? = null
+     @Volatile private var lastCheckMs = 0L
+     @Volatile private var lastModified = -1L
+     @Volatile private var cached: ParsedConfig? = null
+@@ -367,7 +371,9 @@ object PrismKyantGlass {
+         crossWindow: Boolean = true,
+         verticalInsetPx: Int = 0,
+     ): Boolean {
+-        ensureReceiver(view.context.applicationContext)
++        val app = view.context.applicationContext
++        if (appContext == null) appContext = app
++        ensureReceiver(app)
+         detach(view)
+         val optics = opticsFor(scope)
+         if (optics == null) {
+@@ -615,16 +621,44 @@ object PrismKyantGlass {
+     fun reloadAll() {
+         lastCheckMs = 0L
+         lastModified = -1L
++        lastSecure = null
++        PrismLauncherClockGlass.invalidateConfig()
+         val entries = synchronized(bindings) { bindings.entries.map { it.key to it.value } }
+         entries.forEach { (view, binding) ->
+             view.post { applyEffectNow(view, binding) }
+         }
+     }
+ 
++    private fun parseConfig(json: JSONObject): ParsedConfig {
++        val base = parseOptics(json, Optics())
++        return ParsedConfig(
++            enabled = json.optBoolean("enabled", true),
++            base = base,
++            launcherSearch = json.optBoolean("launcherSearch", true),
++            recentsDock = json.optBoolean("recentsDock", true),
++            searchOptics = parseOptics(json.optJSONObject("launcherSearchOverride"), base),
++            dockOptics = parseOptics(json.optJSONObject("recentsDockOverride"), base),
++        )
++    }
++
+     private fun loadConfig(): ParsedConfig? {
+         val now = SystemClock.uptimeMillis()
+-        if (now - lastCheckMs < CHECK_INTERVAL_MS && lastModified != -1L) return cached
++        if (now - lastCheckMs < CHECK_INTERVAL_MS && (lastModified != -1L || lastSecure != null)) return cached
+         lastCheckMs = now
++        val secure = runCatching {
++            appContext?.contentResolver?.let { Settings.Secure.getString(it, SECURE_GLASS_KEY) }
++        }.getOrNull()
++        if (!secure.isNullOrEmpty()) {
++            if (secure != lastSecure) {
++                cached = runCatching { parseConfig(JSONObject(secure)) }.onFailure {
++                    Log.w(TAG, "Invalid secure glass config in Launcher3", it)
++                }.getOrNull()
++                lastSecure = secure
++                lastModified = -1L
++            }
++            return cached
++        }
++        lastSecure = null
+         val file = PATHS.map(::File).firstOrNull { it.isFile }
+         if (file == null) {
+             val base = Optics()
+@@ -635,16 +669,7 @@ object PrismKyantGlass {
+         val mtime = file.lastModified()
+         if (mtime == lastModified) return cached
+         cached = runCatching {
+-            val json = JSONObject(file.readText())
+-            val base = parseOptics(json, Optics())
+-            ParsedConfig(
+-                enabled = json.optBoolean("enabled", true),
+-                base = base,
+-                launcherSearch = json.optBoolean("launcherSearch", true),
+-                recentsDock = json.optBoolean("recentsDock", true),
+-                searchOptics = parseOptics(json.optJSONObject("launcherSearchOverride"), base),
+-                dockOptics = parseOptics(json.optJSONObject("recentsDockOverride"), base),
+-            )
++            parseConfig(JSONObject(file.readText()))
+         }.onFailure {
+             Log.w(TAG, "Invalid glass.json in Launcher3", it)
+         }.getOrNull()
+diff --git a/src/com/android/launcher3/glass/PrismLauncherClockGlass.kt b/src/com/android/launcher3/glass/PrismLauncherClockGlass.kt
+index 904a721421..04e4ff7e91 100644
+--- a/src/com/android/launcher3/glass/PrismLauncherClockGlass.kt
++++ b/src/com/android/launcher3/glass/PrismLauncherClockGlass.kt
+@@ -47,6 +47,9 @@ class PrismLauncherClockGlass {
+     /**
+      * Renders the clock as real-scene liquid glass. Returns true when the dedicated glass layer
+      * is drawing, so the host must skip its own glyph/face draw to avoid double composition.
++     *
++     * Pass [takeOver] = true during unlock landing handoff so the home clock atomically takes over
++     * the glass layer before the flight glass is removed (zero-frame gap).
+      */
+     fun render(
+         hostView: View,
+@@ -54,6 +57,7 @@ class PrismLauncherClockGlass {
+         alpha: Float,
+         @Suppress("UNUSED_PARAMETER") contentKey: Int,
+         layerZ: Int = -1,
++        takeOver: Boolean = false,
+         drawMask: (Canvas) -> Unit,
+     ): Boolean {
+         val a = alpha.coerceIn(0f, 1f)
+@@ -61,7 +65,7 @@ class PrismLauncherClockGlass {
+             hideOnly()
+             return false
+         }
+-        val opt = loadLockClockOptics() ?: run {
++        val opt = loadLockClockOptics(hostView.context) ?: run {
+             release()
+             return false
+         }
+@@ -70,10 +74,10 @@ class PrismLauncherClockGlass {
+             return false
+         }
+         // Another instance currently owns the single glass layer (e.g. the unlock flight took over
+-        // from the home clock). Do not fight it; fall back to the host's own drawing until the
+-        // owner releases, at which point this instance may render again.
++        // from the home clock). Unless explicitly handing off via `takeOver = true`, do not fight
++        // it; fall back to the host's own drawing until the owner releases.
+         val owner = activeInstance
+-        if (owner != null && owner !== this) {
++        if (owner != null && owner !== this && !takeOver) {
+             hideOnly()
+             return false
+         }
+@@ -271,6 +275,7 @@ class PrismLauncherClockGlass {
+         private const val TAG = "PrismLauncherClockGlass"
+         private const val NAME = "PrismLauncherClockGlass"
+         private const val KEY_CLOCK_LIQUID_GLASS = "lock_screen_clock_liquid_glass"
++        private const val SECURE_GLASS_KEY = "prism_glass_json"
+         /** Consecutive real failures before the glass gives up until the next release. */
+         private const val MAX_CONSECUTIVE_FAILURES = 3
+         private const val BUFFER_QUANTUM = 128
+@@ -325,14 +330,22 @@ class PrismLauncherClockGlass {
+ 
+         @Volatile private var lastCheckMs = 0L
+         @Volatile private var lastModified = -1L
++        @Volatile private var lastSecure: String? = null
+         @Volatile private var cachedOptics: PrismKyantGlass.Optics? = PrismKyantGlass.Optics()
+ 
++        @JvmStatic
++        fun invalidateConfig() {
++            lastCheckMs = 0L
++            lastModified = -1L
++            lastSecure = null
++        }
++
+         @JvmStatic
+         fun isEnabled(context: Context): Boolean {
+             val toggle = runCatching {
+                 Settings.Secure.getInt(context.contentResolver, KEY_CLOCK_LIQUID_GLASS, 1) != 0
+             }.getOrDefault(true)
+-            return toggle && loadLockClockOptics() != null
++            return toggle && loadLockClockOptics(context) != null
+         }
+ 
+         @JvmStatic
+@@ -348,10 +361,55 @@ class PrismLauncherClockGlass {
+             return a.coerceIn(0f, 1f)
+         }
+ 
+-        private fun loadLockClockOptics(): PrismKyantGlass.Optics? {
++        private fun parseLockClockOptics(json: JSONObject): PrismKyantGlass.Optics? {
++            if (!json.optBoolean("enabled", true) || !json.optBoolean("lock", true)) return null
++            val ov = json.optJSONObject("lockClockOverride")
++            fun str(k: String, d: String) =
++                if (ov != null && ov.has(k) && !ov.isNull(k)) ov.optString(k, d) else json.optString(k, d)
++            fun flt(k: String, d: Double) =
++                (if (ov != null && ov.has(k) && !ov.isNull(k)) ov.optDouble(k, d) else json.optDouble(k, d)).toFloat()
++            fun bool(k: String, d: Boolean) =
++                if (ov != null && ov.has(k) && !ov.isNull(k)) ov.optBoolean(k, d) else json.optBoolean(k, d)
++            return PrismKyantGlass.Optics(
++                style = str("style", "hyperlight"),
++                refraction = flt("refraction", 0.85).coerceIn(0f, 1f),
++                refractionHeightDp = flt("refractionHeightDp", 22.0).coerceIn(4f, 64f),
++                depthEffect = flt("depthEffect", 0.45).coerceIn(0f, 1f),
++                blurRadiusDp = flt("blurRadiusDp", 14.0).coerceIn(0f, 48f),
++                edgeHighlight = flt("edgeHighlight", 0.50).coerceIn(0f, 1f),
++                chromatic = flt("chromatic", 0.08).coerceIn(0f, 0.5f),
++                saturation = flt("saturation", 1.35).coerceIn(0.5f, 2f),
++                lightAngleDeg = flt("lightAngleDeg", 235.0).coerceIn(0f, 360f),
++                softGlow = flt("softGlow", 0.25).coerceIn(0f, 1f),
++                brightness = flt("brightness", 1.05).coerceIn(0.6f, 1.6f),
++                reflection = flt("reflection", 0.35).coerceIn(0f, 1f),
++                directionalLight = flt("directionalLight", 0.55).coerceIn(0f, 1f),
++                burn = flt("burn", 0.10).coerceIn(0f, 1f),
++                borderThicknessDp = flt("borderThicknessDp", 0.85).coerceIn(0.25f, 2.5f),
++                dynamicBorder = bool("dynamicBorder", true),
++            )
++        }
++
++        private fun loadLockClockOptics(context: Context? = null): PrismKyantGlass.Optics? {
+             val now = SystemClock.uptimeMillis()
+-            if (now - lastCheckMs < CHECK_INTERVAL_MS && lastModified != -1L) return cachedOptics
++            if (now - lastCheckMs < CHECK_INTERVAL_MS && (lastModified != -1L || lastSecure != null)) {
++                return cachedOptics
++            }
+             lastCheckMs = now
++            // Mirror SystemUI's PrismGlassConfig priority: Settings.Secure.prism_glass_json wins
++            // over file fallback so live changes from Settings take effect immediately.
++            val secure = runCatching {
++                context?.contentResolver?.let { Settings.Secure.getString(it, SECURE_GLASS_KEY) }
++            }.getOrNull()
++            if (!secure.isNullOrEmpty()) {
++                if (secure != lastSecure) {
++                    cachedOptics = runCatching { parseLockClockOptics(JSONObject(secure)) }.getOrNull()
++                    lastSecure = secure
++                    lastModified = -1L
++                }
++                return cachedOptics
++            }
++            lastSecure = null
+             val file = PATHS.map(::File).firstOrNull { it.isFile }
+             if (file == null) {
+                 cachedOptics = PrismKyantGlass.Optics()
+@@ -361,33 +419,7 @@ class PrismLauncherClockGlass {
+             val mtime = file.lastModified()
+             if (mtime == lastModified) return cachedOptics
+             cachedOptics = runCatching {
+-                val json = JSONObject(file.readText())
+-                if (!json.optBoolean("enabled", true) || !json.optBoolean("lock", true)) return@runCatching null
+-                val ov = json.optJSONObject("lockClockOverride")
+-                fun str(k: String, d: String) =
+-                    if (ov != null && ov.has(k) && !ov.isNull(k)) ov.optString(k, d) else json.optString(k, d)
+-                fun flt(k: String, d: Double) =
+-                    (if (ov != null && ov.has(k) && !ov.isNull(k)) ov.optDouble(k, d) else json.optDouble(k, d)).toFloat()
+-                fun bool(k: String, d: Boolean) =
+-                    if (ov != null && ov.has(k) && !ov.isNull(k)) ov.optBoolean(k, d) else json.optBoolean(k, d)
+-                PrismKyantGlass.Optics(
+-                    style = str("style", "hyperlight"),
+-                    refraction = flt("refraction", 0.85).coerceIn(0f, 1f),
+-                    refractionHeightDp = flt("refractionHeightDp", 22.0).coerceIn(4f, 64f),
+-                    depthEffect = flt("depthEffect", 0.45).coerceIn(0f, 1f),
+-                    blurRadiusDp = flt("blurRadiusDp", 14.0).coerceIn(0f, 48f),
+-                    edgeHighlight = flt("edgeHighlight", 0.50).coerceIn(0f, 1f),
+-                    chromatic = flt("chromatic", 0.08).coerceIn(0f, 0.5f),
+-                    saturation = flt("saturation", 1.35).coerceIn(0.5f, 2f),
+-                    lightAngleDeg = flt("lightAngleDeg", 235.0).coerceIn(0f, 360f),
+-                    softGlow = flt("softGlow", 0.25).coerceIn(0f, 1f),
+-                    brightness = flt("brightness", 1.05).coerceIn(0.6f, 1.6f),
+-                    reflection = flt("reflection", 0.35).coerceIn(0f, 1f),
+-                    directionalLight = flt("directionalLight", 0.55).coerceIn(0f, 1f),
+-                    burn = flt("burn", 0.10).coerceIn(0f, 1f),
+-                    borderThicknessDp = flt("borderThicknessDp", 0.85).coerceIn(0.25f, 2.5f),
+-                    dynamicBorder = bool("dynamicBorder", true),
+-                )
++                parseLockClockOptics(JSONObject(file.readText()))
+             }.getOrNull()
+             lastModified = mtime
+             return cachedOptics
+
+From ffa797920b476959093892ecaeff39947b17b46a Mon Sep 17 00:00:00 2001
+From: ycrrongos <124893015+ycrrongos@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 23:54:21 +0800
+Subject: [PATCH 2/2] Launcher3: deduplicate CosClockView glass render, wire
+ handoff takeover, and cancel date fade animator
+
+---
+ .../android/quickstep/cos/CosClockUnlock.kt   | 27 ++++++++++++-------
+ src/com/android/launcher3/cos/CosClockView.kt | 25 +++++++++++------
+ .../launcher3/cos/LockscreenClockWidget.kt    | 13 ++++-----
+ 3 files changed, 42 insertions(+), 23 deletions(-)
+
+diff --git a/quickstep/src/com/android/quickstep/cos/CosClockUnlock.kt b/quickstep/src/com/android/quickstep/cos/CosClockUnlock.kt
+index e5af007e0e..9dc6c73c3e 100644
+--- a/quickstep/src/com/android/quickstep/cos/CosClockUnlock.kt
++++ b/quickstep/src/com/android/quickstep/cos/CosClockUnlock.kt
+@@ -45,6 +45,7 @@ class CosClockUnlock(private val launcher: QuickstepLauncher) :
+     private val failSafe = Runnable { finish() }
+     private var flight: Flight? = null
+     private val springs = ArrayList<SpringAnimation>()
++    private var dateAnimator: ValueAnimator? = null
+     private var playing = false
+ 
+     override fun prepareForUnlock(animateClock: Boolean, clockBounds: Rect, fontHeight: Int) {
+@@ -164,6 +165,8 @@ class CosClockUnlock(private val launcher: QuickstepLauncher) :
+     }
+ 
+     private fun stop() {
++        dateAnimator?.cancel()
++        dateAnimator = null
+         springs.forEach { it.cancel() }
+         springs.clear()
+     }
+@@ -277,6 +280,7 @@ class CosClockUnlock(private val launcher: QuickstepLauncher) :
+                 alpha = alpha,
+                 contentKey = 31 * time.hashCode() + tint,
+                 layerZ = 1,
++                takeOver = true,
+             ) { maskCanvas ->
+                 CosClock.draw(maskCanvas, maskPaint, time, localPose, tint, 1f)
+             }
+@@ -322,15 +326,18 @@ class CosClockUnlock(private val launcher: QuickstepLauncher) :
+         }
+ 
+         override fun land() {
+-            // Render Home clock glass BEFORE removing flightGlass so handoff has 0-frame gap!
++            // Render Home clock glass with takeOver=true BEFORE removing flightGlass so handoff
++            // atomically transfers the active glass layer with 0-frame gap.
+             clock.digitsShown = true
+-            clock.refreshGlassNow()
++            clock.refreshGlassNow(takeOver = true)
+             remove()
+-            ValueAnimator.ofFloat(0f, 1f).apply {
+-                duration = DATE_FADE_MS
+-                addUpdateListener { clock.dateAlpha = it.animatedValue as Float }
+-                start()
+-            }
++            dateAnimator?.cancel()
++            dateAnimator =
++                ValueAnimator.ofFloat(0f, 1f).apply {
++                    duration = DATE_FADE_MS
++                    addUpdateListener { clock.dateAlpha = it.animatedValue as Float }
++                    start()
++                }
+         }
+     }
+ 
+@@ -378,6 +385,7 @@ class CosClockUnlock(private val launcher: QuickstepLauncher) :
+                     alpha = alpha,
+                     contentKey = System.identityHashCode(face),
+                     layerZ = 1,
++                    takeOver = true,
+                 ) { maskCanvas ->
+                     maskCanvas.drawBitmap(face, null, localDst, paint)
+                 }
+@@ -388,9 +396,10 @@ class CosClockUnlock(private val launcher: QuickstepLauncher) :
+         }
+ 
+         override fun land() {
+-            // Render Home clock glass BEFORE removing flightGlass so handoff has 0-frame gap!
++            // Render Home clock glass with takeOver=true BEFORE removing flightGlass so handoff
++            // atomically transfers the active glass layer with 0-frame gap.
+             widget?.setClockHidden(false)
+-            widget?.refreshGlassNow()
++            widget?.refreshGlassNow(takeOver = true)
+             remove()
+         }
+     }
+diff --git a/src/com/android/launcher3/cos/CosClockView.kt b/src/com/android/launcher3/cos/CosClockView.kt
+index 5ac6616573..ef3836ed5f 100644
+--- a/src/com/android/launcher3/cos/CosClockView.kt
++++ b/src/com/android/launcher3/cos/CosClockView.kt
+@@ -141,6 +141,7 @@ object CosClock {
+ class CosClockView(context: Context) : View(context) {
+     private val digitPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+     private val glass = PrismLauncherClockGlass()
++    private var glassActive = false
+     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
+         syncGlassTransform()
+         true
+@@ -194,26 +195,31 @@ class CosClockView(context: Context) : View(context) {
+ 
+     override fun onDetachedFromWindow() {
+         runCatching { viewTreeObserver.removeOnPreDrawListener(preDrawListener) }
++        glassActive = false
+         glass.release()
+         context.unregisterReceiver(ticker)
+         super.onDetachedFromWindow()
+     }
+ 
+-    fun refreshGlassNow() {
+-        syncGlassTransform()
++    fun refreshGlassNow(takeOver: Boolean = false) {
++        syncGlassTransform(takeOver)
+         invalidate()
+     }
+ 
+-    private fun syncGlassTransform() {
++    private fun syncGlassTransform(takeOver: Boolean = false): Boolean {
+         if (!digitsShown || width <= 0 || height <= 0 || visibility != VISIBLE) {
++            glassActive = false
+             glass.hideOnly()
+-            return
++            return false
+         }
+-        renderGlassDigits(pose())
++        val active = renderGlassDigits(pose(), takeOver)
++        glassActive = active
++        return active
+     }
+ 
+     private fun refresh() {
+         CosClock.invalidateConfig()
++        PrismLauncherClockGlass.invalidateConfig()
+         time = CosClock.time(context)
+         date = SimpleDateFormat("d MMM EEE", Locale.getDefault()).format(Date())
+         invalidate()
+@@ -248,16 +254,18 @@ class CosClockView(context: Context) : View(context) {
+         datePaint.alpha = (230 * dateAlpha).roundToInt()
+         canvas.drawText(date, width / 2f, pose.top - dp(10f), datePaint)
+         if (!digitsShown) {
++            glassActive = false
+             glass.hideOnly()
+             return
+         }
+-        val renderedGlass = renderGlassDigits(pose)
+-        if (!renderedGlass) {
++        // Skip redundant per-frame glass render when onPreDraw already rendered it this frame.
++        if (glassActive) return
++        if (!syncGlassTransform()) {
+             CosClock.draw(canvas, digitPaint, time, pose, tint, 1f)
+         }
+     }
+ 
+-    private fun renderGlassDigits(pose: CosClock.Pose): Boolean {
++    private fun renderGlassDigits(pose: CosClock.Pose, takeOver: Boolean = false): Boolean {
+         if (!PrismLauncherClockGlass.isEnabled(context)) {
+             glass.release()
+             return false
+@@ -291,6 +299,7 @@ class CosClockView(context: Context) : View(context) {
+             // z=1 is the value verified on device; the parameter is honoured now, but the default
+             // stays at the verified ordering until a device pass can validate other values.
+             layerZ = 1,
++            takeOver = takeOver,
+         ) { maskCanvas ->
+             CosClock.draw(maskCanvas, digitPaint, time, localPose, tint, 1f)
+         }.also { rendered ->
+diff --git a/src/com/android/launcher3/cos/LockscreenClockWidget.kt b/src/com/android/launcher3/cos/LockscreenClockWidget.kt
+index 7d8d1ca6eb..546331dc26 100644
+--- a/src/com/android/launcher3/cos/LockscreenClockWidget.kt
++++ b/src/com/android/launcher3/cos/LockscreenClockWidget.kt
+@@ -151,9 +151,9 @@ class LockscreenClockWidgetView(context: Context) : LauncherAppWidgetHostView(co
+         if (!hidden) face.refreshGlassNow()
+     }
+ 
+-    fun refreshGlassNow() {
+-        fluid?.refreshGlassNow()
+-        face.refreshGlassNow()
++    fun refreshGlassNow(takeOver: Boolean = false) {
++        fluid?.refreshGlassNow(takeOver)
++        face.refreshGlassNow(takeOver)
+     }
+ 
+     fun clockRectIn(ancestor: View): Pair<RectF, Float>? {
+@@ -205,12 +205,12 @@ class LockscreenClockWidgetView(context: Context) : LauncherAppWidgetHostView(co
+             super.onDetachedFromWindow()
+         }
+ 
+-        fun refreshGlassNow() {
+-            syncGlassTransform()
++        fun refreshGlassNow(takeOver: Boolean = false) {
++            syncGlassTransform(takeOver)
+             invalidate()
+         }
+ 
+-        private fun syncGlassTransform(): Boolean {
++        private fun syncGlassTransform(takeOver: Boolean = false): Boolean {
+             glassActive = false
+             val img = image ?: run {
+                 glass.hideOnly()
+@@ -248,6 +248,7 @@ class LockscreenClockWidgetView(context: Context) : LauncherAppWidgetHostView(co
+                 contentKey = System.identityHashCode(img),
+                 // z=1 is the value verified on device; see CosClockView for the rationale.
+                 layerZ = 1,
++                takeOver = takeOver,
+             ) { maskCanvas ->
+                 maskCanvas.drawBitmap(img, null, localDst, paint)
+             }

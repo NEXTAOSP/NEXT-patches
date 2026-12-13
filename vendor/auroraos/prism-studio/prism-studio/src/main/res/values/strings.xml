@@ -1,8 +1,5 @@
 <resources>
     <string name="app_name">Prism Studio</string>
-    <style name="PrismStudioTheme" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowBackground">@android:color/white</item>
-    </style>
+    <string name="prism_clock_widget_name">Prism Theme Clock (4x2)</string>
+    <string name="prism_clock_widget_desc">Dynamic desktop clock styled by the active Prism theme</string>
 </resources>

@@ -1,0 +1,287 @@
+From: ycrrongos <innovatorycr@gmail.com>
+Subject: [PATCH] SystemUI: wire Flexiglass QS notification-plate occlusion, clock glass handoff & return-flight, Volume Panel & Power Menu Region Glass
+
+1. ClockStyle.kt:
+   - Fix showing() returning null when host view is hidden by PrismClockGlyphGlass.
+   - Trigger PrismClockReturnFlight.start(this) in onAttachedToWindow() when !forHome
+     so Flexiglass fresh-attach on screen-off still plays the return-flight animation.
+2. InWindowLauncherUnlockAnimationManager.kt:
+   - Use isVisiblyAttached() so clock views hidden by PrismGlassSupport are handed off.
+   - Restore previous handedOffClock alpha on consecutive hideHandedOff() calls.
+3. LockscreenContent.kt:
+   - Sync PrismGlassSupport.setLockscreenVisibility(shadeCovered = covered > 0.05f) in
+     Flexiglass so lockscreen clock glass never stays stuck hidden.
+4. ShadeScene.kt & QSFragmentCompose.kt:
+   - Track NestedScrollingNotificationPanel's live window bounds as LocalSystemUiGlassOccluder
+     so QQS tiles & brightness slider behind the Notification Center background plate stay
+     100% hidden when covered, flat-clip cleanly at the plate edge as they emerge, and
+     reliably restore on re-expansion.
+5. NotificationBackgroundView.java:
+   - Call PrismNotificationGlass.hideCardGlass(this) when card is skipped/collapsed.
+6. VolumeDialogViewBinder.kt & AuroraPowerMenuComposeDialog.kt:
+   - Attach PrismWindowRegionGlass.attachAutoSync() so ALL Volume Panel styles (including
+     Default) and Power Menu reliably bind Region Glass on valid SurfaceControl, and lower
+     Power Menu fill alpha so liquid glass refraction shows cleanly.
+
+diff --git a/packages/SystemUI/src/com/android/systemui/clocks/ClockStyle.kt b/packages/SystemUI/src/com/android/systemui/clocks/ClockStyle.kt
+--- a/packages/SystemUI/src/com/android/systemui/clocks/ClockStyle.kt
++++ b/packages/SystemUI/src/com/android/systemui/clocks/ClockStyle.kt
+@@ -188,6 +188,7 @@ class ClockStyle @JvmOverloads constructor(
+             // Attach the glass immediately; waiting for the next minute tick made the lock
+             // clock glass appear only sometimes (and often never after wake).
+             post { com.android.systemui.prism.PrismGlassSupport.attachToClock(this) }
++            post { com.android.systemui.prism.PrismClockReturnFlight.start(this) }
+         }
+         if (callbacksRegistered) return
+ 
+@@ -955,7 +956,12 @@ class ClockStyle @JvmOverloads constructor(
+         private val attached = ArrayList<ClockStyle>()
+ 
+         @JvmStatic
+-        fun showing(): ClockStyle? = attached.firstOrNull { it.isShown && it.clockView != null }
++        fun showing(): ClockStyle? = attached.firstOrNull {
++            it.isAttachedToWindow &&
++                it.clockView != null &&
++                (it.isShown ||
++                    com.android.systemui.prism.PrismGlassSupport.isHiddenByGlass(it))
++        }
+ 
+         private val CLOCK_LAYOUTS = intArrayOf(
+             0,
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/InWindowLauncherUnlockAnimationManager.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/InWindowLauncherUnlockAnimationManager.kt
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/InWindowLauncherUnlockAnimationManager.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/InWindowLauncherUnlockAnimationManager.kt
+@@ -31,6 +31,7 @@ import com.android.systemui.keyguard.shared.model.ClockSize
+ import com.android.systemui.keyguard.ui.binder.InWindowLauncherAnimationViewBinder
+ import com.android.systemui.keyguard.ui.viewmodel.InWindowLauncherAnimationViewModel
+ import com.android.systemui.prism.LockscreenClockFace
++import com.android.systemui.prism.PrismGlassSupport
+ import com.android.systemui.shared.system.smartspace.ILauncherUnlockAnimationController
+ import com.android.systemui.shared.system.smartspace.ISysuiUnlockAnimationController
+ import com.android.systemui.shared.system.smartspace.SmartspaceState
+@@ -156,7 +157,7 @@ constructor(
+     }
+ 
+     private fun handoff(view: View, fontHeight: Int): LockscreenClockFace.Handoff? {
+-        if (!view.isAttachedToWindow || !view.isShown || view.width == 0) return null
++        if (!isVisiblyAttached(view) || view.width == 0 || view.height == 0) return null
+         val origin = IntArray(2).also { view.getLocationOnScreen(it) }
+         var scaleX = 1f
+         var scaleY = 1f
+@@ -175,6 +176,19 @@ constructor(
+         return LockscreenClockFace.Handoff(bounds, fontHeight)
+     }
+ 
++    private fun isVisiblyAttached(view: View): Boolean {
++        if (!view.isAttachedToWindow) return false
++        if (view.visibility != View.VISIBLE && !PrismGlassSupport.isHiddenByGlass(view)) {
++            return false
++        }
++        var p = view.parent
++        while (p is View) {
++            if (p.visibility != View.VISIBLE && !PrismGlassSupport.isHiddenByGlass(p)) return false
++            p = p.parent
++        }
++        return true
++    }
++
+     private fun handOffClock() {
+         val face = clockFace ?: return
+         if (!face.cosUnlock) return
+@@ -198,6 +212,10 @@ constructor(
+     }
+ 
+     private fun hideHandedOff(view: View) {
++        if (handedOffClock != null && handedOffClock !== view) {
++            handedOffClock?.alpha = handedOffAlpha
++            handedOffClock = null
++        }
+         if (handedOffClock == null) handedOffAlpha = view.alpha
+         view.alpha = 0f
+         handedOffClock = view
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/LockscreenContent.kt b/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/LockscreenContent.kt
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/LockscreenContent.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/keyguard/ui/composable/LockscreenContent.kt
+@@ -197,7 +197,14 @@ class LockscreenContent(
+             }
+             clockFace.Overlay(
+                 alpha = {
+-                    min(viewModel.alpha, contentAlphaAnimatable.value) * (1f - covered())
++                    val c = covered()
++                    val a = min(viewModel.alpha, contentAlphaAnimatable.value)
++                    com.android.systemui.prism.PrismGlassSupport.setLockscreenVisibility(
++                        shadeCovered = c > 0.05f,
++                        isDozing = com.android.systemui.prism.PrismGlassSupport.isDozing,
++                        dozeAmount = com.android.systemui.prism.PrismGlassSupport.dozeAmount,
++                    )
++                    a * (1f - c)
+                 },
+                 unlocking = toGone,
+             )
+diff --git a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt
+--- a/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt
++++ b/packages/SystemUI/compose/features/src/com/android/systemui/shade/ui/composable/ShadeScene.kt
+@@ -43,6 +43,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.derivedStateOf
+@@ -58,7 +59,9 @@ import androidx.compose.ui.draw.blur
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.CompositingStrategy
+ import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.layout.boundsInWindow
+ import androidx.compose.ui.layout.layout
++import androidx.compose.ui.layout.onGloballyPositioned
+ import androidx.compose.ui.platform.LocalConfiguration
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.platform.testTag
+@@ -129,6 +132,9 @@ import dagger.Lazy
+ import javax.inject.Inject
+ import kotlin.math.roundToInt
+ import kotlinx.coroutines.flow.Flow
++import com.android.systemui.prism.LocalSystemUiGlassOccluder
++import com.android.systemui.prism.LocalSystemUiGlassVisible
+ import org.uwuaosp.systemui.qsstyle.QsBrightnessSettings
+ import org.uwuaosp.systemui.qsstyle.rememberQsBrightnessSettings
+ 
+@@ -323,6 +329,7 @@ private fun ContentScope.SingleShade(
+     val tileStyle by qsContainerViewModel.brightnessSliderViewModel.tileStyleFlow.collectAsState()
+     val circular = tileStyle.isCircular
+     val brightnessSettings = rememberQsBrightnessSettings()
++    var notifScrimBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+     val notificationStackPadding = dimensionResource(id = R.dimen.notification_side_paddings_single)
+ 
+     val systemBarsPadding = WindowInsets.systemBars.asPaddingValues()
+@@ -387,6 +394,13 @@ private fun ContentScope.SingleShade(
+                 val qqsLayoutPaddingBottom = 16.dp
+                 val qsHorizontalMargin =
+                     shadeHorizontalPadding + dimensionResource(id = R.dimen.qs_horizontal_margin)
++                val shadeGlassVisible =
++                    layoutState.currentScene == Scenes.Shade ||
++                        layoutState.isTransitioning(from = Scenes.Shade) ||
++                        layoutState.isTransitioning(to = Scenes.Shade)
++                CompositionLocalProvider(
++                    LocalSystemUiGlassVisible provides shadeGlassVisible,
++                    LocalSystemUiGlassOccluder provides { notifScrimBounds },
++                ) {
+                 MediaAndQqsLayout(
+                     modifier =
+                         Modifier.offset {
+@@ -478,6 +492,7 @@ private fun ContentScope.SingleShade(
+                             {}
+                         },
+                 )
++                }
+             },
+             scrollableScrim = { onContentHeightChanged, isScrimAtRest ->
+                 NestedScrollingNotificationPanel(
+@@ -495,7 +510,13 @@ private fun ContentScope.SingleShade(
+                     onEmptySpaceClick =
+                         viewModel::onEmptySpaceClicked.takeIf { viewModel.isEmptySpaceClickable },
+-                    modifier = Modifier.padding(horizontal = shadeHorizontalPadding),
++                    modifier =
++                        Modifier.onGloballyPositioned { coords ->
++                            notifScrimBounds = if (coords.isAttached) {
++                                coords.boundsInWindow(clipBounds = true)
++                            } else null
++                        }
++                            .padding(horizontal = shadeHorizontalPadding),
+                     onStackHeightChanged = onContentHeightChanged,
+                     allowSwipeToExpandChildren = isScrimAtRest,
+                 )
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+@@ -115,6 +115,7 @@ import com.android.systemui.Flags.notificationShadeBlur
+ import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
+ import com.android.systemui.brightness.ui.compose.ContainerColors
+ import com.android.systemui.prism.LocalSystemUiGlassAlpha
++import com.android.systemui.prism.LocalSystemUiGlassClipBounds
+ import com.android.systemui.prism.LocalSystemUiGlassVisible
+ import com.android.systemui.compose.modifiers.sysUiResTagContainer
+ import com.android.systemui.compose.modifiers.sysUiResTag
+@@ -279,16 +280,23 @@ constructor(
+     private fun Content(modifier: Modifier = Modifier) {
+         PlatformTheme(isDarkTheme = if (notificationShadeBlur()) isSystemInDarkTheme() else true) {
+             ProvideShortcutHelperIndication(interactionsConfig = interactionsConfig()) {
++                var qsClipAperture by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+                 CompositionLocalProvider(
+                     LocalSystemUiGlassVisible provides viewModel.isQsVisibleAndAnyShadeExpanded,
+                     LocalSystemUiGlassAlpha provides {
+                         if (viewModel.isQsVisibleAndAnyShadeExpanded) viewModel.viewAlpha else 0f
+                     },
++                    LocalSystemUiGlassClipBounds provides { qsClipAperture },
+                 ) {
+                 Box(
+                     modifier =
+                         modifier
++                            .onGloballyPositioned { coords ->
++                                qsClipAperture = if (coords.isAttached) {
++                                    coords.boundsInWindow(clipBounds = true)
++                                } else null
++                            }
+                             .graphicsLayer { alpha = viewModel.viewAlpha }
+                             .thenIf(viewModel.isQsEnabled) {
+                                 Modifier.gesturesDisabled(viewModel.isNotTransitioning)
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
+@@ -167,6 +167,8 @@ public class NotificationBackgroundView extends View implements Dumpable {
+             }
+ 
+             canvas.restore();
++        } else {
++            PrismNotificationGlass.hideCardGlass(this);
+         }
+     }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/ui/binder/VolumeDialogViewBinder.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/ui/binder/VolumeDialogViewBinder.kt
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/ui/binder/VolumeDialogViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/ui/binder/VolumeDialogViewBinder.kt
+@@ -125,6 +125,11 @@ constructor(
+             true
+         }
+         val isCard = expansionInteractor.look?.cardLayout != null
++        // Bind Region Glass on ALL volume panel styles (including Default) as soon as the dialog
++        // window SurfaceControl becomes valid.
++        com.android.systemui.prism.PrismWindowRegionGlass.attachAutoSync(root) {
++            VolumePanelStyle.resolveGlassParams(root.context)
++        }
+         animateVisibility(root, dialog, viewModel.dialogVisibilityModel, isCard)
+ 
+         if (isCard) {
+diff --git a/packages/SystemUI/src/com/android/systemui/globalactions/compose/AuroraPowerMenuComposeDialog.kt b/packages/SystemUI/src/com/android/systemui/globalactions/compose/AuroraPowerMenuComposeDialog.kt
+--- a/packages/SystemUI/src/com/android/systemui/globalactions/compose/AuroraPowerMenuComposeDialog.kt
++++ b/packages/SystemUI/src/com/android/systemui/globalactions/compose/AuroraPowerMenuComposeDialog.kt
+@@ -228,6 +228,10 @@ class AuroraPowerMenuComposeDialog(
+         val composeView = ComposeView(context).apply {
+             setViewTreeLifecycleOwner(this@AuroraPowerMenuComposeDialog)
+             setViewTreeSavedStateRegistryOwner(this@AuroraPowerMenuComposeDialog)
++            com.android.systemui.prism.PrismWindowRegionGlass.attachAutoSync(this) {
++                if (AuroraPowerMenuConfig.useGlass(context)) AuroraPowerMenuConfig.resolveGlassParams(context)
++                else null
++            }
+             setContent {
+                 AuroraPowerMenuTheme {
+                     AuroraPowerMenuScreen(
+@@ -340,7 +344,7 @@ private fun AuroraPowerMenuScreen(
+                 AuroraPowerMenuConfig.STYLE_PRISM_GLASS ->
+                     if (glassParams != null) {
+                         Modifier
+-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.48f))
++                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.18f))
+                             .prismSurfaceGlass(
+                                 shape = containerShape,
+                                 params = glassParams,
+@@ -579,7 +583,7 @@ private fun DraggablePowerGrid(
+                                 AuroraPowerMenuConfig.STYLE_PRISM_GLASS ->
+                                     if (glassParams != null) {
+                                         Modifier
+-                                            .background(baseTileBg.copy(alpha = 0.56f))
++                                            .background(baseTileBg.copy(alpha = 0.26f))
+                                             .prismSurfaceGlass(
+                                                 shape = tileShape,
+                                                 params = glassParams,

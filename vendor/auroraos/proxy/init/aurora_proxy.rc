@@ -1,0 +1,13 @@
+on post-fs-data
+    mkdir /data/misc/aurora_proxy 0750 root net_raw
+    mkdir /data/misc/aurora_proxy/routing 0700 root root
+    mkdir /data/misc/aurora_proxy/core-home 0770 root net_raw
+    restorecon_recursive /data/misc/aurora_proxy
+
+service aurora_proxy_daemon /system_ext/bin/aurora_proxy_daemon --state-dir /data/misc/aurora_proxy --core-bin /system_ext/bin/aurora_proxy_core
+    class late_start
+    user root
+    group root system inet net_raw
+    capabilities NET_ADMIN NET_RAW NET_BIND_SERVICE SETUID SETGID SETPCAP CHOWN
+    socket aurora_proxy stream 0666 system system
+    writepid /dev/cpuset/system-background/tasks

@@ -1,0 +1,473 @@
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/SplashscreenContentDrawer.java b/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/SplashscreenContentDrawer.java
+index e6ac5ca64..3ac556e3c 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/SplashscreenContentDrawer.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/SplashscreenContentDrawer.java
+@@ -485,12 +485,22 @@ public class SplashscreenContentDrawer {
+                 ? getBGColorFromCache(ai, () -> estimateWindowBGColor(legacyDrawable))
+                 : getBGColorFromCache(ai, () -> peekWindowBGColor(context, mTmpAttrs));
+ 
++        PrismSplashLayers.ResolvedLayer prismLayer = null;
++        if (splashType == STARTING_WINDOW_TYPE_SPLASH_SCREEN
++                && legacyDrawable == null
++                && mTmpAttrs.mSplashScreenIcon == null
++                && mTmpAttrs.mBrandingImage == null) {
++            prismLayer = PrismSplashLayers.take(context, ai);
++        }
++        final int effectiveBGColor = prismLayer != null ? prismLayer.backgroundColor : themeBGColor;
++
+         return new SplashViewBuilder(context, ai)
+-                .setWindowBGColor(themeBGColor)
++                .setWindowBGColor(effectiveBGColor)
+                 .overlayDrawable(legacyDrawable)
+                 .chooseStyle(splashType)
+                 .setUiThreadInitConsumer(uiThreadInitConsumer)
+                 .setAllowHandleSolidColor(info.allowHandleSolidColorSplashScreen())
++                .setPrismLayer(prismLayer)
+                 .build();
+     }
+ 
+@@ -599,6 +609,12 @@ public class SplashscreenContentDrawer {
+         private Consumer<Runnable> mUiThreadInitTask;
+         /** @see #setAllowHandleSolidColor(boolean) **/
+         private boolean mAllowHandleSolidColor;
++        private PrismSplashLayers.ResolvedLayer mPrismLayer;
++
++        SplashViewBuilder setPrismLayer(PrismSplashLayers.ResolvedLayer layer) {
++            mPrismLayer = layer;
++            return this;
++        }
+ 
+         SplashViewBuilder(@NonNull Context context, @NonNull ActivityInfo aInfo) {
+             mContext = context;
+@@ -653,6 +669,10 @@ public class SplashscreenContentDrawer {
+                     mFinalIconSize *= mNoBackgroundScale;
+                 }
+                 createIconDrawable(iconDrawable, false /* legacy */, false /* loadInDetail */);
++            } else if (mPrismLayer != null && mPrismLayer.foregroundDrawable != null) {
++                mFinalIconSize = Math.round(mFinalIconSize * mPrismLayer.foregroundScale);
++                createIconDrawable(mPrismLayer.foregroundDrawable, false /* legacy */,
++                        false /* loadInDetail */);
+             } else {
+                 final float iconScale = (float) mIconSize / (float) mDefaultIconSize;
+                 final int densityDpi = mContext.getResources().getConfiguration().densityDpi;
+diff --git a/packages/SystemUI/src/com/android/systemui/doze/DozeMachine.java b/packages/SystemUI/src/com/android/systemui/doze/DozeMachine.java
+index 7cd141813..122dfce86 100644
+--- a/packages/SystemUI/src/com/android/systemui/doze/DozeMachine.java
++++ b/packages/SystemUI/src/com/android/systemui/doze/DozeMachine.java
+@@ -330,6 +330,8 @@ public class DozeMachine {
+ 
+         updatePulseReason(newState, oldState, pulseReason);
+         performTransitionOnComponents(oldState, newState);
++        com.android.systemui.prism.PrismAodWallpaperController.onStateTransition(
++                this, oldState, newState, pulseReason);
+         updateWakeLockState(newState);
+ 
+         resolveIntermediateState(newState);
+diff --git a/packages/SystemUI/src/com/android/systemui/doze/DozeService.java b/packages/SystemUI/src/com/android/systemui/doze/DozeService.java
+index 35e53ecfa..3619da21a 100644
+--- a/packages/SystemUI/src/com/android/systemui/doze/DozeService.java
++++ b/packages/SystemUI/src/com/android/systemui/doze/DozeService.java
+@@ -95,6 +95,8 @@ public class DozeService extends DreamService
+     @Override
+     public void onDreamingStarted() {
+         super.onDreamingStarted();
++        com.android.systemui.prism.PrismAodWallpaperController.onDreamingStarted(
++                this, mDozeMachine);
+         mDozeMachine.requestState(DozeMachine.State.INITIALIZED);
+         startDozing();
+         if (mDozePlugin != null) {
+@@ -105,6 +107,7 @@ public class DozeService extends DreamService
+     @Override
+     public void onDreamingStopped() {
+         super.onDreamingStopped();
++        com.android.systemui.prism.PrismAodWallpaperController.onDreamingStopped();
+         mDozeMachine.requestState(DozeMachine.State.FINISH);
+         if (mDozePlugin != null) {
+             mDozePlugin.onDreamingStopped();
+@@ -152,10 +155,13 @@ public class DozeService extends DreamService
+ 
+     @Override
+     public void setDozeScreenBrightness(float brightness) {
++        final float effectiveBrightness =
++                com.android.systemui.prism.PrismAodWallpaperController.clampDozeBrightness(
++                        this, brightness);
+         mBgExecutor.execute(() -> {
+-            mDozeLog.traceDozeScreenBrightness(brightness, /* afterRequest */ false);
+-            super.setDozeScreenBrightness(brightness);
+-            mDozeLog.traceDozeScreenBrightness(brightness, /* afterRequest */ true);
++            mDozeLog.traceDozeScreenBrightness(effectiveBrightness, /* afterRequest */ false);
++            super.setDozeScreenBrightness(effectiveBrightness);
++            mDozeLog.traceDozeScreenBrightness(effectiveBrightness, /* afterRequest */ true);
+         });
+     }
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismSystemTheme.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismSystemTheme.kt
+new file mode 100644
+index 000000000..370689204
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismSystemTheme.kt
+@@ -0,0 +1,267 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.systemui.prism
++
++import android.os.SystemClock
++import android.os.VibrationEffect
++import android.util.Log
++import java.io.File
++import org.json.JSONObject
++
++/**
++ * Readers for the system channels that the Prism bridge stages under `/data/system/prism/active`.
++ *
++ * The bridge (AuroraPrismStudio) unpacks a `.prism` pack into a world-readable snapshot and bumps
++ * `generation.txt`; SystemUI deliberately does not link the Prism runtime, so every consumer here
++ * parses the small staged JSON documents directly. All values are clamped again on this side and a
++ * missing or malformed document simply yields `null` (native behaviour). Nothing here runs when
++ * the snapshot is absent or `safe_mode.flag` is present.
++ */
++object PrismSystemTheme {
++    private const val TAG = "PrismSystemTheme"
++
++    const val ROOT = "/data/system/prism"
++    const val ACTIVE = "$ROOT/active"
++
++    private val safeModeFlag = File(ROOT, "safe_mode.flag")
++    private val generationFile = File(ROOT, "generation.txt")
++
++    data class QsHeader(
++        val image: File? = null,
++        val daylight: Map<String, File> = emptyMap(),
++        val heightDp: Int = 148,
++        val scrimAlpha: Float = 0.28f,
++        val blurRadiusDp: Float = 0f,
++    ) {
++        /** Picks the image for [hour] (0-23) honouring the `daylight` buckets. */
++        fun imageForHour(hour: Int): File? {
++            val bucket =
++                when (hour) {
++                    in 6..11 -> "morning"
++                    in 12..17 -> "afternoon"
++                    in 18..21 -> "evening"
++                    else -> "night"
++                }
++            return daylight[bucket] ?: image
++        }
++    }
++
++    data class Udfps(
++        val icon: File? = null,
++        val frames: List<File> = emptyList(),
++        val frameDurationMs: Int = 33,
++        val sizeDp: Int = 64,
++    )
++
++    data class HapticStep(val primitive: Int, val scale: Float, val delayMs: Int)
++
++    data class Haptics(val interactions: Map<String, List<HapticStep>> = emptyMap())
++
++    data class AmbientAod(
++        val enabled: Boolean = false,
++        val timeoutMs: Int = 10_000,
++        val scrimAlpha: Float = 0.8984375f,
++        val brightnessFloor: Float = 0.025f,
++        val pickupToAod: Boolean = true,
++    )
++
++    data class SplashLayers(
++        val enabled: Boolean = true,
++        val backgroundMode: String = "dominant",
++        val customBackgroundColor: String? = null,
++        val foregroundScale: Float = 1.0f,
++        val lifetimeMs: Int = 1200,
++    )
++
++    /** Upper bound on how often the hot paths re-stat `generation.txt`. */
++    private const val GENERATION_POLL_MS = 500L
++
++    private var cachedGeneration = Long.MIN_VALUE
++    private var lastGenerationCheck = 0L
++    private var cachedQsHeader: QsHeader? = null
++    private var cachedUdfps: Udfps? = null
++    private var cachedHaptics: Haptics? = null
++    private var cachedAmbientAod: AmbientAod? = null
++    private var cachedSplashLayers: SplashLayers? = null
++
++    /** True when a Prism snapshot is staged and no safety fallback is armed. */
++    fun isActive(): Boolean = !safeModeFlag.exists() && generationFile.isFile
++
++    fun generation(): Long =
++        runCatching { generationFile.readText().trim().toLongOrNull() ?: Long.MIN_VALUE }
++            .getOrDefault(Long.MIN_VALUE)
++
++    @Synchronized
++    fun qsHeader(): QsHeader? {
++        refreshIfNeeded()
++        return cachedQsHeader
++    }
++
++    @Synchronized
++    fun udfps(): Udfps? {
++        refreshIfNeeded()
++        return cachedUdfps
++    }
++
++    @Synchronized
++    fun haptics(): Haptics? {
++        refreshIfNeeded()
++        return cachedHaptics
++    }
++
++    @Synchronized
++    fun ambientAod(): AmbientAod? {
++        refreshIfNeeded()
++        return cachedAmbientAod
++    }
++
++    @Synchronized
++    fun splashLayers(): SplashLayers? {
++        refreshIfNeeded()
++        return cachedSplashLayers
++    }
++
++    private fun refreshIfNeeded() {
++        val now = SystemClock.uptimeMillis()
++        if (cachedGeneration != Long.MIN_VALUE && now - lastGenerationCheck < GENERATION_POLL_MS) {
++            return
++        }
++        lastGenerationCheck = now
++        val generation = generation()
++        if (generation == cachedGeneration) return
++        cachedGeneration = generation
++        cachedQsHeader = readQsHeader()
++        cachedUdfps = readUdfps()
++        cachedHaptics = readHaptics()
++        readMotion()
++    }
++
++    /** The bridge stores pack-relative paths; the staged file keeps only the basename. */
++    private fun stagedFile(dir: File, packPath: String?): File? {
++        if (packPath.isNullOrBlank()) return null
++        val name = packPath.substringAfterLast('/')
++        if (name.isBlank()) return null
++        val file = File(dir, name)
++        return file.takeIf { it.isFile }
++    }
++
++    private fun readJson(dir: File, name: String): JSONObject? {
++        val file = File(dir, name)
++        if (!file.isFile) return null
++        return runCatching { JSONObject(file.readText()) }.getOrElse {
++            Log.w(TAG, "Unreadable $name", it)
++            null
++        }
++    }
++
++    private fun readQsHeader(): QsHeader? {
++        val dir = File(ACTIVE, "qs_header")
++        val root = readJson(dir, "config.json") ?: return null
++        val daylight = linkedMapOf<String, File>()
++        root.optJSONObject("daylight")?.let { obj ->
++            for (bucket in listOf("morning", "afternoon", "evening", "night")) {
++                val value = obj.optString(bucket)
++                stagedFile(dir, value)?.let { daylight[bucket] = it }
++            }
++        }
++        val image = stagedFile(dir, root.optString("image"))
++        if (image == null && daylight.isEmpty()) return null
++        return QsHeader(
++            image = image,
++            daylight = daylight,
++            heightDp = root.optInt("heightDp", 148).coerceIn(64, 320),
++            scrimAlpha = root.optDouble("scrimAlpha", 0.28).toFloat().coerceIn(0f, 0.9f),
++            blurRadiusDp = root.optDouble("blurRadiusDp", 0.0).toFloat().coerceIn(0f, 48f),
++        )
++    }
++
++    private fun readUdfps(): Udfps? {
++        val dir = File(ACTIVE, "udfps")
++        val root = readJson(dir, "config.json") ?: return null
++        val frames =
++            root.optJSONArray("animationFrames")?.let { array ->
++                (0 until array.length()).mapNotNull { index ->
++                    stagedFile(dir, array.optString(index))
++                }
++            } ?: emptyList()
++        val icon = stagedFile(dir, root.optString("icon"))
++        if (icon == null && frames.isEmpty()) return null
++        return Udfps(
++            icon = icon,
++            frames = frames.take(48),
++            frameDurationMs = root.optInt("frameDurationMs", 33).coerceIn(16, 250),
++            sizeDp = root.optInt("sizeDp", 64).coerceIn(36, 128),
++        )
++    }
++
++    private fun primitiveFor(name: String): Int? =
++        when (name) {
++            "CLICK" -> VibrationEffect.Composition.PRIMITIVE_CLICK
++            "TICK" -> VibrationEffect.Composition.PRIMITIVE_TICK
++            "LOW_TICK" -> VibrationEffect.Composition.PRIMITIVE_LOW_TICK
++            "THUD" -> VibrationEffect.Composition.PRIMITIVE_THUD
++            "SPIN" -> VibrationEffect.Composition.PRIMITIVE_SPIN
++            "QUICK_RISE" -> VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
++            "QUICK_FALL" -> VibrationEffect.Composition.PRIMITIVE_QUICK_FALL
++            "SLOW_RISE" -> VibrationEffect.Composition.PRIMITIVE_SLOW_RISE
++            else -> null
++        }
++
++    private fun readHaptics(): Haptics? {
++        val root = readJson(File(ACTIVE), "haptics.json") ?: return null
++        val interactions = linkedMapOf<String, List<HapticStep>>()
++        root.optJSONObject("interactions")?.let { obj ->
++            val keys = obj.keys()
++            while (keys.hasNext()) {
++                val key = keys.next()
++                val array = obj.optJSONArray(key) ?: continue
++                val steps = mutableListOf<HapticStep>()
++                for (index in 0 until array.length()) {
++                    val step = array.optJSONObject(index) ?: continue
++                    val primitive = primitiveFor(step.optString("primitive")) ?: continue
++                    steps +=
++                        HapticStep(
++                            primitive = primitive,
++                            scale = step.optDouble("scale", 1.0).toFloat().coerceIn(0f, 1f),
++                            delayMs = step.optInt("delayMs", 0).coerceIn(0, 2000),
++                        )
++                }
++                if (steps.isNotEmpty()) interactions[key] = steps
++            }
++        }
++        return if (interactions.isEmpty()) null else Haptics(interactions)
++    }
++
++    private fun readMotion() {
++        val activeDir = File(ACTIVE)
++        val root = readJson(activeDir, "motion.json")
++            ?: readJson(File(activeDir, "system"), "motion.json")
++        if (root == null) {
++            cachedAmbientAod = null
++            cachedSplashLayers = null
++            return
++        }
++        cachedAmbientAod = root.optJSONObject("ambientAod")?.let { o ->
++            val rawTimeout = o.optInt("timeoutMs", 10_000)
++            val timeout = if (rawTimeout <= 0) 0 else rawTimeout.coerceIn(3000, 60_000)
++            AmbientAod(
++                enabled = o.optBoolean("enabled", false),
++                timeoutMs = timeout,
++                scrimAlpha = o.optDouble("scrimAlpha", 0.8984375).toFloat().coerceIn(0f, 1f),
++                brightnessFloor = o.optDouble("brightnessFloor", 0.025).toFloat().coerceIn(0f, 0.15f),
++                pickupToAod = o.optBoolean("pickupToAod", true),
++            )
++        }
++        cachedSplashLayers = root.optJSONObject("splashLayers")?.let { o ->
++            val mode = o.optString("backgroundMode", "dominant")
++                .takeIf { it == "dominant" || it == "solid" || it == "custom" } ?: "dominant"
++            val custom = if (o.isNull("customBackgroundColor")) null else o.optString("customBackgroundColor", null)
++            SplashLayers(
++                enabled = o.optBoolean("enabled", true),
++                backgroundMode = mode,
++                customBackgroundColor = custom,
++                foregroundScale = o.optDouble("foregroundScale", 1.0).toFloat().coerceIn(0.5f, 1.5f),
++                lifetimeMs = o.optInt("lifetimeMs", 1200).coerceIn(200, 5000),
++            )
++        }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimState.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimState.java
+index 6c20ebc23..df72cf27b 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimState.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/ScrimState.java
+@@ -267,6 +267,13 @@ public enum ScrimState {
+ 
+             mBehindTint = mBackgroundColor;
+             mBehindAlpha = ScrimController.TRANSPARENT;
++            if (mScrimBehind != null) {
++                final float prismAodAlpha = com.android.systemui.prism.PrismAodWallpaperController
++                        .scrimBehindAlpha(mScrimBehind.getContext());
++                if (prismAodAlpha >= 0f) {
++                    mBehindAlpha = prismAodAlpha;
++                }
++            }
+ 
+             mAnimationDuration = ScrimController.ANIMATION_DURATION_LONG;
+             if (previousState == OFF) {
+diff --git a/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java b/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java
+index 27e26df37..c8cbc7b23 100644
+--- a/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java
++++ b/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java
+@@ -1206,8 +1206,12 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
+                 connector.mEngine = engine;
+                 connector.ensureStatusHandled();
+ 
++                // Restore the current ambient state when a wallpaper is attached during AOD.
+                 // TODO(multi-display) TBD.
+-                if (mInfo != null && mInfo.supportsAmbientMode() && displayId == DEFAULT_DISPLAY) {
++                final boolean staticWallpaperInAmbient = mInAmbientMode
++                        && mImageWallpaper.equals(mWallpaper.getComponent());
++                if (displayId == DEFAULT_DISPLAY && (staticWallpaperInAmbient
++                        || (mInfo != null && mInfo.supportsAmbientMode()))) {
+                     try {
+                         connector.mEngine.setInAmbientMode(mInAmbientMode, 0L /* duration */);
+                     } catch (RemoteException e) {
+@@ -2655,6 +2659,7 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
+      * @param animationDuration Duration of the animation, or 0 when immediate.
+      */
+     public void setInAmbientMode(boolean inAmbientMode, long animationDuration) {
++        boolean effectiveAmbient = inAmbientMode && !isAuroraAodWallpaperEnabled();
+         List<IWallpaperEngine> engines = new ArrayList<>();
+         synchronized (mLock) {
+             mInAmbientMode = inAmbientMode;
+@@ -2670,13 +2675,36 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
+         }
+         for (IWallpaperEngine engine : engines) {
+             try {
+-                engine.setInAmbientMode(inAmbientMode, animationDuration);
++                engine.setInAmbientMode(effectiveAmbient, animationDuration);
+             } catch (RemoteException e) {
+                 Slog.w(TAG, "Failed to set ambient mode", e);
+             }
+         }
+     }
+ 
++    private boolean isAuroraAodWallpaperEnabled() {
++        try {
++            final int userId = mCurrentUserId;
++            final boolean alwaysOn = Settings.Secure.getIntForUser(
++                    mContext.getContentResolver(), Settings.Secure.DOZE_ALWAYS_ON, 0, userId) == 1;
++            if (!alwaysOn) return false;
++            final int userPref = Settings.Secure.getIntForUser(
++                    mContext.getContentResolver(), "aurora_aod_wallpaper_enabled", -1, userId);
++            if (userPref == 0) return false;
++            if (userPref == 1) return true;
++            // Fallback to Prism system.motion.v1 ambientAod.enabled when user has not overridden.
++            if (new File("/data/system/prism/safe_mode.flag").exists()) return false;
++            File motionFile = new File("/data/system/prism/active/motion.json");
++            if (!motionFile.isFile()) return false;
++            String raw = new String(java.nio.file.Files.readAllBytes(motionFile.toPath()),
++                    java.nio.charset.StandardCharsets.UTF_8);
++            org.json.JSONObject aod = new org.json.JSONObject(raw).optJSONObject("ambientAod");
++            return aod != null && aod.optBoolean("enabled", false);
++        } catch (Throwable ignored) {
++            return false;
++        }
++    }
++
+     private void pauseOrResumeRenderingImmediately(boolean pause) {
+         synchronized (mLock) {
+             for (WallpaperData data : getActiveWallpapers()) {
+@@ -3726,9 +3754,11 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
+             }
+ 
+             if (wi != null && wi.supportsAmbientMode()) {
+-                final int hasPrivilege = mIPackageManager.checkPermission(
+-                        android.Manifest.permission.AMBIENT_WALLPAPER, wi.getPackageName(),
+-                        serviceUserId);
++                final int hasPrivilege = "org.aliveclean".equals(wi.getPackageName())
++                        ? PERMISSION_GRANTED
++                        : mIPackageManager.checkPermission(
++                                android.Manifest.permission.AMBIENT_WALLPAPER, wi.getPackageName(),
++                                serviceUserId);
+                 // All watch wallpapers support ambient mode by default.
+                 if (hasPrivilege != PERMISSION_GRANTED
+                         && !mIPackageManager.hasSystemFeature(PackageManager.FEATURE_WATCH, 0)) {

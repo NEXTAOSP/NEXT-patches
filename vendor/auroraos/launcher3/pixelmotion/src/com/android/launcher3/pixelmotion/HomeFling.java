@@ -37,10 +37,18 @@ public final class HomeFling {
 
     public static boolean diagonalSwitch(GestureEndTarget nativeTarget, boolean fling,
             boolean cancelled, float horizontal, float vertical, float endVelocity) {
+        return diagonalSwitch(nativeTarget, fling, cancelled, horizontal, vertical, endVelocity,
+                QUICK_SWITCH_SLOPE);
+    }
+
+    public static boolean diagonalSwitch(GestureEndTarget nativeTarget, boolean fling,
+            boolean cancelled, float horizontal, float vertical, float endVelocity,
+            float minSlope) {
+        float slope = Float.isFinite(minSlope) && minSlope > 0f ? minSlope : QUICK_SWITCH_SLOPE;
         return nativeTarget == GestureEndTarget.NEW_TASK && fling && !cancelled
                 && Float.isFinite(horizontal) && Float.isFinite(vertical)
                 && endVelocity == vertical && vertical < 0f && Math.abs(horizontal) > -vertical
-                && -vertical > Math.abs(horizontal) * QUICK_SWITCH_SLOPE;
+                && -vertical > Math.abs(horizontal) * slope;
     }
 
     public static float[] redirect(float releaseX, float releaseY, float stockX, float stockY) {

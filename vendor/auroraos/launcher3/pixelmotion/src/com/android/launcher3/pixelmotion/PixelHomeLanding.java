@@ -111,15 +111,16 @@ public final class PixelHomeLanding {
             SpringAnimation ySpring, PointF releasePxPerMs, boolean redirectFling,
             float startY, float stockXPxPerS, float stockYPxPerS) {
         if (landing == null || ySpring == null || ySpring.getSpring() == null) return;
+        PrismMotionConfig.HomeLanding cfg = PrismMotionConfig.current().homeLanding;
         SpringForce yForce = ySpring.getSpring();
-        yForce.setStiffness(STIFFNESS);
-        yForce.setDampingRatio(BASE_DAMPING);
+        yForce.setStiffness(cfg.stiffness);
+        yForce.setDampingRatio(cfg.dampingRatio);
         float yVelocity = stockYPxPerS;
         if (xSpring != null && xSpring.getSpring() != null) {
             SpringForce xForce = xSpring.getSpring();
-            xForce.setStiffness(STIFFNESS);
-            xForce.setDampingRatio(BASE_DAMPING);
-            if (redirectFling && releasePxPerMs != null) {
+            xForce.setStiffness(cfg.stiffness);
+            xForce.setDampingRatio(cfg.dampingRatio);
+            if (redirectFling && cfg.redirectFling && releasePxPerMs != null) {
                 float[] corrected = HomeFling.redirect(releasePxPerMs.x, releasePxPerMs.y,
                         stockXPxPerS, stockYPxPerS);
                 if (corrected != null) {
@@ -173,9 +174,10 @@ public final class PixelHomeLanding {
         double target = force.getFinalPosition();
         float over = (float) ((currentY - target) * landing.direction / landing.density);
         landing.peak = Math.max(landing.peak, over);
-        if (!landing.settling && landing.damping != 1f && over > 0f
+        float settleDamping = PrismMotionConfig.current().homeLanding.settleDampingRatio;
+        if (!landing.settling && landing.damping != settleDamping && over > 0f
                 && velocityPxPerS * landing.direction <= 0f) {
-            force.setDampingRatio(1f);
+            force.setDampingRatio(settleDamping);
             landing.settling = true;
         }
     }

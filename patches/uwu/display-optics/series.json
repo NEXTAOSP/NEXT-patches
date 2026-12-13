@@ -1,0 +1,15 @@
+{
+  "baseline": "uwuAOSP 17.0.182",
+  "projects": [
+    {
+      "path": "frameworks/base",
+      "revision": "e993ce8fe2a1b184512a4e62142a87c4cba7075f",
+      "patch": "frameworks-base.patch"
+    },
+    {
+      "path": "packages/apps/Settings",
+      "revision": "cdce3f1923125ef0915ee20fb35fa5261deefdae",
+      "patch": "settings.patch"
+    }
+  ]
+}

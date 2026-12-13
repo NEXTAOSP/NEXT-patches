@@ -1,0 +1,11 @@
+{
+  "baseline": "uwuAOSP 17.0.182",
+  "projects": [
+    {
+      "path": "packages/apps/Launcher3",
+      "revision": "4f1431e699952cd5d2497621cc11428b0699521a",
+      "patch": "launcher-search-glass.patch",
+      "baseline": false
+    }
+  ]
+}

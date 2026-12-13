@@ -1,0 +1,49 @@
+diff --git a/Android.bp b/Android.bp
+index 178f67a..c7bdd54 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -680,7 +680,6 @@ se_policy_binary {
+     name: "precompiled_sepolicy_without_vendor",
+     srcs: [":precompiled_sepolicy_without_vendor_srcs"],
+     installable: false, // used only for Treble labeling tests
+-    permissive_domains_on_user_builds: ["aurora_ksu_grant"],
+ }
+ 
+ filegroup {
+@@ -715,7 +714,6 @@ precompiled_se_policy_binary {
+     required: [
+         "sepolicy_neverallows",
+     ],
+-    permissive_domains_on_user_builds: ["aurora_ksu_grant"],
+ }
+ 
+ // policy for recovery
+@@ -748,7 +746,6 @@ se_policy_binary {
+     srcs: [":recovery_sepolicy.cil"],
+     stem: "sepolicy",
+     recovery: true,
+-    permissive_domains_on_user_builds: ["aurora_ksu_grant"],
+ }
+ 
+ //////////////////////////////////
+@@ -833,7 +830,6 @@ se_policy_binary {
+     srcs: [":base_product_sepolicy.cil"],
+     product_specific: true,
+     installable: false,
+-    permissive_domains_on_user_builds: ["aurora_ksu_grant"],
+ }
+ 
+ se_policy_conf {
+diff --git a/build/soong/compat_cil.go b/build/soong/compat_cil.go
+index 4fbdfc8..6221215 100644
+--- a/build/soong/compat_cil.go
++++ b/build/soong/compat_cil.go
+@@ -168,8 +168,6 @@ func (f *compatTestModule) createCompatTestModule(ctx android.LoadHookContext, v
+ 		Srcs:              srcs,
+ 		Ignore_neverallow: proptools.BoolPtr(true),
+ 		Installable:       proptools.BoolPtr(false),
+-		// // AuroraAOSP: ksu-grant permissive whitelist
+-		Permissive_domains_on_user_builds: []string{"aurora_ksu_grant"},
+ 	})
+ }
+ 

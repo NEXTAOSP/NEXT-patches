@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aurora 备份</string>
+    <string name="app_subtitle">通过系统 ZeroTier 网络按时推送目录</string>
+
+    <string name="section_zerotier">ZeroTier 网络</string>
+    <string name="zt_checking">正在检查 aurorazt0…</string>
+    <string name="btn_refresh">刷新</string>
+
+    <string name="section_server">备份主机</string>
+    <string name="hint_host">ZeroTier 地址（例如 10.186.55.5）</string>
+    <string name="hint_port">端口</string>
+    <string name="hint_token">访问令牌</string>
+    <string name="hint_fingerprint">证书 SHA-256 指纹（自签名 HTTPS 时必填）</string>
+    <string name="hint_device">设备名称</string>
+    <string name="switch_tls">使用 HTTPS</string>
+    <string name="switch_require_zt">只允许通过 ZeroTier 连接</string>
+    <string name="btn_test">测试连接</string>
+    <string name="btn_import_pairing">导入配对文件</string>
+    <string name="pairing_imported">配对已导入，请核对后保存。</string>
+    <string name="pairing_invalid">该文件不是有效的 Aurora 备份配对文件。</string>
+    <string name="test_idle">尚未测试。</string>
+    <string name="test_running">正在连接…</string>
+    <string name="test_ok">已连接：协议 v%1$d，单文件上限 %2$s，剩余 %3$s</string>
+    <string name="test_failed">连接失败：%1$s</string>
+
+    <string name="section_dirs">备份目录</string>
+    <string name="dir_empty">尚未添加目录。</string>
+    <string name="btn_add_dir">添加目录</string>
+    <string name="dir_remove">移除</string>
+    <string name="dir_removed">已移除 %1$s</string>
+    <string name="dir_added">已添加 %1$s</string>
+    <string name="dir_duplicate">该目录已经在列表中。</string>
+
+    <string name="section_schedule">定时</string>
+    <string name="hint_interval">备份周期</string>
+    <string name="interval_1h">每小时</string>
+    <string name="interval_6h">每 6 小时</string>
+    <string name="interval_12h">每 12 小时</string>
+    <string name="interval_24h">每天</string>
+    <string name="interval_72h">每 3 天</string>
+    <string name="schedule_note">系统会安排实际执行时间。计划在重启后保留，并只在手机解锁后运行。</string>
+
+    <string name="btn_save">保存设置</string>
+    <string name="btn_run">立即备份</string>
+
+    <string name="section_status">状态</string>
+    <string name="last_never">尚未成功备份。</string>
+    <string name="last_success">上次成功：%1$s</string>
+    <string name="status_text">%1$s</string>
+
+    <string name="section_about">说明</string>
+    <string name="about_text">这是一个独立工具，不依赖 Aurora 互联或 NectarLink。它通过系统内置的 ZeroTier 网卡 aurorazt0，把所选目录增量推送到运行 aurora-backup-host 的设备。主机保存文件内容和不可变快照。设置与访问令牌只保存在本机，令牌由 Android Keystore 加密。</string>
+    <string name="about_limits">只备份普通文件，不保留空目录、符号链接和权限。超过主机上限的文件会跳过。上传过程中被修改的文件会重试一次。</string>
+
+    <string name="toast_saved">设置已保存，定时计划已更新。</string>
+    <string name="toast_save_failed">无法保存设置：%1$s</string>
+    <string name="toast_running">备份正在进行中。</string>
+    <string name="toast_started">已开始备份。</string>
+    <string name="toast_not_configured">请先填写并保存主机与至少一个目录。</string>
+
+    <string name="err_no_host">请填写主机地址。</string>
+    <string name="err_bad_port">端口必须在 1 到 65535 之间。</string>
+    <string name="err_no_token">请填写访问令牌。</string>
+    <string name="err_no_dirs">请至少添加一个目录。</string>
+    <string name="err_no_device">请填写设备名称。</string>
+    <string name="err_host_invalid">只填写地址，不要包含协议、路径或端口。</string>
+    <string name="err_bad_token">该访问令牌对此主机无效。</string>
+    <string name="err_bad_fingerprint">证书指纹必须是 64 个十六进制字符。</string>
+    <string name="err_pick_dir">无法读取该目录。</string>
+    <string name="err_persist">系统未授予该目录的持久访问权限。</string>
+    <string name="err_not_configured">请先配置主机和至少一个目录。</string>
+
+    <string name="zt_missing">未发现系统 ZeroTier 网卡 aurorazt0。请先在 Aurora 代理中连接网络。</string>
+    <string name="zt_down">aurorazt0 未启用。请先在 Aurora 代理中连接网络。</string>
+    <string name="zt_no_address">aurorazt0 还没有可路由的地址。</string>
+    <string name="zt_ok">aurorazt0 已就绪：%1$s</string>
+    <string name="zt_target_ok">目标 %1$s 在 ZeroTier 网段内。</string>
+    <string name="zt_target_outside">目标 %1$s 不在 ZeroTier 网段内（%2$s）。</string>
+    <string name="zt_target_not_ip">目标不是数字 IP，无法核对 ZeroTier 网段。</string>
+
+    <string name="sync_checking_zt">正在检查 ZeroTier 网卡…</string>
+    <string name="sync_scanning">正在扫描 %1$s…</string>
+    <string name="sync_uploading">正在上传第 %1$d/%2$d 个文件</string>
+    <string name="sync_committing">正在发布快照 %1$s…</string>
+    <string name="sync_done">备份完成：%1$d 个文件，%2$s</string>
+    <string name="sync_nothing">所有内容都已是最新。</string>
+    <string name="sync_failed">备份失败：%1$s</string>
+    <string name="sync_cancelled">备份已取消，下次会继续。</string>
+    <string name="sync_partial">部分完成：%1$s</string>
+    <string name="sync_skipped">有 %1$d 个文件超过主机上限，已跳过。</string>
+    <string name="sync_truncated">目录文件数超过主机上限，本次没有提交快照。</string>
+    <string name="sync_scan_errors">目录没有完整扫描，本次没有提交快照：%1$s</string>
+    <string name="sync_file_too_large">已备份过的文件超过了主机上限，本次没有提交快照：%1$s</string>
+    <string name="sync_unsupported">主机的协议版本不受支持（%1$d）。</string>
+    <string name="status_running">备份正在进行…</string>
+    <string name="zt_enter_host">填写主机地址后可核对 ZeroTier 网段。</string>
+    <string name="err_network">无法连接主机：%1$s</string>
+    <string name="err_tls">TLS 证书校验失败：%1$s</string>
+
+    <string name="notif_channel">备份</string>
+    <string name="notif_channel_desc">备份进度与结果</string>
+    <string name="notif_progress_title">正在备份</string>
+    <string name="action_cancel">取消</string>
+    <string name="notif_progress_text">%1$s</string>
+    <string name="notif_scanning">正在扫描…</string>
+    <string name="notif_ok_title">备份完成</string>
+    <string name="notif_ok_text">已更新 %1$d 个文件，%2$s</string>
+    <string name="notif_fail_title">备份失败</string>
+    <string name="notif_fail_text">%1$s</string>
+    <string name="notif_cancelled_title">备份已取消</string>
+
+    <string name="open_app">打开 Aurora 备份</string>
+</resources>

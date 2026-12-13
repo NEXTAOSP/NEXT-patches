@@ -1,0 +1,11 @@
+{
+  "baseline": "uwuAOSP 17.0.182",
+  "projects": [
+    {
+      "path": "packages/apps/uwuSettingsExt",
+      "revision": "6e8e0d3a2c9197649308fb6e01fc03485603417f",
+      "patch": "uwu-settings-ext-studio-entry.patch",
+      "baseline": false
+    }
+  ]
+}

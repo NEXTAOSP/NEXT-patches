@@ -69,18 +69,22 @@ public final class PixelWorkspaceShift {
                 pageItems = items;
             }
         }
+        PrismMotionConfig.WorkspaceShift wsCfg = PrismMotionConfig.current().workspaceShift;
+        long staggerDelay = wsCfg.staggerMs;
         final int hotseatIndex = targets.size();
         targets.add(hotseat);
-        delays.add(15L);
+        delays.add(staggerDelay);
         View qsb = launcher.findViewById(R.id.search_container_workspace);
         if (qsb != null && !isInside(qsb, hotseat)) {
             targets.add(qsb);
-            delays.add(15L);
+            delays.add(staggerDelay);
         }
 
         float density = workspace.getResources().getDisplayMetrics().density;
         float factor = .2f + .9f * Math.abs(velocity) / 22f;
-        float offset = 60f * density * factor;
+        float distanceScale = wsCfg.dipDistanceDp / 24f;
+        float offset = 60f * density * factor * distanceScale;
+        if (offset < 1f) return;
         final float dockDistance = sDockLaunch ? offset * 1.45f : offset;
 
         final AnimatorSet animators = new AnimatorSet();

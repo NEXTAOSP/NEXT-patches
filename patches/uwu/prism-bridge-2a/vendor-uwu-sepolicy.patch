@@ -13,7 +13,7 @@ new file mode 100644
 index 0000000..e2e4cf5
 --- /dev/null
 +++ b/sepolicy/private/prism_theme.te
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,19 @@
 +# SPDX-License-Identifier: Apache-2.0
 +# SELinux policy for PrismEngine active theme staging directory (/data/system/prism)
 +
@@ -23,12 +23,13 @@ index 0000000..e2e4cf5
 +allow system_server prism_theme_data_file:dir create_dir_perms;
 +allow system_server prism_theme_data_file:file create_file_perms;
 +
-+allow priv_app prism_theme_data_file:dir create_dir_perms;
-+allow priv_app prism_theme_data_file:file create_file_perms;
++allow { priv_app priv_app_36 } prism_theme_data_file:dir create_dir_perms;
++allow { priv_app priv_app_36 } prism_theme_data_file:file create_file_perms;
 +
-+# SystemUI, Settings, and system apps read active theme assets
-+allow platform_app prism_theme_data_file:dir r_dir_perms;
-+allow platform_app prism_theme_data_file:file r_file_perms;
++# Platform-signed AuroraPrismStudio (platform_app / platform_app_36) stages active theme files;
++# SystemUI, Settings, and system apps read active theme assets.
++allow { platform_app platform_app_36 } prism_theme_data_file:dir create_dir_perms;
++allow { platform_app platform_app_36 } prism_theme_data_file:file create_file_perms;
 +
 +allow system_app prism_theme_data_file:dir r_dir_perms;
 +allow system_app prism_theme_data_file:file r_file_perms;

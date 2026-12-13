@@ -6,6 +6,7 @@ import android.content.ContentValues
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Binder
 import android.os.ParcelFileDescriptor
@@ -18,7 +19,11 @@ class ActiveThemeProvider : ContentProvider() {
     private companion object {
         val SYSTEM_HOST_PACKAGES = setOf(
             "com.android.launcher3",
+            "com.android.settings",
+            "com.android.systemui",
             "org.aliveclean",
+            "org.uwuaosp.prism",
+            "org.uwuaosp.settingsext",
         )
     }
 
@@ -59,7 +64,18 @@ class ActiveThemeProvider : ContentProvider() {
         selection: String?,
         selectionArgs: Array<out String>?,
         sortOrder: String?,
-    ): Cursor? = null
+    ): Cursor? {
+        if (uri != PrismThemePublication.activeUri) return null
+        val publisher = context ?: return null
+        val file = PrismThemePublication.activeFile(publisher)
+        return MatrixCursor(arrayOf(PrismThemePublication.COLUMN_SIZE, PrismThemePublication.COLUMN_LAST_MODIFIED), 1).apply {
+            if (file.isFile) {
+                addRow(arrayOf(file.length(), file.lastModified()))
+            } else {
+                addRow(arrayOf(0L, 0L))
+            }
+        }
+    }
 
     override fun insert(uri: Uri, values: ContentValues?): Uri? =
         throw UnsupportedOperationException("Prism publication is read-only")

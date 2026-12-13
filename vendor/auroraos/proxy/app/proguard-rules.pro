@@ -1,0 +1,4 @@
+-keep class org.prismengine.** { *; }
+-keep class org.auroraaosp.proxy.model.** { *; }
+-keepattributes *Annotation*, InnerClasses, EnclosingMethod, Signature
+-dontwarn kotlinx.serialization.**

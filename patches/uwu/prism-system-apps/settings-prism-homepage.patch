@@ -13,35 +13,20 @@ index 48f63f1..dbafd46 100644
          "FingerprintManagerInteractor",
          "MediaDrmSettingsFlagsLib",
          "Settings-change-ids",
-diff --git a/src/com/android/settings/homepage/SettingsHomepageActivity.java b/src/com/android/settings/homepage/SettingsHomepageActivity.java
-index 2da5db5..770a4e3 100644
---- a/src/com/android/settings/homepage/SettingsHomepageActivity.java
-+++ b/src/com/android/settings/homepage/SettingsHomepageActivity.java
-@@ -287,6 +287,13 @@ public class SettingsHomepageActivity extends FragmentActivity implements
-             return fragment;
-         }, R.id.main_content);
- 
-+        if (!mIsTwoPane) {
-+            PrismTopLevelHomepageHost.attach(
-+                    this,
-+                    findViewById(R.id.settings_homepage_container),
-+                    () -> mMainFragment);
-+        }
-+
-         // Launch the intent of the embedded deep link
-         if (isEmbeddedDeepLink) {
-             launchDeepLinkIntentToRight();
 diff --git a/src/com/android/settings/homepage/PrismTopLevelHomepageHost.kt b/src/com/android/settings/homepage/PrismTopLevelHomepageHost.kt
 new file mode 100644
-index 0000000..7ce6538
+index 0000000..4832145
 --- /dev/null
 +++ b/src/com/android/settings/homepage/PrismTopLevelHomepageHost.kt
-@@ -0,0 +1,233 @@
+@@ -0,0 +1,270 @@
 +// SPDX-License-Identifier: Apache-2.0
 +package com.android.settings.homepage
 +
++import android.graphics.drawable.Drawable
 +import android.view.View
 +import android.view.ViewGroup
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.layout.fillMaxSize
 +import androidx.compose.runtime.Composable
 +import androidx.compose.runtime.DisposableEffect
 +import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +36,9 @@ index 0000000..7ce6538
 +import androidx.compose.runtime.mutableStateOf
 +import androidx.compose.runtime.remember
 +import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
++import androidx.compose.ui.graphics.nativeCanvas
 +import androidx.compose.ui.platform.ComposeView
 +import androidx.compose.ui.platform.ViewCompositionStrategy
 +import androidx.fragment.app.Fragment
@@ -64,22 +52,25 @@ index 0000000..7ce6538
 +import com.android.settings.R
 +import org.prismengine.core.BaselineMd3eArchetype
 +import org.prismengine.core.CollectionRole
-+import org.prismengine.core.LiveTileMeta
++import org.prismengine.core.CollectionTopology
++import org.prismengine.core.ControlStyle
 +import org.prismengine.core.NodeLabel
++import org.prismengine.core.PrismArchetype
 +import org.prismengine.core.PrismCollection
 +import org.prismengine.core.PrismHost
 +import org.prismengine.core.PrismNode
 +import org.prismengine.core.PrismSection
 +import org.prismengine.core.PrismShell
-+import org.prismengine.core.TileSpan
++import org.prismengine.core.ShellTopology
 +import org.prismengine.runtime.PackSnapshot
 +import org.prismengine.runtime.PrismThemePublication
 +import org.prismengine.runtime.archetype
 +
 +/**
-+ * Projects the live [TopLevelSettings] preference tree into a headless [PrismShell] whenever an
-+ * active `.prism` theme pack is published. When no external Prism pack is active, this overlay
-+ * stays [View.GONE] so the stock Settings homepage remains untouched with zero overhead.
++ * Projects the live [TopLevelSettings] preference tree into a headless [PrismShell] whenever a
++ * non-default topology `.prism` theme pack (e.g. Win10 Mobile) is active. When the default MD3E
++ * baseline is active, this overlay stays [View.GONE] so the stock Settings homepage remains
++ * untouched with zero overhead and full native icon fidelity.
 + */
 +object PrismTopLevelHomepageHost {
 +
@@ -110,6 +101,15 @@ index 0000000..7ce6538
 +    }
 +}
 +
++private fun shouldTakeOverHomepage(archetype: PrismArchetype, packId: String?): Boolean {
++    if (archetype === BaselineMd3eArchetype) return false
++    if (packId != null && packId != BaselineMd3eArchetype.ID) return true
++    val recipe = archetype.recipe
++    return (recipe.shell != ShellTopology.BottomBar && recipe.shell != ShellTopology.FloatingCapsule) ||
++        recipe.collection != CollectionTopology.GroupedCards ||
++        recipe.controls != ControlStyle.Expressive
++}
++
 +@Composable
 +private fun PrismTopLevelOverlay(
 +    activity: SettingsHomepageActivity,
@@ -120,7 +120,10 @@ index 0000000..7ce6538
 +        PrismThemePublication.observe(activity.applicationContext)
 +    }
 +    val snapshot by updates.collectAsState(initial = PackSnapshot())
-+    val active = snapshot.pack != null
++    val archetype = remember(snapshot, activity.packageName) {
++        runCatching { snapshot.archetype(activity.packageName) }.getOrDefault(BaselineMd3eArchetype)
++    }
++    val active = snapshot.pack != null && shouldTakeOverHomepage(archetype, snapshot.pack?.manifest?.id)
 +
 +    LaunchedEffect(active) {
 +        composeView.visibility = if (active) View.VISIBLE else View.GONE
@@ -155,14 +158,12 @@ index 0000000..7ce6538
 +    if (collections.isEmpty()) return
 +
 +    var selectedSection by remember { mutableStateOf("settings-home") }
-+    val archetype = remember(snapshot, activity.packageName) {
-+        runCatching { snapshot.archetype(activity.packageName) }.getOrDefault(BaselineMd3eArchetype)
-+    }
 +    val searchAction = remember(activity) {
 +        PrismNode.Action(
 +            label = NodeLabel(
 +                id = "search",
 +                title = activity.getString(R.string.search_settings),
++                icon = "⌕",
 +            ),
 +            invoke = {
 +                activity.findViewById<View?>(R.id.search_action_bar)?.performClick()
@@ -172,7 +173,7 @@ index 0000000..7ce6538
 +    val section = PrismSection(
 +        id = "settings-home",
 +        title = activity.getString(R.string.settings_label),
-+        icon = "settings",
++        icon = "",
 +        collections = collections,
 +    )
 +    val shell = PrismShell(
@@ -183,6 +184,22 @@ index 0000000..7ce6538
 +        commands = listOf(searchAction),
 +    )
 +    PrismHost(shell = shell, archetype = archetype)
++}
++
++@Composable
++private fun DrawableIcon(drawable: Drawable) {
++    Canvas(modifier = Modifier.fillMaxSize()) {
++        drawIntoCanvas { canvas ->
++            drawable.setBounds(0, 0, size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1))
++            drawable.draw(canvas.nativeCanvas)
++        }
++    }
++}
++
++private fun preferenceIconSlot(pref: Preference): (@Composable () -> Unit)? {
++    val drawable = pref.icon ?: return null
++    val copied = drawable.constantState?.newDrawable()?.mutate() ?: drawable
++    return { DrawableIcon(copied) }
 +}
 +
 +private fun buildHomepageCollections(
@@ -205,6 +222,24 @@ index 0000000..7ce6538
 +        }
 +    }
 +
++    fun toNode(pref: Preference, index: Int): PrismNode? {
++        val title = pref.title?.toString()?.takeIf { it.isNotBlank() } ?: return null
++        val rawSummary = pref.summary?.toString()?.takeIf { it.isNotBlank() }
++        val summary = rawSummary?.takeUnless { it.equals(title, ignoreCase = true) }
++        val key = pref.key?.takeIf { it.isNotBlank() } ?: "pref-$index-$title"
++        return PrismNode.Action(
++            label = NodeLabel(
++                id = key,
++                title = title,
++                subtitle = summary,
++            ),
++            invoke = { triggerPreference(fragment, pref) },
++            liveTile = null,
++            enabled = pref.isEnabled,
++            iconContent = preferenceIconSlot(pref),
++        )
++    }
++
 +    fun collectNodes(group: PreferenceGroup, out: MutableList<PrismNode>) {
 +        for (i in 0 until group.preferenceCount) {
 +            val pref = group.getPreference(i)
@@ -213,15 +248,7 @@ index 0000000..7ce6538
 +                collectNodes(pref, out)
 +                continue
 +            }
-+            val title = pref.title?.toString()?.takeIf { it.isNotBlank() } ?: continue
-+            val summary = pref.summary?.toString()?.takeIf { it.isNotBlank() }
-+            val key = pref.key?.takeIf { it.isNotBlank() } ?: "pref-${out.size}-$title"
-+            out += PrismNode.Action(
-+                label = NodeLabel(id = key, title = title, subtitle = summary),
-+                invoke = { triggerPreference(fragment, pref) },
-+                liveTile = LiveTileMeta(preferredSpan = TileSpan.Wide, metric = summary),
-+                enabled = pref.isEnabled,
-+            )
++            toNode(pref, out.size)?.let { out += it }
 +        }
 +    }
 +
@@ -243,15 +270,7 @@ index 0000000..7ce6538
 +        } else if (child is PreferenceGroup) {
 +            collectNodes(child, ungrouped)
 +        } else {
-+            val title = child.title?.toString()?.takeIf { it.isNotBlank() } ?: continue
-+            val summary = child.summary?.toString()?.takeIf { it.isNotBlank() }
-+            val key = child.key?.takeIf { it.isNotBlank() } ?: "pref-${ungrouped.size}-$title"
-+            ungrouped += PrismNode.Action(
-+                label = NodeLabel(id = key, title = title, subtitle = summary),
-+                invoke = { triggerPreference(fragment, child) },
-+                liveTile = LiveTileMeta(preferredSpan = TileSpan.Wide, metric = summary),
-+                enabled = child.isEnabled,
-+            )
++            toNode(child, ungrouped.size)?.let { ungrouped += it }
 +        }
 +    }
 +    flushUngrouped()
@@ -270,3 +289,21 @@ index 0000000..7ce6538
 +        runCatching { fragment.requireContext().startActivity(intent) }
 +    }
 +}
+diff --git a/src/com/android/settings/homepage/SettingsHomepageActivity.java b/src/com/android/settings/homepage/SettingsHomepageActivity.java
+index 2da5db5..770a4e3 100644
+--- a/src/com/android/settings/homepage/SettingsHomepageActivity.java
++++ b/src/com/android/settings/homepage/SettingsHomepageActivity.java
+@@ -287,6 +287,13 @@ public class SettingsHomepageActivity extends FragmentActivity implements
+             return fragment;
+         }, R.id.main_content);
+ 
++        if (!mIsTwoPane) {
++            PrismTopLevelHomepageHost.attach(
++                    this,
++                    findViewById(R.id.settings_homepage_container),
++                    () -> mMainFragment);
++        }
++
+         // Launch the intent of the embedded deep link
+         if (isEmbeddedDeepLink) {
+             launchDeepLinkIntentToRight();

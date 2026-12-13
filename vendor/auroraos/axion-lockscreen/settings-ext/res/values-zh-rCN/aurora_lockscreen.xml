@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ext_keyguard_widgets_title">锁屏小组件</string>
+    <string name="settings_ext_keyguard_widgets_summary">在锁屏时钟下方添加一个应用小组件</string>
+    <string name="settings_ext_keyguard_widgets_count">已添加 %d 个 · 点击继续添加</string>
+</resources>

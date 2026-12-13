@@ -49,7 +49,8 @@ keystore.properties
 /logs/
 /.disk-test
 /.no-poweroff
-/AuroraAOSP-bootanim/
+/AuroraAOSP-bootanim/*
+!/AuroraAOSP-bootanim/web/
 *.raw
 *-flash.img
 
@@ -102,3 +103,10 @@ local.properties
 # aurora-apps: 基座 clone 与图标生成产物不入 git
 aurora-apps/apps/*/upstream/
 aurora-apps/icons/out/
+/.handoff/
+/.backup-src-*/
+/*.exe
+/vendor/auroraos/zt-account/server/aurora-zt-account
+/remote-adb/cerro-adb-frp/bin/frpc
+/remote-adb/cerro-adb-frp.zip
+/nekoha-shizuku.prism

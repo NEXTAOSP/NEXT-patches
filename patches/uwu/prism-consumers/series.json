@@ -1,0 +1,17 @@
+{
+  "baseline": "uwuAOSP 17.0.182",
+  "projects": [
+    {
+      "path": "frameworks/base",
+      "revision": "e993ce8fe2a1b184512a4e62142a87c4cba7075f",
+      "patch": "frameworks-base-prism-consumers.patch",
+      "baseline": false
+    },
+    {
+      "path": "packages/apps/Launcher3",
+      "revision": "4f1431e699952cd5d2497621cc11428b0699521a",
+      "patch": "launcher3-prism-icons.patch",
+      "baseline": false
+    }
+  ]
+}

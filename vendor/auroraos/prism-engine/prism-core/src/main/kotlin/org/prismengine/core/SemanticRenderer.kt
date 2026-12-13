@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.prismengine.core
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,8 +17,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,17 +48,7 @@ interface RecipeEffects {
     ) = front()
 }
 
-object ExpressiveEffects : RecipeEffects {
-    @Composable
-    override fun Modifier.transform(
-        node: PrismNode, placement: NodePosition, progress: PageProgress?, interaction: MutableInteractionSource?,
-    ): Modifier {
-        if (interaction == null) return this
-        val pressed by interaction.collectIsPressedAsState()
-        val scale by animateFloatAsState(if (pressed) .98f else 1f, spring(dampingRatio = .6f, stiffness = 450f))
-        return graphicsLayer { scaleX = scale; scaleY = scale }
-    }
-}
+object ExpressiveEffects : RecipeEffects
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +57,9 @@ internal fun SemanticNode(
     position: NodePosition, progress: PageProgress?, effects: RecipeEffects,
     tile: Boolean = false, shape: RoundedCornerShape = RoundedCornerShape(appearance.corner.dp),
     controlStyle: ControlStyle = ControlStyle.Expressive,
+    controlRecipe: ControlRecipe? = null,
+    surfaceShader: String? = null,
+    resourceLoader: (String) -> ByteArray? = { null },
 ) {
     val interaction = if (node is PrismNode.Action || node is PrismNode.Toggle) remember { MutableInteractionSource() } else null
     val checked = (node as? PrismNode.Toggle)?.checked == true
@@ -83,15 +76,27 @@ internal fun SemanticNode(
             listOf(CustomAccessibilityAction("详情") { detail(); true })
         }.orEmpty()
     }
+    val pressedForShader = if (surfaceShader != null && interaction != null) {
+        if (interaction.collectIsPressedAsState().value) 1f else 0f
+    } else {
+        0f
+    }
     val transform = with(effects) { modifier.transform(node, position, progress, interaction) }
     val base = transform.then(if (effects.clipsShape) Modifier else Modifier.clip(shape))
-        .background(background).heightIn(min = 48.dp)
-    val semanticModifier = when (node) {
-        is PrismNode.Action -> base.clickable(
+        .background(background)
+        .prismAgslEffect(surfaceShader, resourceLoader, appearance.corner, pressedForShader, colors.primary)
+        .heightIn(min = if (tile) 48.dp else 72.dp)
+    val dualTargetToggle = !tile && node is PrismNode.Toggle && node.onSecondaryDetail != null
+    val semanticModifier = when {
+        node is PrismNode.Action -> base.clickable(
             interactionSource = interaction, indication = ripple(), enabled = node.enabled,
             role = Role.Button, onClick = node.invoke,
         )
-        is PrismNode.Toggle -> base.toggleable(
+        dualTargetToggle -> base.clickable(
+            interactionSource = interaction, indication = ripple(), enabled = true,
+            role = Role.Button, onClick = (node as PrismNode.Toggle).onSecondaryDetail!!,
+        )
+        node is PrismNode.Toggle -> base.toggleable(
             value = node.checked, enabled = node.enabled, role = Role.Switch,
             interactionSource = interaction, indication = ripple(), onValueChange = node.onChange,
         ).semantics {
@@ -99,7 +104,7 @@ internal fun SemanticNode(
         }
         else -> base
     }
-    val merge = node.kind != NodeKind.Slider && node.kind != NodeKind.Choice
+    val merge = node !is PrismNode.Custom && node.kind != NodeKind.Slider && node.kind != NodeKind.Choice && !dualTargetToggle
     CompositionLocalProvider(LocalContentColor provides content) {
         Box(semanticModifier.semantics(mergeDescendants = merge) {
             traversalIndex = position.index.toFloat()
@@ -116,10 +121,18 @@ internal fun SemanticNode(
             }
         }) {
             val front: @Composable () -> Unit = {
-                RenderSlot(
-                    tree, node, appearance, controlStyle,
-                    Modifier.fillMaxWidth().then(if (tile) Modifier.fillMaxHeight() else Modifier), true,
-                )
+                if (node is PrismNode.Custom) {
+                    Box(Modifier.fillMaxWidth()) {
+                        node.content()
+                    }
+                } else {
+                    RenderSlot(
+                        tree, node, appearance, controlStyle, controlRecipe,
+                        Modifier.fillMaxWidth().then(if (tile) Modifier.fillMaxHeight() else Modifier),
+                        root = true,
+                        dualTargetToggle = dualTargetToggle,
+                    )
+                }
             }
             val metric = node.liveTile?.metric
             if (tile && !metric.isNullOrBlank()) {
@@ -140,10 +153,11 @@ internal fun SemanticNode(
 @Composable
 private fun RenderSlot(
     slot: SlotTree, node: PrismNode, appearance: PrismAppearance, controlStyle: ControlStyle,
-    modifier: Modifier, root: Boolean = false,
+    controlRecipe: ControlRecipe?,
+    modifier: Modifier, root: Boolean = false, dualTargetToggle: Boolean = false,
 ) {
     if (slot is SlotTree.Leaf) {
-        SemanticLeaf(slot, node, appearance, controlStyle, modifier)
+        SemanticLeaf(slot, node, appearance, controlStyle, controlRecipe, modifier, dualTargetToggle)
         return
     }
     slot as SlotTree.Branch
@@ -154,17 +168,29 @@ private fun RenderSlot(
     when (slot.container) {
         SlotContainer.Row -> Row(box, horizontalArrangement = Arrangement.spacedBy(slot.gap.dp), verticalAlignment = Alignment.CenterVertically) {
             slot.children.forEach { child ->
-                RenderSlot(child, node, appearance, controlStyle, if (child.weight > 0f) Modifier.weight(child.weight) else Modifier)
+                RenderSlot(
+                    child, node, appearance, controlStyle, controlRecipe,
+                    if (child.weight > 0f) Modifier.weight(child.weight) else Modifier,
+                    dualTargetToggle = dualTargetToggle,
+                )
             }
         }
         SlotContainer.Column -> Column(box, verticalArrangement = Arrangement.spacedBy(slot.gap.dp)) {
             slot.children.forEach { child ->
-                RenderSlot(child, node, appearance, controlStyle, if (child.weight > 0f) Modifier.weight(child.weight) else Modifier)
+                RenderSlot(
+                    child, node, appearance, controlStyle, controlRecipe,
+                    if (child.weight > 0f) Modifier.weight(child.weight) else Modifier,
+                    dualTargetToggle = dualTargetToggle,
+                )
             }
         }
         SlotContainer.Box, SlotContainer.LayeredTile -> Box(box) {
             slot.children.forEach { child ->
-                RenderSlot(child, node, appearance, controlStyle, Modifier.align(child.alignment.composeAlignment()))
+                RenderSlot(
+                    child, node, appearance, controlStyle, controlRecipe,
+                    Modifier.align(child.alignment.composeAlignment()),
+                    dualTargetToggle = dualTargetToggle,
+                )
             }
         }
     }
@@ -187,56 +213,148 @@ private fun slotColor(fill: SlotFill, checked: Boolean, colors: ColorScheme): Co
 
 @Composable
 private fun SemanticLeaf(
-    slot: SlotTree.Leaf, node: PrismNode, appearance: PrismAppearance, controlStyle: ControlStyle, modifier: Modifier,
+    slot: SlotTree.Leaf, node: PrismNode, appearance: PrismAppearance, controlStyle: ControlStyle,
+    controlRecipe: ControlRecipe?,
+    modifier: Modifier,
+    dualTargetToggle: Boolean = false,
 ) {
-    val contentModifier = if (node.kind == NodeKind.Slider || node.kind == NodeKind.Choice) modifier
+    val contentModifier = if (node.kind == NodeKind.Slider || node.kind == NodeKind.Choice || dualTargetToggle) modifier
         else modifier.clearAndSetSemantics {}
     val style = when (slot.slot) {
-        SlotKind.Title -> MaterialTheme.typography.titleSmall
-        SlotKind.Subtitle -> MaterialTheme.typography.bodySmall
+        SlotKind.Title -> if (controlStyle != ControlStyle.AngularFlat) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall
+        SlotKind.Subtitle -> if (controlStyle != ControlStyle.AngularFlat) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall
         SlotKind.Value, SlotKind.Metric, SlotKind.Badge -> MaterialTheme.typography.labelMedium
         else -> MaterialTheme.typography.bodyMedium
     }
+    val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant
     when (slot.slot) {
-        SlotKind.Icon -> node.label.icon?.let {
-            Text(it, contentModifier, fontSize = (if (slot.size > 0f) slot.size else 22f).sp, maxLines = 1)
+        SlotKind.Icon -> {
+            val iconSize = (if (slot.size > 0f) slot.size else 24f).dp
+            val customIcon = node.iconContent
+            if (customIcon != null) {
+                Box(contentModifier.size(iconSize), contentAlignment = Alignment.Center) {
+                    customIcon()
+                }
+            } else {
+                val icon = resolvePrismIcon(node.label.icon)
+                if (icon != null) {
+                    Text(
+                        icon.text,
+                        contentModifier,
+                        fontSize = (if (slot.size > 0f) slot.size else 22f).sp,
+                        maxLines = 1,
+                        fontFamily = icon.fontFamily,
+                    )
+                }
+            }
         }
         SlotKind.Title -> Text(appearance.text.apply(node.title, TextScope.Title), contentModifier, style = style, maxLines = slot.maxLines, overflow = TextOverflow.Ellipsis)
-        SlotKind.Subtitle -> node.label.subtitle?.let {
-            Text(appearance.text.apply(it, TextScope.Subtitle), contentModifier, style = style, maxLines = slot.maxLines, overflow = TextOverflow.Ellipsis)
-        }
-        SlotKind.Value -> node.displayValue()?.let {
-            Text(appearance.text.apply(it, TextScope.Value), contentModifier, style = style, maxLines = slot.maxLines, overflow = TextOverflow.Ellipsis)
-        }
-        SlotKind.Metric -> node.liveTile?.metric?.let {
-            Text(appearance.text.apply(it, TextScope.Value), contentModifier, style = style, maxLines = slot.maxLines, overflow = TextOverflow.Ellipsis)
-        }
+        SlotKind.Subtitle -> node.label.subtitle
+            ?.takeIf { it.isNotBlank() && !it.equals(node.title, ignoreCase = true) }
+            ?.let {
+                Text(appearance.text.apply(it, TextScope.Subtitle), contentModifier, style = style, color = secondaryColor, maxLines = slot.maxLines, overflow = TextOverflow.Ellipsis)
+            }
+        SlotKind.Value -> node.displayValue()
+            ?.takeIf { it.isNotBlank() && !it.equals(node.label.subtitle, ignoreCase = true) && !it.equals(node.title, ignoreCase = true) }
+            ?.let {
+                Text(appearance.text.apply(it, TextScope.Value), contentModifier, style = style, color = secondaryColor, maxLines = slot.maxLines, overflow = TextOverflow.Ellipsis)
+            }
+        SlotKind.Metric -> node.liveTile?.metric
+            ?.takeIf { it.isNotBlank() && !it.equals(node.label.subtitle, ignoreCase = true) && !it.equals(node.title, ignoreCase = true) }
+            ?.let {
+                Text(appearance.text.apply(it, TextScope.Value), contentModifier, style = style, color = secondaryColor, maxLines = slot.maxLines, overflow = TextOverflow.Ellipsis)
+            }
         SlotKind.Badge -> (node as? PrismNode.Toggle)?.let {
             Text(appearance.text.apply(if (it.checked) "开" else "关", TextScope.Value), contentModifier, style = style, maxLines = 1)
         }
-        SlotKind.Control -> when (node) {
-            is PrismNode.Toggle -> when (controlStyle) {
-                ControlStyle.AngularFlat -> AngularSwitch(node.checked, node.enabled, appearance, contentModifier)
-                ControlStyle.Expressive -> Switch(node.checked, null, contentModifier, enabled = node.enabled, thumbContent = {
-                    if (node.checked) Text("✓", fontSize = 11.sp)
-                })
+        SlotKind.Control -> {
+            val useNativeExpressive = controlRecipe == null && controlStyle == ControlStyle.Expressive
+            when (node) {
+                is PrismNode.Toggle -> {
+                    if (useNativeExpressive) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (dualTargetToggle) {
+                                Spacer(Modifier.width(16.dp))
+                                Box(
+                                    Modifier
+                                        .width(1.dp)
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(1.dp))
+                                        .background(MaterialTheme.colorScheme.outlineVariant)
+                                )
+                                Spacer(Modifier.width(16.dp))
+                            }
+                            UwuNativeMd3eSwitch(
+                                checked = node.checked,
+                                onCheckedChange = if (dualTargetToggle) node.onChange else null,
+                                enabled = node.enabled,
+                                modifier = contentModifier,
+                            )
+                        }
+                    } else {
+                        val effectiveRecipe = controlRecipe ?: ControlRecipe.fromStyle(controlStyle)
+                        val toggleInteraction = if (dualTargetToggle) remember { MutableInteractionSource() } else null
+                        val toggleModifier = if (dualTargetToggle) {
+                            contentModifier
+                                .heightIn(min = 48.dp)
+                                .toggleable(
+                                    value = node.checked,
+                                    enabled = node.enabled,
+                                    role = Role.Switch,
+                                    interactionSource = toggleInteraction,
+                                    indication = ripple(bounded = false),
+                                    onValueChange = node.onChange,
+                                )
+                                .padding(horizontal = 4.dp)
+                        } else {
+                            contentModifier
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (dualTargetToggle && controlStyle != ControlStyle.AngularFlat) {
+                                Box(
+                                    Modifier
+                                        .padding(end = 12.dp)
+                                        .width(1.dp)
+                                        .height(32.dp)
+                                        .background(MaterialTheme.colorScheme.outlineVariant)
+                                )
+                            }
+                            val switchPressed = toggleInteraction?.collectIsPressedAsState()?.value == true
+                            Box(toggleModifier, contentAlignment = Alignment.Center) {
+                                ParametricSwitch(
+                                    checked = node.checked,
+                                    enabled = node.enabled,
+                                    recipe = effectiveRecipe.switch,
+                                    pressed = switchPressed,
+                                )
+                            }
+                        }
+                    }
+                }
+                is PrismNode.Slider -> {
+                    if (useNativeExpressive) {
+                        Slider(
+                            value = node.value,
+                            onValueChange = node.onChange,
+                            valueRange = node.range,
+                            enabled = node.enabled,
+                            modifier = modifier,
+                        )
+                    } else {
+                        val effectiveRecipe = controlRecipe ?: ControlRecipe.fromStyle(controlStyle)
+                        ParametricSlider(node, effectiveRecipe.slider, modifier)
+                    }
+                }
+                is PrismNode.Choice -> {
+                    if (useNativeExpressive) {
+                        ChoiceControl(node, appearance, modifier)
+                    } else {
+                        val effectiveRecipe = controlRecipe ?: ControlRecipe.fromStyle(controlStyle)
+                        ParametricChoiceControl(node, appearance, effectiveRecipe.choice, modifier)
+                    }
+                }
+                else -> Unit
             }
-            is PrismNode.Slider -> when (controlStyle) {
-                ControlStyle.AngularFlat -> AngularSlider(node, appearance, modifier)
-                ControlStyle.Expressive -> Slider(
-                    node.value, node.onChange, modifier.semantics {
-                        contentDescription = node.title
-                        if (node.unit.isNotBlank()) stateDescription = node.displayValue().orEmpty()
-                    },
-                    enabled = node.enabled, valueRange = node.range, steps = node.steps,
-                    onValueChangeFinished = node.onFinished,
-                )
-            }
-            is PrismNode.Choice -> when (controlStyle) {
-                ControlStyle.AngularFlat -> AngularChoiceControl(node, appearance, modifier)
-                ControlStyle.Expressive -> ChoiceControl(node, appearance, modifier)
-            }
-            else -> Unit
         }
     }
 }
@@ -247,6 +365,71 @@ private fun PrismNode.displayValue(): String? = when (this) {
     is PrismNode.Slider -> "${(value * 100).toInt() / 100f} $unit".trimEnd()
     is PrismNode.Choice -> options.getOrNull(selected)
     is PrismNode.Toggle -> null
+    is PrismNode.Custom -> null
+}
+
+/** Stock uwuAOSP Plus MD3E Switch matching `SettingsSwitch.kt` verbatim. */
+@Composable
+private fun UwuNativeMd3eSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        modifier = modifier,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = colors.onPrimary,
+            checkedTrackColor = colors.primary,
+            checkedBorderColor = colors.primary,
+            uncheckedThumbColor = colors.outline,
+            uncheckedTrackColor = colors.surfaceContainerHighest,
+            uncheckedBorderColor = colors.outline,
+            checkedIconColor = colors.primary,
+            uncheckedIconColor = colors.surfaceContainerHighest,
+        ),
+        thumbContent = {
+            val iconColor = LocalContentColor.current
+            Canvas(Modifier.size(SwitchDefaults.IconSize)) {
+                val stroke = size.minDimension * 0.14f
+                if (checked) {
+                    drawLine(
+                        color = iconColor,
+                        start = Offset(size.width * 0.22f, size.height * 0.52f),
+                        end = Offset(size.width * 0.43f, size.height * 0.72f),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = iconColor,
+                        start = Offset(size.width * 0.43f, size.height * 0.72f),
+                        end = Offset(size.width * 0.80f, size.height * 0.30f),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                } else {
+                    drawLine(
+                        color = iconColor,
+                        start = Offset(size.width * 0.28f, size.height * 0.28f),
+                        end = Offset(size.width * 0.72f, size.height * 0.72f),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = iconColor,
+                        start = Offset(size.width * 0.72f, size.height * 0.28f),
+                        end = Offset(size.width * 0.28f, size.height * 0.72f),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -268,7 +451,11 @@ private fun ChoiceControl(node: PrismNode.Choice, appearance: PrismAppearance, m
                                 node.onSelect(index)
                             }).padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                    ) { Text(appearance.text.apply(option, TextScope.Value)) }
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(selected = index == node.selected, onClick = null)
+                        Text(appearance.text.apply(option, TextScope.Value))
+                    }
                 }
             }
         }

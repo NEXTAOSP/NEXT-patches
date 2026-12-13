@@ -258,9 +258,10 @@ AURORA_KSU_GRANT=1
 AURORA_LOCAL_FLASH=1
 # 设置里选 zip → uncrypt → 重启 recovery 刷（GApps / ROM）。不在 recovery 里解密 /data。
 
-AURORA_SKYWARD=0
-# =1 为当前 lunch 产品启用 Skyward。设备 TOML 可选。
-# =0 时构建 AOSP recovery。两种镜像都由 Android 的 recoveryimage 和 OTA 规则签名、打包。
+AURORA_SKYWARD=1
+# =1 为当前 lunch 产品启用 Skyward（AuroraLynx recovery），2026-12-01 起为默认。
+# 设备 TOML 可选。=0 时构建 AOSP recovery。两种镜像都由 Android 的 recoveryimage 和 OTA 规则签名、打包。
+# 单次覆盖：构建时显式传 --skyward 仍为开启；要临时回 AOSP recovery 需把本项改回 0。
 
 AURORA_SPOOF_DEV_SETTINGS=0
 # 旧：三方 uid 一律伪装 adb/dev=0。默认关（改由 BKA 按应用 HideDeveloperStatus）。

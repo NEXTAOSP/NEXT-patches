@@ -1,0 +1,285 @@
+diff --git a/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java b/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
+index 8511f72..babdb1c 100644
+--- a/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
++++ b/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
+@@ -1345,8 +1345,10 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
+     @NonNull
+     @Override
+     public ActivityOptionsWrapper getActivityLaunchOptions(View v, @Nullable ItemInfo item) {
++        ItemInfo resolvedItem = item != null ? item : (ItemInfo) v.getTag();
++        com.android.launcher3.pixelmotion.splash.HomeSplashSender.maybeSend(this, v, resolvedItem);
+         ActivityOptionsWrapper activityOptions = mAppTransitionManager.getActivityLaunchOptions(
+-                v, item != null ? item : (ItemInfo) v.getTag());
++                v, resolvedItem);
+         if (mLastTouchUpTime > 0) {
+             activityOptions.options.setSourceInfo(ActivityOptions.SourceInfo.TYPE_LAUNCHER,
+                     mLastTouchUpTime);
+diff --git a/quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java b/quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java
+index afa87a5..8eee01c 100644
+--- a/quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java
++++ b/quickstep/src/com/android/quickstep/AbsSwipeUpHandler.java
+@@ -69,6 +69,7 @@ import static com.android.systemui.shared.system.ActivityManagerWrapper.CLOSE_SY
+ import static com.android.window.flags.Flags.betterDeskDeactivationInRecentsTransition;
+ import static com.android.wm.shell.shared.ShellSharedConstants.KEY_EXTRA_SHELL_CAN_HAND_OFF_ANIMATION;
+ 
++import com.android.launcher3.pixelmotion.PixelHomeSpringController; // AuroraOS: PixelMotionSuite motion
+ import android.animation.Animator;
+ import android.animation.AnimatorListenerAdapter;
+ import android.animation.AnimatorSet;
+@@ -118,6 +119,8 @@ import com.android.launcher3.LifecycleTracker;
+ import com.android.launcher3.QuickstepTransitionManager;
+ import com.android.launcher3.R;
+ import com.android.launcher3.Utilities;
++import com.android.launcher3.pixelmotion.HomeFling; // AuroraOS: PixelMotionSuite motion
++import com.android.launcher3.pixelmotion.PixelMotionPrefs; // AuroraOS: PixelMotionSuite motion
+ import com.android.launcher3.anim.AnimationSuccessListener;
+ import com.android.launcher3.anim.AnimatorPlaybackController;
+ import com.android.launcher3.compat.AccessibilityManagerCompat;
+@@ -1516,7 +1519,25 @@ public abstract class AbsSwipeUpHandler<
+             return endTarget;
+         }
+ 
+-        return willGoToNewTask ? NEW_TASK : getHomeTarget();
++        GestureEndTarget endTarget = willGoToNewTask ? NEW_TASK : getHomeTarget();
++        // AuroraOS: PixelMotionSuite motion 15° diagonal NEW_TASK -> HOME (checklist §1.5)
++        if (PixelMotionPrefs.homeLandingEnabled(mContext)
++                && HomeFling.diagonalSwitch(endTarget, true /* fling */, false /* cancelled */,
++                        velocity.x, velocity.y, endVelocity,
++                        com.android.launcher3.pixelmotion.PrismMotionConfig.current().homeLanding.diagonalSlope)
++                && mContext.getResources().getConfiguration().orientation
++                        == android.content.res.Configuration.ORIENTATION_PORTRAIT
++                && mGestureState.getDisplayId() == 0
++                && !mGestureState.isHandlingAtomicEvent()
++                && !mGestureState.isTrackpadGesture()
++                && mDeviceState.isFullyGesturalNavMode()
++                && !mDeviceState.isHomeDisabled()) {
++            GestureEndTarget allowed = getHomeTarget();
++            if (allowed == HOME) {
++                return allowed;
++            }
++        }
++        return endTarget;
+     }
+ 
+     private GestureEndTarget calculateEndTargetForNonFling(
+@@ -1601,6 +1622,10 @@ public abstract class AbsSwipeUpHandler<
+         float currentShift = getCurrentShiftValue();
+         final GestureEndTarget endTarget = calculateEndTarget(
+                 velocityPxPerMs, endVelocityPxPerMs, isFling, isCancel, horizontalTouchSlopPassed);
++        // AuroraOS: PixelMotionSuite motion remember quick-home flings so the matching springs get the release direction
++        if (PixelMotionPrefs.iconEnabled(mContext)) {
++            PixelHomeSpringController.flings().decide(this, endTarget, isFling, isCancel);
++        }
+         // Set the state, but don't notify until the animation completes
+         mGestureState.setEndTarget(endTarget, false /* isAtomic */);
+         mAnimationFactory.setEndTarget(endTarget);
+@@ -1961,6 +1986,8 @@ public abstract class AbsSwipeUpHandler<
+                     mSwipePipToHomeReleaseCheck = null;
+                 }
+                 windowAnim = createWindowAnimationToHome(start, homeAnimFactory);
++                // AuroraOS: PixelMotionSuite motion bind the springs created for the remembered quick-home fling
++                PixelHomeSpringController.flings().bind(this, windowAnim);
+ 
+                 if (mHandOffAnimationToHome) {
+                     handOffAnimation(velocityPxPerMs);
+@@ -1986,6 +2013,13 @@ public abstract class AbsSwipeUpHandler<
+                     continue;
+                 }
+                 DeviceProfile dp = mContainer == null ? null : mContainer.getDeviceProfile();
++                // AuroraOS: PixelMotionSuite motion publish drag progress for RectFSpringAnim.start (consumed once)
++                if (PixelMotionPrefs.iconEnabled(mContext)) {
++                    float pixelDragFraction = mTransitionDragLength > 0
++                            ? Math.min(1f, Math.abs(mCurrentDisplacement) / mTransitionDragLength)
++                            : 0f;
++                    PixelHomeSpringController.setNextDragFraction(pixelDragFraction);
++                }
+                 windowAnimation.start(mContext, dp, velocityPxPerMs);
+                 mRunningWindowAnim[i] = RunningWindowAnim.wrap(windowAnimation);
+             }
+diff --git a/quickstep/src/com/android/quickstep/views/LauncherRecentsView.java b/quickstep/src/com/android/quickstep/views/LauncherRecentsView.java
+index 1b07861..31c6820 100644
+--- a/quickstep/src/com/android/quickstep/views/LauncherRecentsView.java
++++ b/quickstep/src/com/android/quickstep/views/LauncherRecentsView.java
+@@ -162,6 +162,14 @@ public class LauncherRecentsView extends RecentsView<QuickstepLauncher, Launcher
+         }
+ 
+         setFreezeViewVisibility(true);
++
++        // AuroraOS: PixelMotionSuite Recents Dock (Prism system.motion.v1)
++        if (mContainer instanceof com.android.launcher3.Launcher) {
++            boolean showDock = toState == OVERVIEW && !toState.displayOverviewTasksAsGrid(mContainer.getDeviceProfile());
++            com.android.launcher3.pixelmotion.recents.RecentsDockHost
++                    .forLauncher((com.android.launcher3.Launcher) mContainer)
++                    .onOverviewStateChanged(showDock, getPagedViewOrientedState().getRecentsActivityRotation());
++        }
+     }
+ 
+     @Override
+@@ -176,6 +184,11 @@ public class LauncherRecentsView extends RecentsView<QuickstepLauncher, Launcher
+         if (!finalState.isRecentsViewVisible) {
+             // Clean-up logic that occurs when recents is no longer in use/visible.
+             reset();
++            if (mContainer instanceof com.android.launcher3.Launcher) {
++                com.android.launcher3.pixelmotion.recents.RecentsDockHost
++                        .forLauncher((com.android.launcher3.Launcher) mContainer)
++                        .hideAndDetach();
++            }
+         }
+         boolean isOverlayEnabled = finalState == OVERVIEW || finalState == OVERVIEW_MODAL_TASK;
+         setOverlayEnabled(isOverlayEnabled);
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index fa06a9f..2e79b38 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -731,4 +731,19 @@
+     <string name="folder_creator_add" translatable="false">Add</string>
+     <string name="folder_creator_cancel" translatable="false">Cancel</string>
+ 
++
++    <!-- AuroraOS: PixelMotionSuite motion settings labels -->
++    <string name="pixel_motion_section_title">Pixel Motion</string>
++    <string name="pixel_motion_icon_title">App open/close animation</string>
++    <string name="pixel_motion_icon_summary">Android 10-style icon motion, fling, and layered icons</string>
++    <string name="pixel_motion_workspace_title">Workspace rise and sink</string>
++    <string name="pixel_motion_workspace_summary">Desktop icons shift when opening or returning home</string>
++    <string name="pixel_motion_page_title">Page overshoot</string>
++    <string name="pixel_motion_page_summary">Home screens gently overshoot then settle when paging</string>
++    <string name="pixel_recents_dock_title">Overview dock</string>
++    <string name="pixel_recents_dock_summary">Show quick app dock in Recents (bottom in portrait, right in landscape)</string>
++    <string name="pixel_recents_float_title">Dock freeform launch</string>
++    <string name="pixel_recents_float_summary">Open apps from the Overview dock in a floating window when supported</string>
++    <string name="pixel_splash_layers_title">Layered splash icons</string>
++    <string name="pixel_splash_layers_summary">Fill app splash screen with dominant icon background color and foreground layer</string>
+ </resources>
+diff --git a/src/com/android/launcher3/settings/LauncherSettingsScreen.kt b/src/com/android/launcher3/settings/LauncherSettingsScreen.kt
+index 4ceef23..6dbe7c8 100644
+--- a/src/com/android/launcher3/settings/LauncherSettingsScreen.kt
++++ b/src/com/android/launcher3/settings/LauncherSettingsScreen.kt
+@@ -15,6 +15,7 @@
+  */
+ package com.android.launcher3.settings
+ 
++import com.android.launcher3.pixelmotion.PixelMotionPrefs // AuroraOS: PixelMotionSuite motion
+ import android.content.Context
+ import android.content.Intent
+ import android.os.SystemProperties
+@@ -206,17 +207,13 @@ fun LauncherSettingsScreen(startRoute: String? = null) {
+                 }
+             }
+             composable(SEARCH_ROUTE) {
+-                SettingsScaffold(
+-                    title = context.getString(R.string.search_bar_settings),
+-                    actions = {
+-                        ResetAction {
+-                            resetSearchSettings(context)
+-                            recreateSettings(context)
+-                        }
++                SearchSettingsContent(
++                    onBack = { navController.popBackStack() },
++                    onReset = {
++                        resetSearchSettings(context)
++                        recreateSettings(context)
+                     },
+-                ) { padding ->
+-                    SearchSettingsContent(padding)
+-                }
++                )
+             }
+             composable(DRAWER_ROUTE) {
+                 SettingsScaffold(
+@@ -573,6 +570,57 @@ private fun MainSettingsContent(
+                     }
+                 )
+             }
++            // AuroraOS: PixelMotionSuite motion Pixel Motion toggles (restart Launcher to apply)
++            Category(title = context.getString(R.string.pixel_motion_section_title)) {
++                PixelMotionSwitchPreference(
++                    context,
++                    PixelMotionPrefs.PREF_PIXEL_MOTION_ICON,
++                    R.string.pixel_motion_icon_title,
++                    R.string.pixel_motion_icon_summary,
++                    Icons.Outlined.AutoAwesome,
++                    SettingsIconTone.Tertiary,
++                )
++                PixelMotionSwitchPreference(
++                    context,
++                    PixelMotionPrefs.PREF_PIXEL_MOTION_WORKSPACE,
++                    R.string.pixel_motion_workspace_title,
++                    R.string.pixel_motion_workspace_summary,
++                    Icons.Outlined.GridView,
++                    SettingsIconTone.Primary,
++                )
++                PixelMotionSwitchPreference(
++                    context,
++                    PixelMotionPrefs.PREF_PIXEL_MOTION_PAGE,
++                    R.string.pixel_motion_page_title,
++                    R.string.pixel_motion_page_summary,
++                    Icons.Outlined.Gesture,
++                    SettingsIconTone.Secondary,
++                )
++                PixelMotionSwitchPreference(
++                    context,
++                    PixelMotionPrefs.PREF_PIXEL_RECENTS_DOCK,
++                    R.string.pixel_recents_dock_title,
++                    R.string.pixel_recents_dock_summary,
++                    Icons.Outlined.GridView,
++                    SettingsIconTone.Primary,
++                )
++                PixelMotionSwitchPreference(
++                    context,
++                    PixelMotionPrefs.PREF_PIXEL_RECENTS_FLOAT,
++                    R.string.pixel_recents_float_title,
++                    R.string.pixel_recents_float_summary,
++                    Icons.Outlined.AutoAwesome,
++                    SettingsIconTone.Tertiary,
++                )
++                PixelMotionSwitchPreference(
++                    context,
++                    PixelMotionPrefs.PREF_PIXEL_SPLASH_LAYERS,
++                    R.string.pixel_splash_layers_title,
++                    R.string.pixel_splash_layers_summary,
++                    Icons.Outlined.Palette,
++                    SettingsIconTone.Secondary,
++                )
++            }
+             Category(title = context.getString(R.string.settings_icons_section)) {
+                 Preference(
+                     model = object : PreferenceModel {
+@@ -690,6 +738,37 @@ private fun NavigationBarHintPreference(context: Context) {
+     )
+ }
+ 
++// AuroraOS: PixelMotionSuite motion default-on switch backed by the launcher shared preferences (see PixelMotionPrefs).
++@Composable
++private fun PixelMotionSwitchPreference(
++    context: Context,
++    key: String,
++    titleRes: Int,
++    summaryRes: Int,
++    imageVector: ImageVector,
++    tone: SettingsIconTone,
++) {
++    val sharedPrefs =
++        remember {
++            context.getSharedPreferences(LauncherFiles.SHARED_PREFERENCES_KEY, Context.MODE_PRIVATE)
++        }
++    var enabled by remember(key) { mutableStateOf(sharedPrefs.getBoolean(key, true)) }
++
++    SwitchPreference(
++        model =
++            object : SwitchPreferenceModel {
++                override val title = context.getString(titleRes)
++                override val icon = settingsPreferenceIcon(imageVector, tone)
++                override val summary = { context.getString(summaryRes) }
++                override val checked = { enabled }
++                override val onCheckedChange = { newChecked: Boolean ->
++                    enabled = newChecked
++                    sharedPrefs.edit().putBoolean(key, newChecked).apply()
++                }
++            }
++    )
++}
++
+ @Composable
+ private fun AddIconsToHomePreference(context: Context) {
+     val sharedPrefs =

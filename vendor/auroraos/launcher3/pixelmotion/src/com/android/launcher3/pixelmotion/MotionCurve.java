@@ -24,8 +24,28 @@ public final class MotionCurve {
                     (.5f - A10_SPLIT_X) / (1f - A10_SPLIT_X), 1f),
             A10_SPLIT_X, .4f);
 
+    public static Interpolator a10ExaggeratedBase() {
+        return A10_EXAGGERATED;
+    }
+
     public static Interpolator a10Exaggerated(int durationMs, int totalMs) {
         return new DurationInterpolator(A10_EXAGGERATED, durationMs, totalMs);
+    }
+
+    public static Interpolator withDuration(Interpolator curve, int durationMs, int totalMs) {
+        return new DurationInterpolator(curve, durationMs, totalMs);
+    }
+
+    public static Interpolator cubic(float x1, float y1, float x2, float y2) {
+        return new CubicInterpolator(x1, y1, x2, y2);
+    }
+
+    public static Interpolator piecewise(float x1, float y1, float x2, float y2,
+            float x3, float y3, float x4, float y4, float splitX, float splitY) {
+        return new PiecewiseInterpolator(
+                new CubicInterpolator(x1, y1, x2, y2),
+                new CubicInterpolator(x3, y3, x4, y4),
+                splitX, splitY);
     }
 
     /** Android 11's fast position response used by the icon's X/Y path. */

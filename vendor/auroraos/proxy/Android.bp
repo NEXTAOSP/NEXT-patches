@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: Apache-2.0
+
+prebuilt_etc {
+    name: "aurora_proxy_privapp_permissions",
+    src: "init/privapp-permissions-aurora-proxy.xml",
+    filename_from_src: true,
+    sub_dir: "permissions",
+    system_ext_specific: true,
+}
+
+prebuilt_etc {
+    name: "aurora_proxy_geoip_metadb",
+    src: "geo/geoip.metadb",
+    filename: "geoip.metadb",
+    sub_dir: "aurora_proxy/geo",
+    system_ext_specific: true,
+}
+
+prebuilt_etc {
+    name: "aurora_proxy_geoip_dat",
+    src: "geo/GeoIP.dat",
+    filename: "GeoIP.dat",
+    sub_dir: "aurora_proxy/geo",
+    system_ext_specific: true,
+}
+
+prebuilt_etc {
+    name: "aurora_proxy_geosite_dat",
+    src: "geo/GeoSite.dat",
+    filename: "GeoSite.dat",
+    sub_dir: "aurora_proxy/geo",
+    system_ext_specific: true,
+}
+
+cc_prebuilt_binary {
+    name: "aurora_proxy_daemon",
+    srcs: ["prebuilts/arm64/aurora_proxy_daemon"],
+    init_rc: ["init/aurora_proxy.rc"],
+    system_ext_specific: true,
+    required: [
+        "aurora_proxy_core",
+        "aurora-proxy-network-reservation",
+    ],
+    check_elf_files: false,
+    strip: {
+        none: true,
+    },
+}
+
+cc_prebuilt_binary {
+    name: "aurora_proxy_core",
+    srcs: ["prebuilts/arm64/aurora_proxy_core"],
+    system_ext_specific: true,
+    check_elf_files: false,
+    strip: {
+        none: true,
+    },
+}

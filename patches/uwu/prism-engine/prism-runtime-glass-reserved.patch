@@ -1,0 +1,248 @@
+diff --git a/prism-runtime/src/main/kotlin/org/prismengine/runtime/PackIo.kt b/prism-runtime/src/main/kotlin/org/prismengine/runtime/PackIo.kt
+index 4cb8ff3..f2e6d9f 100644
+--- a/prism-runtime/src/main/kotlin/org/prismengine/runtime/PackIo.kt
++++ b/prism-runtime/src/main/kotlin/org/prismengine/runtime/PackIo.kt
+@@ -25,7 +25,8 @@ private const val MAX_ENTRIES = 256
+ private val ROOT_ENTRIES = setOf("manifest.json", "archetype.json", "motion.json", "tokens.json", "properties.json")
+ private val RESOURCE_PATH = Regex("resources/([0-9a-f]{64})\\.(png|jpg|webp|ttf|otf|ogg)")
+ private val APP_OVERRIDE_PATH = Regex("apps/([a-zA-Z][a-zA-Z0-9_]*(?:\\.[a-zA-Z][a-zA-Z0-9_]*)+)/(archetype|motion|tokens)\\.json")
+-private val SYSTEM_DOC_PATH = Regex("system/(icons|audio|haptics|qs_header|udfps|wallpaper)\\.json")
++private val SYSTEM_DOC_PATH =
++    Regex("system/(icons|audio|haptics|qs_header|udfps|wallpaper|lockscreen|glass)\\.json")
+ private val HEX = "0123456789abcdef"
+ 
+ fun sha256(bytes: ByteArray): String = buildString(64) {
+@@ -147,14 +148,14 @@ object PackIo {
+             }
+             entry("manifest.json", PackJson.encodeToString(pack.manifest).toByteArray(), MAX_JSON)
+             for ((document, value) in pack.documents.toSortedMap()) {
+-                entry("$document.json", PackJson.encodeToString(value).toByteArray(), MAX_JSON)
++                entry("$document.json", value.toString().toByteArray(), MAX_JSON)
+             }
+             entry("properties.json", PackJson.encodeToString(pack.properties).toByteArray(), MAX_JSON)
+             pack.forEachAppOverride { pkg, doc, value ->
+-                entry("apps/$pkg/$doc.json", PackJson.encodeToString(value).toByteArray(), MAX_JSON)
++                entry("apps/$pkg/$doc.json", value.toString().toByteArray(), MAX_JSON)
+             }
+             pack.forEachSystemDoc { doc, value ->
+-                entry("system/$doc.json", PackJson.encodeToString(value).toByteArray(), MAX_JSON)
++                entry("system/$doc.json", value.toString().toByteArray(), MAX_JSON)
+             }
+             pack.forEachResource { name, content ->
+                 val limit = if (name.endsWith(".ttf") || name.endsWith(".otf")) MAX_FONT_RESOURCE else MAX_RESOURCE
+diff --git a/prism-runtime/src/main/kotlin/org/prismengine/runtime/PrismPack.kt b/prism-runtime/src/main/kotlin/org/prismengine/runtime/PrismPack.kt
+index 5f2d5ec..1b81ec5 100644
+--- a/prism-runtime/src/main/kotlin/org/prismengine/runtime/PrismPack.kt
++++ b/prism-runtime/src/main/kotlin/org/prismengine/runtime/PrismPack.kt
+@@ -34,6 +34,8 @@ class PrismPack private constructor(
+     private val compiledOverrides: Map<String, ResolvedPackSlice>,
+     internal val systemDocs: Map<String, JsonObject> = emptyMap(),
+     val systemTheme: PrismSystemTheme = PrismSystemTheme(),
++    /** Non-fatal problems found while compiling the system theme (e.g. reserved capabilities). */
++    val warnings: List<String> = emptyList(),
+ ) {
+     private val propertyIndex = properties.associateBy { it.id }
+     val resourceNames: Set<String> get() = resources.keys.toSet()
+@@ -186,10 +188,11 @@ class PrismPack private constructor(
+             }
+             require(systemDocs.keys.all { it in SYSTEM_DOCUMENTS }) { "Unknown system document" }
+             val systemTheme = compileSystemTheme(systemDocs, manifest.capabilities, resources)
++            val warnings = SystemCapabilities.reservedWarnings(manifest.capabilities)
+             return PrismPack(
+                 manifest, documents, properties, resources,
+                 globalLayout, globalMotion, globalAppearance,
+-                appOverrides, compiledOverrides, systemDocs, systemTheme,
++                appOverrides, compiledOverrides, systemDocs, systemTheme, warnings,
+             )
+         }
+     }
+diff --git a/prism-runtime/src/main/kotlin/org/prismengine/runtime/SystemContracts.kt b/prism-runtime/src/main/kotlin/org/prismengine/runtime/SystemContracts.kt
+index ed548d3..d523503 100644
+--- a/prism-runtime/src/main/kotlin/org/prismengine/runtime/SystemContracts.kt
++++ b/prism-runtime/src/main/kotlin/org/prismengine/runtime/SystemContracts.kt
+@@ -15,10 +15,13 @@ data class PrismSystemTheme(
+     val qsHeader: SystemQsHeaderSpec? = null,
+     val udfps: SystemUdfpsSpec? = null,
+     val wallpaper: SystemWallpaperSpec? = null,
++    val lockscreen: SystemLockscreenSpec? = null,
++    val glass: SystemGlassSpec? = null,
+ ) {
+     val isEmpty: Boolean
+         get() = icons == null && audio == null && haptics == null &&
+-            qsHeader == null && udfps == null && wallpaper == null
++            qsHeader == null && udfps == null && wallpaper == null && lockscreen == null &&
++            glass == null
+ }
+ 
+ @Serializable
+@@ -95,6 +98,68 @@ data class SystemWallpaperSpec(
+     val lock: String? = null,
+ )
+ 
++/**
++ * Liquid-glass optics for the surfaces the host renders as glass (Quick Settings panel, lock-screen
++ * clock). The values describe the lens, not a bitmap: the host feeds them to an AGSL refraction
++ * shader that samples the backdrop, bends it at the rim, splits the color channels and adds an
++ * edge highlight. Hosts without AGSL post-processing fall back to a plain backdrop blur, so a pack
++ * never has to know whether the device supports the shader.
++ */
++@Serializable
++data class SystemGlassSpec(
++    /** Displacement strength at the rim, 0 = flat glass, 1 = strong lens. */
++    val refraction: Float = 0.32f,
++    /** Backdrop blur radius in dp; 0 disables the blur taps. */
++    val blurRadiusDp: Float = 12f,
++    /** Rim highlight intensity, 0..1. */
++    val edgeHighlight: Float = 0.22f,
++    /** Color split at the rim, 0..0.5; a real lens shows a little. */
++    val chromatic: Float = 0.06f,
++    /** Corner radius of the glass plate in dp. */
++    val cornerRadiusDp: Float = 26f,
++    /** Optional `#RRGGBB` or `#AARRGGBB` tint mixed over the refracted backdrop. */
++    val tint: String? = null,
++    /** Whether the Quick Settings panel uses this glass. */
++    val qs: Boolean = true,
++    /** Whether the lock-screen clock uses this glass. */
++    val lock: Boolean = true,
++)
++
++/**
++ * Declarative lock-screen presentation. Widgets are app-widget bindings owned by the user;
++ * the theme only controls the semantic area: whether the area is present, grid capacity,
++ * spacing, corner radius and alignment. This keeps shareable `.prism` packs free of
++ * device-specific AppWidget ids while still letting a theme shape the lock screen.
++ */
++@Serializable
++data class SystemLockscreenSpec(
++    val widgets: LockScreenWidgetsSpec = LockScreenWidgetsSpec(),
++    val clock: LockScreenClockSpec? = null,
++)
++
++@Serializable
++data class LockScreenClockSpec(
++    /** Optional AOSP/plugin clock id; null keeps the user's current face. */
++    val clockId: String? = null,
++    /** Optional `#RRGGBB` seed color; null keeps the current clock color. */
++    val seedColor: String? = null,
++    /** Optional PenguinOS custom clock style index (0 = AOSP). */
++    val style: Int? = null,
++)
++
++@Serializable
++data class LockScreenWidgetsSpec(
++    val enabled: Boolean = true,
++    val gridColumns: Int = 4,
++    val maxRows: Int = 2,
++    val cellGapDp: Int = 4,
++    val sidePaddingDp: Int = 14,
++    val cornerRadiusDp: Int = 16,
++    val maxHeightDp: Int = 220,
++    /** Semantic alignment: `start`, `center` or `end`; the host maps it to layout gravity. */
++    val alignment: String = "center",
++)
++
+ internal object SystemCapabilities {
+     const val FONT = "system.font.v1"
+     const val ICONS = "system.icons.v1"
+@@ -103,11 +168,32 @@ internal object SystemCapabilities {
+     const val QS_HEADER = "system.qs_header.v1"
+     const val UDFPS = "system.udfps.v1"
+     const val WALLPAPER = "system.wallpaper.v1"
++    const val LOCKSCREEN = "system.lockscreen.v1"
++    const val GLASS = "system.glass.v1"
++
++    val ALL = setOf(FONT, ICONS, AUDIO, HAPTICS, QS_HEADER, UDFPS, WALLPAPER, LOCKSCREEN, GLASS)
+ 
+-    val ALL = setOf(FONT, ICONS, AUDIO, HAPTICS, QS_HEADER, UDFPS, WALLPAPER)
++    /**
++     * Declarable but not yet consumed by the system. Declaring them keeps a pack valid (they are
++     * part of [ALL]) and surfaces a warning instead of silently doing nothing: `system.font.v1`
++     * has no document schema at all, and `system.wallpaper.v1` is parsed into the theme but no
++     * framework consumer applies the images yet.
++     */
++    val RESERVED = setOf(FONT, WALLPAPER)
++
++    /** Human-readable warnings for reserved capabilities a pack declares. */
++    fun reservedWarnings(capabilities: Set<String>): List<String> =
++        RESERVED.filter { it in capabilities }.sorted().map { capability ->
++            when (capability) {
++                FONT -> "$FONT is reserved: the system has no font consumer yet, declaring it has no effect"
++                WALLPAPER -> "$WALLPAPER is reserved: the system has no wallpaper consumer yet, declaring it has no effect"
++                else -> "$capability is reserved and has no system consumer yet"
++            }
++        }
+ }
+ 
+-internal val SYSTEM_DOCUMENTS = setOf("icons", "audio", "haptics", "qs_header", "udfps", "wallpaper")
++internal val SYSTEM_DOCUMENTS =
++    setOf("icons", "audio", "haptics", "qs_header", "udfps", "wallpaper", "lockscreen", "glass")
+ 
+ private val IMAGE_RESOURCE_PATH = Regex("resources/[0-9a-f]{64}\\.(png|jpg|webp)")
+ private val ICON_RESOURCE_PATH = Regex("resources/[0-9a-f]{64}\\.(png|webp)")
+@@ -215,5 +301,65 @@ internal fun compileSystemTheme(
+         }
+     }
+ 
+-    return PrismSystemTheme(icons, audio, haptics, qsHeader, udfps, wallpaper)
++    val lockscreen = systemDocs["lockscreen"]?.let { obj ->
++        require(SystemCapabilities.LOCKSCREEN in capabilities) {
++            "system/lockscreen.json requires capability ${SystemCapabilities.LOCKSCREEN}"
++        }
++        PackJson.decodeStrict<SystemLockscreenSpec>(obj).also { spec ->
++            val widgets = spec.widgets
++            require(widgets.gridColumns in 2..6) { "lockscreen widgets gridColumns out of range" }
++            require(widgets.maxRows in 1..4) { "lockscreen widgets maxRows out of range" }
++            require(widgets.cellGapDp in 0..24) { "lockscreen widgets cellGapDp out of range" }
++            require(widgets.sidePaddingDp in 0..48) { "lockscreen widgets sidePaddingDp out of range" }
++            require(widgets.cornerRadiusDp in 0..48) { "lockscreen widgets cornerRadiusDp out of range" }
++            require(widgets.maxHeightDp in 80..400) { "lockscreen widgets maxHeightDp out of range" }
++            require(widgets.alignment in setOf("start", "center", "end")) {
++                "lockscreen widgets alignment must be start, center or end"
++            }
++            spec.clock?.let { clock ->
++                clock.clockId?.let { id ->
++                    require(Regex("[a-z][a-z0-9._-]{0,63}").matches(id)) { "Invalid lock-screen clockId" }
++                }
++                clock.seedColor?.let { color(it) }
++                clock.style?.let { require(it in 0..93) { "lock-screen clock style out of range" } }
++            }
++        }
++    }
++
++    val glass = systemDocs["glass"]?.let { obj ->
++        require(SystemCapabilities.GLASS in capabilities) {
++            "system/glass.json requires capability ${SystemCapabilities.GLASS}"
++        }
++        PackJson.decodeStrict<SystemGlassSpec>(obj).also { spec ->
++            require(spec.refraction.isFinite() && spec.refraction in 0f..1f) {
++                "glass refraction out of range"
++            }
++            require(spec.blurRadiusDp.isFinite() && spec.blurRadiusDp in 0f..48f) {
++                "glass blurRadiusDp out of range"
++            }
++            require(spec.edgeHighlight.isFinite() && spec.edgeHighlight in 0f..1f) {
++                "glass edgeHighlight out of range"
++            }
++            require(spec.chromatic.isFinite() && spec.chromatic in 0f..0.5f) {
++                "glass chromatic out of range"
++            }
++            require(spec.cornerRadiusDp.isFinite() && spec.cornerRadiusDp in 0f..48f) {
++                "glass cornerRadiusDp out of range"
++            }
++            spec.tint?.let {
++                require(Regex("#[0-9a-fA-F]{6,8}").matches(it)) { "Invalid glass tint: $it" }
++            }
++        }
++    }
++
++    return PrismSystemTheme(
++        icons = icons,
++        audio = audio,
++        haptics = haptics,
++        qsHeader = qsHeader,
++        udfps = udfps,
++        wallpaper = wallpaper,
++        lockscreen = lockscreen,
++        glass = glass,
++    )
+ }

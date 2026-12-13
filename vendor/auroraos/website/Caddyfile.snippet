@@ -1,0 +1,6 @@
+# Insert inside the 103.11.76.29 site, after the tls line.
+redir /AuroraAOSP /AuroraAOSP/ 308
+handle_path /AuroraAOSP/* {
+    root * /var/www/AuroraAOSP
+    file_server
+}

@@ -13,17 +13,26 @@ public final class LandingForegroundSpring {
     private static final double DECAY = DAMPING_RATIO * OMEGA;
     private static final double RING = OMEGA * Math.sqrt(1.0 - DAMPING_RATIO * DAMPING_RATIO);
 
+    private double omega = OMEGA;
+    private double dampingRatio = DAMPING_RATIO;
+    private double decayRate = DECAY;
+    private double ringRate = RING;
     private double x, y, velocityX, velocityY;
     private boolean critical;
     private boolean settled = true;
 
     public void start(float x, float y, float velocityX, float velocityY) {
         critical = false;
-        if (!Float.isFinite(x) || !Float.isFinite(y)
+        PrismMotionConfig.IconLayerSpring cfg = PrismMotionConfig.current().homeLanding.iconLayerSpring;
+        if (!cfg.enabled || !Float.isFinite(x) || !Float.isFinite(y)
                 || !Float.isFinite(velocityX) || !Float.isFinite(velocityY)) {
             clear();
             return;
         }
+        omega = Math.sqrt(cfg.landingStiffness);
+        dampingRatio = Math.min(0.99, Math.max(0.2, cfg.landingDamping));
+        decayRate = dampingRatio * omega;
+        ringRate = omega * Math.sqrt(Math.max(1e-6, 1.0 - dampingRatio * dampingRatio));
         this.x = x;
         this.y = y;
         this.velocityX = velocityX;
@@ -42,23 +51,23 @@ public final class LandingForegroundSpring {
         if (!Float.isFinite(seconds) || seconds <= 0f) return true;
         double dt = seconds;
         if (critical) {
-            double decay = Math.exp(-OMEGA * dt);
-            double qx = velocityX + OMEGA * x;
-            double qy = velocityY + OMEGA * y;
+            double decay = Math.exp(-omega * dt);
+            double qx = velocityX + omega * x;
+            double qy = velocityY + omega * y;
             x = decay * (x + qx * dt);
             y = decay * (y + qy * dt);
-            velocityX = decay * (velocityX - OMEGA * qx * dt);
-            velocityY = decay * (velocityY - OMEGA * qy * dt);
+            velocityX = decay * (velocityX - omega * qx * dt);
+            velocityY = decay * (velocityY - omega * qy * dt);
         } else {
-            double decay = Math.exp(-DECAY * dt);
-            double cosine = Math.cos(RING * dt);
-            double sineOverRing = Math.sin(RING * dt) / RING;
-            double nextX = decay * (x * cosine + (velocityX + DECAY * x) * sineOverRing);
-            double nextY = decay * (y * cosine + (velocityY + DECAY * y) * sineOverRing);
+            double decay = Math.exp(-decayRate * dt);
+            double cosine = Math.cos(ringRate * dt);
+            double sineOverRing = Math.sin(ringRate * dt) / ringRate;
+            double nextX = decay * (x * cosine + (velocityX + decayRate * x) * sineOverRing);
+            double nextY = decay * (y * cosine + (velocityY + decayRate * y) * sineOverRing);
             velocityX = decay * (velocityX * cosine
-                    - (DECAY * velocityX + OMEGA * OMEGA * x) * sineOverRing);
+                    - (decayRate * velocityX + omega * omega * x) * sineOverRing);
             velocityY = decay * (velocityY * cosine
-                    - (DECAY * velocityY + OMEGA * OMEGA * y) * sineOverRing);
+                    - (decayRate * velocityY + omega * omega * y) * sineOverRing);
             x = nextX;
             y = nextY;
         }

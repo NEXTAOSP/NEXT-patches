@@ -25,7 +25,9 @@ public final class OpeningStart {
             for (Animator leaf : ((AnimatorSet) child).getChildAnimations()) {
                 if (!Boolean.TRUE.equals(iconAnimators.get(leaf))) continue;
                 long delay = child.getStartDelay();
-                long firstFrame = delay + 16L;
+                long advanceMs = PrismMotionConfig.current().opening.startAdvanceMs;
+                if (advanceMs <= 0L) return -1;
+                long firstFrame = delay + advanceMs;
                 if (root.getCurrentPlayTime() >= firstFrame || root.getTotalDuration() < firstFrame) {
                     return -1;
                 }

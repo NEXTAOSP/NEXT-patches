@@ -1,0 +1,1 @@
+{"supported_functions": ["program", "read", "nop", "patch", "configure", "setbootablestoragedrive", "erase", "power", "firmwarewrite", "getstorageinfo", "benchmark", "emmc", "ufs", "fixgpt", "getnumdisksectors", "getsha256digest"], "programmer": "/mnt/data/ArtistAOSP/edl-tools/nubia_sm8650_eng/prog_ufs_firehose_sm8650_v1_ddr.elf", "serial": 0}

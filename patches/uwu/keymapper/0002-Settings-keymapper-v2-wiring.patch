@@ -1,0 +1,86 @@
+From: ycrrongos <innovatorycr@gmail.com>
+Subject: [PATCH] Settings: wire KeyMapper v2 (Hub/Lab/RuleEditor), Alert Slider tile, and EnvHide Spoof Hub entry
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 3634626..757521f 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -6349,6 +6349,19 @@
+                 android:value="android.service.quicksettings.CATEGORY_DISPLAY" />
+         </service>
+ 
++        <service
++            android:name="com.android.settings.aurora.keymapper.AuroraAlertSliderTileService"
++            android:icon="@drawable/ic_aurora_alert_slider"
++            android:label="@string/aurora_alert_slider_tile_label"
++            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
++            android:exported="true">
++            <intent-filter>
++                <action android:name="android.service.quicksettings.action.QS_TILE" />
++            </intent-filter>
++            <meta-data android:name="android.service.quicksettings.TILE_CATEGORY"
++                android:value="android.service.quicksettings.CATEGORY_UTILITIES" />
++        </service>
++
+         <activity
+             android:name="com.android.settings.network.telephony.satellite.quicksettings.SatelliteLandingPageActivity"
+             android:label="@string/satellite_landing_page_label"
+diff --git a/res/xml/system_dashboard_fragment.xml b/res/xml/system_dashboard_fragment.xml
+index 34b19c5..8e5278d 100644
+--- a/res/xml/system_dashboard_fragment.xml
++++ b/res/xml/system_dashboard_fragment.xml
+@@ -197,6 +197,28 @@
+         android:fragment="com.custom.settings.fragments.AuroraKsuGrantFragment"
+         android:order="90" />
+ 
++    <!-- AuroraAOSP: keymapper v2 -->
++    <Preference
++        android:key="aurora_keymapper_settings"
++        android:title="@string/aurora_keymapper_title"
++        android:summary="@string/aurora_keymapper_summary"
++        android:icon="@drawable/ic_aurora_keymapper"
++        android:fragment="com.android.settings.aurora.keymapper.AuroraKeyMapperSettings"
++        android:order="88" />
++
++    <!-- AuroraAOSP: environment hide & spoof hub -->
++    <Preference
++        android:key="aurora_spoof_hub_settings"
++        android:title="@string/aurora_spoof_hub_title"
++        android:summary="@string/aurora_spoof_hub_summary"
++        android:icon="@drawable/ic_settings_security"
++        android:order="89">
++        <intent
++            android:action="org.auroraaosp.action.ENV_HIDE_SPOOF_HUB"
++            android:targetPackage="org.uwuaosp.settingsext"
++            android:targetClass="org.uwuaosp.settingsext.attestation.AuroraSpoofHubActivity" />
++    </Preference>
++
+ <Preference
+             android:key="reset_dashboard"
+             android:title="@string/reset_dashboard_title"
+diff --git a/src/com/android/settings/core/gateway/SettingsGateway.java b/src/com/android/settings/core/gateway/SettingsGateway.java
+index 9ba47ae..7893572 100644
+--- a/src/com/android/settings/core/gateway/SettingsGateway.java
++++ b/src/com/android/settings/core/gateway/SettingsGateway.java
+@@ -20,6 +20,11 @@ package com.android.settings.core.gateway;
+ import com.custom.settings.fragments.AuroraKsuGrantFragment;
+ import com.custom.settings.fragments.AuroraKsuManagerPickerSettings;
+ 
++// AuroraAOSP: keymapper v2 gateway
++import com.android.settings.aurora.keymapper.AuroraKeyMapperSettings;
++import com.android.settings.aurora.keymapper.AuroraKeyFeedbackLabFragment;
++import com.android.settings.aurora.keymapper.AuroraKeyRuleEditorFragment;
++
+ 
+ import com.android.settings.DisplaySettings;
+ import com.android.settings.IccLockSettings;
+@@ -240,6 +245,9 @@ public class SettingsGateway {
+     public static final String[] ENTRY_FRAGMENTS = {
+             AuroraKsuManagerPickerSettings.class.getName(),
+             AuroraKsuGrantFragment.class.getName(),
++            AuroraKeyMapperSettings.class.getName(),
++            AuroraKeyFeedbackLabFragment.class.getName(),
++            AuroraKeyRuleEditorFragment.class.getName(),
+             AdvancedConnectedDeviceDashboardFragment.class.getName(),
+             CreateShortcut.class.getName(),
+             BluetoothPairingDetail.class.getName(),

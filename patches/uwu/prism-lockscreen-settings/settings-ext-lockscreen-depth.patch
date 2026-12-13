@@ -1,0 +1,1849 @@
+diff --git a/Android.bp b/Android.bp
+index f01343a..d7c8f7b 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -22,19 +22,24 @@ android_app {
+         "src/**/*.kt",
+     ],
+     resource_dirs: ["res"],
++    asset_dirs: ["assets"],
+     manifest: "AndroidManifest.xml",
+ 
+     platform_apis: true,
+     system_ext_specific: true,
+     certificate: "platform",
+     privileged: true,
+-    required: ["privapp_whitelist_org.uwuaosp.settingsext"],
++    required: [
++        "privapp_whitelist_org.uwuaosp.settingsext",
++        "PenguinDex",
++    ],
+ 
+     static_libs: [
+         "androidx.activity_activity",
+         "androidx.activity_activity-compose",
+         "androidx.compose.foundation_foundation",
+         "androidx.compose.foundation_foundation-layout",
++        "aurora_prism_runtime",
+         "androidx.compose.material3_material3",
+         "androidx.compose.material_material-icons-extended",
+         "androidx.compose.runtime_runtime",
+@@ -49,8 +54,17 @@ android_app {
+         "SettingsLib",
+         "lottie_compose",
+         "uwuComposeSettingsLib",
++        "tensorflowlite_java",
++        "tflite_support_java",
++    ],
++
++    jni_libs: [
++        "libtensorflowlite_jni",
+     ],
+ 
++    // .tflite assets must stay uncompressed: TFLite mmaps them from the APK.
++    aaptflags: ["-0 .tflite"],
++
+     kotlincflags: ["-Xjvm-default=all"],
+ 
+     optimize: {
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 7b00702..d648d0c 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -22,11 +22,19 @@
+     <uses-permission android:name="android.permission.ACCESS_SHORTCUTS" />
+     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+     <uses-permission android:name="android.permission.READ_LOGS" />
++    <uses-permission android:name="android.permission.SET_WALLPAPER" />
++    <!-- Depth wallpaper keeps a copy of the wallpaper it replaces so "撤销" can put it back;
++         reading it back needs the platform's wallpaper-read permission. -->
++    <uses-permission android:name="android.permission.READ_WALLPAPER_INTERNAL" />
+     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
++    <uses-permission android:name="com.android.systemui.permission.CONFIGURE_KEYGUARD_WIDGETS" />
++    <uses-permission android:name="com.android.systemui.permission.CONFIGURE_LOCK_SCREEN_CLOCK" />
+     <uses-permission android:name="android.permission.CHANGE_OVERLAY_PACKAGES" />
+     <uses-permission android:name="android.permission.UPDATE_FONTS" />
+ 
++    <uses-permission android:name="org.prismengine.permission.READ_ACTIVE_THEME" />
++
+     <application
+         android:allowBackup="false"
+         android:icon="@mipmap/ic_settings_ext"
+@@ -55,6 +63,20 @@
+             android:exported="false"
+             android:label="@string/external_desktop_title" />
+ 
++        <activity
++            android:name=".depthwallpaper.DepthWallpaperActivity"
++            android:exported="false"
++            android:label="@string/depth_wallpaper_title" />
++
++        <service
++            android:name=".depthwallpaper.WallpaperSubjectExtractorService"
++            android:exported="false" />
++
++        <activity
++            android:name=".weather.LockscreenWeatherSettingsActivity"
++            android:exported="false"
++            android:label="@string/settings_ext_weather_title" />
++
+         <activity
+             android:name=".background.BackgroundManagementActivity"
+             android:exported="false"
+diff --git a/privapp_whitelist_org.uwuaosp.settingsext.xml b/privapp_whitelist_org.uwuaosp.settingsext.xml
+index ce9d890..464082a 100644
+--- a/privapp_whitelist_org.uwuaosp.settingsext.xml
++++ b/privapp_whitelist_org.uwuaosp.settingsext.xml
+@@ -20,6 +20,7 @@
+         <permission name="android.permission.CHANGE_OVERLAY_PACKAGES" />
+         <permission name="android.permission.PACKAGE_USAGE_STATS" />
+         <permission name="android.permission.READ_LOGS" />
++        <permission name="android.permission.READ_WALLPAPER_INTERNAL" />
+         <permission name="android.permission.UPDATE_FONTS" />
+         <permission name="android.permission.WRITE_SECURE_SETTINGS" />
+     </privapp-permissions>
+diff --git a/res/values/aurora_depth_wallpaper.xml b/res/values/aurora_depth_wallpaper.xml
+new file mode 100644
+index 0000000..147815d
+--- /dev/null
++++ b/res/values/aurora_depth_wallpaper.xml
+@@ -0,0 +1,23 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="depth_wallpaper_title">深度壁纸</string>
++    <string name="depth_wallpaper_entry_title">深度壁纸</string>
++    <string name="depth_wallpaper_entry_summary">抠出人像主体，让锁屏时钟藏到人物后面</string>
++    <string name="depth_wallpaper_category_source">图片</string>
++    <string name="depth_wallpaper_category_status">预览与应用</string>
++    <string name="depth_wallpaper_pick_title">选择一张照片</string>
++    <string name="depth_wallpaper_pick_summary">从相册里选人像照片，自动抠出主体</string>
++    <string name="depth_wallpaper_auto_title">壁纸变化时自动抠图</string>
++    <string name="depth_wallpaper_auto_summary">换壁纸后自动重新生成主体</string>
++    <string name="depth_wallpaper_preview_empty">还没有生成主体</string>
++    <string name="depth_wallpaper_progress">正在抠图，首次运行需要几十秒…</string>
++    <string name="depth_wallpaper_state_applied">已应用：%1$s</string>
++    <string name="depth_wallpaper_state_idle">尚未应用</string>
++    <string name="depth_wallpaper_apply_title">应用</string>
++    <string name="depth_wallpaper_apply_summary">保存主体并打开深度壁纸</string>
++    <string name="depth_wallpaper_undo_title">撤销</string>
++    <string name="depth_wallpaper_undo_summary">关闭深度壁纸并删除已保存的主体</string>
++    <string name="depth_wallpaper_error_no_subject">没有识别到主体，换一张人像明显的照片</string>
++    <string name="depth_wallpaper_error_save">保存主体失败</string>
++    <string name="depth_wallpaper_error_wallpaper">无法写入系统壁纸，请检查存储空间与壁纸服务状态。</string>
++</resources>
+diff --git a/res/values/aurora_weather.xml b/res/values/aurora_weather.xml
+new file mode 100644
+index 0000000..2cdba4d
+--- /dev/null
++++ b/res/values/aurora_weather.xml
+@@ -0,0 +1,23 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="settings_ext_weather_title">锁屏天气</string>
++    <string name="settings_ext_weather_entry_title">锁屏天气</string>
++    <string name="settings_ext_weather_entry_summary">开关、显示内容与天气数据源</string>
++    <string name="settings_ext_weather_category_source">数据源</string>
++    <string name="settings_ext_weather_category_content">显示内容</string>
++    <string name="settings_ext_weather_category_clock">时钟</string>
++    <string name="settings_ext_weather_master_title">在锁屏显示天气</string>
++    <string name="settings_ext_weather_master_summary">关闭后锁屏不再显示任何天气信息</string>
++    <string name="settings_ext_weather_provider_title">天气数据源</string>
++    <string name="settings_ext_weather_provider_summary">选择城市与更新方式</string>
++    <string name="settings_ext_weather_no_provider">未检测到 OmniJaws 天气数据源</string>
++    <string name="settings_ext_weather_provider_open_failed">无法打开天气数据源设置</string>
++    <string name="settings_ext_weather_city_title">显示城市名称</string>
++    <string name="settings_ext_weather_city_summary">在温度后面附加当前城市</string>
++    <string name="settings_ext_weather_text_title">显示天气文字</string>
++    <string name="settings_ext_weather_text_summary">显示天气状况描述</string>
++    <string name="settings_ext_weather_wind_title">显示风力</string>
++    <string name="settings_ext_weather_humidity_title">显示湿度</string>
++    <string name="settings_ext_weather_custom_clock_title">自定义时钟也显示天气</string>
++    <string name="settings_ext_weather_custom_clock_summary">仅在启用自定义锁屏时钟样式时生效</string>
++</resources>
+diff --git a/src/org/uwuaosp/settingsext/SettingsExtActivity.kt b/src/org/uwuaosp/settingsext/SettingsExtActivity.kt
+index 4671c99..f5e2a63 100644
+--- a/src/org/uwuaosp/settingsext/SettingsExtActivity.kt
++++ b/src/org/uwuaosp/settingsext/SettingsExtActivity.kt
+@@ -16,11 +16,14 @@
+ 
+ package org.uwuaosp.settingsext
+ 
++import android.app.Activity
+ import android.content.ComponentName
+ import android.content.Context.MODE_PRIVATE
+ import android.content.Intent
+ import android.content.SharedPreferences
++import android.provider.Settings
+ import android.os.Bundle
++import android.os.UserHandle
+ import androidx.activity.ComponentActivity
+ import androidx.activity.compose.rememberLauncherForActivityResult
+ import androidx.activity.compose.setContent
+@@ -57,7 +60,10 @@ import org.uwuaosp.settingsext.lyric.LyricSettingsActivity
+ import org.uwuaosp.settingsext.moment.MomentSecureSettings
+ import org.uwuaosp.settingsext.moment.MomentSettingsActivity
+ import org.uwuaosp.settingsext.smartsuggestions.SmartSuggestionsSettingsActivity
++import org.uwuaosp.settingsext.depthwallpaper.DepthWallpaperActivity
++import org.uwuaosp.settingsext.weather.LockscreenWeatherSettingsActivity
+ import org.uwuaosp.settingsext.util.FeatureUtils
++import org.json.JSONArray
+ 
+ class SettingsExtActivity : ComponentActivity() {
+     override fun onCreate(savedInstanceState: Bundle?) {
+@@ -85,6 +91,13 @@ private const val PREF_AI_ENTRY_UNLOCKED = "ai_entry_unlocked"
+ private const val LAUNCHER_PACKAGE = "com.android.launcher3"
+ private const val PRISM_PACKAGE = "org.uwuaosp.prism"
+ private const val PRISM_SETTINGS_ACTIVITY = "org.uwuaosp.prism.PrismSettingsActivity"
++private const val PRISM_STUDIO_PACKAGE = "org.prismengine.studio"
++private const val PRISM_STUDIO_ACTIVITY = "org.prismengine.studio.StudioActivity"
++private const val KEYGUARD_WIDGETS_CONFIG = "lockscreen_widgets_config"
++private const val KEYGUARD_WIDGETS_ENABLED = "lockscreen_widgets_enabled"
++private const val SYSTEMUI_PACKAGE = "com.android.systemui"
++private const val KEYGUARD_WIDGET_CONFIG_ACTIVITY = "com.android.systemui.lockscreen.KeyguardWidgetConfigActivity"
++private const val LOCK_CLOCK_PICKER_ACTIVITY = "com.android.systemui.clocks.PrismClockPickerActivity"
+ 
+ @Composable
+ internal fun SettingsExtTheme(content: @Composable () -> Unit) {
+@@ -116,6 +129,15 @@ private fun SettingsExtHomeScreen(onNavigateUp: () -> Unit) {
+     ) {
+         externalDesktopEnabled = ExternalDesktopSecureSettings.isEnabled(context)
+     }
++
++    var keyguardWidgetCount by remember { mutableStateOf(keyguardWidgetCount(context)) }
++    val keyguardWidgetConfig = rememberLauncherForActivityResult(
++        ActivityResultContracts.StartActivityForResult(),
++    ) { result ->
++        if (result.resultCode == Activity.RESULT_OK) {
++            keyguardWidgetCount = keyguardWidgetCount(context)
++        }
++    }
+     var aiEntryUnlocked by remember {
+         mutableStateOf(preferences.isAiEntryUnlocked())
+     }
+@@ -158,6 +180,72 @@ private fun SettingsExtHomeScreen(onNavigateUp: () -> Unit) {
+             },
+                 )
+             }
++            item {
++                PreferenceRow(
++            title = stringResource(R.string.settings_ext_keyguard_widgets_title),
++            summary = if (keyguardWidgetCount == 0) {
++                stringResource(R.string.settings_ext_keyguard_widgets_summary)
++            } else {
++                stringResource(R.string.settings_ext_keyguard_widgets_count, keyguardWidgetCount)
++            },
++            iconContent = {
++                SettingsHomepageIcon(iconRes = R.drawable.ic_interface_settings)
++            },
++            onClick = {
++                keyguardWidgetConfig.launch(
++                    Intent().setComponent(
++                        ComponentName(SYSTEMUI_PACKAGE, KEYGUARD_WIDGET_CONFIG_ACTIVITY),
++                    ),
++                )
++            },
++                )
++            }
++            item {
++                PreferenceRow(
++            title = stringResource(R.string.settings_ext_lock_clock_style_title),
++            summary = stringResource(R.string.settings_ext_lock_clock_style_summary),
++            iconContent = {
++                SettingsHomepageIcon(iconRes = R.drawable.ic_interface_settings)
++            },
++            onClick = {
++                runCatching {
++                    context.startActivity(
++                        Intent().setComponent(
++                            ComponentName(SYSTEMUI_PACKAGE, LOCK_CLOCK_PICKER_ACTIVITY),
++                        ),
++                    )
++                }
++            },
++                )
++            }
++            item {
++                PreferenceRow(
++                    title = stringResource(R.string.settings_ext_weather_entry_title),
++                    summary = stringResource(R.string.settings_ext_weather_entry_summary),
++                    iconContent = {
++                        SettingsHomepageIcon(iconRes = R.drawable.ic_interface_settings)
++                    },
++                    onClick = {
++                        context.startActivity(
++                            Intent(context, LockscreenWeatherSettingsActivity::class.java),
++                        )
++                    },
++                )
++            }
++            item {
++                PreferenceRow(
++                    title = stringResource(R.string.depth_wallpaper_entry_title),
++                    summary = stringResource(R.string.depth_wallpaper_entry_summary),
++                    iconContent = {
++                        SettingsHomepageIcon(iconRes = R.drawable.ic_interface_settings)
++                    },
++                    onClick = {
++                        context.startActivity(
++                            Intent(context, DepthWallpaperActivity::class.java),
++                        )
++                    },
++                )
++            }
+             item {
+                 PreferenceRow(
+             title = stringResource(R.string.background_management_title),
+@@ -310,10 +398,40 @@ private fun SettingsExtHomeScreen(onNavigateUp: () -> Unit) {
+             },
+                 )
+             }
++            item {
++                PreferenceRow(
++            title = stringResource(R.string.settings_ext_prism_studio_title),
++            summary = stringResource(R.string.settings_ext_prism_studio_summary),
++            iconContent = {
++                SettingsHomepageIcon(iconRes = R.drawable.ic_interface_settings)
++            },
++            onClick = {
++                context.startActivity(
++                    Intent().setComponent(
++                        ComponentName(PRISM_STUDIO_PACKAGE, PRISM_STUDIO_ACTIVITY),
++                    ),
++                )
++            },
++                )
++            }
+         }
+     }
+ }
+ 
++
++private fun keyguardWidgetCount(context: android.content.Context): Int {
++    // USER_CURRENT (-2) needs INTERACT_ACROSS_USERS_FULL, which this app does not hold, so the
++    // read would throw a SecurityException inside composition and crash the whole page.
++    val raw = runCatching {
++        Settings.System.getStringForUser(
++            context.contentResolver,
++            KEYGUARD_WIDGETS_CONFIG,
++            UserHandle.myUserId(),
++        )
++    }.getOrNull().orEmpty()
++    return runCatching { JSONArray(raw.ifBlank { "[]" }).length() }.getOrDefault(0)
++}
++
+ private fun SharedPreferences.isAiEntryUnlocked(): Boolean {
+     return getBoolean(PREF_AI_ENTRY_UNLOCKED, false)
+ }
+diff --git a/src/org/uwuaosp/settingsext/depthwallpaper/DepthWallpaperActivity.kt b/src/org/uwuaosp/settingsext/depthwallpaper/DepthWallpaperActivity.kt
+new file mode 100644
+index 0000000..edf78af
+--- /dev/null
++++ b/src/org/uwuaosp/settingsext/depthwallpaper/DepthWallpaperActivity.kt
+@@ -0,0 +1,410 @@
++/*
++ * Copyright (C) 2026 The uwuAOSP Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package org.uwuaosp.settingsext.depthwallpaper
++
++import android.content.Context
++import android.graphics.Bitmap
++import android.graphics.BitmapFactory
++import android.net.Uri
++import android.util.Log
++import android.app.WallpaperManager
++import android.os.Bundle
++import android.os.UserHandle
++import android.provider.Settings
++import androidx.activity.ComponentActivity
++import androidx.activity.compose.rememberLauncherForActivityResult
++import androidx.activity.compose.setContent
++import androidx.activity.enableEdgeToEdge
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.compose.foundation.Image
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.CircularProgressIndicator
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import org.uwuaosp.compose.widget.preference.PreferenceRow
++import org.uwuaosp.compose.widget.preference.PrimarySwitchPreferenceRow
++import org.uwuaosp.compose.widget.preference.SettingsSection
++import org.uwuaosp.compose.widget.scaffold.SettingsScaffold
++import org.uwuaosp.settingsext.R
++import org.uwuaosp.settingsext.SettingsExtTheme
++import org.uwuaosp.settingsext.util.SettingsHomepageIcon
++import java.io.File
++import java.io.FileOutputStream
++
++/**
++ * Depth wallpaper: the subject is cut out of a photo and stored so a depth-aware lock screen can
++ * put the clock behind the person. The segmentation core is the same one PenguinOS ships
++ * (`PortraitSegmenter`, Apache-2.0), and the settings are the same three keys
++ * (`depth_wallpaper_enabled`, `depth_wallpaper_auto_subject`,
++ * `depth_wallpaper_subject_image_uri`), so the page only adds the missing entry point.
++ */
++class DepthWallpaperActivity : ComponentActivity() {
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        enableEdgeToEdge()
++        setContent {
++            SettingsExtTheme {
++                DepthWallpaperScreen(onNavigateUp = ::finish)
++            }
++        }
++    }
++}
++
++internal object DepthWallpaperSettings {
++    const val KEY_ENABLED = "depth_wallpaper_enabled"
++    const val KEY_AUTO_SUBJECT = "depth_wallpaper_auto_subject"
++    const val KEY_SUBJECT_URI = "depth_wallpaper_subject_image_uri"
++
++    fun enabled(context: Context): Boolean =
++        Settings.System.getIntForUser(
++            context.contentResolver, KEY_ENABLED, 0, UserHandle.myUserId(),
++        ) != 0
++
++    fun autoSubject(context: Context): Boolean =
++        Settings.System.getIntForUser(
++            context.contentResolver, KEY_AUTO_SUBJECT, 0, UserHandle.myUserId(),
++        ) != 0
++
++    fun subjectPath(context: Context): String? =
++        Settings.System.getStringForUser(
++            context.contentResolver, KEY_SUBJECT_URI, UserHandle.myUserId(),
++        )?.takeIf { it.isNotBlank() && File(it).isFile }
++
++    fun setEnabled(context: Context, value: Boolean) = Settings.System.putIntForUser(
++        context.contentResolver, KEY_ENABLED, if (value) 1 else 0, UserHandle.myUserId(),
++    )
++
++    fun setAutoSubject(context: Context, value: Boolean) = Settings.System.putIntForUser(
++        context.contentResolver, KEY_AUTO_SUBJECT, if (value) 1 else 0, UserHandle.myUserId(),
++    )
++
++    fun setSubjectPath(context: Context, path: String?) = Settings.System.putStringForUser(
++        context.contentResolver, KEY_SUBJECT_URI, path, UserHandle.myUserId(),
++    )
++
++    /** `/data/system/prism/depth` when the platform allows it, otherwise app-private storage. */
++    fun depthDir(context: Context): File {
++        val systemDir = File("/data/system/prism/depth")
++        if (systemDir.isDirectory || systemDir.mkdirs()) {
++            if (systemDir.canWrite()) return systemDir
++        }
++        return File(context.createDeviceProtectedStorageContext().filesDir, "depthwallpaper")
++            .also { it.mkdirs() }
++    }
++
++    fun clearSaved(context: Context) {
++        depthDir(context).listFiles { _, name -> name.startsWith(FILE_PREFIX) }?.forEach { it.delete() }
++    }
++
++    /**
++     * Keeps a copy of the wallpaper that was active before the first "应用" so "撤销" can put it
++     * back. The depth wallpaper replaces the system wallpaper, so without this the user could
++     * never return to the image they had.
++     */
++    fun backupCurrentWallpaper(context: Context): Boolean {
++        return runCatching {
++            val file = File(depthDir(context), BACKUP_FILE)
++            if (file.isFile) return@runCatching true
++            // getBitmap() without arguments is deprecated and getBitmap(int) does not exist: the
++            // platform exposes getBitmap(hardware, which), so ask for a software bitmap of the
++            // system wallpaper.
++            val bitmap = WallpaperManager.getInstance(context)
++                .getBitmap(false, WallpaperManager.FLAG_SYSTEM) ?: return@runCatching false
++            FileOutputStream(file).use { out ->
++                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
++                    file.delete()
++                    return@runCatching false
++                }
++            }
++            true
++        }.onFailure { Log.w(TAG, "Could not back up the current wallpaper", it) }
++            .getOrDefault(false)
++    }
++
++    fun restoreBackupWallpaper(context: Context): Boolean {
++        return runCatching {
++            val file = File(depthDir(context), BACKUP_FILE)
++            if (!file.isFile) {
++                Log.i(TAG, "No wallpaper backup to restore")
++                return@runCatching false
++            }
++            val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return@runCatching false
++            WallpaperManager.getInstance(context)
++                .setBitmap(bitmap, null, true, WallpaperManager.FLAG_SYSTEM)
++            Log.i(TAG, "Restored the wallpaper saved before the depth wallpaper")
++            true
++        }.onFailure { Log.w(TAG, "Could not restore the backed up wallpaper", it) }
++            .getOrDefault(false)
++    }
++
++    fun clearBackup(context: Context) {
++        File(depthDir(context), BACKUP_FILE).delete()
++    }
++
++    /**
++     * Applies the selected image as the system wallpaper. The page is a depth-wallpaper entry, so
++     * "应用" has to leave a visible result even before the parallax layer exists on this ROM.
++     */
++    fun applyWallpaper(context: Context, uri: Uri?): Boolean {
++        if (uri == null) return false
++        val bitmap =
++            runCatching {
++                    context.contentResolver.openInputStream(uri)?.use {
++                        BitmapFactory.decodeStream(it)
++                    }
++                }
++                .getOrNull() ?: return false
++        return runCatching {
++                WallpaperManager.getInstance(context)
++                    .setBitmap(bitmap, null, true, WallpaperManager.FLAG_SYSTEM)
++                true
++            }
++            .getOrDefault(false)
++    }
++
++    fun save(context: Context, bitmap: Bitmap): String? = runCatching {
++        val dir = depthDir(context)
++        clearSaved(context)
++        val file = File(dir, "${FILE_PREFIX}_${System.currentTimeMillis()}.png")
++        FileOutputStream(file).use { out ->
++            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) return null
++        }
++        file.absolutePath
++    }.getOrNull()
++
++    const val FILE_PREFIX = "DEPTH_WALLPAPER_SUBJECT"
++    const val BACKUP_FILE = "DEPTH_WALLPAPER_BACKUP.png"
++    private const val TAG = "DepthWallpaper"
++}
++
++private sealed interface DepthState {
++    data object Idle : DepthState
++    data object Running : DepthState
++    data class Preview(val bitmap: Bitmap) : DepthState
++    data class Failure(val message: String) : DepthState
++}
++
++@Composable
++private fun DepthWallpaperScreen(onNavigateUp: () -> Unit) {
++    val context = LocalContext.current
++    val scope = rememberCoroutineScope()
++
++    var state by remember { mutableStateOf<DepthState>(DepthState.Idle) }
++    var applied by remember { mutableStateOf(DepthWallpaperSettings.enabled(context)) }
++    var autoSubject by remember { mutableStateOf(DepthWallpaperSettings.autoSubject(context)) }
++    var appliedPath by remember { mutableStateOf(DepthWallpaperSettings.subjectPath(context)) }
++    var sourceUri by remember { mutableStateOf<Uri?>(null) }
++
++    // Applying also sets the wallpaper, which retints the theme and relaunches this activity.
++    // Reload the saved subject so the preview does not fall back to the empty state.
++    LaunchedEffect(Unit) {
++        val saved = appliedPath
++        if (state is DepthState.Idle && saved != null) {
++            val bitmap = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(saved) }
++            if (bitmap != null && state is DepthState.Idle) state = DepthState.Preview(bitmap)
++        }
++    }
++
++    fun process(uri: Uri) {
++        sourceUri = uri
++        state = DepthState.Running
++        scope.launch {
++            val result = withContext(Dispatchers.Default) {
++                runCatching {
++                    val bitmap = context.contentResolver.openInputStream(uri)?.use {
++                        BitmapFactory.decodeStream(it)
++                    } ?: return@runCatching null
++                    val segmenter = PortraitSegmenter(context)
++                    segmenter.init()
++                    try {
++                        if (!segmenter.isReady()) return@runCatching null
++                        segmenter.segment(bitmap)
++                    } finally {
++                        segmenter.release()
++                        if (!bitmap.isRecycled) bitmap.recycle()
++                    }
++                }.getOrNull()
++            }
++            state = if (result == null) {
++                DepthState.Failure(context.getString(R.string.depth_wallpaper_error_no_subject))
++            } else {
++                DepthState.Preview(result)
++            }
++        }
++    }
++
++    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
++        if (uri != null) process(uri)
++    }
++
++    SettingsScaffold(
++        title = stringResource(R.string.depth_wallpaper_title),
++        showBackButton = true,
++        onNavigateUp = onNavigateUp,
++    ) {
++        SettingsSection(title = stringResource(R.string.depth_wallpaper_category_source)) {
++            item {
++                PreferenceRow(
++                    title = stringResource(R.string.depth_wallpaper_pick_title),
++                    summary = stringResource(R.string.depth_wallpaper_pick_summary),
++                    iconContent = { SettingsHomepageIcon(iconRes = R.drawable.ic_interface_settings) },
++                    onClick = { picker.launch("image/*") },
++                )
++            }
++            item {
++                PrimarySwitchPreferenceRow(
++                    title = stringResource(R.string.depth_wallpaper_auto_title),
++                    summary = stringResource(R.string.depth_wallpaper_auto_summary),
++                    checked = autoSubject,
++                    onCheckedChange = { checked ->
++                        autoSubject = checked
++                        DepthWallpaperSettings.setAutoSubject(context, checked)
++                    },
++                    onClick = {
++                        autoSubject = !autoSubject
++                        DepthWallpaperSettings.setAutoSubject(context, autoSubject)
++                    },
++                )
++            }
++        }
++
++        SettingsSection(title = stringResource(R.string.depth_wallpaper_category_status)) {
++            item {
++                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
++                    Box(
++                        modifier = Modifier
++                            .fillMaxWidth()
++                            .height(220.dp)
++                            .clip(RoundedCornerShape(16.dp))
++                            .background(Color(0xFF101014)),
++                        contentAlignment = Alignment.Center,
++                    ) {
++                        when (val current = state) {
++                            is DepthState.Preview -> Image(
++                                bitmap = current.bitmap.asImageBitmap(),
++                                contentDescription = null,
++                                modifier = Modifier.fillMaxWidth(),
++                            )
++                            is DepthState.Running -> CircularProgressIndicator()
++                            else -> Text(
++                                text = stringResource(R.string.depth_wallpaper_preview_empty),
++                                color = MaterialTheme.colorScheme.onSurfaceVariant,
++                            )
++                        }
++                    }
++                    if (state is DepthState.Running) {
++                        Spacer(Modifier.height(8.dp))
++                        Text(
++                            text = stringResource(R.string.depth_wallpaper_progress),
++                            style = MaterialTheme.typography.bodyMedium,
++                        )
++                    }
++                    if (state is DepthState.Failure) {
++                        Spacer(Modifier.height(8.dp))
++                        Text(
++                            text = (state as DepthState.Failure).message,
++                            color = MaterialTheme.colorScheme.error,
++                            style = MaterialTheme.typography.bodyMedium,
++                        )
++                    }
++                    Spacer(Modifier.height(8.dp))
++                    Text(
++                        text = if (applied && appliedPath != null) {
++                            stringResource(R.string.depth_wallpaper_state_applied, appliedPath!!)
++                        } else {
++                            stringResource(R.string.depth_wallpaper_state_idle)
++                        },
++                        style = MaterialTheme.typography.bodyMedium,
++                    )
++                }
++            }
++            item {
++                PreferenceRow(
++                    title = stringResource(R.string.depth_wallpaper_apply_title),
++                    summary = stringResource(R.string.depth_wallpaper_apply_summary),
++                    // "应用" re-reads the picked photo, so it stays disabled when the activity was
++                    // recreated after applying (the uri is gone but the subject preview is restored)
++                    // and re-enabled as soon as the user picks another image.
++                    enabled = state is DepthState.Preview && sourceUri != null,
++                    onClick = {
++                        val preview = (state as? DepthState.Preview)?.bitmap ?: return@PreferenceRow
++                        DepthWallpaperSettings.backupCurrentWallpaper(context)
++                        val saved = DepthWallpaperSettings.save(context, preview)
++                        if (saved == null) {
++                            state = DepthState.Failure(
++                                context.getString(R.string.depth_wallpaper_error_save),
++                            )
++                        } else if (!DepthWallpaperSettings.applyWallpaper(context, sourceUri)) {
++                            DepthWallpaperSettings.setEnabled(context, false)
++                            state = DepthState.Failure(
++                                context.getString(R.string.depth_wallpaper_error_wallpaper),
++                            )
++                        } else {
++                            DepthWallpaperSettings.setSubjectPath(context, saved)
++                            DepthWallpaperSettings.setEnabled(context, true)
++                            appliedPath = saved
++                            applied = true
++                            state = DepthState.Preview(preview)
++                        }
++                    },
++                )
++            }
++            item {
++                PreferenceRow(
++                    title = stringResource(R.string.depth_wallpaper_undo_title),
++                    summary = stringResource(R.string.depth_wallpaper_undo_summary),
++                    enabled = applied || appliedPath != null,
++                    onClick = {
++                        DepthWallpaperSettings.setEnabled(context, false)
++                        DepthWallpaperSettings.setSubjectPath(context, null)
++                        DepthWallpaperSettings.restoreBackupWallpaper(context)
++                        DepthWallpaperSettings.clearSaved(context)
++                        DepthWallpaperSettings.clearBackup(context)
++                        applied = false
++                        appliedPath = null
++                        state = DepthState.Idle
++                    },
++                )
++            }
++        }
++    }
++}
+diff --git a/src/org/uwuaosp/settingsext/depthwallpaper/PortraitSegmenter.kt b/src/org/uwuaosp/settingsext/depthwallpaper/PortraitSegmenter.kt
+new file mode 100644
+index 0000000..4b1b39e
+--- /dev/null
++++ b/src/org/uwuaosp/settingsext/depthwallpaper/PortraitSegmenter.kt
+@@ -0,0 +1,410 @@
++/*
++ * Copyright (C) 2025-2026 AxionOS
++ * Ported from PenguinOS (Lunaris OS), Apache-2.0. Copyright (C) 2024-2026 Lunaris OS
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package org.uwuaosp.settingsext.depthwallpaper
++
++import android.content.Context
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.Paint
++import android.graphics.PorterDuff
++import android.graphics.PorterDuffXfermode
++import android.util.Log
++import java.io.File
++import java.io.FileOutputStream
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import kotlin.math.min
++import kotlin.math.roundToInt
++import org.tensorflow.lite.DataType
++import org.tensorflow.lite.Interpreter
++import org.tensorflow.lite.support.common.TensorProcessor
++import org.tensorflow.lite.support.common.ops.CastOp
++import org.tensorflow.lite.support.common.ops.NormalizeOp
++import org.tensorflow.lite.support.image.ImageProcessor
++import org.tensorflow.lite.support.image.TensorImage
++import org.tensorflow.lite.support.image.ops.ResizeOp
++import org.tensorflow.lite.support.image.ops.TensorOperatorWrapper
++import org.tensorflow.lite.support.tensorbuffer.TensorBuffer
++
++private const val TAG = "PortraitSegmenter"
++
++private const val RAID_MODEL = "mobile_bg_removal_mosaic_dm1_w_metadata.f16.tflite"
++private const val DEEP_MATTING_MODEL = "deep_matting.tflite"
++private const val FG_ESTIMATION_MODEL = "foreground_estimator_5680_512_512.tflite"
++private const val MODELS_DIR = "segmentation_models_v2"
++
++class PortraitSegmenter(private val context: Context) {
++
++    private var raidModelFile: File? = null
++    private var mattingModelFile: File? = null
++    private var fgEstModelFile: File? = null
++    private var hasFullPipeline = false
++    private val interpreterOptions = Interpreter.Options().apply { setNumThreads(4) }
++
++    fun init() {
++        try {
++            raidModelFile = cacheModel(RAID_MODEL)
++        } catch (e: Exception) {
++            Log.e(TAG, "Failed to cache RAID model", e)
++            return
++        }
++        try {
++            mattingModelFile = cacheModel(DEEP_MATTING_MODEL)
++        } catch (e: Exception) {
++            Log.w(TAG, "Deep matting model not available", e)
++        }
++        try {
++            fgEstModelFile = cacheModel(FG_ESTIMATION_MODEL)
++        } catch (e: Exception) {
++            Log.w(TAG, "FG estimation model not available", e)
++        }
++        hasFullPipeline = mattingModelFile != null && fgEstModelFile != null
++        Log.d(TAG, "Pipeline: ${if (hasFullPipeline) "FULL 3-stage" else "RAID-only fallback"}")
++    }
++
++    fun isReady(): Boolean = raidModelFile != null
++
++    private fun cacheModel(fileName: String): File {
++        val deContext = context.createDeviceProtectedStorageContext()
++        val modelsDir = File(deContext.cacheDir.absolutePath, MODELS_DIR)
++        modelsDir.mkdirs()
++        val cachedModel = File(modelsDir, fileName)
++        if (!cachedModel.exists() || cachedModel.length() == 0L) {
++            cachedModel.delete()
++            context.assets.open(fileName).use { input ->
++                FileOutputStream(cachedModel).use { output -> input.copyTo(output) }
++            }
++            Log.d(TAG, "Cached model $fileName: ${cachedModel.length()} bytes")
++        }
++        return cachedModel
++    }
++
++    fun segment(bitmap: Bitmap): Bitmap? {
++        val raidFile = raidModelFile ?: return null
++        return if (hasFullPipeline) runFullPipeline(raidFile, bitmap) else fallbackSegment(raidFile, bitmap)
++    }
++
++    private fun runFullPipeline(raidFile: File, bitmap: Bitmap): Bitmap? {
++        return try {
++            val startTime = System.currentTimeMillis()
++
++            val raidOutputBuffers = HashMap<Int, TensorBuffer>()
++            val raidInputImage: TensorImage
++            val coarseMask: Bitmap
++            Interpreter(raidFile, interpreterOptions).use { raid ->
++                raidInputImage = convertRaidInput(raid, bitmap)
++                runModel(raid, arrayOf(raidInputImage.tensorBuffer.buffer), raidOutputBuffers)
++                coarseMask = convertRaidOutput(raidOutputBuffers, raid)
++            }
++            Log.d(TAG, "Stage 1 RAID: ${coarseMask.width}x${coarseMask.height} (${System.currentTimeMillis() - startTime}ms)")
++
++            val t2 = System.currentTimeMillis()
++            val mattingOutputBuffers = HashMap<Int, TensorBuffer>()
++            val confidenceBitmap: Bitmap
++            val refinedAlpha: Bitmap
++            val mattingOutputShape: IntArray
++            Interpreter(mattingModelFile!!, interpreterOptions).use { matting ->
++                val mattingInputImage = convertMattingImageInput(matting, bitmap)
++                val mattingMaskBuffer = convertMaskToInputBuffer(matting, coarseMask)
++                runModel(matting, arrayOf(mattingInputImage.tensorBuffer.buffer, mattingMaskBuffer), mattingOutputBuffers)
++                mattingOutputShape = matting.getOutputTensor(0).shape()
++            }
++            val mattingResult = convertMattingOutput(mattingOutputBuffers, mattingOutputShape)
++            confidenceBitmap = mattingResult.first
++            refinedAlpha = mattingResult.second
++            coarseMask.recycle()
++            Log.d(TAG, "Stage 2 DeepMatting: ${refinedAlpha.width}x${refinedAlpha.height} (${System.currentTimeMillis() - t2}ms)")
++
++            val t3 = System.currentTimeMillis()
++            val fgEstOutputBuffers = HashMap<Int, TensorBuffer>()
++            val fgEstMaskTensor: TensorBuffer
++            Interpreter(fgEstModelFile!!, interpreterOptions).use { fgEst ->
++                val fgEstInputImage = normalizeFgEstInput(raidInputImage)
++                fgEstMaskTensor = convertMaskToInputTensor(fgEst, refinedAlpha)
++                runModel(fgEst, arrayOf(fgEstInputImage.tensorBuffer.buffer, fgEstMaskTensor.buffer), fgEstOutputBuffers)
++            }
++            Log.d(TAG, "Stage 3 FGEstimation: complete (${System.currentTimeMillis() - t3}ms)")
++
++            val fgOutputTensor = fgEstOutputBuffers[0]!!
++            val maskedFGColors = getMaskedFGColors(fgOutputTensor, fgEstMaskTensor)
++            refinedAlpha.recycle()
++
++            val scaledFGColors = Bitmap.createScaledBitmap(maskedFGColors, bitmap.width, bitmap.height, true)
++            if (scaledFGColors !== maskedFGColors) maskedFGColors.recycle()
++
++            val confidentFG = getConfidentOriginalPixels(bitmap, confidenceBitmap)
++            confidenceBitmap.recycle()
++
++            val canvas = Canvas(scaledFGColors)
++            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
++                xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_OVER)
++            }
++            canvas.drawBitmap(confidentFG, 0f, 0f, paint)
++            confidentFG.recycle()
++
++            Log.d(TAG, "Full pipeline complete: ${scaledFGColors.width}x${scaledFGColors.height} (total ${System.currentTimeMillis() - startTime}ms)")
++            scaledFGColors
++        } catch (e: Exception) {
++            Log.e(TAG, "Full pipeline failed, falling back to RAID-only", e)
++            fallbackSegment(raidFile, bitmap)
++        }
++    }
++
++    private fun runModel(
++        interp: Interpreter,
++        inputBuffers: Array<ByteBuffer>,
++        outputBuffers: HashMap<Int, TensorBuffer>,
++    ) {
++        outputBuffers.clear()
++        val outputs = HashMap<Int, Any>()
++        for (i in 0 until interp.outputTensorCount) {
++            val buf = TensorBuffer.createFixedSize(interp.getOutputTensor(i).shape(), DataType.FLOAT32)
++            outputBuffers[i] = buf
++            outputs[i] = buf.buffer
++        }
++        interp.runForMultipleInputsOutputs(inputBuffers, outputs)
++    }
++
++    private fun convertRaidInput(interp: Interpreter, bitmap: Bitmap): TensorImage {
++        val shape = interp.getInputTensor(0).shape()
++        val processor = ImageProcessor.Builder()
++            .add(ResizeOp(shape[1], shape[2], ResizeOp.ResizeMethod.BILINEAR))
++            .add(TensorOperatorWrapper(CastOp(DataType.FLOAT32)))
++            .build()
++        val tensorImage = TensorImage(DataType.UINT8)
++        tensorImage.load(bitmap)
++        return processor.process(tensorImage)
++    }
++
++    private fun convertRaidOutput(outputBuffers: HashMap<Int, TensorBuffer>, interp: Interpreter): Bitmap {
++        val shape = interp.getOutputTensor(1).shape()
++        val tensorBuffer = outputBuffers[1]!!
++        val processor = TensorProcessor.Builder()
++            .add(NormalizeOp(0f, 0.003921569f))
++            .add(CastOp(DataType.UINT8))
++            .build()
++        val processed = processor.process(tensorBuffer)
++        val w = shape[1]; val h = shape[2]
++        processed.buffer.rewind()
++        val mask = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
++        mask.copyPixelsFromBuffer(processed.buffer)
++        return mask
++    }
++
++    private fun convertMattingImageInput(interp: Interpreter, bitmap: Bitmap): TensorImage {
++        val shape = interp.getInputTensor(0).shape()
++        val processor = ImageProcessor.Builder()
++            .add(ResizeOp(shape[1], shape[2], ResizeOp.ResizeMethod.BILINEAR))
++            .add(TensorOperatorWrapper(CastOp(DataType.FLOAT32)))
++            .add(TensorOperatorWrapper(NormalizeOp(floatArrayOf(0f, 0f, 0f), floatArrayOf(255f, 255f, 255f))))
++            .build()
++        val tensorImage = TensorImage(DataType.UINT8)
++        tensorImage.load(bitmap)
++        return processor.process(tensorImage)
++    }
++
++    private fun convertMaskToInputBuffer(interp: Interpreter, mask: Bitmap): ByteBuffer {
++        val shape = interp.getInputTensor(1).shape()
++        val scaled = Bitmap.createScaledBitmap(mask, shape[1], shape[2], true)
++        val tensorBuffer = TensorBuffer.createFixedSize(shape, DataType.UINT8)
++        tensorBuffer.buffer.rewind()
++        scaled.copyPixelsToBuffer(tensorBuffer.buffer)
++        if (scaled !== mask) scaled.recycle()
++        val processor = TensorProcessor.Builder()
++            .add(CastOp(DataType.FLOAT32))
++            .add(NormalizeOp(0f, 255f))
++            .build()
++        return processor.process(tensorBuffer).buffer
++    }
++
++    private fun convertMattingOutput(
++        outputBuffers: HashMap<Int, TensorBuffer>,
++        shape: IntArray,
++    ): Pair<Bitmap, Bitmap> {
++        val w = shape[1]; val h = shape[2]
++        val buffer = outputBuffers[0]!!.buffer
++        buffer.rewind()
++        val totalFloats = shape.reduce { acc, v -> acc * v }
++        val confidenceBuffer = ByteBuffer.allocateDirect(4 * totalFloats).order(ByteOrder.nativeOrder())
++        val alphaBuffer = ByteBuffer.allocateDirect(totalFloats).order(ByteOrder.nativeOrder())
++        while (buffer.hasRemaining()) {
++            val f = buffer.float
++            confidenceBuffer.putInt(Color.argb(if (f > 0.99f) 1f else 0f, 0f, 0f, 0f))
++            alphaBuffer.put((f * 255f).roundToInt().toByte())
++        }
++        confidenceBuffer.rewind()
++        val confidenceBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
++        confidenceBitmap.copyPixelsFromBuffer(confidenceBuffer)
++        alphaBuffer.rewind()
++        val refinedAlpha = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
++        refinedAlpha.copyPixelsFromBuffer(alphaBuffer)
++        return Pair(confidenceBitmap, refinedAlpha)
++    }
++
++    private fun normalizeFgEstInput(raidInput: TensorImage): TensorImage {
++        val processor = ImageProcessor.Builder()
++            .add(TensorOperatorWrapper(NormalizeOp(floatArrayOf(0f, 0f, 0f), floatArrayOf(255f, 255f, 255f))))
++            .build()
++        return processor.process(raidInput)
++    }
++
++    private fun convertMaskToInputTensor(interp: Interpreter, mask: Bitmap): TensorBuffer {
++        val shape = interp.getInputTensor(1).shape()
++        val scaled = Bitmap.createScaledBitmap(mask, shape[1], shape[2], true)
++        val tensorBuffer = TensorBuffer.createFixedSize(shape, DataType.UINT8)
++        tensorBuffer.buffer.rewind()
++        scaled.copyPixelsToBuffer(tensorBuffer.buffer)
++        if (scaled !== mask) scaled.recycle()
++        val processor = TensorProcessor.Builder()
++            .add(CastOp(DataType.FLOAT32))
++            .add(NormalizeOp(0f, 255f))
++            .build()
++        return processor.process(tensorBuffer)
++    }
++
++    private fun getMaskedFGColors(fgTensor: TensorBuffer, maskTensor: TensorBuffer): Bitmap {
++        val fgBuffer = fgTensor.buffer
++        val maskBuffer = maskTensor.buffer
++        val w = fgTensor.shape[1]; val h = fgTensor.shape[2]
++        fgBuffer.rewind(); maskBuffer.rewind()
++        val pixels = IntArray(w * h)
++        var i = 0
++        while (fgBuffer.hasRemaining()) {
++            pixels[i++] = Color.argb(maskBuffer.float, fgBuffer.float, fgBuffer.float, fgBuffer.float)
++        }
++        val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
++        result.setPixels(pixels, 0, w, 0, 0, w, h)
++        return result
++    }
++
++    private fun getConfidentOriginalPixels(original: Bitmap, confidenceBitmap: Bitmap): Bitmap {
++        val scaled = Bitmap.createScaledBitmap(confidenceBitmap, original.width, original.height, true)
++        val canvas = Canvas(scaled)
++        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
++            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
++        }
++        canvas.drawBitmap(original, 0f, 0f, paint)
++        return scaled
++    }
++
++    private fun fallbackSegment(raidFile: File, bitmap: Bitmap): Bitmap? {
++        return try {
++            val raidOutputBuffers = HashMap<Int, TensorBuffer>()
++            val maskIdx: Int
++            val shape: IntArray
++            Interpreter(raidFile, interpreterOptions).use { interp ->
++                val inputImage = convertRaidInput(interp, bitmap)
++                runModel(interp, arrayOf(inputImage.tensorBuffer.buffer), raidOutputBuffers)
++                maskIdx = 1
++                shape = interp.getOutputTensor(maskIdx).shape()
++            }
++            val maskW = shape[1]; val maskH = shape[2]
++            val buf = raidOutputBuffers[maskIdx]!!.buffer
++            buf.rewind()
++            val maskValues = FloatArray(maskW * maskH)
++            for (p in maskValues.indices) {
++                val raw = buf.float
++                maskValues[p] = when {
++                    raw < 0.05f -> 0f
++                    raw > 0.95f -> 1f
++                    else -> raw
++                }
++            }
++            val scaledBitmap = Bitmap.createScaledBitmap(bitmap, maskW, maskH, true)
++            val srcPixels = IntArray(maskW * maskH)
++            scaledBitmap.getPixels(srcPixels, 0, maskW, 0, 0, maskW, maskH)
++            scaledBitmap.recycle()
++            val resultPixels = IntArray(maskW * maskH)
++            for (i in srcPixels.indices) {
++                val alpha = (maskValues[i].coerceIn(0f, 1f) * 255f).roundToInt()
++                resultPixels[i] = Color.argb(alpha, Color.red(srcPixels[i]), Color.green(srcPixels[i]), Color.blue(srcPixels[i]))
++            }
++            val result = Bitmap.createBitmap(maskW, maskH, Bitmap.Config.ARGB_8888)
++            result.setPixels(resultPixels, 0, maskW, 0, 0, maskW, maskH)
++            cleanupForeground(result)
++            val scaled = Bitmap.createScaledBitmap(result, bitmap.width, bitmap.height, true)
++            if (scaled !== result) result.recycle()
++            Log.d(TAG, "Fallback segmentation complete")
++            scaled
++        } catch (e: Exception) {
++            Log.e(TAG, "Fallback segmentation failed", e)
++            null
++        }
++    }
++
++    private fun cleanupForeground(bitmap: Bitmap): Bitmap {
++        val w = bitmap.width; val h = bitmap.height
++        val pixels = IntArray(w * h)
++        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
++        val alpha = IntArray(w * h)
++        for (i in pixels.indices) {
++            val a = Color.alpha(pixels[i])
++            alpha[i] = if (a < 25) 0 else a
++        }
++        val eroded = IntArray(w * h)
++        for (y in 0 until h) {
++            for (x in 0 until w) {
++                var minA = alpha[y * w + x]
++                for (dy in -1..1) {
++                    for (dx in -1..1) {
++                        val nx = x + dx; val ny = y + dy
++                        if (nx in 0 until w && ny in 0 until h) minA = min(minA, alpha[ny * w + nx])
++                    }
++                }
++                eroded[y * w + x] = minA
++            }
++        }
++        for (y in 0 until h) {
++            for (x in 0 until w) {
++                val idx = y * w + x
++                val a = eroded[idx]
++                if (a == 0) {
++                    pixels[idx] = 0
++                } else if (a < 220) {
++                    var sr = 0; var sg = 0; var sb = 0; var cnt = 0
++                    for (dy in -2..2) {
++                        for (dx in -2..2) {
++                            val nx = x + dx; val ny = y + dy
++                            if (nx in 0 until w && ny in 0 until h) {
++                                val nIdx = ny * w + nx
++                                if (eroded[nIdx] >= 220) {
++                                    sr += Color.red(pixels[nIdx]); sg += Color.green(pixels[nIdx])
++                                    sb += Color.blue(pixels[nIdx]); cnt++
++                                }
++                            }
++                        }
++                    }
++                    pixels[idx] = if (cnt > 0) Color.argb(a, sr / cnt, sg / cnt, sb / cnt)
++                                  else Color.argb(a, Color.red(pixels[idx]), Color.green(pixels[idx]), Color.blue(pixels[idx]))
++                } else {
++                    pixels[idx] = Color.argb(a, Color.red(pixels[idx]), Color.green(pixels[idx]), Color.blue(pixels[idx]))
++                }
++            }
++        }
++        bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
++        return bitmap
++    }
++
++    fun release() {
++        raidModelFile = null
++        mattingModelFile = null
++        fgEstModelFile = null
++        hasFullPipeline = false
++    }
++}
+diff --git a/src/org/uwuaosp/settingsext/depthwallpaper/WallpaperSubjectExtractorService.kt b/src/org/uwuaosp/settingsext/depthwallpaper/WallpaperSubjectExtractorService.kt
+new file mode 100644
+index 0000000..f55461a
+--- /dev/null
++++ b/src/org/uwuaosp/settingsext/depthwallpaper/WallpaperSubjectExtractorService.kt
+@@ -0,0 +1,377 @@
++/*
++ * Ported from PenguinOS (Lunaris OS), Apache-2.0. Copyright (C) 2024-2026 Lunaris OS
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package org.uwuaosp.settingsext.depthwallpaper
++
++import android.app.Service
++import android.app.WallpaperManager
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.content.res.Configuration
++import android.database.ContentObserver
++import android.graphics.Bitmap
++import android.graphics.BitmapFactory
++import android.graphics.Rect
++import android.graphics.drawable.BitmapDrawable
++import android.net.Uri
++import android.os.Environment
++import android.os.Handler
++import android.os.IBinder
++import android.os.Looper
++import android.os.UserHandle
++import android.provider.Settings
++import android.util.Log
++import android.view.WindowManager
++
++import java.io.File
++import java.io.FileOutputStream
++import java.text.SimpleDateFormat
++import java.util.Date
++import java.util.Locale
++
++import kotlin.math.roundToInt
++
++private const val TAG = "WallpaperSubjectExtractorService"
++
++private const val SETTING_AUTO_SUBJECT = "depth_wallpaper_auto_subject"
++private const val SETTING_SUBJECT_URI = "depth_wallpaper_subject_image_uri"
++private const val SETTING_DEPTH_ENABLED = "depth_wallpaper_enabled"
++
++private const val DE_PHOTO_FILE = "wallpaper.jpg"
++private const val FILE_PREFIX = "DEPTH_WALLPAPER_SUBJECT"
++
++class WallpaperSubjectExtractorService : Service() {
++
++    companion object {
++        @JvmField
++        val ACTION_EXTRACT_NOW = "com.android.settings.action.EXTRACT_DEPTH_SUBJECT_NOW"
++        /** Set when the caller has just put the photo on the lock screen for us to cut out. */
++        const val EXTRA_FROM_LOCK = "from_lock"
++    }
++
++    private val handler = Handler(Looper.getMainLooper())
++    private var processingThread: Thread? = null
++    private var lastScreenW = 0
++    private var lastScreenH = 0
++
++    private val delayedExtractRunnable = Runnable {
++        if (isAutoSubjectEnabled() && isDepthEnabled()) {
++            scheduleExtraction(force = true)
++        }
++    }
++
++    private fun scheduleDelayedExtraction(delayMs: Long = 300) {
++        handler.removeCallbacks(delayedExtractRunnable)
++        handler.postDelayed(delayedExtractRunnable, delayMs)
++    }
++
++    private val wallpaperReceiver = object : BroadcastReceiver() {
++        override fun onReceive(context: Context?, intent: Intent?) {
++            if (intent?.action == Intent.ACTION_WALLPAPER_CHANGED) {
++                Log.d(TAG, "ACTION_WALLPAPER_CHANGED received")
++                if (isAutoSubjectEnabled() && isDepthEnabled()) {
++                    scheduleDelayedExtraction(300)
++                }
++            }
++        }
++    }
++
++    private val colorsListener =
++        WallpaperManager.OnColorsChangedListener { _, which ->
++            if (which and (WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK) != 0) {
++                if (isAutoSubjectEnabled() && isDepthEnabled()) {
++                    scheduleDelayedExtraction(300)
++                }
++            }
++        }
++
++    private val depthEnabledObserver = object : ContentObserver(handler) {
++        override fun onChange(selfChange: Boolean, uri: Uri?) {
++            if (isAutoSubjectEnabled() && isDepthEnabled()) {
++                scheduleDelayedExtraction(300)
++            }
++        }
++    }
++
++    private val autoSubjectObserver = object : ContentObserver(handler) {
++        override fun onChange(selfChange: Boolean, uri: Uri?) {
++            if (isAutoSubjectEnabled() && isDepthEnabled()) {
++                scheduleDelayedExtraction(300)
++            }
++        }
++    }
++
++    override fun onCreate() {
++        super.onCreate()
++        lastScreenW = resources.displayMetrics.widthPixels
++        lastScreenH = resources.displayMetrics.heightPixels
++        WallpaperManager.getInstance(this).addOnColorsChangedListener(colorsListener, handler)
++        contentResolver.registerContentObserver(
++            Settings.System.getUriFor(SETTING_DEPTH_ENABLED), false, depthEnabledObserver)
++        contentResolver.registerContentObserver(
++            Settings.System.getUriFor(SETTING_AUTO_SUBJECT), false, autoSubjectObserver)
++
++        try {
++            val filter = IntentFilter(Intent.ACTION_WALLPAPER_CHANGED)
++            registerReceiver(wallpaperReceiver, filter, Context.RECEIVER_EXPORTED)
++        } catch (e: Exception) {
++            Log.w(TAG, "Failed to register wallpaperReceiver", e)
++        }
++    }
++
++    override fun onConfigurationChanged(newConfig: Configuration) {
++        super.onConfigurationChanged(newConfig)
++        val w = resources.displayMetrics.widthPixels
++        val h = resources.displayMetrics.heightPixels
++        if (w != lastScreenW || h != lastScreenH) {
++            lastScreenW = w; lastScreenH = h
++            if (isAutoSubjectEnabled() && isDepthEnabled()) scheduleExtraction()
++        }
++    }
++
++    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
++        val action = intent?.action
++        if (action == ACTION_EXTRACT_NOW) {
++            scheduleExtraction(force = true,
++                    fromLock = intent.getBooleanExtra(EXTRA_FROM_LOCK, false))
++        } else if (action == Intent.ACTION_WALLPAPER_CHANGED) {
++            if (isAutoSubjectEnabled() && isDepthEnabled()) {
++                scheduleDelayedExtraction(300)
++            }
++        }
++        return START_STICKY
++    }
++
++    override fun onBind(intent: Intent?): IBinder? = null
++
++    override fun onDestroy() {
++        handler.removeCallbacks(delayedExtractRunnable)
++        try {
++            unregisterReceiver(wallpaperReceiver)
++        } catch (e: Exception) {
++            Log.w(TAG, "Failed to unregister wallpaperReceiver", e)
++        }
++        WallpaperManager.getInstance(this).removeOnColorsChangedListener(colorsListener)
++        contentResolver.unregisterContentObserver(depthEnabledObserver)
++        contentResolver.unregisterContentObserver(autoSubjectObserver)
++        processingThread?.interrupt()
++        super.onDestroy()
++    }
++
++    private fun isDepthEnabled() =
++        Settings.System.getInt(contentResolver, SETTING_DEPTH_ENABLED, 0) != 0
++
++    private fun isAutoSubjectEnabled() =
++        Settings.System.getInt(contentResolver, SETTING_AUTO_SUBJECT, 0) != 0
++
++    private fun scheduleExtraction(force: Boolean = false, fromLock: Boolean = false) {
++        processingThread?.interrupt()
++        processingThread = Thread {
++            try {
++                runExtraction(force, fromLock)
++            } catch (e: InterruptedException) {
++                // extraction cancelled
++            } catch (e: Exception) {
++                Log.e(TAG, "Extraction threw unexpected exception", e)
++            }
++        }.also { it.start() }
++    }
++
++    private fun runExtraction(force: Boolean, fromLock: Boolean = false) {
++        if (!force) {
++            if (!isAutoSubjectEnabled() || !isDepthEnabled()) return
++        }
++
++        val storageState = Environment.getExternalStorageState()
++        if (storageState != Environment.MEDIA_MOUNTED) {
++            Log.e(TAG, "External storage not mounted: $storageState")
++            return
++        }
++
++        val wm = WallpaperManager.getInstance(this)
++        val isLive = wm.wallpaperInfo != null
++        // A live wallpaper can't be cut out, and the lock image behind it is only Android's
++        // fallback, not what is on screen: leave the subject to whoever set the wallpaper.
++        if (isLive && !force) return
++
++        val wallpaperBitmap = loadWallpaperBitmap(wm, isLive, fromLock)
++        if (wallpaperBitmap == null) {
++            Log.e(TAG, "loadWallpaperBitmap returned null — cannot extract")
++            return
++        }
++
++        val (cropped, _) = centerCropToDisplay(wallpaperBitmap)
++        if (cropped !== wallpaperBitmap && !wallpaperBitmap.isRecycled) wallpaperBitmap.recycle()
++
++        val segmenter = PortraitSegmenter(this)
++        segmenter.init()
++
++        if (!segmenter.isReady()) {
++            Log.e(TAG, "Segmenter not ready after init() — models likely missing from assets/")
++            if (!cropped.isRecycled) cropped.recycle()
++            return
++        }
++
++        try {
++            val foreground = segmenter.segment(cropped)
++            if (foreground == null) {
++                Log.w(TAG, "segment() returned null — no subject detected in wallpaper")
++                return
++            }
++
++            val savedPath = saveForeground(foreground)
++            foreground.recycle()
++
++            if (savedPath == null) {
++                Log.e(TAG, "saveForeground() failed — check storage permissions and path")
++                return
++            }
++
++            Settings.System.putStringForUser(
++                contentResolver,
++                SETTING_SUBJECT_URI,
++                savedPath,
++                UserHandle.myUserId(),
++            )
++
++            // No SystemUI renderer ships with this port yet: the result is published through
++            // depth_wallpaper_subject_image_uri and picked up on the next UI start.
++            Log.i(TAG, "Depth subject saved: $savedPath")
++        } finally {
++            segmenter.release()
++            if (!cropped.isRecycled) cropped.recycle()
++        }
++    }
++
++    private fun saveForeground(foreground: Bitmap): String? {
++        return try {
++            val dir = DepthWallpaperSettings.depthDir(this)
++
++            if (!dir.exists()) {
++                if (!dir.mkdirs()) {
++                    Log.e(TAG, "Failed to create save directory")
++                    return null
++                }
++            }
++
++            dir.listFiles { _, name ->
++                name.startsWith(FILE_PREFIX) && name.endsWith(".png")
++            }?.forEach { it.delete() }
++
++            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
++            val file = File(dir, "${FILE_PREFIX}_${stamp}.png")
++
++            FileOutputStream(file).use { out ->
++                if (!foreground.compress(Bitmap.CompressFormat.PNG, 100, out)) {
++                    Log.e(TAG, "Bitmap.compress() returned false")
++                    return null
++                }
++            }
++
++            file.absolutePath
++        } catch (e: Exception) {
++            Log.e(TAG, "saveForeground exception", e)
++            null
++        }
++    }
++
++    private fun loadWallpaperBitmap(wm: WallpaperManager, isLive: Boolean,
++            fromLock: Boolean): Bitmap? {
++        if (isLive && !fromLock) {
++            // Under a live wallpaper the lock image is a stale fallback; never cut that out
++            return loadFromDeStorage()
++        }
++
++        try {
++            val pfd = wm.getWallpaperFile(WallpaperManager.FLAG_LOCK)
++            if (pfd != null) {
++                val bmp = BitmapFactory.decodeFileDescriptor(pfd.fileDescriptor)
++                pfd.close()
++                if (bmp != null) return bmp
++            }
++        } catch (e: Exception) {
++            Log.w(TAG, "Lock wallpaper load failed", e)
++        }
++
++        try {
++            val drawable = wm.drawable
++            if (drawable is BitmapDrawable && drawable.bitmap != null) {
++                return drawable.bitmap.copy(Bitmap.Config.ARGB_8888, false)
++            }
++        } catch (e: Exception) {
++            Log.w(TAG, "WM drawable load failed", e)
++        }
++
++        if (!isLive) {
++            loadFromDeStorage()?.let { return it }
++        }
++
++        Log.e(TAG, "All wallpaper loading strategies failed")
++        return null
++    }
++
++    private fun loadFromDeStorage(): Bitmap? {
++        return try {
++            val file = File(createDeviceProtectedStorageContext().filesDir, DE_PHOTO_FILE)
++            if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
++        } catch (e: Exception) {
++            Log.w(TAG, "DE storage load failed", e)
++            null
++        }
++    }
++
++    private fun centerCropToDisplay(bitmap: Bitmap): Pair<Bitmap, Rect> {
++        val wm = getSystemService(WindowManager::class.java)
++        val maxBounds = wm?.maximumWindowMetrics?.bounds
++        val dm = resources.displayMetrics
++        val dstW = maxBounds?.width() ?: dm.widthPixels
++        val dstH = maxBounds?.height() ?: dm.heightPixels
++
++        val srcW = bitmap.width; val srcH = bitmap.height
++        val fullRect = Rect(0, 0, srcW, srcH)
++
++        if (dstW <= 0 || dstH <= 0) return Pair(bitmap, fullRect)
++
++        val srcAR = srcW.toFloat() / srcH
++        val dstAR = dstW.toFloat() / dstH
++
++        val cropRect = if (srcAR > dstAR) {
++            val cropW = (srcH * dstAR).roundToInt().coerceAtMost(srcW)
++            val left = (srcW - cropW) / 2
++            Rect(left, 0, left + cropW, srcH)
++        } else {
++            val cropH = (srcW / dstAR).roundToInt().coerceAtMost(srcH)
++            val top = (srcH - cropH) / 2
++            Rect(0, top, srcW, top + cropH)
++        }
++
++        if (cropRect.width() >= srcW - 2 && cropRect.height() >= srcH - 2) {
++            return Pair(bitmap, fullRect)
++        }
++
++        return try {
++            Pair(
++                Bitmap.createBitmap(bitmap, cropRect.left, cropRect.top, cropRect.width(), cropRect.height()),
++                cropRect
++            )
++        } catch (e: Exception) {
++            Log.w(TAG, "Center-crop failed", e)
++            Pair(bitmap, fullRect)
++        }
++    }
++}
+diff --git a/src/org/uwuaosp/settingsext/weather/LockscreenWeatherSettingsActivity.kt b/src/org/uwuaosp/settingsext/weather/LockscreenWeatherSettingsActivity.kt
+new file mode 100644
+index 0000000..c0efe73
+--- /dev/null
++++ b/src/org/uwuaosp/settingsext/weather/LockscreenWeatherSettingsActivity.kt
+@@ -0,0 +1,291 @@
++/*
++ * Copyright (C) 2026 The uwuAOSP Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package org.uwuaosp.settingsext.weather
++
++import android.content.Context
++import android.content.Intent
++import android.os.Bundle
++import android.os.UserHandle
++import android.provider.Settings
++import android.widget.Toast
++import androidx.activity.ComponentActivity
++import androidx.activity.compose.setContent
++import androidx.activity.enableEdgeToEdge
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import org.uwuaosp.compose.widget.preference.PreferenceRow
++import org.uwuaosp.compose.widget.preference.PrimarySwitchPreferenceRow
++import org.uwuaosp.compose.widget.preference.SettingsSection
++import org.uwuaosp.compose.widget.scaffold.SettingsScaffold
++import org.uwuaosp.settingsext.R
++import org.uwuaosp.settingsext.SettingsExtTheme
++import org.uwuaosp.settingsext.util.SettingsHomepageIcon
++
++/**
++ * Lock-screen weather settings.
++ *
++ * The page only writes the keys SystemUI's `WeatherViewController` already reads, so it adds an
++ * entry point without inventing a second configuration channel:
++ * `lockscreen_weather_enabled`, `lockscreen_weather_location`, `lockscreen_weather_text`,
++ * `lockscreen_weather_wind_info`, `lockscreen_weather_humidity_info` (all `Settings.System`) and
++ * `custom_clock_weather` (`Settings.Secure`, applied only while a custom clock is active).
++ */
++class LockscreenWeatherSettingsActivity : ComponentActivity() {
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        enableEdgeToEdge()
++        setContent {
++            SettingsExtTheme {
++                LockscreenWeatherScreen(onNavigateUp = ::finish)
++            }
++        }
++    }
++}
++
++private const val KEY_ENABLED = "lockscreen_weather_enabled"
++private const val KEY_CITY = "lockscreen_weather_location"
++private const val KEY_TEXT = "lockscreen_weather_text"
++private const val KEY_WIND = "lockscreen_weather_wind_info"
++private const val KEY_HUMIDITY = "lockscreen_weather_humidity_info"
++private const val KEY_CUSTOM_CLOCK_WEATHER = "custom_clock_weather"
++
++internal const val OMNIJAWS_PACKAGE = "org.omnirom.omnijaws"
++private const val OMNIJAWS_SETTINGS = "org.omnirom.omnijaws.SettingsActivity"
++
++private fun systemFlag(context: Context, key: String, default: Boolean): Boolean =
++    Settings.System.getIntForUser(
++        context.contentResolver,
++        key,
++        if (default) 1 else 0,
++        UserHandle.myUserId(),
++    ) != 0
++
++private fun writeSystemFlag(context: Context, key: String, value: Boolean) {
++    Settings.System.putIntForUser(
++        context.contentResolver,
++        key,
++        if (value) 1 else 0,
++        UserHandle.myUserId(),
++    )
++}
++
++private fun secureFlag(context: Context, key: String, default: Boolean): Boolean =
++    Settings.Secure.getIntForUser(
++        context.contentResolver,
++        key,
++        if (default) 1 else 0,
++        UserHandle.myUserId(),
++    ) != 0
++
++private fun writeSecureFlag(context: Context, key: String, value: Boolean) {
++    Settings.Secure.putIntForUser(
++        context.contentResolver,
++        key,
++        if (value) 1 else 0,
++        UserHandle.myUserId(),
++    )
++}
++
++/** Mirrors `WeatherViewController.enabledDefault()`: on unless the key was written or uninstalled. */
++private fun readEnabled(context: Context): Boolean {
++    val cr = context.contentResolver
++    if (Settings.System.getString(cr, KEY_ENABLED) != null) return systemFlag(context, KEY_ENABLED, false)
++    if (Settings.Secure.getString(cr, KEY_ENABLED) != null) return secureFlag(context, KEY_ENABLED, false)
++    return isProviderInstalled(context)
++}
++
++private fun isProviderInstalled(context: Context): Boolean = runCatching {
++    context.packageManager.getApplicationInfo(OMNIJAWS_PACKAGE, 0)
++}.isSuccess
++
++@Composable
++private fun LockscreenWeatherScreen(onNavigateUp: () -> Unit) {
++    val context = LocalContext.current
++    val providerInstalled = remember(context) { isProviderInstalled(context) }
++
++    var enabled by remember(context) { mutableStateOf(readEnabled(context)) }
++    var showCity by remember(context) { mutableStateOf(systemFlag(context, KEY_CITY, false)) }
++    var showText by remember(context) { mutableStateOf(systemFlag(context, KEY_TEXT, true)) }
++    var showWind by remember(context) { mutableStateOf(systemFlag(context, KEY_WIND, false)) }
++    var showHumidity by remember(context) { mutableStateOf(systemFlag(context, KEY_HUMIDITY, false)) }
++    var customClockWeather by remember(context) {
++        mutableStateOf(secureFlag(context, KEY_CUSTOM_CLOCK_WEATHER, true))
++    }
++
++    SettingsScaffold(
++        title = stringResource(R.string.settings_ext_weather_title),
++        showBackButton = true,
++        onNavigateUp = onNavigateUp,
++    ) {
++        SettingsSection(title = stringResource(R.string.settings_ext_weather_category_source)) {
++            item {
++                PreferenceRow(
++                    title = stringResource(R.string.settings_ext_weather_provider_title),
++                    summary = if (providerInstalled) {
++                        stringResource(R.string.settings_ext_weather_provider_summary)
++                    } else {
++                        stringResource(R.string.settings_ext_weather_no_provider)
++                    },
++                    iconContent = { SettingsHomepageIcon(iconRes = R.drawable.ic_interface_settings) },
++                    onClick = {
++                        if (!providerInstalled) {
++                            Toast.makeText(
++                                context,
++                                R.string.settings_ext_weather_no_provider,
++                                Toast.LENGTH_SHORT,
++                            ).show()
++                        } else {
++                            runCatching {
++                                context.startActivity(
++                                    Intent().setClassName(OMNIJAWS_PACKAGE, OMNIJAWS_SETTINGS),
++                                )
++                            }.onFailure {
++                                Toast.makeText(
++                                    context,
++                                    R.string.settings_ext_weather_provider_open_failed,
++                                    Toast.LENGTH_SHORT,
++                                ).show()
++                            }
++                        }
++                    },
++                )
++            }
++            item {
++                PrimarySwitchPreferenceRow(
++                    title = stringResource(R.string.settings_ext_weather_master_title),
++                    summary = stringResource(R.string.settings_ext_weather_master_summary),
++                    checked = enabled,
++                    enabled = providerInstalled,
++                    onCheckedChange = { checked ->
++                        enabled = checked
++                        writeSystemFlag(context, KEY_ENABLED, checked)
++                    },
++                    onClick = {
++                        if (providerInstalled) {
++                            enabled = !enabled
++                            writeSystemFlag(context, KEY_ENABLED, enabled)
++                        }
++                    },
++                    iconContent = { SettingsHomepageIcon(iconRes = R.drawable.ic_interface_settings) },
++                )
++            }
++        }
++
++        SettingsSection(title = stringResource(R.string.settings_ext_weather_category_content)) {
++            item {
++                PrimarySwitchPreferenceRow(
++                    title = stringResource(R.string.settings_ext_weather_city_title),
++                    summary = stringResource(R.string.settings_ext_weather_city_summary),
++                    checked = showCity,
++                    enabled = providerInstalled && enabled,
++                    onCheckedChange = { checked ->
++                        showCity = checked
++                        writeSystemFlag(context, KEY_CITY, checked)
++                    },
++                    onClick = {
++                        if (providerInstalled && enabled) {
++                            showCity = !showCity
++                            writeSystemFlag(context, KEY_CITY, showCity)
++                        }
++                    },
++                )
++            }
++            item {
++                PrimarySwitchPreferenceRow(
++                    title = stringResource(R.string.settings_ext_weather_text_title),
++                    summary = stringResource(R.string.settings_ext_weather_text_summary),
++                    checked = showText,
++                    enabled = providerInstalled && enabled,
++                    onCheckedChange = { checked ->
++                        showText = checked
++                        writeSystemFlag(context, KEY_TEXT, checked)
++                    },
++                    onClick = {
++                        if (providerInstalled && enabled) {
++                            showText = !showText
++                            writeSystemFlag(context, KEY_TEXT, showText)
++                        }
++                    },
++                )
++            }
++            item {
++                PrimarySwitchPreferenceRow(
++                    title = stringResource(R.string.settings_ext_weather_wind_title),
++                    summary = "",
++                    showSummary = false,
++                    checked = showWind,
++                    enabled = providerInstalled && enabled,
++                    onCheckedChange = { checked ->
++                        showWind = checked
++                        writeSystemFlag(context, KEY_WIND, checked)
++                    },
++                    onClick = {
++                        if (providerInstalled && enabled) {
++                            showWind = !showWind
++                            writeSystemFlag(context, KEY_WIND, showWind)
++                        }
++                    },
++                )
++            }
++            item {
++                PrimarySwitchPreferenceRow(
++                    title = stringResource(R.string.settings_ext_weather_humidity_title),
++                    summary = "",
++                    showSummary = false,
++                    checked = showHumidity,
++                    enabled = providerInstalled && enabled,
++                    onCheckedChange = { checked ->
++                        showHumidity = checked
++                        writeSystemFlag(context, KEY_HUMIDITY, checked)
++                    },
++                    onClick = {
++                        if (providerInstalled && enabled) {
++                            showHumidity = !showHumidity
++                            writeSystemFlag(context, KEY_HUMIDITY, showHumidity)
++                        }
++                    },
++                )
++            }
++        }
++
++        SettingsSection(title = stringResource(R.string.settings_ext_weather_category_clock)) {
++            item {
++                PrimarySwitchPreferenceRow(
++                    title = stringResource(R.string.settings_ext_weather_custom_clock_title),
++                    summary = stringResource(R.string.settings_ext_weather_custom_clock_summary),
++                    checked = customClockWeather,
++                    enabled = providerInstalled && enabled,
++                    onCheckedChange = { checked ->
++                        customClockWeather = checked
++                        writeSecureFlag(context, KEY_CUSTOM_CLOCK_WEATHER, checked)
++                    },
++                    onClick = {
++                        if (providerInstalled && enabled) {
++                            customClockWeather = !customClockWeather
++                            writeSecureFlag(context, KEY_CUSTOM_CLOCK_WEATHER, customClockWeather)
++                        }
++                    },
++                )
++            }
++        }
++    }
++}

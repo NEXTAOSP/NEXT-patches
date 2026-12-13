@@ -1,0 +1,81 @@
+type aurora_proxy_daemon_exec, system_file_type, exec_type, file_type;
+type aurora_proxy_core_exec, system_file_type, exec_type, file_type;
+type aurora_proxy_data_file, file_type, data_file_type, core_data_file_type;
+type aurora_proxy_socket, file_type, mlstrustedobject;
+
+init_daemon_domain(aurora_proxy_daemon)
+net_domain(aurora_proxy_daemon)
+
+# Capabilities required for TPROXY, iptables/ip rule, and spawning core under dedicated UID with ambient caps.
+allow aurora_proxy_daemon self:global_capability_class_set {
+    net_admin
+    net_raw
+    net_bind_service
+    setuid
+    setgid
+    setpcap
+    chown
+};
+
+# Execute /system/bin/ip, iptables, ip6tables (symlinks to xtables-*-multi), and /system_ext/bin/aurora_proxy_core in-domain.
+allow aurora_proxy_daemon system_file:file { rx_file_perms execute_no_trans };
+allow aurora_proxy_daemon system_file:lnk_file r_file_perms;
+allow aurora_proxy_daemon aurora_proxy_core_exec:file { rx_file_perms execute_no_trans };
+
+# iproute2 resolves routing table names under /data/misc/net (rt_tables, rt_tables.d),
+# which netd owns; without this the daemon's own `ip route/rule` calls fail with EACCES.
+allow aurora_proxy_daemon net_data_file:dir search;
+allow aurora_proxy_daemon net_data_file:file r_file_perms;
+
+# Netlink & raw sockets for ip rule / route / iptables / TPROXY / health inspection.
+# create_socket_perms_no_ioctl deliberately omits nlmsg_*; `ip route/rule add|del` needs
+# nlmsg_write, without which the routing transaction fails and rolls back.
+allow aurora_proxy_daemon self:netlink_route_socket { create_socket_perms_no_ioctl nlmsg_write };
+allow aurora_proxy_daemon self:netlink_netfilter_socket create_socket_perms_no_ioctl;
+allow aurora_proxy_daemon self:netlink_xfrm_socket create_socket_perms_no_ioctl;
+allow aurora_proxy_daemon self:rawip_socket create_socket_perms_no_ioctl;
+allow aurora_proxy_daemon self:packet_socket create_socket_perms_no_ioctl;
+
+# Read /proc/net/*, /proc/stat, and own/child /proc/<pid>/* (exe, fd, status, stat) for core health verification.
+allow aurora_proxy_daemon proc_net:file r_file_perms;
+allow aurora_proxy_daemon proc_net_tcp_udp:file r_file_perms;
+allow aurora_proxy_daemon proc_stat:file r_file_perms;
+allow aurora_proxy_daemon self:dir r_dir_perms;
+allow aurora_proxy_daemon self:file r_file_perms;
+allow aurora_proxy_daemon self:lnk_file r_file_perms;
+dontaudit aurora_proxy_daemon tun_device:chr_file getattr;
+
+# Android netd keeps its bandwidth "skfilter" in the mangle table as an -m bpf rule with a
+# pinned program (/sys/fs/bpf/netd_shared/prog_netd_skfilter_egress_xtbpf). Any iptables
+# table reload that preserves existing rules (iptables-restore --noflush, or a plain
+# read-modify-write) re-resolves that pinned program, so the caller needs the same pinned
+# BPF access netutils_wrapper is granted for exactly this reason. Without it the restore
+# fails with EACCES and the routing transaction can never activate in Enforcing mode.
+typeattribute aurora_proxy_daemon bpfdomain;
+allow aurora_proxy_daemon bpfloader:bpf prog_run;
+allow aurora_proxy_daemon fs_bpf:dir search;
+allow aurora_proxy_daemon fs_bpf_netd_shared:dir search;
+allow aurora_proxy_daemon fs_bpf_netd_shared:file { getattr read };
+
+# Private state directory, compiled config, routing journal, and core Unix socket.
+allow aurora_proxy_daemon aurora_proxy_data_file:dir create_dir_perms;
+allow aurora_proxy_daemon aurora_proxy_data_file:file create_file_perms;
+allow aurora_proxy_daemon aurora_proxy_data_file:sock_file { create unlink getattr read write setattr };
+
+# Control socket created by init at /dev/socket/aurora_proxy.
+allow aurora_proxy_daemon aurora_proxy_socket:sock_file { getattr write };
+
+# Read ROM reservation descriptor and Android system CA certificates (Conscrypt APEX / security/cacerts).
+allow aurora_proxy_daemon system_file:dir r_dir_perms;
+allow aurora_proxy_daemon system_file:file r_file_perms;
+allow aurora_proxy_daemon system_security_cacerts_file:dir r_dir_perms;
+allow aurora_proxy_daemon system_security_cacerts_file:file r_file_perms;
+
+# Allow platform-signed AuroraProxy app (platform_app / Android 17 platform_app_36) to connect to the control socket.
+allow { platform_app platform_app_36 } aurora_proxy_socket:sock_file write;
+allow { platform_app platform_app_36 } aurora_proxy_daemon:unix_stream_socket connectto;
+
+# Allow platform-signed AuroraProxy app to manage the system ZeroTier daemon via Binder.
+allow { platform_app platform_app_36 } aurora_zerotier_system_service:service_manager find;
+binder_call(platform_app, aurora_zerotier_system)
+binder_call(platform_app_36, aurora_zerotier_system)

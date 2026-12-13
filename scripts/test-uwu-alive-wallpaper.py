@@ -32,7 +32,8 @@ public final class AuroraAodBrightnessMathTest {
         testNitsToNormalizedEdgeCases();
         testNormalToActiveAndRestingBrightness();
         testLerpSafety();
-        System.out.println("PASS: AuroraAodBrightnessMath JVM safety & accuracy (6 suites)");
+        testRampDuration();
+        System.out.println("PASS: AuroraAodBrightnessMath JVM safety & accuracy (7 suites)");
     }
 
     private static void testClamps() {
@@ -107,6 +108,35 @@ public final class AuroraAodBrightnessMathTest {
 
         float restNaN = AuroraAodBrightnessMath.computeRestingAodBrightness(Float.NaN, Float.NaN);
         check(Float.isFinite(restNaN) && restNaN >= AuroraAodBrightnessMath.MIN_AOD_BRIGHTNESS, "resting NaN safe");
+    }
+
+    private static void testRampDuration() {
+        long defaultDrop = AuroraAodBrightnessMath.rampDurationMs(1.0f, 0.33f);
+        check(defaultDrop >= 1000 && defaultDrop <= 1300, "1.0 -> 0.33 ramps over ~1.1s, got " + defaultDrop);
+
+        long fullDrop = AuroraAodBrightnessMath.rampDurationMs(1.0f, 0.0f);
+        check(fullDrop >= 1500 && fullDrop <= AuroraAodBrightnessMath.MAX_DIM_RAMP_MS, "full drop bounded, got " + fullDrop);
+
+        check(AuroraAodBrightnessMath.rampDurationMs(0.5f, 0.5f) == AuroraAodBrightnessMath.MIN_DIM_RAMP_MS, "no change -> min duration");
+        check(AuroraAodBrightnessMath.rampDurationMs(1.0f, 0.999f) == AuroraAodBrightnessMath.MIN_DIM_RAMP_MS, "tiny change -> min duration");
+        check(AuroraAodBrightnessMath.rampDurationMs(0.2f, 0.01f) == AuroraAodBrightnessMath.MIN_DIM_RAMP_MS, "small drop -> min duration");
+
+        long nanSafe = AuroraAodBrightnessMath.rampDurationMs(Float.NaN, Float.NaN);
+        check(nanSafe == AuroraAodBrightnessMath.MIN_DIM_RAMP_MS, "NaN both -> min duration");
+
+        long infSafe = AuroraAodBrightnessMath.rampDurationMs(Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY);
+        check(infSafe >= AuroraAodBrightnessMath.MIN_DIM_RAMP_MS
+                && infSafe <= AuroraAodBrightnessMath.MAX_DIM_RAMP_MS, "infinite input stays bounded, got " + infSafe);
+
+        float[] samples = {0f, 0.01f, 0.33f, 0.6f, 1f};
+        for (float a : samples) {
+            for (float b : samples) {
+                long ms = AuroraAodBrightnessMath.rampDurationMs(a, b);
+                check(ms >= AuroraAodBrightnessMath.MIN_DIM_RAMP_MS
+                        && ms <= AuroraAodBrightnessMath.MAX_DIM_RAMP_MS,
+                        "duration always bounded for " + a + " -> " + b + ": " + ms);
+            }
+        }
     }
 
     private static void testLerpSafety() {

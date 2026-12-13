@@ -11,12 +11,32 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import android.util.Log
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import org.json.JSONObject
+import org.prismengine.core.PaletteMode
+import org.prismengine.core.PrismMd3eTheme
+import org.prismengine.core.declaresOwnColors
 import org.prismengine.runtime.PrismPack
 import org.prismengine.runtime.PrismSystemConfig
+import org.prismengine.runtime.SystemAodSpec
 import org.prismengine.runtime.SystemAudioSpec
+import org.prismengine.runtime.SystemBatteryBarSpec
+import org.prismengine.runtime.SystemBootAnimationSpec
+import org.prismengine.runtime.SystemClockWidgetSpec
+import org.prismengine.runtime.SystemCutoutRingSpec
+import org.prismengine.runtime.SystemDynamicBarSpec
+import org.prismengine.runtime.SystemGlassSpec
+import org.prismengine.runtime.SystemMotionSpec
+import org.prismengine.runtime.SystemPowerMenuSpec
+import org.prismengine.runtime.SystemVolumePanelSpec
 import org.prismengine.runtime.SystemWallpaperSpec
 
 data class BridgeApplyReport(
@@ -25,6 +45,8 @@ data class BridgeApplyReport(
     val fontApplied: Boolean = false,
     val audioApplied: Boolean = false,
     val wallpaperApplied: Boolean = false,
+    val paletteApplied: Boolean = false,
+    val systemStaging: Boolean = false,
     val warnings: List<String> = emptyList(),
 )
 
@@ -37,7 +59,118 @@ class PrismSystemBridge(private val context: Context) {
 
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val json = Json { prettyPrint = true; encodeDefaults = true }
+    private val json = Json { prettyPrint = true; encodeDefaults = true; ignoreUnknownKeys = true }
+
+    fun readActiveGlass(): SystemGlassSpec {
+        val root = resolveWritableRoot(mutableListOf()) ?: return SystemGlassSpec()
+        val file = File(File(root, ACTIVE_SUBDIR), "glass.json")
+        if (!file.isFile) return SystemGlassSpec()
+        return runCatching {
+            json.decodeFromString(SystemGlassSpec.serializer(), file.readText())
+        }.getOrDefault(SystemGlassSpec())
+    }
+
+    fun writeActiveGlass(spec: SystemGlassSpec): Boolean =
+        writeActiveJson("glass.json", json.encodeToString(spec))
+
+    fun readActiveMotion(): SystemMotionSpec {
+        val root = resolveWritableRoot(mutableListOf()) ?: return SystemMotionSpec()
+        val file = File(File(root, ACTIVE_SUBDIR), "motion.json")
+        if (!file.isFile) return SystemMotionSpec()
+        return runCatching {
+            json.decodeFromString(SystemMotionSpec.serializer(), file.readText())
+        }.getOrDefault(SystemMotionSpec())
+    }
+
+    fun writeActiveMotion(spec: SystemMotionSpec): Boolean =
+        writeActiveJson("motion.json", json.encodeToString(spec))
+
+    fun readActiveVolumePanel(): SystemVolumePanelSpec {
+        val root = resolveWritableRoot(mutableListOf()) ?: return SystemVolumePanelSpec()
+        val file = File(File(root, ACTIVE_SUBDIR), "volume_panel.json")
+        if (!file.isFile) return SystemVolumePanelSpec()
+        return runCatching {
+            json.decodeFromString(SystemVolumePanelSpec.serializer(), file.readText())
+        }.getOrDefault(SystemVolumePanelSpec())
+    }
+
+    fun writeActiveVolumePanel(spec: SystemVolumePanelSpec): Boolean =
+        writeActiveJson("volume_panel.json", json.encodeToString(spec))
+
+    fun readActivePowerMenu(): SystemPowerMenuSpec {
+        val root = resolveWritableRoot(mutableListOf()) ?: return SystemPowerMenuSpec()
+        val file = File(File(root, ACTIVE_SUBDIR), "power_menu.json")
+        if (!file.isFile) return SystemPowerMenuSpec()
+        return runCatching {
+            json.decodeFromString(SystemPowerMenuSpec.serializer(), file.readText())
+        }.getOrDefault(SystemPowerMenuSpec())
+    }
+
+    fun writeActivePowerMenu(spec: SystemPowerMenuSpec): Boolean =
+        writeActiveJson("power_menu.json", json.encodeToString(spec))
+
+    fun readActiveBatteryBar(): SystemBatteryBarSpec {
+        val root = resolveWritableRoot(mutableListOf()) ?: return SystemBatteryBarSpec()
+        val file = File(File(root, ACTIVE_SUBDIR), "battery_bar.json")
+        if (!file.isFile) return SystemBatteryBarSpec()
+        return runCatching {
+            json.decodeFromString(SystemBatteryBarSpec.serializer(), file.readText())
+        }.getOrDefault(SystemBatteryBarSpec())
+    }
+
+    fun writeActiveBatteryBar(spec: SystemBatteryBarSpec): Boolean =
+        writeActiveJson("battery_bar.json", json.encodeToString(spec))
+
+    fun readActiveCutoutRing(): SystemCutoutRingSpec {
+        val root = resolveWritableRoot(mutableListOf()) ?: return SystemCutoutRingSpec()
+        val file = File(File(root, ACTIVE_SUBDIR), "cutout_ring.json")
+        if (!file.isFile) return SystemCutoutRingSpec()
+        return runCatching {
+            json.decodeFromString(SystemCutoutRingSpec.serializer(), file.readText())
+        }.getOrDefault(SystemCutoutRingSpec())
+    }
+
+    fun writeActiveCutoutRing(spec: SystemCutoutRingSpec): Boolean =
+        writeActiveJson("cutout_ring.json", json.encodeToString(spec))
+
+    fun readActiveDynamicBar(): SystemDynamicBarSpec {
+        val root = resolveWritableRoot(mutableListOf()) ?: return SystemDynamicBarSpec()
+        val file = File(File(root, ACTIVE_SUBDIR), "dynamic_bar.json")
+        if (!file.isFile) return SystemDynamicBarSpec()
+        return runCatching {
+            json.decodeFromString(SystemDynamicBarSpec.serializer(), file.readText())
+        }.getOrDefault(SystemDynamicBarSpec())
+    }
+
+    fun writeActiveDynamicBar(spec: SystemDynamicBarSpec): Boolean =
+        writeActiveJson("dynamic_bar.json", json.encodeToString(spec))
+
+    private fun writeActiveJson(fileName: String, content: String): Boolean {
+        val warnings = mutableListOf<String>()
+        val root = resolveWritableRoot(warnings) ?: return false
+        val activeDir = File(root, ACTIVE_SUBDIR)
+        if (!activeDir.isDirectory) {
+            activeDir.mkdirs()
+            activeDir.setReadable(true, false)
+            activeDir.setExecutable(true, false)
+        }
+        val generation = nextGeneration()
+        val tmp = File(activeDir, ".$fileName.tmp-$generation")
+        val target = File(activeDir, fileName)
+        return runCatching {
+            writeWorldReadable(tmp, content.toByteArray())
+            check(tmp.renameTo(target)) { "Failed to commit $fileName" }
+            target.setReadable(true, false)
+            writeWorldReadable(File(activeDir, GENERATION_FILE), generation.toString().toByteArray())
+            writeWorldReadable(File(root, GENERATION_FILE), generation.toString().toByteArray())
+            broadcastThemeChanged(generation)
+            true
+        }.getOrElse {
+            Log.w(TAG, "Failed to update $fileName", it)
+            tmp.delete()
+            false
+        }
+    }
 
     fun apply(
         pack: PrismPack,
@@ -46,6 +179,9 @@ class PrismSystemBridge(private val context: Context) {
         val warnings = mutableListOf<String>()
         val generation = nextGeneration()
         val stagedDir = stageSystemAssets(pack, generation, warnings)
+        val systemStaging = stagedDir?.absolutePath?.startsWith(
+            File(PrismSystemConfig.SYSTEM_ACTIVE_DIR).absolutePath,
+        ) == true
 
         val fontApplied = applyFont(pack, warnings)
         val audioApplied = applyAudio(pack.systemTheme.audio, stagedDir, warnings)
@@ -54,6 +190,7 @@ class PrismSystemBridge(private val context: Context) {
         } else {
             false
         }
+        val paletteApplied = applySystemPalette(pack, warnings)
 
         broadcastThemeChanged(generation)
         return BridgeApplyReport(
@@ -62,6 +199,8 @@ class PrismSystemBridge(private val context: Context) {
             fontApplied = fontApplied,
             audioApplied = audioApplied,
             wallpaperApplied = wallpaperApplied,
+            paletteApplied = paletteApplied,
+            systemStaging = systemStaging,
             warnings = warnings,
         )
     }
@@ -70,7 +209,7 @@ class PrismSystemBridge(private val context: Context) {
         val warnings = mutableListOf<String>()
         val generation = nextGeneration()
 
-        val root = resolveWritableRoot()
+        val root = resolveWritableRoot(warnings)
         if (root != null) {
             val activeDir = File(root, ACTIVE_SUBDIR)
             if (activeDir.exists()) activeDir.deleteRecursively()
@@ -79,6 +218,8 @@ class PrismSystemBridge(private val context: Context) {
 
         restoreFont(warnings)
         restoreAudio(warnings)
+        restoreWallpaper(warnings)
+        restoreSystemPalette(warnings)
         broadcastThemeChanged(generation)
 
         return BridgeApplyReport(
@@ -88,13 +229,16 @@ class PrismSystemBridge(private val context: Context) {
         )
     }
 
-    private fun resolveWritableRoot(): File? {
+    private fun resolveWritableRoot(warnings: MutableList<String>): File? {
         val systemRoot = File(PrismSystemConfig.SYSTEM_ACTIVE_DIR)
-        if ((systemRoot.isDirectory || systemRoot.mkdirs()) && systemRoot.canWrite()) {
-            systemRoot.setReadable(true, false)
-            systemRoot.setExecutable(true, false)
-            return systemRoot
+        if (systemRoot.isDirectory || systemRoot.mkdirs()) {
+            if (systemRoot.canWrite()) {
+                systemRoot.setReadable(true, false)
+                systemRoot.setExecutable(true, false)
+                return systemRoot
+            }
         }
+        warnings += "无法写入 ${PrismSystemConfig.SYSTEM_ACTIVE_DIR}（需要系统 UID 或 init 目录权限），系统级资源暂存到应用私有目录，系统进程无法读取"
         val fallback = File(appContext.filesDir, "prism-system")
         return if (fallback.isDirectory || fallback.mkdirs()) fallback else null
     }
@@ -104,7 +248,7 @@ class PrismSystemBridge(private val context: Context) {
         generation: Long,
         warnings: MutableList<String>,
     ): File? {
-        val root = resolveWritableRoot() ?: run {
+        val root = resolveWritableRoot(warnings) ?: run {
             warnings += "Unable to access writable Prism staging directory"
             return null
         }
@@ -134,6 +278,15 @@ class PrismSystemBridge(private val context: Context) {
                 }
                 writeWorldReadable(File(iconsDir, "system_map.json"), json.encodeToString(sysMap).toByteArray())
                 writeWorldReadable(File(iconsDir, "launcher_map.json"), json.encodeToString(launcherMap).toByteArray())
+                if (icons.iconFrame != null || icons.iconBackgroundColor != null || icons.iconScale != 1f) {
+                    val frameName = icons.iconFrame?.let { copyResource(pack, it, iconsDir) }
+                    val frameJson = JSONObject().apply {
+                        put("iconScale", icons.iconScale.toDouble())
+                        if (frameName != null) put("iconFrame", frameName)
+                        if (icons.iconBackgroundColor != null) put("iconBackgroundColor", icons.iconBackgroundColor)
+                    }
+                    writeWorldReadable(File(iconsDir, "frame.json"), frameJson.toString().toByteArray())
+                }
             }
 
             // 2. Audio
@@ -177,11 +330,81 @@ class PrismSystemBridge(private val context: Context) {
                 writeWorldReadable(File(udfpsDir, "config.json"), json.encodeToString(udfps).toByteArray())
             }
 
-            // 6. Wallpaper
+            // 6. Lock screen presentation
+            sys.lockscreen?.let { lockscreen ->
+                writeWorldReadable(File(tmpDir, "lockscreen.json"), json.encodeToString(lockscreen).toByteArray())
+                val clock = lockscreen.clock
+                if (clock != null && (clock.digitImages.isNotEmpty() || clock.accentImage != null)) {
+                    val lockDir = mkdirWorldReadable(File(tmpDir, "lockscreen"))
+                    clock.digitImages.values.forEach { copyResource(pack, it, lockDir) }
+                    clock.accentImage?.let { copyResource(pack, it, lockDir) }
+                }
+            }
+
+            // 7. Wallpaper
             sys.wallpaper?.let { wp ->
                 val wpDir = mkdirWorldReadable(File(tmpDir, "wallpaper"))
                 wp.home?.let { copyResource(pack, it, wpDir) }
                 wp.lock?.let { copyResource(pack, it, wpDir) }
+            }
+
+            // 8. Liquid glass optics
+            sys.glass?.let { glass ->
+                writeWorldReadable(File(tmpDir, "glass.json"), json.encodeToString(glass).toByteArray())
+            }
+
+            // 9. Programmable system motion (PixelMotionSuite primitives)
+            sys.motion?.let { motion ->
+                writeWorldReadable(File(tmpDir, "motion.json"), json.encodeToString(motion).toByteArray())
+            }
+
+            // 10. Multi-style volume panel
+            sys.volumePanel?.let { vp ->
+                writeWorldReadable(File(tmpDir, "volume_panel.json"), json.encodeToString(vp).toByteArray())
+            }
+
+            // 11. Customizable power menu
+            sys.powerMenu?.let { pm ->
+                writeWorldReadable(File(tmpDir, "power_menu.json"), json.encodeToString(pm).toByteArray())
+            }
+
+            // 12. Top battery bar
+            sys.batteryBar?.let { bb ->
+                writeWorldReadable(File(tmpDir, "battery_bar.json"), json.encodeToString(bb).toByteArray())
+            }
+
+            // 13. Cutout progress ring
+            sys.cutoutRing?.let { cr ->
+                writeWorldReadable(File(tmpDir, "cutout_ring.json"), json.encodeToString(cr).toByteArray())
+            }
+
+            // 14. Dynamic bar
+            sys.dynamicBar?.let { db ->
+                writeWorldReadable(File(tmpDir, "dynamic_bar.json"), json.encodeToString(db).toByteArray())
+            }
+
+            // 15. Boot animation (repackaged as ZIP_STORED for AOSP BootAnimation.cpp)
+            sys.bootAnimation?.archive?.let { archivePath ->
+                pack.resource(archivePath)?.let { rawZip ->
+                    stageStoredBootAnimation(rawZip, File(tmpDir, "bootanimation.zip"))
+                }
+            }
+
+            // 16. Always-on Display (AOD) graphic & animation
+            sys.aod?.let { aod ->
+                val aodDir = mkdirWorldReadable(File(tmpDir, "aod"))
+                aod.image?.let { copyResource(pack, it, aodDir) }
+                aod.animationFrames.forEach { copyResource(pack, it, aodDir) }
+                aod.clockDigits.values.forEach { copyResource(pack, it, aodDir) }
+                writeWorldReadable(File(aodDir, "config.json"), json.encodeToString(aod).toByteArray())
+            }
+
+            // 17. Desktop 4x2 clock widget
+            sys.clockWidget?.let { widget ->
+                val widgetDir = mkdirWorldReadable(File(tmpDir, "clock_widget"))
+                widget.background?.let { copyResource(pack, it, widgetDir) }
+                widget.digitImages.values.forEach { copyResource(pack, it, widgetDir) }
+                writeWorldReadable(File(widgetDir, "config.json"), json.encodeToString(widget).toByteArray())
             }
 
             writeWorldReadable(File(tmpDir, GENERATION_FILE), generation.toString().toByteArray())
@@ -304,7 +527,7 @@ class PrismSystemBridge(private val context: Context) {
             }
         }
 
-        return anyApplied || audio.effects.isNotEmpty()
+        return anyApplied
     }
 
     private fun restoreAudio(warnings: MutableList<String>) {
@@ -354,6 +577,7 @@ class PrismSystemBridge(private val context: Context) {
         if (wallpaper == null) return false
         val wm = WallpaperManager.getInstance(appContext)
         var applied = false
+        if (wallpaper.home != null || wallpaper.lock != null) backupWallpaperIfNeeded(warnings)
         wallpaper.home?.let { resPath ->
             val bytes = pack.resource(resPath)
             if (bytes != null) {
@@ -387,6 +611,63 @@ class PrismSystemBridge(private val context: Context) {
         return applied
     }
 
+    private fun backupWallpaperIfNeeded(warnings: MutableList<String>) {
+        if (prefs.getBoolean(KEY_WALLPAPER_BACKED_UP, false)) return
+        val manager = WallpaperManager.getInstance(appContext)
+        val directory = File(appContext.filesDir, "prism-wallpaper")
+        if (!directory.isDirectory && !directory.mkdirs()) {
+            warnings += "无法创建壁纸备份目录"
+            return
+        }
+        var backedUp = false
+        listOf(
+            WallpaperManager.FLAG_SYSTEM to "home.png",
+            WallpaperManager.FLAG_LOCK to "lock.png",
+        ).forEach { (flag, name) ->
+            val bitmap = runCatching { manager.getBitmap(false, flag) }.getOrNull() ?: return@forEach
+            runCatching {
+                File(directory, name).outputStream().use {
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+                backedUp = true
+            }.onFailure {
+                warnings += "壁纸备份失败（$name）：${it.message}"
+            }
+            bitmap.recycle()
+        }
+        if (backedUp) prefs.edit().putBoolean(KEY_WALLPAPER_BACKED_UP, true).apply()
+    }
+
+    private fun restoreWallpaper(warnings: MutableList<String>) {
+        if (!prefs.getBoolean(KEY_WALLPAPER_BACKED_UP, false)) return
+        val manager = WallpaperManager.getInstance(appContext)
+        val directory = File(appContext.filesDir, "prism-wallpaper")
+        var restored = true
+        listOf(
+            WallpaperManager.FLAG_SYSTEM to "home.png",
+            WallpaperManager.FLAG_LOCK to "lock.png",
+        ).forEach { (flag, name) ->
+            val file = File(directory, name)
+            if (!file.isFile) return@forEach
+            runCatching {
+                val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+                    ?: error("无法解码壁纸备份")
+                try {
+                    manager.setBitmap(bitmap, null, true, flag)
+                } finally {
+                    bitmap.recycle()
+                }
+            }.onFailure {
+                restored = false
+                warnings += "壁纸恢复失败（$name）：${it.message}"
+            }
+        }
+        if (restored) {
+            directory.deleteRecursively()
+            prefs.edit().remove(KEY_WALLPAPER_BACKED_UP).apply()
+        }
+    }
+
     private fun backupGlobalSettingIfNeeded(key: String) {
         val backupKey = "backup_global_$key"
         if (!prefs.contains(backupKey)) {
@@ -401,6 +682,34 @@ class PrismSystemBridge(private val context: Context) {
             val current = RingtoneManager.getActualDefaultRingtoneUri(appContext, type)?.toString()
             prefs.edit().putString(backupKey, current).apply()
         }
+    }
+
+    private fun stageStoredBootAnimation(rawZip: ByteArray, destFile: File) {
+        ZipOutputStream(FileOutputStream(destFile).buffered()).use { zos ->
+            zos.setMethod(ZipOutputStream.STORED)
+            ZipInputStream(ByteArrayInputStream(rawZip)).use { zis ->
+                while (true) {
+                    val src = zis.nextEntry ?: break
+                    val name = src.name
+                    if (!src.isDirectory && !name.startsWith("/") && !name.contains("..")) {
+                        val payload = zis.readBytes()
+                        val crc = CRC32().apply { update(payload) }
+                        val out = ZipEntry(name).apply {
+                            method = ZipEntry.STORED
+                            size = payload.size.toLong()
+                            compressedSize = payload.size.toLong()
+                            this.crc = crc.value
+                            time = 0L
+                        }
+                        zos.putNextEntry(out)
+                        zos.write(payload)
+                        zos.closeEntry()
+                    }
+                    zis.closeEntry()
+                }
+            }
+        }
+        destFile.setReadable(true, false)
     }
 
     private fun copyResource(pack: PrismPack, resPath: String, destDir: File): String? {
@@ -420,6 +729,86 @@ class PrismSystemBridge(private val context: Context) {
     private fun writeWorldReadable(file: File, bytes: ByteArray) {
         file.writeBytes(bytes)
         file.setReadable(true, false)
+    }
+
+    private fun applySystemPalette(pack: PrismPack, warnings: MutableList<String>): Boolean {
+        val appearance = pack.appearance
+        if (!appearance.declaresOwnColors()) {
+            restoreSystemPalette(warnings)
+            return false
+        }
+        // Baseline mode always syncs Google's official Material 3 seed, never the pack's spare
+        // "seed" field (which only has meaning for Seed/Exact/Oled).
+        val argb = appearance.roles.primary
+            ?: appearance.darkRoles.primary
+            ?: if (appearance.palette == PaletteMode.Baseline) PrismMd3eTheme.BASELINE_SEED
+            else appearance.seed
+        val hex6 = String.format("%06x", argb.toInt() and 0x00FFFFFF)
+        return runCatching {
+            val current = Settings.Secure.getString(
+                appContext.contentResolver,
+                KEY_THEME_CUSTOMIZATION,
+            )
+            if (!prefs.getBoolean(KEY_PALETTE_BACKED_UP, false)) {
+                prefs.edit()
+                    .putBoolean(KEY_PALETTE_BACKED_UP, true)
+                    .putString(KEY_PALETTE_BACKUP_VALUE, current)
+                    .apply()
+            }
+            val jsonObj = if (!current.isNullOrBlank()) {
+                runCatching { JSONObject(current) }.getOrElse { JSONObject() }
+            } else {
+                JSONObject()
+            }
+            jsonObj.put("android.theme.customization.color_source", "preset")
+            jsonObj.put("android.theme.customization.system_palette", hex6)
+            jsonObj.put("android.theme.customization.accent_color", hex6)
+            jsonObj.put("android.theme.customization.theme_style", "TONAL_SPOT")
+            jsonObj.put("android.theme.customization.color_both", "1")
+            jsonObj.put("_applied_timestamp", System.currentTimeMillis())
+            Settings.Secure.putString(
+                appContext.contentResolver,
+                KEY_THEME_CUSTOMIZATION,
+                jsonObj.toString(),
+            )
+        }.getOrElse { err ->
+            Log.w(TAG, "Failed to sync system Monet palette", err)
+            warnings += "系统 Monet 配色同步失败：${err.message ?: err.javaClass.simpleName}"
+            false
+        }
+    }
+
+    private fun restoreSystemPalette(warnings: MutableList<String>) {
+        if (!prefs.getBoolean(KEY_PALETTE_BACKED_UP, false)) return
+        val backup = prefs.getString(KEY_PALETTE_BACKUP_VALUE, null)
+        runCatching {
+            val restored = if (!backup.isNullOrBlank()) {
+                runCatching {
+                    JSONObject(backup).apply {
+                        put("_applied_timestamp", System.currentTimeMillis())
+                    }.toString()
+                }.getOrDefault(backup)
+            } else {
+                JSONObject().apply {
+                    put("android.theme.customization.color_source", "home_wallpaper")
+                    put("android.theme.customization.theme_style", "TONAL_SPOT")
+                    put("android.theme.customization.color_both", "1")
+                    put("_applied_timestamp", System.currentTimeMillis())
+                }.toString()
+            }
+            Settings.Secure.putString(
+                appContext.contentResolver,
+                KEY_THEME_CUSTOMIZATION,
+                restored,
+            )
+            prefs.edit()
+                .remove(KEY_PALETTE_BACKED_UP)
+                .remove(KEY_PALETTE_BACKUP_VALUE)
+                .apply()
+        }.onFailure { err ->
+            Log.w(TAG, "Failed to restore system Monet palette", err)
+            warnings += "恢复系统 Monet 配色失败：${err.message ?: err.javaClass.simpleName}"
+        }
     }
 
     private fun nextGeneration(): Long {
@@ -447,6 +836,10 @@ class PrismSystemBridge(private val context: Context) {
         private const val SYSTEM_FONT_FAMILY = "sans-serif"
         private const val KEY_GENERATION = "generation"
         private const val KEY_FONT_OVERRIDDEN = "font_overridden"
+        private const val KEY_WALLPAPER_BACKED_UP = "wallpaper_backed_up"
+        private const val KEY_PALETTE_BACKED_UP = "palette_backed_up"
+        private const val KEY_PALETTE_BACKUP_VALUE = "palette_backup_value"
+        private const val KEY_THEME_CUSTOMIZATION = "theme_customization_overlay_packages"
         private const val KEY_CHARGING_STARTED_SOUND = "charging_started_sound"
         const val EXTRA_GENERATION = "generation"
     }

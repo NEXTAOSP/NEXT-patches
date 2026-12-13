@@ -1,0 +1,153 @@
+diff --git a/src/com/android/launcher3/qsb/SearchBarUI.kt b/src/com/android/launcher3/qsb/SearchBarUI.kt
+index 5f8a739..ac9be12 100644
+--- a/src/com/android/launcher3/qsb/SearchBarUI.kt
++++ b/src/com/android/launcher3/qsb/SearchBarUI.kt
+@@ -7,10 +7,15 @@ package com.android.launcher3.qsb
+ import android.content.Context
+ import android.content.res.Configuration
+ import android.graphics.Color
++import android.graphics.Outline
++import android.graphics.RenderEffect
++import android.graphics.RuntimeShader
+ import android.graphics.drawable.Drawable
+ import android.graphics.drawable.GradientDrawable
+ import android.graphics.drawable.InsetDrawable
++import android.provider.Settings
+ import android.view.View
++import android.view.ViewOutlineProvider
+ import com.android.launcher3.LauncherPrefs
+ import com.android.launcher3.R
+ import com.android.launcher3.util.Themes
+@@ -22,13 +27,23 @@ object SearchBarUI {
+     @JvmStatic
+     @JvmOverloads
+     fun applyBackground(view: View, insetVerticalPadding: Boolean = false) {
+-        view.background = createBackground(view.context, insetVerticalPadding)
++        val glass = LiquidSearchGlass.isEnabled(view.context)
++        view.background = createBackground(view.context, insetVerticalPadding, glass)
++        if (glass && !LiquidSearchGlass.apply(view, true)) {
++            view.background = createBackground(view.context, insetVerticalPadding, false)
++        } else if (!glass) {
++            LiquidSearchGlass.apply(view, false)
++        }
+     }
+ 
+     /** Creates the common search bar background, optionally inset like the All Apps field. */
+     @JvmStatic
+     @JvmOverloads
+-    fun createBackground(context: Context, insetVerticalPadding: Boolean = false): Drawable {
++    fun createBackground(
++        context: Context,
++        insetVerticalPadding: Boolean = false,
++        glass: Boolean = false,
++    ): Drawable {
+         val prefs = LauncherPrefs.get(context)
+         val themed = prefs.get(LauncherPrefs.HOTSEAT_QSB_THEMED)
+         val nightMode = context.resources.configuration.uiMode and
+@@ -44,7 +59,7 @@ object SearchBarUI {
+         val shape = GradientDrawable().apply {
+             setColor(
+                 Color.argb(
+-                    alpha,
++                    if (glass) 0 else alpha,
+                     Color.red(baseColor),
+                     Color.green(baseColor),
+                     Color.blue(baseColor),
+@@ -73,3 +88,97 @@ object SearchBarUI {
+         return InsetDrawable(shape, 0, padding, 0, padding)
+     }
+ }
++
++/**
++ * PenguinOS/HyperLight-style search glass. The runtime shader samples the launcher content behind
++ * the search bar, bends the sample near the rim and splits the colour channels slightly to create
++ * a lens instead of a flat blur. Falls back to the existing translucent drawable when the
++ * compositor does not expose backdrop render effects.
++ */
++private object LiquidSearchGlass {
++    private const val SETTING = "aurora_qs_glass"
++
++    private val SHADER = """
++        uniform shader content;
++        uniform float2 size;
++        uniform float radius;
++        uniform float depth;
++        uniform float dispersion;
++
++        float sdRoundRect(float2 p, float2 b, float r) {
++            float2 q = abs(p) - b + r;
++            return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
++        }
++
++        half4 main(float2 coord) {
++            float2 halfSize = size * 0.5;
++            float2 p = coord - halfSize;
++            float d = sdRoundRect(p, halfSize, radius);
++            if (d > 1.5) return half4(0.0);
++            float2 e = float2(1.0, 0.0);
++            float2 f = float2(0.0, 1.0);
++            float2 n = normalize(float2(
++                sdRoundRect(p + e, halfSize, radius) - sdRoundRect(p - e, halfSize, radius),
++                sdRoundRect(p + f, halfSize, radius) - sdRoundRect(p - f, halfSize, radius)));
++            float rim = 1.0 - smoothstep(0.0, 18.0, -d);
++            float2 bend = n * rim * rim * depth;
++            half4 r = content.eval(coord - bend);
++            half4 g = content.eval(coord - bend * (1.0 - dispersion));
++            half4 b = content.eval(coord - bend * (1.0 - 2.0 * dispersion));
++            half3 rgb = half3(r.r, g.g, b.b);
++            half lum = dot(rgb, half3(0.2126, 0.7152, 0.0722));
++            rgb = clamp(mix(half3(lum), rgb, 1.25), half3(0.0), half3(1.0));
++            rgb += (half3(1.0) - rgb) * half(rim * 0.16);
++            float alpha = 1.0 - smoothstep(-1.5, 0.5, d);
++            return half4(rgb, g.a) * alpha;
++        }
++    """.trimIndent()
++
++    fun isEnabled(context: Context): Boolean =
++        Settings.Secure.getInt(context.contentResolver, SETTING, 0) != 0
++
++    fun apply(view: View, enabled: Boolean): Boolean {
++        view.setBackdropRenderEffect(null)
++        view.clipToOutline = false
++        view.outlineProvider = null
++        if (!enabled) return true
++        return runCatching {
++            val shader = RuntimeShader(SHADER)
++            val density = view.resources.displayMetrics.density
++            shader.setFloatUniform("depth", 22f * density)
++            shader.setFloatUniform("dispersion", 0.045f)
++            view.clipToOutline = true
++            view.outlineProvider = object : ViewOutlineProvider() {
++                override fun getOutline(v: View, outline: Outline) {
++                    val radius = minOf(v.width, v.height) / 2f
++                    outline.setRoundRect(0, 0, v.width, v.height, radius)
++                }
++            }
++            fun refresh() {
++                val width = view.width.toFloat()
++                val height = view.height.toFloat()
++                if (width <= 0f || height <= 0f) return
++                shader.setFloatUniform("size", width, height)
++                shader.setFloatUniform("radius", minOf(width, height) / 2f)
++                view.setBackdropRenderEffect(
++                    RenderEffect.createRuntimeShaderEffect(shader, "content"),
++                )
++                view.invalidateOutline()
++            }
++            view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> refresh() }
++            view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
++                override fun onViewAttachedToWindow(v: View) = refresh()
++                override fun onViewDetachedFromWindow(v: View) {
++                    v.setBackdropRenderEffect(null)
++                }
++            })
++            if (view.isAttachedToWindow) refresh()
++            true
++        }.getOrElse {
++            view.setBackdropRenderEffect(null)
++            view.clipToOutline = false
++            view.outlineProvider = null
++            false
++        }
++    }
++}

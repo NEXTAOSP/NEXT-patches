@@ -1,0 +1,6 @@
+id=cerro_adb_frp
+name=Cerro ADB 内网穿透
+version=1.0.0
+versionCode=1
+author=AuroraAOSP
+description=通过 Sakura FRP 暴露 cerro 的无线 ADB，供紧急救援/远程调试。重启自动启动。

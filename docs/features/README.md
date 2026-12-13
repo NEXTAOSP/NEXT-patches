@@ -15,6 +15,16 @@
 
 | 文档 | 状态 | 开关 | 说明 |
 |------|------|------|------|
+| [20261211-zerotier-account-server.md](20261211-zerotier-account-server.md) | 源码接入 / 主机与浏览器端到端通过 / VPS 443 直连部署 / AuroraProxy 真机注册与恢复通过 | AuroraProxy “账户”页 | 单端口 ZeroTier 信息托管：IMEI+序列号识别、账号最多 10 台、RSA 信封、代理应用自动入网 |
+| [20261210-aurora-autobackup.md](20261210-aurora-autobackup.md) | 源码接入 / 主机测试通过 / Android 快速编译与签名 APK 通过 / Soong 待重试 / 真机未验收 | `AuroraBackup` 产品包 | 独立 ZeroTier 目录定时备份：手机 App + Go 主机接收端，增量/续传/快照恢复 |
+| [20261209-clock-glass-and-animation-fix.md](20261209-clock-glass-and-animation-fix.md) | 源码修复 / 编译 / 真机未验收 | Prism 时钟玻璃相关 | 时钟液态玻璃 + 时钟动画缺陷修复 + 熄屏反向飞行；补丁组 `patches/uwu/clock-glass-fix`（已归档到 `backups/mcode-20261210/`） |
+| [20261213-aurorazt-recovery-official-ota-homepage.md](20261213-aurorazt-recovery-official-ota-homepage.md) | 服务端已部署 / 客户端编译 / 真机未验收 | AuroraZT 后台开关；Updater URL | AuroraZT 清数据自动重绑、JobScheduler 2 分钟/3 小时恢复、官方维护、在线 OTA、官网 |
+| [20261210-key-mapping-plan.md](20261210-key-mapping-plan.md) | 源码接入 / 编译中 / 真机未验收 | 无编译开关；`Settings.Secure.aurora_keymap` | 系统级按键映射（短/长/双击、息屏、无无障碍）+ 实体键边缘反馈 + 软件三态警报滑块 + JSON 导出导入 |
+| [20261208-env-hide-landscape.md](20261208-env-hide-landscape.md) | 调研完成 / 未接入 | — | 类原生环境隐藏开源项目选型（六层模型、2026-12-08 星数与活跃度、中国应用检测面、已失效项目） |
+| [20261208-env-hide-plan.md](20261208-env-hide-plan.md) | 实施中（release 构建 / 真机待验收） | 无编译开关；`Settings.Secure.hide_applist` | 春秋检测项的 ROM 侧修复、KSU 属性收敛、HideAppList 移植；HAL 包名与 keybox/TEE 项明确留待/阻塞 |
+| [20261208-hide-applist.md](20261208-hide-applist.md) | 源码接入 / 待编译与真机验收 | 无（默认空名单） | Neoteric `HideAppListUtils` 移植：按目标包过滤 `PackageManager` 可见性，系统/桌面/自身豁免；设置页在 Spoofing 分组 |
+| [20261207-prism-md3e-official-theme.md](20261207-prism-md3e-official-theme.md) | 源码接入 / 编译通过 / 真机待验收 | Prism 默认主题（无独立开关） | 官方 Compose Material 3 Expressive 主题：官方 48 角色 + HCT 取色、Monet 壁纸取色、正确深浅色、Typography/Shapes/MotionScheme 全量接入 |
+| [20261207-prism-icon-font-and-system-icons.md](20261207-prism-icon-font-and-system-icons.md) | 源码接入 / Soong 整包 APK 产出并核对 / 真机待验收 | Prism 默认主题能力 | 主题包图标字体（`iconFont`/`iconMap`，默认内置 Material Symbols 子集）与系统全局图标库导入（类 PUI，`system.icons.v1` + Studio 导入 ZIP） |
 | [20261207-auroraaosp-rebrand-about-livedisplay.md](20261207-auroraaosp-rebrand-about-livedisplay.md) | 编译通过（真机待验收） | `patches/uwu/aurora-branding/` | 全链路品牌统一为 AuroraAOSP / aurora（文档、构建、属性、SELinux、UI、Updater）、关于本机极光卡片与模糊壁纸深浅色背景、LiveDisplay 彩蛋图 |
 | [20261202-prism-engine-repair.md](20261202-prism-engine-repair.md) | 源码修复 / 四应用构建通过 / Studio 切换通过 | `apply-uwu-prism-all.sh` | 修复 `JsonObject` 序列化导致主题无法发布；发布缓存、系统暂存告警、壁纸恢复；补全 Settings/Launcher/SettingsExt 宿主 |
 | [20261203-prism-system-channels.md](20261203-prism-system-channels.md) | 源码接入 / 编译通过 / 真机待验收 | `apply-uwu-prism-consumers.py` | 补齐 `system.icons/qs_header/udfps/haptics` 与系统 UI 音效的消费端；含 Launcher 图标、UDFPS 多帧动画与音效热重载 |
@@ -111,3 +121,5 @@
 - [Prism 锁屏时钟与天气](20261203-prism-lockscreen-clock-weather.md) — ClockStyle ViewStub 修复、94 款表盘选择页、OmniJaws 天气接线（2026-12-03）
 - [Prism 通道覆盖与移植状态审计](20261203-prism-coverage-and-port-status.md) — 8 能力×消费端矩阵、不完整项、深度壁纸/液态玻璃可行性（2026-12-03）
 - [锁屏收口 · 液态玻璃 · 深度壁纸](20261203-prism-lockscreen-glass-depth.md) — reserved 通道、天气设置页、Scene 互斥、手选表盘优先、音效发送方校验、PrismLiquidGlass（AGSL 折射）、深度壁纸 Compose 页（2026-12-03）；20261204 真机回填见 §9.1（C3 Scene 渲染、B 锁屏板、C4 按下动画未验收）
+- [液态玻璃 v2：Region Glass 花屏修复 + HyperLight/Kyant0](20261207-liquid-glass-region-glass-v2.md) — 取证旧 system 镜像缺 Region Glass、QS 整窗摩尔纹；单 pass 区域玻璃、纯模糊、双风格光学与逐面验收（2026-12-07）
+- [液态玻璃 v3：真实场景时钟、QS 全量覆盖、Uwu 磁贴、音量/搜索与熄屏时钟动画](20261208-liquid-glass-v3-clock-real-scene-qs-completeness.md) — 时钟 SDF SurfaceControl 真实背景、QS 裁剪/全部件、圆形磁贴、音量全样式、Launcher 搜索 v2、熄屏飞回、分面着色强度（2026-12-08）

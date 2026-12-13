@@ -1,0 +1,11 @@
+{
+  "baseline": "uwuAOSP 17.0.182",
+  "projects": [
+    {
+      "path": "vendor/uwu",
+      "revision": "feebe7314d364c2542556ed799f577aa367b4de5",
+      "patch": "vendor-uwu-init.patch",
+      "baseline": false
+    }
+  ]
+}

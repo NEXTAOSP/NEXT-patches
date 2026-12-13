@@ -48,12 +48,21 @@ public final class A10ForegroundSpring {
 
     public boolean advance() {
         if (!initialized) return false;
+        PrismMotionConfig.IconLayerSpring cfg = PrismMotionConfig.current().homeLanding.iconLayerSpring;
+        if (!cfg.enabled) {
+            x = targetX;
+            y = targetY;
+            velocityX = velocityY = 0f;
+            return false;
+        }
+        float stiffness = cfg.openingStiffness;
+        float damping = (float) (2.0 * cfg.openingDamping * Math.sqrt(stiffness));
 
-        float accelerationX = STIFFNESS * (targetX - x) - DAMPING * velocityX;
+        float accelerationX = stiffness * (targetX - x) - damping * velocityX;
         velocityX += accelerationX * STEP_SECONDS;
         x += velocityX * STEP_SECONDS;
 
-        float accelerationY = STIFFNESS * (targetY - y) - DAMPING * velocityY;
+        float accelerationY = stiffness * (targetY - y) - damping * velocityY;
         velocityY += accelerationY * STEP_SECONDS;
         y += velocityY * STEP_SECONDS;
 

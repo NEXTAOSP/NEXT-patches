@@ -1,0 +1,132 @@
+diff --git a/core/java/com/android/internal/os/Zygote.java b/core/java/com/android/internal/os/Zygote.java
+index 9c6b12cf6..a0f035680 100644
+--- a/core/java/com/android/internal/os/Zygote.java
++++ b/core/java/com/android/internal/os/Zygote.java
+@@ -929,7 +929,44 @@ public final class Zygote {
+ 
+     private static native void nativeBoostUsapPriority();
+ 
++    private static final String AURORA_ENV_HIDE_MASK_PREFIX = "aurora-env-hide-mask=";
++
++    private static native void nativeSetEnvHideMask(int mask);
++
++    private static void applyEnvHideMaskFromArgs(ZygoteArguments args) {
++        if (args == null || args.mRemainingArgs == null || args.mRemainingArgs.length == 0) {
++            return;
++        }
++        int mask = 0;
++        int matchIdx = -1;
++        for (int i = 0; i < args.mRemainingArgs.length; i++) {
++            final String arg = args.mRemainingArgs[i];
++            if (arg != null && arg.startsWith(AURORA_ENV_HIDE_MASK_PREFIX)) {
++                matchIdx = i;
++                try {
++                    mask = Integer.parseInt(arg.substring(AURORA_ENV_HIDE_MASK_PREFIX.length()));
++                } catch (NumberFormatException ignored) {
++                    mask = 0;
++                }
++                break;
++            }
++        }
++        if (matchIdx >= 0) {
++            final String[] filtered = new String[args.mRemainingArgs.length - 1];
++            for (int i = 0, j = 0; i < args.mRemainingArgs.length; i++) {
++                if (i != matchIdx) {
++                    filtered[j++] = args.mRemainingArgs[i];
++                }
++            }
++            args.mRemainingArgs = filtered;
++            if (mask != 0) {
++                nativeSetEnvHideMask(mask);
++            }
++        }
++    }
++
+     static void setAppProcessName(ZygoteArguments args, String loggingTag) {
++        applyEnvHideMaskFromArgs(args);
+         if (args.mNiceName != null) {
+             Process.setArgV0(args.mNiceName);
+         } else if (args.mPackageName != null) {
+diff --git a/core/jni/com_android_internal_os_Zygote.cpp b/core/jni/com_android_internal_os_Zygote.cpp
+index 15a7ee4a0..3877a8edb 100644
+--- a/core/jni/com_android_internal_os_Zygote.cpp
++++ b/core/jni/com_android_internal_os_Zygote.cpp
+@@ -3138,6 +3138,18 @@ static void com_android_internal_os_Zygote_nativeAllowFilesOpenedByPreload(JNIEn
+     gPreloadFdsExtracted = true;
+ }
+ 
++static void com_android_internal_os_Zygote_nativeSetEnvHideMask(
++        JNIEnv* /* env */, jclass /* clazz */, jint mask) {
++    if (mask == 0) {
++        return;
++    }
++    using SetMaskFn = void (*)(uint32_t);
++    auto fn = reinterpret_cast<SetMaskFn>(dlsym(RTLD_DEFAULT, "aurora_env_hide_set_mask"));
++    if (fn != nullptr) {
++        fn(static_cast<uint32_t>(mask));
++    }
++}
++
+ static const JNINativeMethod gMethods[] = {
+         {"nativeForkAndSpecialize",
+          "(II[II[[IILjava/lang/String;Ljava/lang/String;[I[IZLjava/lang/String;Ljava/lang/"
+@@ -3190,6 +3202,8 @@ static const JNINativeMethod gMethods[] = {
+          (void*)com_android_internal_os_Zygote_nativeMarkOpenedFilesBeforePreload},
+         {"nativeAllowFilesOpenedByPreload", "()V",
+          (void*)com_android_internal_os_Zygote_nativeAllowFilesOpenedByPreload},
++        {"nativeSetEnvHideMask", "(I)V",
++         (void*)com_android_internal_os_Zygote_nativeSetEnvHideMask},
+ };
+ 
+ int register_com_android_internal_os_Zygote(JNIEnv* env) {
+diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
+index d8e2cfaae..3029bc5c7 100644
+--- a/services/core/java/com/android/server/am/ProcessList.java
++++ b/services/core/java/com/android/server/am/ProcessList.java
+@@ -2665,6 +2665,20 @@ public final class ProcessList extends ProcessListInternal
+                         new String[]{PROC_START_SEQ_IDENT + app.getStartSeq()});
+             } else {
+                 regularZygote = true;
++                final com.android.server.envhide.EnvHideInternal envHide =
++                        LocalServices.getService(
++                                com.android.server.envhide.EnvHideInternal.class);
++                final int envHideMask = envHide != null
++                        ? envHide.resolveHideFlagsForStart(
++                                new com.android.server.envhide.EnvHideInternal.StartRequest(
++                                        uid, userId, app.info.packageName, app.isolated,
++                                        app.isSdkSandbox, false, false))
++                        : 0;
++                final String[] extraArgs = envHideMask != 0
++                        ? new String[]{
++                                PROC_START_SEQ_IDENT + app.getStartSeq(),
++                                "aurora-env-hide-mask=" + envHideMask}
++                        : new String[]{PROC_START_SEQ_IDENT + app.getStartSeq()};
+                 startResult = Process.start(entryPoint,
+                         app.processName, uid, uid, gids, runtimeFlags, mountExternal,
+                         app.info.targetSdkVersion, seInfo, requiredAbi, instructionSet,
+@@ -2673,7 +2687,7 @@ public final class ProcessList extends ProcessListInternal
+                         useDeliQueue, pkgDataInfoMap,
+                         allowlistedAppDataInfoMap, bindMountAppsData, bindMountAppStorageDirs,
+                         bindOverrideSysprops, app.getStartSeq(),
+-                        new String[]{PROC_START_SEQ_IDENT + app.getStartSeq()});
++                        extraArgs);
+                 // By now the process group should have been created by zygote.
+                 app.mProcessGroupCreated = true;
+             }
+diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
+index 021834962..20d94d490 100644
+--- a/services/java/com/android/server/SystemServer.java
++++ b/services/java/com/android/server/SystemServer.java
+@@ -2929,6 +2929,12 @@ public final class SystemServer implements Dumpable {
+             t.traceBegin("AttestationService");
+             mSystemServiceManager.startService(AttestationService.class);
+             t.traceEnd();
++
++            // AuroraAOSP: EnvHidePolicyService (Zygote bitmask policy)
++            t.traceBegin("EnvHidePolicyService");
++            mSystemServiceManager.startService(
++                    com.android.server.envhide.EnvHidePolicyService.class);
++            t.traceEnd();
+         }
+ 
+         t.traceBegin("AppDataBackupService");

@@ -7,7 +7,7 @@ uwuAOSP 完整同步已成功退出，实际 revision 清单已生成；清单�
 ## 系统编译树
 
 - `source/`：uwuAOSP 基线检出，默认初始化入口为 `scripts/init-source.sh`，实际委托 `scripts/init-uwu-source.sh`。
-- 官方推荐采用 [发布清单仓库](https://github.com/uwuAOSP/platform_vendor_uwu-versions)，本次固定 `main` 下的 `manifest/17.0.182.xml`；上游说明见 [platform_manifests README](https://github.com/uwuAOSP/platform_manifests)。
+- 官方推荐采用 [发布清单仓库](https://github.com/uwuAOSP/platform_vendor_uwu-versions)，本次固定 `main` 下的 `manifest/17.0.184.xml`（`config/sources.json` 为准）；上游说明见 [platform_manifests README](https://github.com/uwuAOSP/platform_manifests)。
 - Repo 使用官方推荐的 [UwUniverse/git-repo](https://github.com/UwUniverse/git-repo) 分支；初始化的 `--no-repo-verify` 是该上游 fork 文档给出的流程，不代表 Git 提交检查被跳过。
 - `config/sources.json` 是本次基线、参考仓库与下载工具的配置入口。发布清单中的非 AOSP 项目固定 SHA，AOSP 项目按上游清单中的标签/分支处理。
 - 下载采用浅克隆及部分克隆，LFS 为基线启用；必要工具位于忽略的 `.work/tools/`，下载文件校验 SHA-256，不修改全局 Git 配置。

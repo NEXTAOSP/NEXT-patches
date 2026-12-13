@@ -1,4 +1,6 @@
-# Aurora 系统代理
+# Aurora 系统代理（已由独立模块 `vendor/auroraos/proxy/` 替代）
+
+> **迁移说明（2026-12-05）**：系统透明代理已重构为独立系统特权应用与守护进程模块 `vendor/auroraos/proxy/`（`AuroraProxy` + `aurora_proxy_daemon` + `aurora_proxy_core`），提供 MD3E + Prism 引擎完整 FlClash UI 与无 VPN 接口 TPROXY 透明代理。旧互联内嵌 `ProxyActivity` 已重定向至 `org.auroraaosp.proxy`。本目录保留历史设计记录与合同参考。
 
 目标为系统网络组件管理的 Mihomo 透明代理，支持 Clash YAML、节点订阅与分应用选择；无需 KernelSU。当前源码仍处于接入阶段，不能宣称手机上的系统代理已经可用。
 

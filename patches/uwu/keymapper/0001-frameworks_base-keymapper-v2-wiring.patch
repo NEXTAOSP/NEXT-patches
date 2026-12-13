@@ -1,0 +1,25 @@
+From: ycrrongos <innovatorycr@gmail.com>
+Subject: [PATCH] SystemUI: bind AuroraKeyFeedbackStartable in SystemUICoreStartableModule
+
+diff --git a/packages/SystemUI/src/com/android/systemui/dagger/SystemUICoreStartableModule.kt b/packages/SystemUI/src/com/android/systemui/dagger/SystemUICoreStartableModule.kt
+--- a/packages/SystemUI/src/com/android/systemui/dagger/SystemUICoreStartableModule.kt
++++ b/packages/SystemUI/src/com/android/systemui/dagger/SystemUICoreStartableModule.kt
+@@ -22,6 +22,7 @@ import com.android.systemui.LatencyTester
+ import com.android.systemui.SliceBroadcastRelayHandler
+ import com.android.systemui.accessibility.Magnification
+ import com.android.systemui.aurora.burnincare.OledBurnInCareCoreStartable
++import com.android.systemui.aurora.keymapper.AuroraKeyFeedbackStartable
+ import com.android.systemui.back.domain.interactor.BackActionInteractor
+ import com.android.systemui.biometrics.BiometricNotificationService
+ import com.android.systemui.bouncer.domain.startable.BouncerStartable
+@@ -391,4 +392,10 @@ abstract class SystemUICoreStartableModule {
+     @IntoMap
+     @ClassKey(OledBurnInCareCoreStartable::class)
+     abstract fun bindOledBurnInCareCoreStartable(impl: OledBurnInCareCoreStartable): CoreStartable
++
++    /** Inject into AuroraKeyFeedbackStartable. */
++    @Binds
++    @IntoMap
++    @ClassKey(AuroraKeyFeedbackStartable::class)
++    abstract fun bindAuroraKeyFeedbackStartable(impl: AuroraKeyFeedbackStartable): CoreStartable
+ }

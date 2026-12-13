@@ -1,0 +1,239 @@
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index 7b00702..b181328 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -22,11 +22,19 @@
+     <uses-permission android:name="android.permission.ACCESS_SHORTCUTS" />
+     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+     <uses-permission android:name="android.permission.READ_LOGS" />
++    <uses-permission android:name="android.permission.SET_WALLPAPER" />
++    <!-- Depth wallpaper keeps a copy of the wallpaper it replaces so "撤销" can put it back;
++         reading it back needs the platform's wallpaper-read permission. -->
++    <uses-permission android:name="android.permission.READ_WALLPAPER_INTERNAL" />
+     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
++    <uses-permission android:name="com.android.systemui.permission.CONFIGURE_KEYGUARD_WIDGETS" />
++    <uses-permission android:name="com.android.systemui.permission.CONFIGURE_LOCK_SCREEN_CLOCK" />
+     <uses-permission android:name="android.permission.CHANGE_OVERLAY_PACKAGES" />
+     <uses-permission android:name="android.permission.UPDATE_FONTS" />
+ 
++    <uses-permission android:name="org.prismengine.permission.READ_ACTIVE_THEME" />
++
+     <application
+         android:allowBackup="false"
+         android:icon="@mipmap/ic_settings_ext"
+@@ -55,6 +63,25 @@
+             android:exported="false"
+             android:label="@string/external_desktop_title" />
+ 
++        <activity
++            android:name=".depthwallpaper.DepthWallpaperActivity"
++            android:exported="false"
++            android:label="@string/depth_wallpaper_title" />
++
++        <service
++            android:name=".depthwallpaper.WallpaperSubjectExtractorService"
++            android:exported="false" />
++
++        <activity
++            android:name=".weather.LockscreenWeatherSettingsActivity"
++            android:exported="false"
++            android:label="@string/settings_ext_weather_title" />
++
++        <activity
++            android:name=".aod.AodWallpaperSettingsActivity"
++            android:exported="false"
++            android:label="@string/aod_wallpaper_title" />
++
+         <activity
+             android:name=".background.BackgroundManagementActivity"
+             android:exported="false"
+diff --git a/src/org/uwuaosp/settingsext/SettingsExtActivity.kt b/src/org/uwuaosp/settingsext/SettingsExtActivity.kt
+index 4671c99..d5d2029 100644
+--- a/src/org/uwuaosp/settingsext/SettingsExtActivity.kt
++++ b/src/org/uwuaosp/settingsext/SettingsExtActivity.kt
+@@ -16,11 +16,14 @@
+ 
+ package org.uwuaosp.settingsext
+ 
++import android.app.Activity
+ import android.content.ComponentName
+ import android.content.Context.MODE_PRIVATE
+ import android.content.Intent
+ import android.content.SharedPreferences
++import android.provider.Settings
+ import android.os.Bundle
++import android.os.UserHandle
+ import androidx.activity.ComponentActivity
+ import androidx.activity.compose.rememberLauncherForActivityResult
+ import androidx.activity.compose.setContent
+@@ -57,7 +60,11 @@ import org.uwuaosp.settingsext.lyric.LyricSettingsActivity
+ import org.uwuaosp.settingsext.moment.MomentSecureSettings
+ import org.uwuaosp.settingsext.moment.MomentSettingsActivity
+ import org.uwuaosp.settingsext.smartsuggestions.SmartSuggestionsSettingsActivity
++import org.uwuaosp.settingsext.depthwallpaper.DepthWallpaperActivity
++import org.uwuaosp.settingsext.aod.AodWallpaperSettingsActivity
++import org.uwuaosp.settingsext.weather.LockscreenWeatherSettingsActivity
+ import org.uwuaosp.settingsext.util.FeatureUtils
++import org.json.JSONArray
+ 
+ class SettingsExtActivity : ComponentActivity() {
+     override fun onCreate(savedInstanceState: Bundle?) {
+@@ -85,6 +92,13 @@ private const val PREF_AI_ENTRY_UNLOCKED = "ai_entry_unlocked"
+ private const val LAUNCHER_PACKAGE = "com.android.launcher3"
+ private const val PRISM_PACKAGE = "org.uwuaosp.prism"
+ private const val PRISM_SETTINGS_ACTIVITY = "org.uwuaosp.prism.PrismSettingsActivity"
++private const val PRISM_STUDIO_PACKAGE = "org.prismengine.studio"
++private const val PRISM_STUDIO_ACTIVITY = "org.prismengine.studio.StudioActivity"
++private const val KEYGUARD_WIDGETS_CONFIG = "lockscreen_widgets_config"
++private const val KEYGUARD_WIDGETS_ENABLED = "lockscreen_widgets_enabled"
++private const val SYSTEMUI_PACKAGE = "com.android.systemui"
++private const val KEYGUARD_WIDGET_CONFIG_ACTIVITY = "com.android.systemui.lockscreen.KeyguardWidgetConfigActivity"
++private const val LOCK_CLOCK_PICKER_ACTIVITY = "com.android.systemui.clocks.PrismClockPickerActivity"
+ 
+ @Composable
+ internal fun SettingsExtTheme(content: @Composable () -> Unit) {
+@@ -116,6 +130,15 @@ private fun SettingsExtHomeScreen(onNavigateUp: () -> Unit) {
+     ) {
+         externalDesktopEnabled = ExternalDesktopSecureSettings.isEnabled(context)
+     }
++
++    var keyguardWidgetCount by remember { mutableStateOf(keyguardWidgetCount(context)) }
++    val keyguardWidgetConfig = rememberLauncherForActivityResult(
++        ActivityResultContracts.StartActivityForResult(),
++    ) { result ->
++        if (result.resultCode == Activity.RESULT_OK) {
++            keyguardWidgetCount = keyguardWidgetCount(context)
++        }
++    }
+     var aiEntryUnlocked by remember {
+         mutableStateOf(preferences.isAiEntryUnlocked())
+     }
+@@ -158,6 +181,86 @@ private fun SettingsExtHomeScreen(onNavigateUp: () -> Unit) {
+             },
+                 )
+             }
++            item {
++                PreferenceRow(
++            title = stringResource(R.string.settings_ext_keyguard_widgets_title),
++            summary = if (keyguardWidgetCount == 0) {
++                stringResource(R.string.settings_ext_keyguard_widgets_summary)
++            } else {
++                stringResource(R.string.settings_ext_keyguard_widgets_count, keyguardWidgetCount)
++            },
++            iconContent = {
++                SettingsHomepageIcon(iconRes = R.drawable.ic_interface_settings)
++            },
++            onClick = {
++                keyguardWidgetConfig.launch(
++                    Intent().setComponent(
++                        ComponentName(SYSTEMUI_PACKAGE, KEYGUARD_WIDGET_CONFIG_ACTIVITY),
++                    ),
++                )
++            },
++                )
++            }
++            item {
++                PreferenceRow(
++            title = stringResource(R.string.settings_ext_lock_clock_style_title),
++            summary = stringResource(R.string.settings_ext_lock_clock_style_summary),
++            iconContent = {
++                SettingsHomepageIcon(iconRes = R.drawable.ic_interface_settings)
++            },
++            onClick = {
++                runCatching {
++                    context.startActivity(
++                        Intent().setComponent(
++                            ComponentName(SYSTEMUI_PACKAGE, LOCK_CLOCK_PICKER_ACTIVITY),
++                        ),
++                    )
++                }
++            },
++                )
++            }
++            item {
++                PreferenceRow(
++                    title = stringResource(R.string.settings_ext_weather_entry_title),
++                    summary = stringResource(R.string.settings_ext_weather_entry_summary),
++                    iconContent = {
++                        SettingsHomepageIcon(iconRes = R.drawable.ic_interface_settings)
++                    },
++                    onClick = {
++                        context.startActivity(
++                            Intent(context, LockscreenWeatherSettingsActivity::class.java),
++                        )
++                    },
++                )
++            }
++            item {
++                PreferenceRow(
++                    title = stringResource(R.string.depth_wallpaper_entry_title),
++                    summary = stringResource(R.string.depth_wallpaper_entry_summary),
++                    iconContent = {
++                        SettingsHomepageIcon(iconRes = R.drawable.ic_interface_settings)
++                    },
++                    onClick = {
++                        context.startActivity(
++                            Intent(context, DepthWallpaperActivity::class.java),
++                        )
++                    },
++                )
++            }
++            item {
++                PreferenceRow(
++                    title = stringResource(R.string.aod_wallpaper_entry_title),
++                    summary = stringResource(R.string.aod_wallpaper_entry_summary),
++                    iconContent = {
++                        SettingsHomepageIcon(iconRes = R.drawable.ic_interface_settings)
++                    },
++                    onClick = {
++                        context.startActivity(
++                            Intent(context, AodWallpaperSettingsActivity::class.java),
++                        )
++                    },
++                )
++            }
+             item {
+                 PreferenceRow(
+             title = stringResource(R.string.background_management_title),
+@@ -310,10 +413,40 @@ private fun SettingsExtHomeScreen(onNavigateUp: () -> Unit) {
+             },
+                 )
+             }
++            item {
++                PreferenceRow(
++            title = stringResource(R.string.settings_ext_prism_studio_title),
++            summary = stringResource(R.string.settings_ext_prism_studio_summary),
++            iconContent = {
++                SettingsHomepageIcon(iconRes = R.drawable.ic_interface_settings)
++            },
++            onClick = {
++                context.startActivity(
++                    Intent().setComponent(
++                        ComponentName(PRISM_STUDIO_PACKAGE, PRISM_STUDIO_ACTIVITY),
++                    ),
++                )
++            },
++                )
++            }
+         }
+     }
+ }
+ 
++
++private fun keyguardWidgetCount(context: android.content.Context): Int {
++    // USER_CURRENT (-2) needs INTERACT_ACROSS_USERS_FULL, which this app does not hold, so the
++    // read would throw a SecurityException inside composition and crash the whole page.
++    val raw = runCatching {
++        Settings.System.getStringForUser(
++            context.contentResolver,
++            KEYGUARD_WIDGETS_CONFIG,
++            UserHandle.myUserId(),
++        )
++    }.getOrNull().orEmpty()
++    return runCatching { JSONArray(raw.ifBlank { "[]" }).length() }.getOrDefault(0)
++}
++
+ private fun SharedPreferences.isAiEntryUnlocked(): Boolean {
+     return getBoolean(PREF_AI_ENTRY_UNLOCKED, false)
+ }

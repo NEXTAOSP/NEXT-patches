@@ -1,0 +1,10 @@
+{
+  "baseline": "uwuAOSP 17.0.184 / AuroraAOSP rebrand",
+  "projects": [
+    {
+      "path": "frameworks/base",
+      "revision": "4f0eb95989b3bd89614612d5bf69e70b9b832336",
+      "patch": "frameworks-base-keymapper.patch"
+    }
+  ]
+}

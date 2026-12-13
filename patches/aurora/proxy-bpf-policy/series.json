@@ -1,0 +1,10 @@
+{
+  "baseline": "uwuAOSP 17.0.184",
+  "projects": [
+    {
+      "path": "system/sepolicy",
+      "revision": "68c61f814b867f0eacc705a77f13fbfe3d47549f",
+      "patch": "sepolicy.patch"
+    }
+  ]
+}

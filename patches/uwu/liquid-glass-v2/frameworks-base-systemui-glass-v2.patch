@@ -1,0 +1,4219 @@
+diff --git a/packages/SystemUI/src/com/android/systemui/clocks/ClockStyle.kt b/packages/SystemUI/src/com/android/systemui/clocks/ClockStyle.kt
+new file mode 100644
+index 000000000..8c0bbb7e8
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/clocks/ClockStyle.kt
+@@ -0,0 +1,1129 @@
++/*
++ * SPDX-FileCopyrightText: crDroid Android Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.systemui.clocks
++
++import android.animation.Animator
++import android.animation.AnimatorListenerAdapter
++import android.animation.Keyframe
++import android.animation.ObjectAnimator
++import android.animation.PropertyValuesHolder
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.graphics.Color
++import android.graphics.Color.colorToHSV
++import android.graphics.Color.HSVToColor
++import android.graphics.LinearGradient
++import android.graphics.Shader
++import android.graphics.Typeface
++import android.media.session.PlaybackState
++import android.os.Handler
++import android.os.Looper
++import android.os.UserHandle
++import android.provider.Settings
++import android.util.AttributeSet
++import android.util.Log
++import android.view.Gravity
++import android.view.LayoutInflater
++import android.view.View
++import android.view.ViewGroup
++import android.view.ViewStub
++import android.view.animation.AccelerateInterpolator
++import android.view.animation.OvershootInterpolator
++import android.widget.ImageView
++import android.widget.LinearLayout
++import android.widget.RelativeLayout
++import android.widget.TextClock
++import android.widget.TextView
++import com.android.systemui.Dependency
++import com.android.systemui.media.MediaSessionManager
++import com.android.systemui.plugins.statusbar.StatusBarStateController
++import com.android.systemui.res.R
++import com.android.systemui.tuner.TunerService
++import kotlin.math.abs
++import kotlin.math.cos
++import kotlin.math.sin
++
++class ClockStyle @JvmOverloads constructor(
++    context: Context,
++    attrs: AttributeSet? = null,
++) : RelativeLayout(context, attrs), TunerService.Tunable {
++
++    private val tunerService: TunerService = Dependency.get(TunerService::class.java)
++    private val statusBarStateController: StatusBarStateController =
++        Dependency.get(StatusBarStateController::class.java)
++    private val handler = Handler(Looper.getMainLooper())
++    private val random = java.util.Random()
++
++    private var currentClockView: View? = null
++
++    var forHome = false
++
++    val clockView: View?
++        get() = currentClockView
++    private var clockStub: ViewStub? = null
++    private var clockContainer: ViewGroup? = null
++
++    private val textClocks = ArrayList<TextClock>()
++    private val styledTextViews = ArrayList<TextView>()
++
++    private var clockStyle = DEFAULT_STYLE
++    private var colorMode = COLOR_MODE_DEFAULT
++    private var customColor = DEFAULT_CUSTOM_COLOR
++    private var clockOpacity = DEFAULT_OPACITY
++    private var clockFrameMarginTop = DEFAULT_MARGIN_TOP
++    private var clockSizeScale = DEFAULT_CLOCK_SIZE
++    private var clockFrameMarginStart = DEFAULT_MARGIN_START
++
++    private var gradientEnabled = false
++    private var gradientColorStart = DEFAULT_GRADIENT_COLOR_START
++    private var gradientColorEnd = DEFAULT_GRADIENT_COLOR_END
++    private var gradientAnchorY = DEFAULT_GRADIENT_ANCHOR_Y
++    private var gradientRadius = DEFAULT_GRADIENT_RADIUS
++
++    private var gradientAngleDeg = 90
++
++    private var aodAnimEnabled = true
++    private var albumArtColorEnabled = false
++    private var currentAlbumColor: Int? = null
++
++    private var lastUpdateTimeMillis = 0L
++    private var isDozing = false
++    private var callbacksRegistered = false
++
++    private var currentShiftX = 0
++    private var currentShiftY = 0
++
++    private var naturalClockHeight = 0
++
++    private var pendingLayoutListener: View.OnLayoutChangeListener? = null
++    private var clockSizeListener: View.OnLayoutChangeListener? = null
++
++    private var clockWobbleOnChargeEnabled = true
++    private var wobbleAnimator: ObjectAnimator? = null
++    private var wobbleGlowAnimator: android.animation.ValueAnimator? = null
++
++    private val screenReceiver = object : BroadcastReceiver() {
++        override fun onReceive(context: Context, intent: Intent) {
++            when (intent.action) {
++                Intent.ACTION_SCREEN_ON -> forceTimeUpdate()
++                Intent.ACTION_TIME_TICK,
++                Intent.ACTION_TIME_CHANGED,
++                DOZE_PULSE_ACTION -> onTimeChanged()
++                Intent.ACTION_POWER_CONNECTED -> {
++                    if (clockWobbleOnChargeEnabled && !isDozing) {
++                        startWobbleAnimation()
++                    }
++                }
++                Intent.ACTION_POWER_DISCONNECTED -> cancelWobbleAnimation()
++            }
++        }
++    }
++
++    private val aodTickRunnable = object : Runnable {
++        override fun run() {
++            if (!isDozing || clockStyle == 0) return
++            forceTimeUpdate()
++            val now = System.currentTimeMillis()
++            val nextMinute = ((now / AOD_UPDATE_INTERVAL_MILLIS) + 1) * AOD_UPDATE_INTERVAL_MILLIS
++            handler.postDelayed(this, nextMinute - now)
++        }
++    }
++
++    private val burnInProtectionRunnable = object : Runnable {
++        override fun run() {
++            if (!isDozing) return
++            currentShiftX = random.nextInt(BURN_IN_PROTECTION_MAX_SHIFT * 2) - BURN_IN_PROTECTION_MAX_SHIFT
++            currentShiftY = random.nextInt(BURN_IN_PROTECTION_MAX_SHIFT * 2) - BURN_IN_PROTECTION_MAX_SHIFT
++            currentClockView?.apply {
++                translationX = currentShiftX.toFloat()
++                translationY = currentShiftY.toFloat()
++            }
++            invalidate()
++            handler.postDelayed(this, BURN_IN_PROTECTION_INTERVAL)
++        }
++    }
++
++    private val statusBarStateListener = object : StatusBarStateController.StateListener {
++        override fun onStateChanged(newState: Int) {}
++
++        override fun onDozingChanged(dozing: Boolean) {
++            if (isDozing == dozing) return
++            applyDozing(dozing)
++        }
++    }
++
++    private val mediaDataListener = object : MediaSessionManager.MediaDataListener {
++        override fun onPlaybackStateChanged(state: Int) {
++            if (state != PlaybackState.STATE_PLAYING) {
++                currentAlbumColor = null
++                if (albumArtColorEnabled) applyClockColors()
++            }
++        }
++
++        override fun onMediaColorsChanged(color: Int) {
++            currentAlbumColor = color
++            if (albumArtColorEnabled) applyClockColors()
++        }
++    }
++
++    override fun onFinishInflate() {
++        super.onFinishInflate()
++        clockStub = findViewById(R.id.clock_view_stub)
++        // TunerService does not always deliver a custom Secure key before the first inflation.
++        // Read the persisted style directly so a freshly booted SystemUI shows the selected clock.
++        clockStyle = readClockStyle()
++        updateClockView()
++    }
++
++    /** Reads the persisted style; TunerService does not always deliver it before inflation. */
++    private fun readClockStyle(): Int =
++        runCatching {
++                Settings.Secure.getIntForUser(
++                    context.contentResolver,
++                    CLOCK_STYLE_KEY,
++                    DEFAULT_STYLE,
++                    android.os.UserHandle.USER_CURRENT,
++                )
++            }
++            .getOrDefault(DEFAULT_STYLE)
++
++    /** Re-reads the style and rebuilds the clock; used by the lock-screen style picker. */
++    fun refreshStyle() {
++        clockStyle = readClockStyle()
++        updateClockView()
++    }
++
++    override fun onAttachedToWindow() {
++        super.onAttachedToWindow()
++        Log.i("PrismClock", "ClockStyle attached style=$clockStyle view=${currentClockView?.javaClass?.simpleName}")
++        // A root inflated without a parent cannot expand its ViewStub, so the first pass bailed out.
++        if (currentClockView == null) updateClockView()
++        // A root inflated without a parent cannot expand its ViewStub, so the first pass bailed out.
++        if (currentClockView == null) updateClockView()
++        if (!forHome) attached.add(this)
++        if (callbacksRegistered) return
++
++        tunerService.addTunable(
++            this,
++            CLOCK_STYLE_KEY,
++            CLOCK_COLOR_MODE_KEY,
++            CLOCK_CUSTOM_COLOR_KEY,
++            CLOCK_TEXT_OPACITY_KEY,
++            CLOCK_FRAME_MARGIN_TOP_KEY,
++            CLOCK_SIZE_KEY,
++            CLOCK_AOD_ANIM_KEY,
++            CLOCK_ALBUM_ART_COLOR_KEY,
++            CLOCK_WOBBLE_ON_CHARGE_KEY,
++            CLOCK_FRAME_MARGIN_START_KEY,
++            CLOCK_GRADIENT_ENABLED_KEY,
++            CLOCK_GRADIENT_COLOR_START_KEY,
++            CLOCK_GRADIENT_COLOR_END_KEY,
++            CLOCK_GRADIENT_ANCHOR_Y_KEY,
++            CLOCK_GRADIENT_RADIUS_KEY,
++        )
++        if (!forHome) statusBarStateController.addCallback(statusBarStateListener)
++        if (albumArtColorEnabled) {
++            MediaSessionManager.get().addListener(mediaDataListener)
++        }
++
++        isDozing = !forHome && statusBarStateController.isDozing
++        // A scene change can reattach this view after cancelling its previous animation.
++        currentClockView?.animate()?.cancel()
++        applyClockAlpha()
++        applyClockColors()
++        applyClockScale()
++        if (isDozing) {
++            startBurnInProtection()
++            startAodTick()
++        }
++
++        val filter = IntentFilter().apply {
++            addAction(Intent.ACTION_SCREEN_ON)
++            addAction(Intent.ACTION_TIME_TICK)
++            addAction(Intent.ACTION_TIME_CHANGED)
++            addAction(DOZE_PULSE_ACTION)
++            addAction(Intent.ACTION_POWER_CONNECTED)
++            addAction(Intent.ACTION_POWER_DISCONNECTED)
++        }
++        context.registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
++        callbacksRegistered = true
++    }
++
++    override fun onDetachedFromWindow() {
++        super.onDetachedFromWindow()
++        attached.remove(this)
++        com.android.systemui.prism.PrismGlassSupport.detach(this)
++        if (!callbacksRegistered) return
++
++        statusBarStateController.removeCallback(statusBarStateListener)
++        tunerService.removeTunable(this)
++        runCatching { MediaSessionManager.get().removeListener(mediaDataListener) }
++        handler.removeCallbacks(burnInProtectionRunnable)
++        handler.removeCallbacks(aodTickRunnable)
++        currentClockView?.animate()?.cancel()
++        cancelWobbleAnimation()
++        removePendingLayoutListener()
++        runCatching { context.unregisterReceiver(screenReceiver) }
++        callbacksRegistered = false
++    }
++
++    override fun onTuningChanged(key: String?, newValue: String?) {
++        when (key) {
++            CLOCK_STYLE_KEY -> {
++                val style = TunerService.parseInteger(newValue, DEFAULT_STYLE)
++                if (style == clockStyle && currentClockView != null) return
++                clockStyle = style
++                if (clockStyle != 0) {
++                    Settings.Secure.putIntForUser(
++                        context.contentResolver,
++                        Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE,
++                        0,
++                        UserHandle.USER_CURRENT,
++                    )
++                }
++                updateClockView()
++            }
++            CLOCK_COLOR_MODE_KEY -> {
++                colorMode = newValue ?: COLOR_MODE_DEFAULT
++                applyClockColors()
++            }
++            CLOCK_CUSTOM_COLOR_KEY -> {
++                customColor = TunerService.parseInteger(newValue, DEFAULT_CUSTOM_COLOR)
++                if (colorMode == COLOR_MODE_CUSTOM) applyClockColors()
++            }
++            CLOCK_TEXT_OPACITY_KEY -> {
++                clockOpacity = TunerService.parseInteger(newValue, DEFAULT_OPACITY)
++                    .coerceIn(0, 100)
++                applyClockAlpha()
++            }
++            CLOCK_FRAME_MARGIN_TOP_KEY -> {
++                clockFrameMarginTop = TunerService.parseInteger(newValue, DEFAULT_MARGIN_TOP)
++                    .coerceIn(0, 200)
++                updateClockFrameMargin()
++            }
++            CLOCK_SIZE_KEY -> {
++                clockSizeScale = TunerService.parseInteger(newValue, DEFAULT_CLOCK_SIZE)
++                    .coerceIn(MIN_CLOCK_SIZE, MAX_CLOCK_SIZE)
++                applyClockScale()
++            }
++            CLOCK_AOD_ANIM_KEY -> {
++                aodAnimEnabled = TunerService.parseInteger(newValue, 1) != 0
++            }
++            CLOCK_ALBUM_ART_COLOR_KEY -> {
++                val wasEnabled = albumArtColorEnabled
++                albumArtColorEnabled = TunerService.parseInteger(newValue, 0) != 0
++                when {
++                    albumArtColorEnabled && !wasEnabled ->
++                        MediaSessionManager.get().addListener(mediaDataListener)
++                    !albumArtColorEnabled && wasEnabled -> {
++                        runCatching { MediaSessionManager.get().removeListener(mediaDataListener) }
++                        currentAlbumColor = null
++                    }
++                }
++                applyClockColors()
++            }
++            CLOCK_WOBBLE_ON_CHARGE_KEY -> {
++                clockWobbleOnChargeEnabled = TunerService.parseInteger(newValue, 1) != 0
++                if (!clockWobbleOnChargeEnabled) cancelWobbleAnimation()
++            }
++            CLOCK_FRAME_MARGIN_START_KEY -> {
++                clockFrameMarginStart = TunerService.parseInteger(newValue, DEFAULT_MARGIN_START)
++                    .coerceIn(-200, 200)
++                updateClockFrameMargin()
++            }
++            CLOCK_GRADIENT_ENABLED_KEY -> {
++                gradientEnabled = TunerService.parseInteger(newValue, 0) != 0
++                applyClockColors()
++            }
++            CLOCK_GRADIENT_COLOR_START_KEY -> {
++                gradientColorStart = TunerService.parseInteger(newValue, DEFAULT_GRADIENT_COLOR_START)
++                if (gradientEnabled) applyClockColors()
++            }
++            CLOCK_GRADIENT_COLOR_END_KEY -> {
++                gradientColorEnd = TunerService.parseInteger(newValue, DEFAULT_GRADIENT_COLOR_END)
++                if (gradientEnabled) applyClockColors()
++            }
++            CLOCK_GRADIENT_ANCHOR_Y_KEY -> {
++                gradientAnchorY = TunerService.parseInteger(newValue, DEFAULT_GRADIENT_ANCHOR_Y)
++                    .coerceIn(0, 100)
++                if (gradientEnabled) applyClockColors()
++            }
++            CLOCK_GRADIENT_RADIUS_KEY -> {
++                gradientRadius = TunerService.parseInteger(newValue, DEFAULT_GRADIENT_RADIUS)
++                    .coerceIn(MIN_GRADIENT_RADIUS, MAX_GRADIENT_RADIUS)
++                if (gradientEnabled) applyClockColors()
++            }
++        }
++    }
++
++    private fun applyDozing(dozing: Boolean) {
++        isDozing = dozing
++        cancelWobbleAnimation()
++        applyClockAlpha()
++        applyClockColors()
++        animateAodTransition(dozing)
++        if (dozing) {
++            startBurnInProtection()
++            startAodTick()
++        } else {
++            stopBurnInProtection()
++            stopAodTick()
++            forceTimeUpdate()
++        }
++    }
++
++    private fun startAodTick() {
++        if (clockStyle == 0) return
++        handler.removeCallbacks(aodTickRunnable)
++        val now = System.currentTimeMillis()
++        val nextMinute = ((now / AOD_UPDATE_INTERVAL_MILLIS) + 1) * AOD_UPDATE_INTERVAL_MILLIS
++        handler.postDelayed(aodTickRunnable, nextMinute - now)
++    }
++
++    private fun stopAodTick() {
++        handler.removeCallbacks(aodTickRunnable)
++    }
++
++    private fun startBurnInProtection() {
++        if (clockStyle == 0) return
++        handler.removeCallbacks(burnInProtectionRunnable)
++        handler.postDelayed(burnInProtectionRunnable, BURN_IN_PROTECTION_INTERVAL)
++    }
++
++    private fun stopBurnInProtection() {
++        if (clockStyle == 0) return
++        handler.removeCallbacks(burnInProtectionRunnable)
++        currentClockView?.apply {
++            translationX = 0f
++            translationY = 0f
++        }
++    }
++
++    private fun animateAodTransition(toAod: Boolean) {
++        val view = currentClockView ?: return
++        view.animate().cancel()
++        if (!aodAnimEnabled) {
++            applyClockScale()
++            applyClockAlpha()
++            return
++        }
++        if (toAod) {
++            view.animate()
++                .scaleX(AOD_SCALE_DOWN)
++                .scaleY(AOD_SCALE_DOWN)
++                // AOD may suspend before the animator ends; never leave the clock transparent.
++                .alpha(minOf(clockOpacity, AOD_OPACITY_CAP) / 100f)
++                .setDuration(AOD_ANIM_OUT_MS)
++                .setInterpolator(AccelerateInterpolator(1.5f))
++                .withEndAction {
++                    applyClockAlpha()
++                    view.scaleX = AOD_SCALE_DOWN
++                    view.scaleY = AOD_SCALE_DOWN
++                }
++                .start()
++        } else {
++            view.scaleX = AOD_SCALE_DOWN
++            view.scaleY = AOD_SCALE_DOWN
++            val targetScale = getScaleFactor()
++            view.animate()
++                .scaleX(targetScale)
++                .scaleY(targetScale)
++                .alpha(clockOpacity / 100f)
++                .setDuration(AOD_ANIM_IN_MS)
++                .setInterpolator(OvershootInterpolator(1.2f))
++                .start()
++        }
++    }
++
++    /** Restore the current appearance, rather than a pre-unlock alpha saved by the launcher. */
++    fun restoreAfterHandoff() {
++        val dozing = !forHome && statusBarStateController.isDozing
++        if (isDozing != dozing) applyDozing(dozing)
++        currentClockView?.animate()?.cancel()
++        applyClockAlpha()
++        applyClockColors()
++        applyClockScale()
++        forceTimeUpdate()
++    }
++
++    fun onTimeChanged() {
++        val now = System.currentTimeMillis()
++        if (now - lastUpdateTimeMillis >= UPDATE_INTERVAL_MILLIS) {
++            forceTimeUpdate()
++        }
++    }
++
++    private fun forceTimeUpdate() {
++        if (currentClockView == null) return
++        for (i in styledTextViews.indices) {
++            val tv = styledTextViews[i]
++            (tv.getTag(R.id.original_typeface) as? Typeface)?.let { tv.typeface = it }
++        }
++        for (i in textClocks.indices) {
++            textClocks[i].refreshTime()
++        }
++        lastUpdateTimeMillis = System.currentTimeMillis()
++        if (!forHome && isAttachedToWindow) {
++            post { com.android.systemui.prism.PrismGlassSupport.attachToClock(this) }
++        }
++    }
++
++    private fun updateClockView() {
++        removePendingLayoutListener()
++        currentClockView?.let { (it.parent as? ViewGroup)?.removeView(it) }
++        currentClockView = null
++        textClocks.clear()
++        styledTextViews.clear()
++        naturalClockHeight = 0
++        clockContainer?.minimumHeight = 0
++
++        try {
++        if (clockStyle in 1 until CLOCK_LAYOUTS.size) {
++            // ViewStub.inflate() throws IllegalStateException while the root ClockStyle is not
++            // attached to a ViewGroup, and both lock-screen hosts (the A17 Compose AndroidView and
++            // the style picker preview) build the view detached. That exception was swallowed by
++            // the catch below, leaving visibility GONE: the staged clock was never drawn. Inflating
++            // straight into clock_frame works attached or not.
++            val frame: ViewGroup? = findViewById(R.id.clock_frame)
++            if (frame != null) {
++                frame.removeAllViews()
++                val inflated =
++                    LayoutInflater.from(context).inflate(CLOCK_LAYOUTS[clockStyle], frame, false)
++                frame.addView(inflated)
++                currentClockView = inflated
++                clockContainer = frame
++                clockStub = null
++                Log.i("PrismClock", "ClockStyle inflated layout ${CLOCK_LAYOUTS[clockStyle]}")
++            } else {
++                Log.w("PrismClock", "ClockStyle has no clock_frame container")
++                visibility = View.GONE
++                return
++            }
++
++            currentClockView?.let { view ->
++                TallStackClock.fit(view)
++                cacheClockViews(view)
++                disableClippingOnParents(view)
++
++                view.findViewById<ImageView?>(R.id.user_profile_icon)?.setImageDrawable(
++                    UserProfileUtils.getUserProfileIcon(context)
++                )
++                view.findViewById<TextView?>(R.id.user_name)?.text =
++                    UserProfileUtils.getUsername(context)
++                view.findViewById<TextView?>(R.id.device_name)?.text =
++                    UserProfileUtils.getDeviceName()
++
++                updateClockAppearance()
++                updateClockFrameMargin()
++                attachClockSizeListener(view)
++            }
++        }
++
++        } catch (ex: Exception) {
++            Log.e("ClockStyle", "Unable to inflate clock style $clockStyle", ex)
++            currentClockView = null
++            visibility = View.GONE
++        }
++
++        forceTimeUpdate()
++        visibility = if (clockStyle != 0 && currentClockView != null) View.VISIBLE else View.GONE
++        if (isDozing && clockStyle != 0) startAodTick()
++    }
++
++    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
++        super.onConfigurationChanged(newConfig)
++        currentClockView?.let { TallStackClock.fit(it) }
++    }
++
++    private fun cacheClockViews(root: View) {
++        when (root) {
++            is TextClock -> {
++                root.setTag(R.id.original_typeface, root.typeface)
++                root.setTag(R.id.original_text_color, root.currentTextColor)
++                root.setTag(R.id.original_alpha, root.alpha)
++                textClocks.add(root)
++                styledTextViews.add(root)
++            }
++            is TextView -> {
++                root.setTag(R.id.original_typeface, root.typeface)
++                root.setTag(R.id.original_text_color, root.currentTextColor)
++                root.setTag(R.id.original_alpha, root.alpha)
++                styledTextViews.add(root)
++            }
++        }
++        if (root is ViewGroup) {
++            for (i in 0 until root.childCount) {
++                cacheClockViews(root.getChildAt(i))
++            }
++        }
++    }
++
++    private fun updateClockFrameMargin() {
++        val clockFrame = findViewById<View?>(R.id.clock_frame) ?: return
++        val params = clockFrame.layoutParams as? ViewGroup.MarginLayoutParams ?: return
++        val density = resources.displayMetrics.density
++        params.topMargin = (clockFrameMarginTop * density).toInt()
++        if (!isNoHorizontalMarginClock(clockStyle)) {
++            params.marginStart = (clockFrameMarginStart * density).toInt()
++        } else {
++            params.marginStart = 0
++        }
++        clockFrame.layoutParams = params
++    }
++
++    private fun updateClockAppearance() {
++        if (currentClockView == null) return
++        applyClockAlpha()
++        applyClockColors()
++        applyClockScaleAfterLayout(currentClockView!!)
++    }
++
++    private fun applyClockAlpha() {
++        val view = currentClockView ?: return
++        val effective = if (isDozing && clockOpacity > AOD_OPACITY_CAP) AOD_OPACITY_CAP else clockOpacity
++        view.alpha = effective / 100f
++    }
++
++    private fun resolveClockColor(): Int {
++        if (albumArtColorEnabled) {
++            currentAlbumColor?.let {
++                return boostSaturation(it)
++            }
++        }
++        return when (colorMode) {
++            COLOR_MODE_ACCENT -> context.getColor(
++                resources.getIdentifier("system_accent1_100", "color", "android")
++            )
++            COLOR_MODE_CUSTOM -> customColor
++            else -> context.getColor(android.R.color.white)
++        }
++    }
++
++    private fun boostSaturation(color: Int, amount: Float = 0.20f): Int {
++        val hsv = FloatArray(3)
++        colorToHSV(color, hsv)
++        hsv[1] = (hsv[1] + amount).coerceAtMost(1.0f)
++        return HSVToColor(hsv)
++    }
++
++    private fun getOffsetWithinAncestor(view: View, ancestor: View): Pair<Int, Int> {
++        var offsetX = 0
++        var offsetY = 0
++        var current: View = view
++        while (current !== ancestor) {
++            offsetX += current.left
++            offsetY += current.top
++            val parent = current.parent as? View ?: break
++            current = parent
++        }
++        return offsetX to offsetY
++    }
++
++    private fun buildGradientShader(
++        width: Int,
++        height: Int,
++        offsetX: Int = 0,
++        offsetY: Int = 0,
++    ): Shader {
++        val rad = Math.toRadians(gradientAngleDeg.toDouble())
++        val dx = cos(rad).toFloat()
++        val dy = sin(rad).toFloat()
++        val cx = width / 2f
++        val cy = height * (gradientAnchorY / 100f)
++        val halfW = width / 2f
++        val halfH = height / 2f
++        val baseLen = abs(dx * halfW) + abs(dy * halfH)
++        val len = baseLen * (gradientRadius / 100f)
++        val x0 = cx - dx * len - offsetX
++        val y0 = cy - dy * len - offsetY
++        val x1 = cx + dx * len - offsetX
++        val y1 = cy + dy * len - offsetY
++        return LinearGradient(
++            x0, y0, x1, y1,
++            gradientColorStart, gradientColorEnd,
++            Shader.TileMode.CLAMP,
++        )
++    }
++
++    private fun applyGradientToView(view: TextView) {
++        val container = currentClockView ?: return
++        if (view.width <= 0 || view.height <= 0) return
++        if (container.width <= 0 || container.height <= 0) return
++        val (offsetX, offsetY) = getOffsetWithinAncestor(view, container)
++        view.paint.shader = buildGradientShader(container.width, container.height, offsetX, offsetY)
++        view.invalidate()
++    }
++
++    private fun clearGradientFromView(view: TextView) {
++        if (view.paint.shader != null) {
++            view.paint.shader = null
++            view.invalidate()
++        }
++    }
++
++    private fun attachClockSizeListener(view: View) {
++        clockSizeListener?.let { currentClockView?.removeOnLayoutChangeListener(it) }
++        val listener = View.OnLayoutChangeListener { v, l, t, r, b, ol, ot, oR, ob ->
++            if (r - l != oR - ol || b - t != ob - ot) {
++                if (gradientEnabled) applyClockColors()
++            }
++        }
++        clockSizeListener = listener
++        view.addOnLayoutChangeListener(listener)
++    }
++
++    private fun applyClockColors() {
++        if (isNoColorClock(clockStyle) || textClocks.isEmpty()) return
++        val whiteColor = context.getColor(android.R.color.white)
++        val useGradient = gradientEnabled && !isDozing
++        for (i in textClocks.indices) {
++            val tc = textClocks[i]
++            (tc.getTag(R.id.original_typeface) as? Typeface)?.let { tc.typeface = it }
++            val originalColor = tc.getTag(R.id.original_text_color) as? Int ?: tc.currentTextColor
++            val isWhiteOriginal = (originalColor and 0x00FFFFFF) == (whiteColor and 0x00FFFFFF)
++            when {
++                isDozing -> {
++                    clearGradientFromView(tc)
++                    tc.setTextColor(whiteColor)
++                }
++                !isWhiteOriginal -> {
++                    clearGradientFromView(tc)
++                    tc.setTextColor(originalColor)
++                }
++                useGradient -> {
++                    tc.setTextColor(Color.WHITE)
++                    applyGradientToView(tc)
++                }
++                else -> {
++                    clearGradientFromView(tc)
++                    tc.setTextColor(resolveClockColor())
++                }
++            }
++        }
++
++        for (i in styledTextViews.indices) {
++            val tv = styledTextViews[i]
++            if (tv is TextClock) continue
++            val originalColor = tv.getTag(R.id.original_text_color) as? Int ?: tv.currentTextColor
++            val isWhiteOriginal = (originalColor and 0x00FFFFFF) == (whiteColor and 0x00FFFFFF)
++            when {
++                isDozing -> {
++                    clearGradientFromView(tv)
++                    tv.setTextColor(whiteColor)
++                }
++                !isWhiteOriginal -> {
++                    clearGradientFromView(tv)
++                    tv.setTextColor(originalColor)
++                }
++                useGradient -> {
++                    tv.setTextColor(Color.WHITE)
++                    applyGradientToView(tv)
++                }
++                else -> {
++                    clearGradientFromView(tv)
++                    tv.setTextColor(resolveClockColor())
++                }
++            }
++        }
++    }
++
++    private fun getScaleFactor(): Float =
++        clockSizeScale.coerceIn(MIN_CLOCK_SIZE, MAX_CLOCK_SIZE) / 100f
++
++    private fun applyClockScale() {
++        val view = currentClockView ?: return
++        val scale = if (isDozing) AOD_SCALE_DOWN else getScaleFactor()
++        view.scaleX = scale
++        view.scaleY = scale
++        // Clocks laid out from the start edge grow from it rather than off the screen.
++        view.pivotX = if (view.tag == PIVOT_START_TAG) 0f else view.width / 2f
++        view.pivotY = 0f
++        disableClippingOnParents(view)
++        if (naturalClockHeight == 0 && view.height > 0) {
++            naturalClockHeight = view.height
++        }
++
++        if (naturalClockHeight > 0) {
++            val scaledHeight = (naturalClockHeight * scale).toInt()
++            val container = clockContainer ?: return
++            if (scale >= 1.0f) {
++                container.minimumHeight = scaledHeight
++                val lp = container.layoutParams
++                if (lp != null) {
++                    lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
++                    container.layoutParams = lp
++                }
++            } else {
++                container.minimumHeight = 0
++                val lp = container.layoutParams
++                if (lp != null) {
++                    lp.height = scaledHeight
++                    container.layoutParams = lp
++                }
++            }
++            container.requestLayout()
++        }
++    }
++
++    private fun applyClockScaleAfterLayout(view: View) {
++        if (view.width > 0) {
++            applyClockScale()
++            return
++        }
++        removePendingLayoutListener()
++        val listener = object : View.OnLayoutChangeListener {
++            override fun onLayoutChange(
++                v: View, l: Int, t: Int, r: Int, b: Int,
++                ol: Int, ot: Int, oR: Int, ob: Int,
++            ) {
++                v.removeOnLayoutChangeListener(this)
++                if (pendingLayoutListener === this) pendingLayoutListener = null
++                if (naturalClockHeight == 0) {
++                    naturalClockHeight = v.height
++                }
++                applyClockScale()
++                if (gradientEnabled) applyClockColors()
++            }
++        }
++        pendingLayoutListener = listener
++        view.addOnLayoutChangeListener(listener)
++    }
++
++    private fun removePendingLayoutListener() {
++        pendingLayoutListener?.let { currentClockView?.removeOnLayoutChangeListener(it) }
++        pendingLayoutListener = null
++    }
++
++    private fun disableClippingOnParents(view: View) {
++        clipChildren = false
++        clipToPadding = false
++        var current: View? = view
++        while (current != null && current !== this) {
++            (current as? ViewGroup)?.let {
++                it.clipChildren = false
++                it.clipToPadding = false
++            }
++            val parent = current.parent
++            if (parent !is View) break
++            current = parent
++        }
++    }
++
++    private fun isNoColorClock(style: Int): Boolean = NO_COLOR_CLOCKS.contains(style)
++    private fun isNoHorizontalMarginClock(style: Int): Boolean = NO_HORIZONTAL_MARGIN_CLOCKS.contains(style)
++
++    private fun startWobbleAnimation() {
++        val view = currentClockView ?: return
++        cancelWobbleAnimation()
++
++        val base = getScaleFactor()
++        view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
++
++        val density = resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
++        val riseAmp = WOBBLE_RISE_DP * density * base
++        val ty0 = Keyframe.ofFloat(0.00f,  0f)
++        val ty1 = Keyframe.ofFloat(0.18f, -riseAmp)
++        val ty2 = Keyframe.ofFloat(0.36f, -riseAmp * 0.44f)
++        val ty3 = Keyframe.ofFloat(0.52f, -riseAmp * 0.21f)
++        val ty4 = Keyframe.ofFloat(0.66f, -riseAmp * 0.09f)
++        val ty5 = Keyframe.ofFloat(0.78f, -riseAmp * 0.04f)
++        val ty6 = Keyframe.ofFloat(1.00f,  0f)   
++        val pvhY = PropertyValuesHolder.ofKeyframe("translationY", ty0, ty1, ty2, ty3, ty4, ty5, ty6)
++
++        val sx0 = Keyframe.ofFloat(0.00f, base * 1.000f)
++        val sx1 = Keyframe.ofFloat(0.18f, base * 0.940f)
++        val sx2 = Keyframe.ofFloat(0.36f, base * 1.018f)
++        val sx3 = Keyframe.ofFloat(0.52f, base * 0.968f)
++        val sx4 = Keyframe.ofFloat(0.66f, base * 1.008f)
++        val sx5 = Keyframe.ofFloat(1.00f, base * 1.000f)
++        val pvhSX = PropertyValuesHolder.ofKeyframe("scaleX", sx0, sx1, sx2, sx3, sx4, sx5)
++
++        val sy0 = Keyframe.ofFloat(0.00f, base * 1.000f)
++        val sy1 = Keyframe.ofFloat(0.18f, base * 1.038f)
++        val sy2 = Keyframe.ofFloat(0.36f, base * 0.984f)
++        val sy3 = Keyframe.ofFloat(0.52f, base * 1.018f)
++        val sy4 = Keyframe.ofFloat(0.66f, base * 0.994f)
++        val sy5 = Keyframe.ofFloat(1.00f, base * 1.000f)
++        val pvhSY = PropertyValuesHolder.ofKeyframe("scaleY", sy0, sy1, sy2, sy3, sy4, sy5)
++
++        wobbleAnimator = ObjectAnimator.ofPropertyValuesHolder(view, pvhY, pvhSX, pvhSY).apply {
++            duration = WOBBLE_DURATION_MS
++            interpolator = null
++            addListener(object : AnimatorListenerAdapter() {
++                override fun onAnimationEnd(animation: Animator) {
++                    view.translationY = 0f
++                    view.scaleX = getScaleFactor()
++                    view.scaleY = getScaleFactor()
++                    view.setLayerType(View.LAYER_TYPE_NONE, null)
++                    clearWobbleGlow()
++                    wobbleAnimator = null
++                }
++                override fun onAnimationCancel(animation: Animator) {
++                    view.translationY = 0f
++                    view.scaleX = getScaleFactor()
++                    view.scaleY = getScaleFactor()
++                    view.setLayerType(View.LAYER_TYPE_NONE, null)
++                    clearWobbleGlow()
++                    wobbleAnimator = null
++                }
++            })
++            start()
++        }
++
++        val baseGlowColor = resolveClockColor()
++        val baseHsv = FloatArray(3)
++        Color.colorToHSV(baseGlowColor, baseHsv)
++        val warmS = 1.0f
++        val warmV = 1.0f
++
++        val userAlphaNorm = (clockOpacity.coerceIn(0, 100) / 100f)
++
++        wobbleGlowAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
++            duration = WOBBLE_DURATION_MS
++            interpolator = null
++            addUpdateListener { anim ->
++                val animFrac = anim.animatedFraction
++                val currentTY = view.translationY
++                val fraction = (-currentTY / riseAmp).coerceIn(0f, 1f)
++                val flashAlpha: Float = when {
++                    animFrac < 0.06f -> userAlphaNorm + (1f - userAlphaNorm) * (animFrac / 0.06f)
++                    animFrac < 0.12f -> 1f - (1f - userAlphaNorm) * ((animFrac - 0.06f) / 0.06f)
++                    else -> userAlphaNorm
++                }
++
++                val lerpedHsv = floatArrayOf(
++                    baseHsv[0],
++                    baseHsv[1] + (warmS - baseHsv[1]) * fraction,
++                    baseHsv[2] + (warmV - baseHsv[2]) * fraction,
++                )
++
++                val shiftedBaseColor = Color.HSVToColor(lerpedHsv)
++                val radius = WOBBLE_GLOW_MAX_RADIUS * fraction
++                val dy = WOBBLE_GLOW_MAX_DY * (1f - fraction)
++                val alpha = (WOBBLE_GLOW_MAX_ALPHA * fraction).toInt().coerceIn(0, 255)
++                val currentGlowColor = Color.argb(
++                    alpha,
++                    Color.red(shiftedBaseColor),
++                    Color.green(shiftedBaseColor),
++                    Color.blue(shiftedBaseColor),
++                )
++
++                for (i in textClocks.indices) {
++                    val tc = textClocks[i]
++                    val origAlpha = tc.getTag(R.id.original_alpha) as? Float ?: 1f
++                    tc.alpha = flashAlpha * origAlpha
++                    tc.setShadowLayer(radius, 0f, dy, currentGlowColor)
++                }
++                for (i in styledTextViews.indices) {
++                    val tv = styledTextViews[i]
++                    if (tv !is android.widget.TextClock) {
++                        val origAlpha = tv.getTag(R.id.original_alpha) as? Float ?: 1f
++                        tv.alpha = flashAlpha * origAlpha
++                        tv.setShadowLayer(radius, 0f, dy, currentGlowColor)
++                    }
++                }
++            }
++            start()
++        }
++    }
++
++    private fun cancelWobbleAnimation() {
++        wobbleAnimator?.cancel()
++        wobbleAnimator = null
++        wobbleGlowAnimator?.cancel()
++        wobbleGlowAnimator = null
++        clearWobbleGlow()
++    }
++
++    private fun clearWobbleGlow() {
++        for (i in textClocks.indices) {
++            val tc = textClocks[i]
++            val origAlpha = tc.getTag(R.id.original_alpha) as? Float ?: 1f
++            tc.alpha = (clockOpacity / 100f) * origAlpha
++            tc.setShadowLayer(0f, 0f, 0f, 0)
++        }
++        for (i in styledTextViews.indices) {
++            val tv = styledTextViews[i]
++            if (tv !is android.widget.TextClock) {
++                val origAlpha = tv.getTag(R.id.original_alpha) as? Float ?: 1f
++                tv.alpha = (clockOpacity / 100f) * origAlpha
++                tv.setShadowLayer(0f, 0f, 0f, 0)
++            }
++        }
++    }
++
++    companion object {
++        private val attached = ArrayList<ClockStyle>()
++
++        @JvmStatic
++        fun showing(): ClockStyle? = attached.firstOrNull { it.isShown && it.clockView != null }
++
++        private val CLOCK_LAYOUTS = intArrayOf(
++            0,
++            R.layout.keyguard_clock_oos,            // 1
++            R.layout.keyguard_clock_oos2,           // 2
++            R.layout.keyguard_clock_center,         // 3
++            R.layout.keyguard_clock_simple,         // 4
++            R.layout.keyguard_clock_miui,           // 5
++            R.layout.keyguard_clock_ide,            // 6
++            R.layout.keyguard_clock_moto,           // 7
++            R.layout.keyguard_clock_stylish,        // 8
++            R.layout.keyguard_clock_stylish2,       // 9
++            R.layout.keyguard_clock_stylish3,       // 10
++            R.layout.keyguard_clock_stylish4,       // 11
++            R.layout.keyguard_clock_stylish5,       // 12
++            R.layout.keyguard_clock_stylish6,       // 13
++            R.layout.keyguard_clock_stylish7,       // 14
++            R.layout.keyguard_clock_stylish8,       // 15
++            R.layout.keyguard_clock_stylish9,       // 16
++            R.layout.keyguard_clock_stylish10,      // 17
++            R.layout.keyguard_clock_word,           // 18
++            R.layout.keyguard_clock_life,           // 19
++            R.layout.keyguard_clock_a9,             // 20
++            R.layout.keyguard_clock_nos1,           // 21
++            R.layout.keyguard_clock_nos2,           // 22
++            R.layout.keyguard_clock_num,            // 23
++            R.layout.keyguard_clock_accent,         // 24
++            R.layout.keyguard_clock_analog,         // 25
++            R.layout.keyguard_clock_block,          // 26
++            R.layout.keyguard_clock_bubble,         // 27
++            R.layout.keyguard_clock_label,          // 28
++            R.layout.keyguard_clock_ios,            // 29
++            R.layout.keyguard_clock_taden,          // 30
++            R.layout.keyguard_clock_mont,           // 31
++            R.layout.keyguard_clock_encode,         // 32
++            R.layout.keyguard_clock_nos3,           // 33
++            R.layout.keyguard_anci_clock_outline,   // 34
++            R.layout.keyguard_anci_clock_ovalium,   // 35
++            R.layout.keyguard_anci_clock_rectangle, // 36
++            R.layout.keyguard_anci_clock_wallet,    // 37
++            R.layout.keyguard_anci_clockdate_clavicula, // 38
++            R.layout.keyguard_anci_clockdate_kln,   // 39
++            R.layout.keyguard_anci_clockdate_miring, // 40
++            R.layout.keyguard_anci_clockdate_scapula, // 41
++            R.layout.keyguard_anci_clockdate_sternum, // 42
++            R.layout.keyguard_sparkCircle,          // 43
++            R.layout.keyguard_sparkList,            // 44
++            R.layout.keyguard_clock_miui2,          // 45
++            R.layout.keyguard_clock_ios2,           // 46
++            R.layout.keyguard_clock_ios3,           // 47
++            R.layout.keyguard_clock_ios4,           // 48
++            R.layout.keyguard_clock_ios5,           // 49
++            R.layout.keyguard_clock_ios6,           // 50
++            R.layout.keyguard_clock_ios7,           // 51
++            R.layout.keyguard_clock_ios8,           // 52
++            R.layout.keyguard_clock_ios9,           // 53
++            R.layout.keyguard_clock_ios10,          // 54
++            R.layout.keyguard_clock_ios11,          // 55
++            R.layout.keyguard_clock_ios12,          // 56
++            R.layout.keyguard_clock_ios13,          // 57
++            R.layout.keyguard_clock_ios14,          // 58
++            R.layout.keyguard_clock_ios15,          // 59
++            R.layout.keyguard_clock_ios16,          // 60
++            R.layout.keyguard_clock_ios17,          // 61
++            R.layout.keyguard_clock_ios18,          // 62
++            R.layout.keyguard_clock_ios19,          // 63
++            R.layout.keyguard_clock_big1,           // 64
++            R.layout.keyguard_clock_big2,           // 65
++            R.layout.keyguard_clock_big3,           // 66
++            R.layout.keyguard_clock_big4,           // 67
++            R.layout.keyguard_clock_sweet,          // 68
++            R.layout.keyguard_clock_pixel,          // 69
++            R.layout.keyguard_clock_samurai,        // 70
++            R.layout.keyguard_clock_gateway,        // 71
++            R.layout.keyguard_clock_tall,           // 72
++            R.layout.keyguard_clock_gobold,         // 73
++            R.layout.keyguard_clock_gobold2,        // 74
++            R.layout.keyguard_clock_delirium,       // 75
++            R.layout.keyguard_clock_deliriumdual,   // 76
++            R.layout.keyguard_clock_skewrom,        // 77
++            R.layout.keyguard_clock_skewrom2,       // 78
++            R.layout.keyguard_clock_taller,         // 79
++            R.layout.keyguard_clock_taller2,        // 80
++            R.layout.keyguard_clock_taller3,        // 81
++            R.layout.keyguard_clock_modak,          // 82
++            R.layout.keyguard_clock_galada,         // 83
++            R.layout.keyguard_clock_cos1,           // 84
++            R.layout.keyguard_clock_cos2,           // 85
++            R.layout.keyguard_clock_neu,            // 86
++            R.layout.keyguard_clock_neu2,           // 87
++            R.layout.keyguard_clock_neu3,           // 88
++            R.layout.keyguard_clock_badeen,         // 89
++            R.layout.keyguard_clock_space_age,      // 90
++            R.layout.keyguard_clock_polyline,       // 91
++            R.layout.keyguard_clock_oppo,           // 92
++            R.layout.keyguard_clock_tall_stack,     // 93
++        )
++
++        /** Number of bundled clock layouts; index 0 means "keep the AOSP large clock". */
++        @JvmField val STYLE_COUNT: Int = CLOCK_LAYOUTS.size
++
++        /** Layout resource behind a style index; 0 when the index is out of range. */
++        @JvmStatic
++        fun layoutForStyle(style: Int): Int =
++            if (style in 0 until CLOCK_LAYOUTS.size) CLOCK_LAYOUTS[style] else 0
++
++        private val NO_COLOR_CLOCKS = hashSetOf(1, 2, 25, 26)
++        private val NO_HORIZONTAL_MARGIN_CLOCKS = hashSetOf(45, 73, 74)
++
++        @JvmField val CLOCK_STYLE_KEY: String = PenguinClockKeys.STYLE
++        @JvmField val CLOCK_COLOR_MODE_KEY: String = PenguinClockKeys.COLOR_MODE
++        @JvmField val CLOCK_CUSTOM_COLOR_KEY: String = PenguinClockKeys.CUSTOM_COLOR
++        @JvmField val CLOCK_TEXT_OPACITY_KEY: String = PenguinClockKeys.OPACITY
++        @JvmField val CLOCK_FRAME_MARGIN_TOP_KEY: String = PenguinClockKeys.MARGIN_TOP
++        @JvmField val CLOCK_SIZE_KEY: String = PenguinClockKeys.SIZE
++        @JvmField val CLOCK_AOD_ANIM_KEY: String = PenguinClockKeys.AOD_ANIM
++        @JvmField val CLOCK_ALBUM_ART_COLOR_KEY: String = PenguinClockKeys.ALBUM_ART_COLOR
++        @JvmField val CLOCK_WOBBLE_ON_CHARGE_KEY: String = PenguinClockKeys.WOBBLE_ON_CHARGE
++        @JvmField val CLOCK_FRAME_MARGIN_START_KEY: String = PenguinClockKeys.MARGIN_START
++        @JvmField val CLOCK_GRADIENT_ENABLED_KEY: String = PenguinClockKeys.GRADIENT_ENABLED
++        @JvmField val CLOCK_GRADIENT_COLOR_START_KEY: String = PenguinClockKeys.GRADIENT_COLOR_START
++        @JvmField val CLOCK_GRADIENT_COLOR_END_KEY: String = PenguinClockKeys.GRADIENT_COLOR_END
++        @JvmField val CLOCK_GRADIENT_ANCHOR_Y_KEY: String = PenguinClockKeys.GRADIENT_ANCHOR_Y
++        @JvmField val CLOCK_GRADIENT_RADIUS_KEY: String = PenguinClockKeys.GRADIENT_RADIUS
++
++        const val COLOR_MODE_DEFAULT = "default"
++        const val COLOR_MODE_ACCENT = "accent"
++        const val COLOR_MODE_CUSTOM = "custom"
++
++        private const val DOZE_PULSE_ACTION = "com.android.systemui.doze.pulse"
++
++        private const val DEFAULT_STYLE = 0
++        private const val PIVOT_START_TAG = "pivot_start"
++        private const val DEFAULT_OPACITY = 100
++        private const val DEFAULT_MARGIN_TOP = 15
++        private const val DEFAULT_CUSTOM_COLOR = Color.WHITE
++        private const val AOD_OPACITY_CAP = 70
++        private const val DEFAULT_CLOCK_SIZE = 100
++        private const val MIN_CLOCK_SIZE = 50
++        private const val MAX_CLOCK_SIZE = 150
++        private const val DEFAULT_MARGIN_START = 0
++
++        private val DEFAULT_GRADIENT_COLOR_START = 0xFF00E5FF.toInt()
++        private val DEFAULT_GRADIENT_COLOR_END = 0xFFFF2DAA.toInt()
++        private const val DEFAULT_GRADIENT_ANCHOR_Y = 50
++        private const val DEFAULT_GRADIENT_RADIUS = 100
++        private const val MIN_GRADIENT_RADIUS = 25
++        private const val MAX_GRADIENT_RADIUS = 200
++
++        private const val AOD_UPDATE_INTERVAL_MILLIS = 60_000L
++        private const val UPDATE_INTERVAL_MILLIS = 15_000L
++
++        private const val BURN_IN_PROTECTION_INTERVAL = 10_000L
++        private const val BURN_IN_PROTECTION_MAX_SHIFT = 4
++
++        private const val AOD_SCALE_DOWN = 0.85f
++        private const val AOD_ANIM_OUT_MS = 300L
++        private const val AOD_ANIM_IN_MS = 400L
++
++        private const val WOBBLE_RISE_DP = 26f
++        private const val WOBBLE_DURATION_MS = 1150L
++        private const val WOBBLE_GLOW_MAX_RADIUS = 28f
++        private const val WOBBLE_GLOW_MAX_DY = 6f
++        private const val WOBBLE_GLOW_MAX_ALPHA = 160
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/composable/clock/CosFluidClock.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/composable/clock/CosFluidClock.kt
+new file mode 100644
+index 000000000..8daaae1e8
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/composable/clock/CosFluidClock.kt
+@@ -0,0 +1,434 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * Copyright (C) 2026 AuroraAOSP
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.keyguard.ui.composable.clock
++
++import android.app.WallpaperManager
++import android.content.Context
++import android.database.ContentObserver
++import android.graphics.Color
++import android.graphics.LinearGradient
++import android.graphics.Paint
++import android.graphics.Rect
++import android.graphics.Shader
++import android.graphics.Typeface
++import android.os.Handler
++import android.os.Looper
++import android.provider.Settings
++import android.text.format.DateFormat
++import androidx.compose.animation.core.LinearEasing
++import androidx.compose.animation.core.animate
++import androidx.compose.animation.core.tween
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.runtime.mutableStateMapOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.produceState
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Rect as ComposeRect
++import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
++import androidx.compose.ui.graphics.nativeCanvas
++import androidx.compose.ui.layout.boundsInWindow
++import androidx.compose.ui.layout.onPlaced
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalView
++import androidx.compose.ui.unit.Density
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.core.graphics.ColorUtils
++import com.android.compose.modifiers.onUnplaced
++import com.android.systemui.clocks.ClockStyle
++import com.android.systemui.dagger.SysUISingleton
++import com.android.systemui.dagger.qualifiers.Application
++import com.android.systemui.keyguard.data.repository.InWindowLauncherUnlockAnimationRepository
++import com.android.systemui.prism.LockscreenClockFace
++import com.android.systemui.prism.PrismFluidClockConfig
++import com.android.systemui.prism.PrismFluidClockParams
++import com.android.systemui.prism.PrismGlassConfig
++import com.android.systemui.prism.PrismGlassSupport
++import com.android.systemui.shared.clocks.ClockRegistry
++import com.android.systemui.shared.clocks.DEFAULT_CLOCK_ID
++import com.android.systemui.shared.clocks.FluidDigits
++import com.android.systemui.shared.system.smartspace.SmartspaceState
++import java.text.SimpleDateFormat
++import java.util.Date
++import java.util.Locale
++import javax.inject.Inject
++import kotlin.math.ceil
++import kotlin.math.floor
++import kotlin.math.roundToInt
++import kotlinx.coroutines.delay
++
++data class FluidClockPose(val left: Float, val top: Float, val textSize: Float, val height: Float) {
++    fun lerp(to: FluidClockPose, f: Float) =
++        FluidClockPose(
++            left + (to.left - left) * f,
++            top + (to.top - top) * f,
++            textSize + (to.textSize - textSize) * f,
++            height + (to.height - height) * f,
++        )
++}
++
++@SysUISingleton
++class CosFluidClockFace
++@Inject
++constructor(
++    @Application context: Context,
++    private val clockRegistry: ClockRegistry,
++    private val launcherState: InWindowLauncherUnlockAnimationRepository,
++) : LockscreenClockFace {
++    private var motionParams by mutableStateOf(PrismFluidClockConfig.params())
++    private var defaultFace by mutableStateOf(true)
++    private var customStyle by mutableStateOf(0)
++    private var handedOff by mutableStateOf(false)
++
++    private data class ClockRegion(val large: Boolean, val bounds: ComposeRect)
++    private val regions = mutableStateMapOf<Any, ClockRegion>()
++    private var screenOffset = Offset.Zero
++    private var lastDigits: Rect? = null
++    private var lastHeight = 0
++    private var stateAtHandoff: SmartspaceState? = null
++    private var lastPose: FluidClockPose? = null
++    private var lastTime = ""
++    private var lastAlpha = 0f
++    private var lastTint = WHITE
++    private var holdAlpha by mutableFloatStateOf(1f)
++
++    init {
++        val resolver = context.contentResolver
++        val mainHandler = Handler(Looper.getMainLooper())
++        val readStyle = {
++            customStyle = Settings.Secure.getInt(resolver, ClockStyle.CLOCK_STYLE_KEY, 0)
++        }
++        readStyle()
++        val observer =
++            object : ContentObserver(mainHandler) {
++                override fun onChange(selfChange: Boolean) = readStyle()
++            }
++        resolver.registerContentObserver(
++            Settings.Secure.getUriFor(ClockStyle.CLOCK_STYLE_KEY),
++            false,
++            observer,
++        )
++        PrismFluidClockConfig.registerListener {
++            mainHandler.post { motionParams = PrismFluidClockConfig.params() }
++        }
++        val face = { defaultFace = clockRegistry.currentClockId == DEFAULT_CLOCK_ID }
++        face()
++        clockRegistry.registerClockChangeListener(
++            object : ClockRegistry.ClockChangeListener {
++                override fun onCurrentClockChanged() = face()
++            }
++        )
++    }
++
++    override val cosUnlock: Boolean
++        get() = motionParams.enabled
++
++    override val isEnabled: Boolean
++        get() = motionParams.enabled && motionParams.useFluidDigits && defaultFace && customStyle == 0
++
++    override val fadeEnd: Float
++        get() = motionParams.fadeEnd
++
++    @Composable
++    override fun Placeholder(large: Boolean, modifier: Modifier) {
++        val density = LocalDensity.current
++        val owner = remember(large) { Any() }
++        DisposableEffect(owner) { onDispose { regions.remove(owner) } }
++        val sized =
++            if (large) modifier
++            else modifier.fillMaxWidth().height(with(density) { smallHeight(this, motionParams).toDp() })
++        Box(
++            sized.onPlaced { regions[owner] = ClockRegion(large, it.boundsInWindow()) }
++                .onUnplaced { regions.remove(owner) }
++        )
++    }
++
++    @Composable
++    override fun Overlay(alpha: () -> Float, unlocking: () -> Float) {
++        val context = LocalContext.current
++        val density = LocalDensity.current
++        val view = LocalView.current
++        val params = motionParams
++        DisposableEffect(Unit) {
++            handedOff = false
++            onDispose {
++                handedOff = false
++                lastDigits = null
++                lastPose = null
++                PrismGlassSupport.releaseFluidClockGlyphs()
++            }
++        }
++        val now by
++            produceState(System.currentTimeMillis()) {
++                while (true) {
++                    value = System.currentTimeMillis()
++                    delay(60_000 - value % 60_000)
++                }
++            }
++        val tint = remember { wallpaperTint(context) }
++        val launcherNow by launcherState.launcherSmartspaceState.collectAsState()
++        LaunchedEffect(handedOff) {
++            holdAlpha = 1f
++            if (handedOff) {
++                delay(HANDOFF_TIMEOUT_MS)
++                animate(1f, 0f, animationSpec = tween(HANDOFF_FADE_MS, easing = LinearEasing)) { v, _ ->
++                    holdAlpha = v
++                }
++            }
++        }
++        val time = remember(now) {
++            DateFormat.format(if (DateFormat.is24HourFormat(context)) "HH:mm" else "hh:mm", now)
++                .toString()
++        }
++        val date = remember(now) { SimpleDateFormat("d MMM EEE", Locale.getDefault()).format(Date(now)) }
++        val digitPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
++        val maskPaint = remember {
++            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
++        }
++        val datePaint = remember {
++            Paint(Paint.ANTI_ALIAS_FLAG).apply {
++                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
++                textAlign = Paint.Align.CENTER
++            }
++        }
++        Canvas(Modifier.fillMaxSize()) {
++            val selected =
++                regions.values.lastOrNull { it.large && !it.bounds.isEmpty }
++                    ?: regions.values.lastOrNull { !it.bounds.isEmpty }
++                    ?: run {
++                        PrismGlassSupport.releaseFluidClockGlyphs()
++                        return@Canvas
++                    }
++            val large = selected.large
++            val region = selected.bounds
++            val surfaceLoc = IntArray(2).also { view.getLocationInSurface(it) }
++            val useGlassGlyphs = params.glassDigits && PrismGlassConfig.lockEnabled()
++
++            if (handedOff) {
++                val pose = lastPose ?: return@Canvas
++                val hold = holdAlpha
++                if (hold <= 0f || launcherNow !== stateAtHandoff) {
++                    PrismGlassSupport.releaseFluidClockGlyphs()
++                    return@Canvas
++                }
++                val effAlpha = (lastAlpha * hold).coerceIn(0f, 1f)
++                val renderedGlass = if (useGlassGlyphs) {
++                    renderGlyphGlass(view, surfaceLoc, lastTime, pose, effAlpha, maskPaint)
++                } else {
++                    PrismGlassSupport.releaseFluidClockGlyphs()
++                    false
++                }
++                if (!renderedGlass) {
++                    val bottom = pose.top + pose.textSize * FluidDigits.heightEm(pose.height)
++                    digitPaint.shader =
++                        LinearGradient(0f, pose.top, 0f, bottom, WHITE, lastTint, Shader.TileMode.CLAMP)
++                    digitPaint.alpha = (255 * effAlpha).roundToInt()
++                    drawIntoCanvas {
++                        FluidDigits.draw(
++                            it.nativeCanvas,
++                            lastTime,
++                            pose.left,
++                            pose.top,
++                            pose.textSize,
++                            pose.height,
++                            digitPaint,
++                        )
++                    }
++                }
++                return@Canvas
++            }
++
++            val location = IntArray(2).also { view.getLocationOnScreen(it) }
++            screenOffset = Offset(location[0].toFloat(), location[1].toFloat())
++            val a = alpha().coerceIn(0f, 1f)
++            if (a <= 0f) {
++                PrismGlassSupport.releaseFluidClockGlyphs()
++                return@Canvas
++            }
++            val p = unlocking().coerceIn(0f, 1f)
++
++            val rest = restPose(region, large, time, density, params)
++            val home = landing() ?: homePose(size.width, size.height, time, density, params)
++            val pose = rest.lerp(home, params.followHandFactor * p)
++            val h = pose.height.roundToInt().coerceIn(1, 1000)
++            val width = FluidDigits.width(time, pose.textSize)
++            val bottom = pose.top + pose.textSize * FluidDigits.heightEm(pose.height)
++            lastDigits =
++                Rect(
++                    (pose.left + screenOffset.x).roundToInt(),
++                    (pose.top + screenOffset.y).roundToInt(),
++                    (pose.left + width + screenOffset.x).roundToInt(),
++                    (bottom + screenOffset.y).roundToInt(),
++                )
++            lastHeight = h
++            lastPose = pose
++            lastTime = time
++            lastAlpha = a
++            lastTint = tint
++
++            val dateSize = with(density) { (if (large) 17.sp else 14.sp).toPx() }
++            datePaint.textSize = dateSize
++            datePaint.color = WHITE
++            datePaint.alpha = (230 * a * (1f - (p * 4f).coerceAtMost(1f))).roundToInt()
++
++            val renderedGlass = if (useGlassGlyphs) {
++                renderGlyphGlass(view, surfaceLoc, time, pose, a, maskPaint)
++            } else {
++                PrismGlassSupport.releaseFluidClockGlyphs()
++                false
++            }
++
++            drawIntoCanvas { canvas ->
++                val native = canvas.nativeCanvas
++                native.drawText(
++                    date,
++                    pose.left + width / 2f,
++                    pose.top - with(density) { 10.dp.toPx() },
++                    datePaint,
++                )
++                if (!renderedGlass) {
++                    digitPaint.shader =
++                        LinearGradient(0f, pose.top, 0f, bottom, WHITE, tint, Shader.TileMode.CLAMP)
++                    digitPaint.alpha = (255 * a).roundToInt()
++                    FluidDigits.draw(native, time, pose.left, pose.top, pose.textSize, pose.height, digitPaint)
++                }
++            }
++        }
++    }
++
++    private fun renderGlyphGlass(
++        hostView: android.view.View,
++        surfaceLoc: IntArray,
++        time: String,
++        pose: FluidClockPose,
++        alpha: Float,
++        maskPaint: Paint,
++    ): Boolean {
++        val width = FluidDigits.width(time, pose.textSize)
++        val height = pose.textSize * FluidDigits.heightEm(pose.height)
++        val pad = (pose.textSize * 0.14f).coerceAtLeast(12f)
++        val left = floor(pose.left + surfaceLoc[0] - pad).toInt().coerceAtLeast(0)
++        val top = floor(pose.top + surfaceLoc[1] - pad).toInt().coerceAtLeast(0)
++        val right = ceil(pose.left + width + surfaceLoc[0] + pad).toInt()
++        val bottom = ceil(pose.top + height + surfaceLoc[1] + pad).toInt()
++        if (right <= left || bottom <= top) return false
++        val rect = Rect(left, top, right, bottom)
++        val localLeft = pose.left + surfaceLoc[0] - left
++        val localTop = pose.top + surfaceLoc[1] - top
++        return PrismGlassSupport.renderFluidClockGlyphs(hostView, rect, alpha) { canvas ->
++            FluidDigits.draw(canvas, time, localLeft, localTop, pose.textSize, pose.height, maskPaint)
++        }
++    }
++
++    override fun handoff(): LockscreenClockFace.Handoff? {
++        if (!isEnabled || handedOff) return null
++        val digits = lastDigits ?: return null
++        return LockscreenClockFace.Handoff(Rect(digits), lastHeight)
++    }
++
++    override fun onHandedOff() {
++        stateAtHandoff = launcherState.launcherSmartspaceState.value
++        handedOff = true
++    }
++
++    override fun onHandoffFinished() {
++        handedOff = false
++    }
++
++    private fun smallHeight(density: Density, params: PrismFluidClockParams): Float =
++        with(density) {
++            14.sp.toPx() + 10.dp.toPx() +
++                SMALL_SIZE.toPx() * FluidDigits.heightEm(params.smallStretch) + 12.dp.toPx()
++        }
++
++    private fun restPose(
++        region: ComposeRect,
++        large: Boolean,
++        time: String,
++        density: Density,
++        params: PrismFluidClockParams,
++    ): FluidClockPose =
++        with(density) {
++            val dateRow = (if (large) 17.sp else 14.sp).toPx() + 10.dp.toPx()
++            if (large) {
++                val size = minOf(LARGE_SIZE.toPx(), region.width * 0.84f / FluidDigits.width(time, 1f))
++                val inset = LARGE_INSET.toPx()
++                val room = region.height - inset - dateRow - 24.dp.toPx()
++                val height = ((room / size - 0.742f) / 0.003456f)
++                    .coerceIn(params.smallStretch, params.largeStretch)
++                FluidClockPose(centred(region, time, size), region.top + inset + dateRow, size, height)
++            } else {
++                val size = SMALL_SIZE.toPx()
++                FluidClockPose(centred(region, time, size), region.top + dateRow, size, params.smallStretch)
++            }
++        }
++
++    private fun landing(): FluidClockPose? {
++        val state = launcherState.launcherSmartspaceState.value ?: return null
++        if (!state.visibleOnScreen || state.boundsOnScreen.isEmpty) return null
++        val digits = state.boundsOnScreen
++        val height = digits.height().toFloat()
++        val size = digits.width() / FluidDigits.width("00:00", 1f)
++        val fontHeight = FluidDigits.stretchFor(height, size).coerceIn(1f, 1000f)
++        return FluidClockPose(digits.left - screenOffset.x, digits.top - screenOffset.y, size, fontHeight)
++    }
++
++    private fun homePose(
++        width: Float,
++        height: Float,
++        time: String,
++        density: Density,
++        params: PrismFluidClockParams,
++    ) =
++        with(density) {
++            val size = HOME_SIZE.toPx()
++            val region = ComposeRect(0f, 0f, width, height)
++            FluidClockPose(centred(region, time, size), height * 0.57f, size, params.homeStretch)
++        }
++
++    private fun centred(region: ComposeRect, time: String, size: Float): Float =
++        region.left + (region.width - FluidDigits.width(time, size)) / 2f
++
++    private fun wallpaperTint(context: Context): Int {
++        val manager = WallpaperManager.getInstance(context)
++        val colors =
++            runCatching {
++                manager.getWallpaperColors(WallpaperManager.FLAG_LOCK)
++                    ?: manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
++            }.getOrNull() ?: return LAVENDER
++        val hsl = FloatArray(3)
++        ColorUtils.colorToHSL(colors.primaryColor.toArgb(), hsl)
++        hsl[1] = hsl[1].coerceAtMost(0.6f)
++        hsl[2] = 0.84f
++        return ColorUtils.HSLToColor(hsl)
++    }
++
++    private companion object {
++        val LARGE_SIZE = 104.dp
++        val SMALL_SIZE = 68.dp
++        val HOME_SIZE = 84.dp
++        val LARGE_INSET = 18.dp
++        const val WHITE = -1
++        const val LAVENDER = 0xFFD9CCFF.toInt()
++        const val HANDOFF_TIMEOUT_MS = 180L
++        const val HANDOFF_FADE_MS = 100
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/lockscreen/PrismGlassStartable.kt b/packages/SystemUI/src/com/android/systemui/lockscreen/PrismGlassStartable.kt
+new file mode 100644
+index 000000000..055eabfbc
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/lockscreen/PrismGlassStartable.kt
+@@ -0,0 +1,37 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.systemui.lockscreen
++
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import com.android.systemui.CoreStartable
++import com.android.systemui.broadcast.BroadcastDispatcher
++import com.android.systemui.dagger.SysUISingleton
++import com.android.systemui.prism.PrismFluidClockConfig
++import com.android.systemui.prism.PrismGlassConfig
++import javax.inject.Inject
++
++/**
++ * Hot-reloads the Prism liquid-glass optics and ColorOS-style fluid clock parameters when
++ * `THEME_CHANGED` is broadcast.
++ */
++@SysUISingleton
++class PrismGlassStartable @Inject constructor(
++    private val broadcastDispatcher: BroadcastDispatcher,
++) : CoreStartable {
++    private val receiver = object : BroadcastReceiver() {
++        override fun onReceive(context: Context?, intent: Intent?) {
++            PrismGlassConfig.reload()
++            PrismFluidClockConfig.reload()
++        }
++    }
++
++    override fun start() {
++        broadcastDispatcher.registerReceiver(receiver, IntentFilter(ACTION_THEME_CHANGED))
++    }
++
++    companion object {
++        private const val ACTION_THEME_CHANGED = "org.prismengine.action.THEME_CHANGED"
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/LockscreenClockFace.kt b/packages/SystemUI/src/com/android/systemui/prism/LockscreenClockFace.kt
+new file mode 100644
+index 000000000..dab825eb3
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/prism/LockscreenClockFace.kt
+@@ -0,0 +1,32 @@
++/*
++ * Copyright (C) 2026 The PenguinOS Project
++ * Copyright (C) 2026 AuroraAOSP
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.systemui.prism
++
++import android.graphics.Rect
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Modifier
++
++interface LockscreenClockFace {
++    val isEnabled: Boolean
++
++    val cosUnlock: Boolean
++
++    val fadeEnd: Float
++
++    @Composable fun Placeholder(large: Boolean, modifier: Modifier)
++
++    @Composable fun Overlay(alpha: () -> Float, unlocking: () -> Float)
++
++    fun handoff(): Handoff?
++
++    fun onHandedOff()
++
++    /** Return drawing ownership when the launcher animation ends or is cancelled. */
++    fun onHandoffFinished() {}
++
++    data class Handoff(val bounds: Rect, val fontHeight: Int)
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismAodWallpaperController.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismAodWallpaperController.kt
+new file mode 100644
+index 000000000..6b8a05498
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismAodWallpaperController.kt
+@@ -0,0 +1,163 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.systemui.prism
++
++import android.content.Context
++import android.os.Handler
++import android.os.Looper
++import android.provider.Settings
++import android.util.Log
++import com.android.systemui.doze.DozeLog
++import com.android.systemui.doze.DozeMachine
++
++/**
++ * Native Ambient AOD Wallpaper controller ported from PixelMotionSuite / Cheese-nya aod-wallpaper
++ * and parameterized by Prism Engine's `system.motion.v1` (`ambientAod`).
++ *
++ * Priority:
++ * 1. System `doze_always_on` must be enabled (otherwise never activates).
++ * 2. Explicit user `Settings.Secure.aurora_aod_wallpaper_enabled` (0/1) always wins.
++ * 3. Active Prism theme pack `system/motion.json` `ambientAod.enabled` when user has not overridden.
++ * 4. Default off (preserves stock AOD until opted in by user or theme).
++ */
++object PrismAodWallpaperController {
++    private const val TAG = "PrismAodWallpaper"
++
++    const val KEY_ENABLED = "aurora_aod_wallpaper_enabled"
++    const val KEY_DIM = "aurora_aod_wallpaper_dim"
++    const val KEY_GAIN = "aurora_aod_wallpaper_gain"
++
++    private const val DEFAULT_TIMEOUT_MS = 10_000L
++    private const val DEFAULT_SCRIM_ALPHA = 0.8984375f
++    private const val DEFAULT_BRIGHTNESS_FLOOR = 0.025f
++
++    private val handler = Handler(Looper.getMainLooper())
++    private var pendingBlank: Runnable? = null
++    private var activeMachine: DozeMachine? = null
++    private var activeContext: Context? = null
++
++    @JvmStatic
++    fun isEnabled(context: Context?): Boolean {
++        if (context == null) return false
++        val cr = context.contentResolver
++        val alwaysOn = Settings.Secure.getIntForUser(
++            cr, Settings.Secure.DOZE_ALWAYS_ON, 0, android.os.UserHandle.USER_CURRENT
++        ) == 1
++        val transientAod = Settings.Secure.getIntForUser(
++            cr, "aurora_aod_screen_off_animation", 1, android.os.UserHandle.USER_CURRENT
++        ) != 0
++        if (!alwaysOn && !transientAod) return false
++        val userVal = Settings.Secure.getIntForUser(
++            cr, KEY_ENABLED, -1, android.os.UserHandle.USER_CURRENT
++        )
++        if (userVal == 0) return false
++        if (userVal == 1) return true
++        return PrismSystemTheme.isActive() && (PrismSystemTheme.ambientAod()?.enabled == true)
++    }
++
++    @JvmStatic
++    fun scrimBehindAlpha(context: Context?): Float {
++        if (!isEnabled(context)) return -1f
++        val dimEnabled = Settings.Secure.getIntForUser(
++            context!!.contentResolver, KEY_DIM, 1, android.os.UserHandle.USER_CURRENT
++        ) == 1
++        if (!dimEnabled) return 0f
++        return PrismSystemTheme.ambientAod()?.scrimAlpha ?: DEFAULT_SCRIM_ALPHA
++    }
++
++    @JvmStatic
++    fun clampDozeBrightness(context: Context?, requested: Float): Float {
++        if (context == null || !isEnabled(context)) return requested
++        val gainEnabled = Settings.Secure.getIntForUser(
++            context.contentResolver, KEY_GAIN, 1, android.os.UserHandle.USER_CURRENT
++        ) == 1
++        if (!gainEnabled) return requested
++        val floor = PrismSystemTheme.ambientAod()?.brightnessFloor ?: DEFAULT_BRIGHTNESS_FLOOR
++        if (floor <= 0f || requested < 0f || requested >= floor) return requested
++        return floor
++    }
++
++    @JvmStatic
++    fun onDreamingStarted(context: Context?, machine: DozeMachine?) {
++        cancelTimeout()
++        if (context == null || machine == null) return
++        activeContext = context.applicationContext
++        if (!isEnabled(activeContext)) return
++        activeMachine = machine
++    }
++
++    @JvmStatic
++    fun onDreamingStopped() {
++        cancelTimeout()
++        activeMachine = null
++    }
++
++    @JvmStatic
++    fun onStateTransition(
++        machine: DozeMachine?,
++        oldState: DozeMachine.State?,
++        newState: DozeMachine.State?,
++        pulseReason: Int,
++    ) {
++        val context = activeContext
++        if (context == null || machine == null) return
++        if (!isEnabled(context)) {
++            cancelTimeout()
++            return
++        }
++        activeMachine = machine
++        when (newState) {
++            DozeMachine.State.DOZE_AOD -> scheduleTimeout(context, machine)
++            DozeMachine.State.DOZE_REQUEST_PULSE -> {
++                val pickupToAod = PrismSystemTheme.ambientAod()?.pickupToAod ?: true
++                if (pickupToAod && oldState == DozeMachine.State.DOZE
++                    && pulseReason == DozeLog.REASON_SENSOR_PICKUP) {
++                    handler.post {
++                        if (activeMachine === machine && isEnabled(context)) {
++                            machine.requestState(DozeMachine.State.DOZE_AOD)
++                        }
++                    }
++                }
++            }
++            DozeMachine.State.DOZE,
++            DozeMachine.State.FINISH -> cancelTimeout()
++            else -> Unit
++        }
++    }
++
++    private fun scheduleTimeout(context: Context, machine: DozeMachine) {
++        cancelTimeout()
++        val alwaysOn = Settings.Secure.getIntForUser(
++            context.contentResolver,
++            Settings.Secure.DOZE_ALWAYS_ON,
++            0,
++            android.os.UserHandle.USER_CURRENT,
++        ) == 1
++        // When persistent Always-On is OFF, DozeScreenBrightness already owns the
++        // aurora_aod_active_timeout_sec fade-out -> State.DOZE transition. Avoid dual timers.
++        if (!alwaysOn) return
++        val userSec = Settings.Secure.getIntForUser(
++            context.contentResolver,
++            "aurora_aod_active_timeout_sec",
++            -1,
++            android.os.UserHandle.USER_CURRENT,
++        )
++        val timeoutMs = when {
++            userSec in 3..60 -> userSec * 1000L
++            else -> PrismSystemTheme.ambientAod()?.timeoutMs?.toLong() ?: DEFAULT_TIMEOUT_MS
++        }
++        if (timeoutMs <= 0L) return
++        val task = Runnable {
++            if (activeMachine === machine && isEnabled(context)) {
++                Log.d(TAG, "AOD wallpaper timeout (${timeoutMs}ms) reached; requesting DOZE")
++                runCatching { machine.requestState(DozeMachine.State.DOZE) }
++            }
++        }
++        pendingBlank = task
++        handler.postDelayed(task, timeoutMs)
++    }
++
++    private fun cancelTimeout() {
++        pendingBlank?.let { handler.removeCallbacks(it) }
++        pendingBlank = null
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismFluidClockConfig.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismFluidClockConfig.kt
+new file mode 100644
+index 000000000..881e04a9e
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismFluidClockConfig.kt
+@@ -0,0 +1,90 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.systemui.prism
++
++import android.os.SystemClock
++import android.util.Log
++import java.io.File
++import org.json.JSONObject
++
++/**
++ * Runtime parameters for the ColorOS-style continuous lockscreen-to-home clock unlock animation,
++ * read from `/data/system/prism/active/motion.json` (`fluidClock` object).
++ */
++data class PrismFluidClockParams(
++    val enabled: Boolean = true,
++    val useFluidDigits: Boolean = true,
++    val followHandFactor: Float = 0.24f,
++    val clockResponse: Float = 0.42f,
++    val clockDamping: Float = 0.92f,
++    val iconResponse: Float = 0.40f,
++    val iconBounce: Float = 0.06f,
++    val fadeEnd: Float = 0.33f,
++    val largeStretch: Float = 450f,
++    val smallStretch: Float = 80f,
++    val homeStretch: Float = 330f,
++    val glassDigits: Boolean = true,
++)
++
++object PrismFluidClockConfig {
++    private const val TAG = "PrismFluidClockConfig"
++    private val PATHS = arrayOf(
++        "/data/system/prism/active/motion.json",
++        "/data/system/prism/active/system/motion.json",
++    )
++    private const val CHECK_INTERVAL_MS = 500L
++
++    @Volatile private var lastCheckMs = 0L
++    @Volatile private var lastModified = -1L
++    @Volatile private var cached = PrismFluidClockParams()
++    private val listeners = mutableSetOf<() -> Unit>()
++
++    fun params(): PrismFluidClockParams {
++        val now = SystemClock.uptimeMillis()
++        if (now - lastCheckMs < CHECK_INTERVAL_MS && lastModified != -1L) return cached
++        lastCheckMs = now
++        val file = PATHS.map(::File).firstOrNull { it.isFile }
++        if (file == null) {
++            cached = PrismFluidClockParams()
++            lastModified = 0L
++            return cached
++        }
++        val mtime = file.lastModified()
++        if (mtime == lastModified) return cached
++        cached = runCatching {
++            val root = JSONObject(file.readText())
++            val fc = root.optJSONObject("fluidClock") ?: return@runCatching PrismFluidClockParams()
++            PrismFluidClockParams(
++                enabled = fc.optBoolean("enabled", true),
++                useFluidDigits = fc.optBoolean("useFluidDigits", true),
++                followHandFactor = fc.optDouble("followHandFactor", 0.24).toFloat().coerceIn(0f, 1f),
++                clockResponse = fc.optDouble("clockResponse", 0.42).toFloat().coerceIn(0.15f, 1f),
++                clockDamping = fc.optDouble("clockDamping", 0.92).toFloat().coerceIn(0.5f, 1f),
++                iconResponse = fc.optDouble("iconResponse", 0.40).toFloat().coerceIn(0.15f, 1f),
++                iconBounce = fc.optDouble("iconBounce", 0.06).toFloat().coerceIn(0f, 0.4f),
++                fadeEnd = fc.optDouble("fadeEnd", 0.33).toFloat().coerceIn(0.1f, 0.8f),
++                largeStretch = fc.optDouble("largeStretch", 450.0).toFloat().coerceIn(50f, 1000f),
++                smallStretch = fc.optDouble("smallStretch", 80.0).toFloat().coerceIn(1f, 500f),
++                homeStretch = fc.optDouble("homeStretch", 330.0).toFloat().coerceIn(50f, 1000f),
++                glassDigits = fc.optBoolean("glassDigits", true),
++            )
++        }.onFailure {
++            Log.w(TAG, "Invalid motion.json fluidClock section, using defaults", it)
++        }.getOrDefault(PrismFluidClockParams())
++        lastModified = mtime
++        return cached
++    }
++
++    fun registerListener(listener: () -> Unit) {
++        synchronized(listeners) { listeners.add(listener) }
++    }
++
++    fun reload() {
++        lastCheckMs = 0L
++        lastModified = -1L
++        params()
++        val snapshot = synchronized(listeners) { listeners.toList() }
++        snapshot.forEach {
++            runCatching(it).onFailure { e -> Log.w(TAG, "FluidClock listener failed", e) }
++        }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismGlyphSdf.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismGlyphSdf.kt
+new file mode 100644
+index 000000000..3773275cf
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismGlyphSdf.kt
+@@ -0,0 +1,174 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.systemui.prism
++
++import android.graphics.Bitmap
++import kotlin.math.hypot
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.roundToInt
++import kotlin.math.sqrt
++
++/**
++ * Generates a Kyant0-compatible 4-channel Signed Distance Field texture (`sdfTex`) at runtime
++ * from ANY clock glyph alpha bitmap (AOSP FlexClock, ColorOS FluidDigits, or all 94 Penguin
++ * ClockStyle faces):
++ *
++ * - R: continuous sub-pixel signed distance normalized to [0, 1] (< 0.5 inside, 0.5 = edge, > 0.5 outside)
++ * - G: smooth outward unit normal X normalized to [0, 1]
++ * - B: smooth outward unit normal Y normalized to [0, 1]
++ * - A: ALWAYS 255 (fully opaque) so standard premultiplied `ARGB_8888` -> `Bitmap.Config.HARDWARE`
++ *      upload succeeds 100% of the time with ZERO premultiplication quantization loss!
++ *
++ * The fragment shader reconstructs resolution-independent, silky-smooth anti-aliased glyph edges
++ * directly from `sd = R * 2.0 - 1.0`, completely eliminating jagged edges ("毛刺") at any scale.
++ */
++internal object PrismGlyphSdf {
++    private const val INF = 1e12f
++
++    data class SdfResult(
++        val bitmap: Bitmap,
++        val maxRangePx: Float,
++        val glyphColorRgb: Int,
++    )
++
++    fun buildSdfTexture(alphaBitmap: Bitmap): SdfResult {
++        val w = alphaBitmap.width
++        val h = alphaBitmap.height
++        val n = w * h
++        val pixels = IntArray(n)
++        alphaBitmap.getPixels(pixels, 0, w, 0, 0, w, h)
++
++        val alpha = IntArray(n)
++        val fIn = FloatArray(n)
++        val fOut = FloatArray(n)
++        var sumR = 0L
++        var sumG = 0L
++        var sumB = 0L
++        var opaqueCount = 0L
++        for (i in 0 until n) {
++            val px = pixels[i]
++            val a = (px ushr 24) and 0xFF
++            alpha[i] = a
++            if (a >= 128) {
++                fIn[i] = INF
++                fOut[i] = 0f
++                sumR += (px ushr 16) and 0xFF
++                sumG += (px ushr 8) and 0xFF
++                sumB += px and 0xFF
++                opaqueCount++
++            } else {
++                fIn[i] = 0f
++                fOut[i] = INF
++            }
++        }
++        val avgColor = if (opaqueCount > 0L) {
++            val r = (sumR / opaqueCount).toInt().coerceIn(0, 255)
++            val g = (sumG / opaqueCount).toInt().coerceIn(0, 255)
++            val b = (sumB / opaqueCount).toInt().coerceIn(0, 255)
++            (0xFF shl 24) or (r shl 16) or (g shl 8) or b
++        } else {
++            0xFFFFFFFF.toInt()
++        }
++
++        val dInSq = edt2d(fIn, w, h)
++        val dOutSq = edt2d(fOut, w, h)
++
++        val sdRaw = FloatArray(n)
++        var maxInside = 0f
++        for (i in 0 until n) {
++            val din = sqrt(dInSq[i].coerceAtLeast(0f))
++            val dout = sqrt(dOutSq[i].coerceAtLeast(0f))
++            if (din > maxInside) maxInside = din
++            // Continuous sub-pixel edge refinement using anti-aliased glyph coverage.
++            val cov = alpha[i] / 255f
++            val subPixelOffset = 0.5f - cov
++            sdRaw[i] = (dout - din) + subPixelOffset
++        }
++
++        val maxR = (maxInside * 0.95f).coerceIn(6f, 44f)
++
++        val outPixels = IntArray(n)
++        for (y in 0 until h) {
++            val ym = max(y - 1, 0) * w
++            val y0 = y * w
++            val yp = min(y + 1, h - 1) * w
++            for (x in 0 until w) {
++                val xm = max(x - 1, 0)
++                val xp = min(x + 1, w - 1)
++                val idx = y0 + x
++                val sdNorm = (sdRaw[idx] / maxR).coerceIn(-1f, 1f)
++                val gx = (sdRaw[ym + xp] + 2f * sdRaw[y0 + xp] + sdRaw[yp + xp]) -
++                    (sdRaw[ym + xm] + 2f * sdRaw[y0 + xm] + sdRaw[yp + xm])
++                val gy = (sdRaw[yp + xm] + 2f * sdRaw[yp + x] + sdRaw[yp + xp]) -
++                    (sdRaw[ym + xm] + 2f * sdRaw[ym + x] + sdRaw[ym + xp])
++                val len = hypot(gx, gy)
++                val nx = if (len > 1e-4f) gx / len else 0f
++                val ny = if (len > 1e-4f) gy / len else -1f
++
++                val r = ((sdNorm * 0.5f + 0.5f) * 255f).roundToInt().coerceIn(0, 255)
++                val g = ((nx * 0.5f + 0.5f) * 255f).roundToInt().coerceIn(0, 255)
++                val b = ((ny * 0.5f + 0.5f) * 255f).roundToInt().coerceIn(0, 255)
++                // Alpha is ALWAYS 255 so premultiplication is an identity no-op and HardwareBuffer
++                // upload succeeds 100% of the time.
++                outPixels[idx] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
++            }
++        }
++
++        val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
++        result.setPixels(outPixels, 0, w, 0, 0, w, h)
++        return SdfResult(result, maxR, avgColor)
++    }
++
++    private fun edt2d(grid: FloatArray, w: Int, h: Int): FloatArray {
++        val temp = FloatArray(w * h)
++        val out = FloatArray(w * h)
++        val maxDim = max(w, h)
++        val f = FloatArray(maxDim)
++        val d = FloatArray(maxDim)
++        val v = IntArray(maxDim)
++        val z = FloatArray(maxDim + 1)
++
++        for (x in 0 until w) {
++            for (y in 0 until h) f[y] = grid[y * w + x]
++            edt1d(f, h, d, v, z)
++            for (y in 0 until h) temp[y * w + x] = d[y]
++        }
++        for (y in 0 until h) {
++            val row = y * w
++            for (x in 0 until w) f[x] = temp[row + x]
++            edt1d(f, w, d, v, z)
++            for (x in 0 until w) out[row + x] = d[x]
++        }
++        return out
++    }
++
++    private fun edt1d(
++        f: FloatArray,
++        n: Int,
++        d: FloatArray,
++        v: IntArray,
++        z: FloatArray,
++    ) {
++        var k = 0
++        v[0] = 0
++        z[0] = Float.NEGATIVE_INFINITY
++        z[1] = Float.POSITIVE_INFINITY
++        for (q in 1 until n) {
++            var s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2f * (q - v[k]))
++            while (s <= z[k]) {
++                k--
++                s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2f * (q - v[k]))
++            }
++            k++
++            v[k] = q
++            z[k] = s
++            z[k + 1] = Float.POSITIVE_INFINITY
++        }
++        k = 0
++        for (q in 0 until n) {
++            while (z[k + 1] < q) k++
++            val diff = q - v[k]
++            d[q] = diff * diff + f[v[k]]
++        }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismLiquidGlass.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismLiquidGlass.kt
+new file mode 100644
+index 000000000..cfe5d9501
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismLiquidGlass.kt
+@@ -0,0 +1,1221 @@
++// SPDX-License-Identifier: Apache-2.0
++/*
++ * Optical shaders verbatim-derived from Kyant0's AndroidLiquidGlass:
++ *     https://github.com/Kyant0/AndroidLiquidGlass
++ *     Copyright 2025 Kyant — Licensed under the Apache License, Version 2.0
++ */
++package com.android.systemui.prism
++
++import android.app.WallpaperManager
++import android.content.Context
++import android.graphics.Bitmap
++import android.graphics.BitmapShader
++import android.graphics.BlendMode
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.LinearGradient
++import android.graphics.Matrix
++import android.graphics.Paint
++import android.graphics.PixelFormat
++import android.graphics.PorterDuff
++import android.graphics.Rect
++import android.graphics.RenderEffect
++import android.graphics.RuntimeShader
++import android.graphics.Shader
++import android.graphics.drawable.BitmapDrawable
++import android.os.IBinder
++import android.os.SystemClock
++import android.util.Log
++import android.view.SurfaceControl
++import android.view.View
++import android.view.ViewGroup
++import android.view.ViewTreeObserver
++import com.android.systemui.res.R
++import java.io.File
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import java.util.WeakHashMap
++import kotlin.math.cos
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.roundToInt
++import kotlin.math.sin
++import org.json.JSONObject
++
++/**
++ * Optics of a Prism Kyant0 liquid-glass surface, mirrored from `/data/system/prism/active/glass.json`.
++ * Defaults align with Kyant0 ControlCenterContent & LockScreenContent (light 3dp blur, vibrancy 1.5).
++ */
++internal data class PrismGlassParams(
++    val enabled: Boolean = true,
++    /** "kyant" (Kyant0 optical liquid glass) or "hyperlight" (HyperLight soft/liquid glass). */
++    val style: String = "hyperlight",
++    val refraction: Float = 0.85f,
++    val refractionHeightDp: Float = 22f,
++    val depthEffect: Float = 0.45f,
++    val blurRadiusDp: Float = 14f,
++    val edgeHighlight: Float = 0.50f,
++    val chromatic: Float = 0.08f,
++    val saturation: Float = 1.35f,
++    val lightAngleDeg: Float = 235f,
++    val cornerRadiusDp: Float = 28f,
++    val tint: Int? = null,
++    // HyperLight-style dedicated controls
++    val softGlow: Float = 0.25f,
++    val brightness: Float = 1.05f,
++    val reflection: Float = 0.35f,
++    val directionalLight: Float = 0.55f,
++    val innerTint: Int? = null,
++    val burn: Float = 0.10f,
++    val borderThicknessDp: Float = 0.85f,
++    val dynamicBorder: Boolean = true,
++    /** HyperLight public day/night highlight-glass palette strength; 0 disables the blend. */
++    val blendStrength: Float = 0.35f,
++    val qs: Boolean = true,
++    val lock: Boolean = true,
++    val volumePanel: Boolean = true,
++    val powerMenu: Boolean = true,
++    val qsOverride: SurfaceOverride? = null,
++    val lockClockOverride: SurfaceOverride? = null,
++    val volumePanelOverride: SurfaceOverride? = null,
++    val powerMenuOverride: SurfaceOverride? = null,
++) {
++    val isHyperLight: Boolean
++        get() = style.equals("hyperlight", ignoreCase = true)
++
++    internal data class SurfaceOverride(
++        val style: String? = null,
++        val refraction: Float? = null,
++        val refractionHeightDp: Float? = null,
++        val depthEffect: Float? = null,
++        val blurRadiusDp: Float? = null,
++        val edgeHighlight: Float? = null,
++        val chromatic: Float? = null,
++        val saturation: Float? = null,
++        val lightAngleDeg: Float? = null,
++        val cornerRadiusDp: Float? = null,
++        val tint: Int? = null,
++        val softGlow: Float? = null,
++        val brightness: Float? = null,
++        val reflection: Float? = null,
++        val directionalLight: Float? = null,
++        val innerTint: Int? = null,
++        val burn: Float? = null,
++        val borderThicknessDp: Float? = null,
++        val dynamicBorder: Boolean? = null,
++    )
++
++    fun resolved(override: SurfaceOverride?): PrismGlassParams {
++        if (override == null) return this
++        return copy(
++            style = override.style ?: style,
++            refraction = override.refraction ?: refraction,
++            refractionHeightDp = override.refractionHeightDp ?: refractionHeightDp,
++            depthEffect = override.depthEffect ?: depthEffect,
++            blurRadiusDp = override.blurRadiusDp ?: blurRadiusDp,
++            edgeHighlight = override.edgeHighlight ?: edgeHighlight,
++            chromatic = override.chromatic ?: chromatic,
++            saturation = override.saturation ?: saturation,
++            lightAngleDeg = override.lightAngleDeg ?: lightAngleDeg,
++            cornerRadiusDp = override.cornerRadiusDp ?: cornerRadiusDp,
++            tint = override.tint ?: tint,
++            softGlow = override.softGlow ?: softGlow,
++            brightness = override.brightness ?: brightness,
++            reflection = override.reflection ?: reflection,
++            directionalLight = override.directionalLight ?: directionalLight,
++            innerTint = override.innerTint ?: innerTint,
++            burn = override.burn ?: burn,
++            borderThicknessDp = override.borderThicknessDp ?: borderThicknessDp,
++            dynamicBorder = override.dynamicBorder ?: dynamicBorder,
++        )
++    }
++}
++
++internal object PrismGlassConfig {
++    private const val TAG = "PrismGlassConfig"
++    private val PATHS = arrayOf(
++        "/data/system/prism/active/glass.json",
++        "/data/system/prism/active/system/glass.json",
++    )
++    private const val CHECK_INTERVAL_MS = 500L
++
++    @Volatile private var lastCheckMs = 0L
++    @Volatile private var lastModified = -1L
++    @Volatile private var lastPath: String? = null
++    @Volatile private var cached: PrismGlassParams? = null
++    private val listeners = mutableSetOf<() -> Unit>()
++
++    fun params(): PrismGlassParams? {
++        val now = SystemClock.uptimeMillis()
++        if (now - lastCheckMs < CHECK_INTERVAL_MS && lastModified != -1L) return cached
++        lastCheckMs = now
++        val file = PATHS.map(::File).firstOrNull { it.isFile }
++        if (file == null) {
++            // Fall back to Kyant0 default optics when glass.json has not been created yet.
++            cached = PrismGlassParams()
++            lastModified = 0L
++            lastPath = null
++            return cached
++        }
++        val mtime = file.lastModified()
++        if (mtime == lastModified && file.path == lastPath) return cached
++        cached = runCatching { parse(JSONObject(file.readText())) }.onFailure {
++            Log.w(TAG, "Invalid glass.json, liquid glass disabled", it)
++        }.getOrNull()
++        lastModified = mtime
++        lastPath = file.path
++        Log.i(TAG, "loaded $cached from ${file.path}")
++        return cached
++    }
++
++    fun paramsForQs(): PrismGlassParams? {
++        val base = params() ?: return null
++        if (!base.enabled || !base.qs) return null
++        return base.resolved(base.qsOverride)
++    }
++
++    fun paramsForLockClock(): PrismGlassParams? {
++        val base = params() ?: return null
++        if (!base.enabled || !base.lock) return null
++        return base.resolved(base.lockClockOverride)
++    }
++
++    fun paramsForVolumePanel(): PrismGlassParams? {
++        val base = params() ?: return null
++        if (!base.enabled || !base.volumePanel) return null
++        return base.resolved(base.volumePanelOverride)
++    }
++
++    fun paramsForPowerMenu(): PrismGlassParams? {
++        val base = params() ?: return null
++        if (!base.enabled || !base.powerMenu) return null
++        return base.resolved(base.powerMenuOverride)
++    }
++
++    fun qsEnabled(): Boolean = paramsForQs() != null
++
++    fun lockEnabled(): Boolean = paramsForLockClock() != null
++
++    fun volumePanelEnabled(): Boolean = paramsForVolumePanel() != null
++
++    fun powerMenuEnabled(): Boolean = paramsForPowerMenu() != null
++
++    fun registerListener(listener: () -> Unit) {
++        synchronized(listeners) { listeners.add(listener) }
++    }
++
++    fun unregisterListener(listener: () -> Unit) {
++        synchronized(listeners) { listeners.remove(listener) }
++    }
++
++    fun notifyChanged() = reload()
++
++    fun reload() {
++        lastCheckMs = 0L
++        lastModified = -1L
++        params()
++        val snapshot = synchronized(listeners) { listeners.toList() }
++        snapshot.forEach {
++            runCatching(it).onFailure { e -> Log.w(TAG, "Glass listener failed", e) }
++        }
++    }
++
++    private fun parse(json: JSONObject): PrismGlassParams = PrismGlassParams(
++        enabled = json.optBoolean("enabled", true),
++        style = json.optString("style", "hyperlight").trim().ifEmpty { "hyperlight" },
++        refraction = json.optDouble("refraction", 0.85).toFloat().coerceIn(0f, 1f),
++        refractionHeightDp = json.optDouble("refractionHeightDp", 22.0).toFloat().coerceIn(4f, 64f),
++        depthEffect = json.optDouble("depthEffect", 0.45).toFloat().coerceIn(0f, 1f),
++        blurRadiusDp = json.optDouble("blurRadiusDp", 14.0).toFloat().coerceIn(0f, 48f),
++        edgeHighlight = json.optDouble("edgeHighlight", 0.50).toFloat().coerceIn(0f, 1f),
++        chromatic = json.optDouble("chromatic", 0.08).toFloat().coerceIn(0f, 0.5f),
++        saturation = json.optDouble("saturation", 1.35).toFloat().coerceIn(0.5f, 2f),
++        lightAngleDeg = json.optDouble("lightAngleDeg", 235.0).toFloat().coerceIn(0f, 360f),
++        cornerRadiusDp = json.optDouble("cornerRadiusDp", 28.0).toFloat().coerceIn(0f, 48f),
++        tint = parseColor(json, "tint"),
++        softGlow = json.optDouble("softGlow", 0.25).toFloat().coerceIn(0f, 1f),
++        brightness = json.optDouble("brightness", 1.05).toFloat().coerceIn(0.6f, 1.6f),
++        reflection = json.optDouble("reflection", 0.35).toFloat().coerceIn(0f, 1f),
++        directionalLight = json.optDouble("directionalLight", 0.55).toFloat().coerceIn(0f, 1f),
++        innerTint = parseColor(json, "innerTint"),
++        burn = json.optDouble("burn", 0.10).toFloat().coerceIn(0f, 1f),
++        borderThicknessDp = json.optDouble("borderThicknessDp", 0.85).toFloat().coerceIn(0.25f, 2.5f),
++        dynamicBorder = json.optBoolean("dynamicBorder", true),
++        blendStrength = json.optDouble("blendStrength", 0.35).toFloat().coerceIn(0f, 1f),
++        qs = json.optBoolean("qs", true),
++        lock = json.optBoolean("lock", true),
++        volumePanel = json.optBoolean("volumePanel", true),
++        powerMenu = json.optBoolean("powerMenu", true),
++        qsOverride = parseOverride(json.optJSONObject("qsOverride")),
++        lockClockOverride = parseOverride(json.optJSONObject("lockClockOverride")),
++        volumePanelOverride = parseOverride(json.optJSONObject("volumePanelOverride")),
++        powerMenuOverride = parseOverride(json.optJSONObject("powerMenuOverride")),
++    )
++
++    private fun parseOverride(obj: JSONObject?): PrismGlassParams.SurfaceOverride? {
++        obj ?: return null
++        return PrismGlassParams.SurfaceOverride(
++            style = if (obj.has("style") && !obj.isNull("style")) obj.optString("style").trim().ifEmpty { null } else null,
++            refraction = obj.optFloatOrNull("refraction")?.coerceIn(0f, 1f),
++            refractionHeightDp = obj.optFloatOrNull("refractionHeightDp")?.coerceIn(4f, 64f),
++            depthEffect = obj.optFloatOrNull("depthEffect")?.coerceIn(0f, 1f),
++            blurRadiusDp = obj.optFloatOrNull("blurRadiusDp")?.coerceIn(0f, 48f),
++            edgeHighlight = obj.optFloatOrNull("edgeHighlight")?.coerceIn(0f, 1f),
++            chromatic = obj.optFloatOrNull("chromatic")?.coerceIn(0f, 0.5f),
++            saturation = obj.optFloatOrNull("saturation")?.coerceIn(0.5f, 2f),
++            lightAngleDeg = obj.optFloatOrNull("lightAngleDeg")?.coerceIn(0f, 360f),
++            cornerRadiusDp = obj.optFloatOrNull("cornerRadiusDp")?.coerceIn(0f, 48f),
++            tint = parseColor(obj, "tint"),
++            softGlow = obj.optFloatOrNull("softGlow")?.coerceIn(0f, 1f),
++            brightness = obj.optFloatOrNull("brightness")?.coerceIn(0.6f, 1.6f),
++            reflection = obj.optFloatOrNull("reflection")?.coerceIn(0f, 1f),
++            directionalLight = obj.optFloatOrNull("directionalLight")?.coerceIn(0f, 1f),
++            innerTint = parseColor(obj, "innerTint"),
++            burn = obj.optFloatOrNull("burn")?.coerceIn(0f, 1f),
++            borderThicknessDp = obj.optFloatOrNull("borderThicknessDp")?.coerceIn(0.25f, 2.5f),
++            dynamicBorder = if (obj.has("dynamicBorder") && !obj.isNull("dynamicBorder")) obj.optBoolean("dynamicBorder") else null,
++        )
++    }
++
++    private fun JSONObject.optFloatOrNull(key: String): Float? =
++        if (has(key) && !isNull(key)) optDouble(key).toFloat() else null
++
++    private fun parseColor(json: JSONObject, key: String = "tint"): Int? {
++        if (!json.has(key) || json.isNull(key)) return null
++        val raw = json.optString(key, "").trim()
++        if (raw.isEmpty()) return null
++        return runCatching { Color.parseColor(raw) }.getOrNull()
++    }
++}
++
++private object PrismGlassCapabilities {
++    private const val TAG = "PrismGlassCap"
++    @Volatile private var agslSupported = false
++
++    fun isAgslSupported(shaderSource: String): Boolean {
++        if (agslSupported) return true
++        synchronized(this) {
++            if (agslSupported) return true
++            val ok = runCatching {
++                val token = SurfaceControl.registerShader("PrismLiquidGlassProbe", shaderSource)
++                if (token != null) {
++                    runCatching { SurfaceControl.unregisterShader(token) }
++                    true
++                } else {
++                    false
++                }
++            }.onFailure {
++                Log.w(TAG, "AGSL post-process probe failed (will retry later)", it)
++            }.getOrDefault(false)
++            if (ok) {
++                agslSupported = true
++                Log.i(TAG, "AGSL post-process supported=true")
++            }
++            return ok
++        }
++    }
++}
++
++/**
++ * Renders a stock Kyant0 liquid-glass surface behind a container rect (Quick Settings panel).
++ * Uses Kyant0's exact `RoundedRectRefractionWithDispersionShaderString` (`coord + d * grad`,
++ * clear interior outside `refractionHeight`) + `vibrancy()` + `DefaultHighlightShaderString`.
++ */
++internal class PrismLiquidGlass(
++    private val onLayoutChanged: () -> Unit = {},
++    private val boundsResolver: (View, Rect) -> Boolean = ::resolveQsGlassBounds,
++    private val paramsProvider: () -> PrismGlassParams? = PrismGlassConfig::paramsForQs,
++) : View.OnAttachStateChangeListener {
++    private var root: View? = null
++    private var parent: SurfaceControl? = null
++    private var lensLayer: SurfaceControl? = null
++    private var shader: IBinder? = null
++    private var shaderBroken = false
++    private var failed = false
++
++    private var lastExpansion = 0f
++    private var pressAmount = 0f
++    private val bounds = Rect()
++    private val lastBounds = Rect()
++    private var lastStamp = Long.MIN_VALUE
++    private val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
++        onLayoutChanged()
++    }
++
++    val isActive: Boolean
++        get() = lensLayer != null
++
++    fun attach(view: View?) {
++        if (view === root) return
++        root?.let {
++            it.removeOnAttachStateChangeListener(this)
++            it.removeOnLayoutChangeListener(layoutListener)
++        }
++        release()
++        root = view
++        failed = false
++        shaderBroken = !PrismGlassCapabilities.isAgslSupported(CONTAINER_SHADER)
++        view?.let {
++            it.addOnAttachStateChangeListener(this)
++            it.addOnLayoutChangeListener(layoutListener)
++        }
++    }
++
++    fun setPress(amount: Float) {
++        val clamped = amount.coerceIn(0f, 1f)
++        if (clamped == pressAmount) return
++        pressAmount = clamped
++        if (lastExpansion > 0f) update(lastExpansion)
++    }
++
++    fun update(expansion: Float) {
++        val params = paramsProvider()
++        val exp = expansion.coerceIn(0f, 1f)
++        lastExpansion = exp
++        if (params == null || exp <= 0.01f || failed) {
++            release()
++            return
++        }
++        val root = root ?: return
++        val surface = root.viewRootImpl?.surfaceControl
++        bounds.setEmpty()
++        if (surface == null || !surface.isValid || !boundsResolver(root, bounds) || bounds.isEmpty) {
++            release()
++            return
++        }
++        val density = root.resources.displayMetrics.density
++        if (parent !== surface) release()
++
++        val interactiveScale = 1f + pressAmount * 0.14f
++        val effectiveCorner = min(
++            (params.cornerRadiusDp * (1f + pressAmount * 0.08f)) * density,
++            min(bounds.width(), bounds.height()) / 2f,
++        )
++        val effectiveBlurPx = (params.blurRadiusDp * density * exp).roundToInt().coerceAtLeast(0)
++        val effectiveRefraction = (params.refraction * exp * interactiveScale).coerceIn(0f, 1f)
++        val effectiveHighlight = (params.edgeHighlight * exp * interactiveScale).coerceIn(0f, 1f)
++        val effectiveChromatic = (params.chromatic * exp).coerceIn(0f, 0.5f)
++
++        val stamp = computeStamp(
++            params, bounds, effectiveCorner, effectiveBlurPx,
++            effectiveRefraction, effectiveHighlight, effectiveChromatic,
++        )
++        if (isActive && stamp == lastStamp) return
++
++        try {
++            if (shaderBroken) {
++                applyHardwareBlurOnly(surface, effectiveBlurPx, effectiveCorner)
++            } else {
++                applyOpticalLens(
++                    surface = surface,
++                    params = params,
++                    density = density,
++                    blurPx = effectiveBlurPx,
++                    radius = effectiveCorner,
++                    refraction = effectiveRefraction,
++                    highlight = effectiveHighlight,
++                    chromatic = effectiveChromatic,
++                )
++            }
++            lastBounds.set(bounds)
++            lastStamp = stamp
++        } catch (error: RuntimeException) {
++            if (shaderBroken) {
++                Log.w(TAG, "Hardware blur fallback failed, disabling liquid glass", error)
++                release()
++                failed = true
++            } else {
++                Log.w(TAG, "AGSL lens failed at runtime, degrading to hardware blur", error)
++                shaderBroken = true
++                release()
++                runCatching { applyHardwareBlurOnly(surface, max(effectiveBlurPx, 8), effectiveCorner) }
++                    .onFailure {
++                        Log.w(TAG, "Hardware blur unsupported, liquid glass disabled", it)
++                        release()
++                        failed = true
++                    }
++            }
++        }
++    }
++
++    private fun ensureLensLayer(surface: SurfaceControl): SurfaceControl = lensLayer ?: run {
++        SurfaceControl.Builder()
++            .setName(NAME)
++            .setParent(surface)
++            .setEffectLayer()
++            .setHidden(true)
++            .build()
++            .also {
++                lensLayer = it
++                parent = surface
++            }
++    }
++
++    private fun applyOpticalLens(
++        surface: SurfaceControl,
++        params: PrismGlassParams,
++        density: Float,
++        blurPx: Int,
++        radius: Float,
++        refraction: Float,
++        highlight: Float,
++        chromatic: Float,
++    ) {
++        val token = shader ?: SurfaceControl.registerShader(NAME, CONTAINER_SHADER)?.also { shader = it }
++            ?: error("Could not register Prism liquid glass shader")
++        val lensSc = ensureLensLayer(surface)
++
++        val minDim = min(bounds.width(), bounds.height()).toFloat()
++        val refractionHeight = (params.refractionHeightDp * density).coerceIn(8f * density, minDim * 0.45f)
++        // Matches Kyant0 Lens.kt:49 (negative refractionAmount so `coord + d * grad` samples inward).
++        val refractionAmount = -(48f * density * refraction).coerceIn(0f, 64f * density)
++        val angleRad = Math.toRadians(params.lightAngleDeg.toDouble())
++        val lightX = cos(angleRad).toFloat()
++        val lightY = sin(angleRad).toFloat()
++
++        val tint = params.tint
++        val tintAlpha = if (tint == null) {
++            0.05f * lastExpansion
++        } else {
++            ((Color.alpha(tint) / 255f) * (1f + pressAmount * 0.15f)).coerceIn(0f, 0.45f)
++        }
++        val tintR = if (tint == null) 0f else Color.red(tint) / 255f
++        val tintG = if (tint == null) 0f else Color.green(tint) / 255f
++        val tintB = if (tint == null) 0f else Color.blue(tint) / 255f
++
++        val uniforms = ByteBuffer.allocate(64).order(ByteOrder.nativeOrder())
++            .putFloat(bounds.width().toFloat())
++            .putFloat(bounds.height().toFloat())
++            .putFloat(radius)
++            .putFloat(refractionHeight)
++            .putFloat(refractionAmount)
++            .putFloat(params.depthEffect)
++            .putFloat(highlight)
++            .putFloat(chromatic)
++            .putFloat(lightX)
++            .putFloat(lightY)
++            .putFloat(params.saturation)
++            .putFloat(1f)
++            .putFloat(tintR)
++            .putFloat(tintG)
++            .putFloat(tintB)
++            .putFloat(tintAlpha)
++            .array()
++
++        SurfaceControl.Transaction().use { tx ->
++            tx.setLayer(lensSc, -1)
++                .setPosition(lensSc, bounds.left.toFloat(), bounds.top.toFloat())
++                .setWindowCrop(lensSc, bounds.width(), bounds.height())
++                .setCornerRadius(lensSc, radius)
++                .setBackgroundBlurRadius(lensSc, blurPx)
++                .setPostProcess(lensSc, token, uniforms, SurfaceControl.Transaction.SAMPLE_BEHIND)
++                .show(lensSc)
++                .apply()
++        }
++    }
++
++    private fun applyHardwareBlurOnly(surface: SurfaceControl, blurPx: Int, radius: Float) {
++        val sc = ensureLensLayer(surface)
++        SurfaceControl.Transaction().use { tx ->
++            tx.setLayer(sc, -1)
++                .setPosition(sc, bounds.left.toFloat(), bounds.top.toFloat())
++                .setWindowCrop(sc, bounds.width(), bounds.height())
++                .setCornerRadius(sc, radius)
++                .setBackgroundBlurRadius(sc, max(blurPx, 1))
++                .show(sc)
++                .apply()
++        }
++    }
++
++    override fun onViewAttachedToWindow(view: View) {
++        failed = false
++        val expansion = lastExpansion
++        if (expansion <= 0f) return
++        view.postOnAnimation { update(expansion) }
++        view.postDelayed({ update(expansion) }, HOST_ATTACH_RETRY_MS)
++    }
++
++    override fun onViewDetachedFromWindow(view: View) {
++        release()
++        shader?.let { token ->
++            runCatching { SurfaceControl.unregisterShader(token) }
++                .onFailure { Log.w(TAG, "Could not unregister Prism liquid glass shader", it) }
++        }
++        shader = null
++    }
++
++    private fun release() {
++        releaseLayer(lensLayer)
++        lensLayer = null
++        parent = null
++        lastStamp = Long.MIN_VALUE
++    }
++
++    private fun releaseLayer(layer: SurfaceControl?) {
++        layer ?: return
++        try {
++            if (layer.isValid) {
++                SurfaceControl.Transaction().use { it.remove(layer).apply() }
++            }
++        } catch (error: RuntimeException) {
++            Log.w(TAG, "Could not remove Prism liquid glass layer", error)
++        } finally {
++            layer.release()
++        }
++    }
++
++    private fun computeStamp(
++        params: PrismGlassParams,
++        rect: Rect,
++        radius: Float,
++        blurPx: Int,
++        refraction: Float,
++        highlight: Float,
++        chromatic: Float,
++    ): Long {
++        var h = params.hashCode().toLong()
++        h = 31 * h + rect.left
++        h = 31 * h + rect.top
++        h = 31 * h + rect.width()
++        h = 31 * h + rect.height()
++        h = 31 * h + radius.roundToInt()
++        h = 31 * h + blurPx
++        h = 31 * h + (refraction * 1000f).roundToInt()
++        h = 31 * h + (highlight * 1000f).roundToInt()
++        h = 31 * h + (chromatic * 1000f).roundToInt()
++        return h
++    }
++
++    companion object {
++        private const val TAG = "PrismLiquidGlass"
++        private const val NAME = "PrismLiquidGlass"
++        private const val HOST_ATTACH_RETRY_MS = 300L
++
++        // Stock Kyant0 RoundedRectRefractionWithDispersionShaderString + DefaultHighlightShaderString
++        internal val CONTAINER_SHADER = """
++            uniform shader inLayer;
++            uniform float4 geometry;
++            uniform float4 optics;
++            uniform float4 lightSat;
++            uniform float4 tintColor;
++
++            float sdRoundedRect(float2 coord, float2 halfSize, float radius) {
++                float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
++                float outside = length(max(cornerCoord, 0.0)) - radius;
++                float inside = min(max(cornerCoord.x, cornerCoord.y), 0.0);
++                return outside + inside;
++            }
++
++            float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
++                float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
++                float2 sgn = float2(coord.x >= 0.0 ? 1.0 : -1.0, coord.y >= 0.0 ? 1.0 : -1.0);
++                if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
++                    float2 clamped = max(cornerCoord, 0.0);
++                    float len = length(clamped);
++                    return sgn * (len > 0.0001 ? (clamped / len) : float2(0.0, 1.0));
++                } else {
++                    float gradX = step(cornerCoord.y, cornerCoord.x);
++                    return sgn * float2(gradX, 1.0 - gradX);
++                }
++            }
++
++            float circleMap(float x) {
++                float c = clamp(x, 0.0, 0.9995);
++                return 1.0 - sqrt(1.0 - c * c);
++            }
++
++            half4 main(float2 coord) {
++                float2 size = geometry.xy;
++                float2 halfSize = max(size * 0.5, float2(1.0));
++                float radius = min(geometry.z, min(halfSize.x, halfSize.y));
++                float refractionHeight = max(geometry.w, 4.0);
++                float refractionAmount = optics.x;
++                float depthEffect = optics.y;
++                float edgeHighlight = optics.z;
++                float chromaticAberration = optics.w;
++                float2 lightNormal = normalize(lightSat.xy);
++                float saturation = lightSat.z;
++
++                float2 centeredCoord = coord - halfSize;
++                float sd = sdRoundedRect(centeredCoord, halfSize, radius);
++
++                float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
++                float2 sdGrad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
++
++                half4 color;
++                if (-sd >= refractionHeight) {
++                    color = inLayer.eval(coord);
++                } else {
++                    float clampedSd = min(sd, 0.0);
++                    float d = circleMap(1.0 - -clampedSd / refractionHeight) * refractionAmount;
++                    float centerLen = length(centeredCoord);
++                    float2 radial = centerLen > 0.001 ? (centeredCoord / centerLen) : float2(0.0, -1.0);
++                    float2 rawGrad = sdGrad + depthEffect * radial;
++                    float rawLen = length(rawGrad);
++                    float2 grad = rawLen > 0.0001 ? (rawGrad / rawLen) : sdGrad;
++                    // Kyant0 stock refraction direction: coord + d * grad (with negative refractionAmount)
++                    float2 refractedCoord = clamp(coord + d * grad, float2(0.0), size - 1.0);
++
++                    if (chromaticAberration > 0.002 && abs(d) > 0.25) {
++                        float dispersionIntensity = chromaticAberration * ((centeredCoord.x * centeredCoord.y) / max(halfSize.x * halfSize.y, 1.0));
++                        float2 dispersedCoord = d * grad * dispersionIntensity;
++
++                        color = half4(0.0);
++                        half4 red    = inLayer.eval(clamp(refractedCoord + dispersedCoord, float2(0.0), size - 1.0));
++                        half4 orange = inLayer.eval(clamp(refractedCoord + dispersedCoord * (2.0 / 3.0), float2(0.0), size - 1.0));
++                        half4 yellow = inLayer.eval(clamp(refractedCoord + dispersedCoord * (1.0 / 3.0), float2(0.0), size - 1.0));
++                        half4 green  = inLayer.eval(refractedCoord);
++                        half4 cyan   = inLayer.eval(clamp(refractedCoord - dispersedCoord * (1.0 / 3.0), float2(0.0), size - 1.0));
++                        half4 blue   = inLayer.eval(clamp(refractedCoord - dispersedCoord * (2.0 / 3.0), float2(0.0), size - 1.0));
++                        half4 purple = inLayer.eval(clamp(refractedCoord - dispersedCoord, float2(0.0), size - 1.0));
++
++                        color.r = (red.r + orange.r + yellow.r) / half(3.5) + purple.r / half(7.0);
++                        color.g = orange.g / half(7.0) + (yellow.g + green.g + cyan.g) / half(3.5);
++                        color.b = (cyan.b + blue.b + purple.b) / half(3.0);
++                        color.a = (red.a + orange.a + yellow.a + green.a + cyan.a + blue.a + purple.a) / half(7.0);
++                    } else {
++                        color = inLayer.eval(refractedCoord);
++                    }
++                }
++
++                // Kyant0 vibrancy() + subtle container surface tint
++                half lum = dot(color.rgb, half3(0.213, 0.715, 0.072));
++                color.rgb = clamp(mix(half3(lum), color.rgb, half(saturation)), half3(0.0), half3(1.0));
++                color.rgb = mix(color.rgb, tintColor.rgb, half(tintColor.a));
++
++                // Kyant0 DefaultHighlightShaderString (falloff = 1.0) on a crisp luminous rim
++                float insideDist = max(-sd, 0.0);
++                float rimMask = 1.0 - smoothstep(0.0, 2.2, insideDist);
++                float hDot = dot(sdGrad, lightNormal);
++                float hIntensity = pow(abs(hDot), 1.0) * edgeHighlight * rimMask;
++                color.rgb = clamp(color.rgb + half3(hIntensity, hIntensity, hIntensity), half3(0.0), half3(1.0));
++
++                return color;
++            }
++        """.trimIndent()
++    }
++}
++
++/**
++ * Shared cached wallpaper [BitmapShader] (decoded once at 0.5x screen size, refreshed on wallpaper
++ * change) used by native `View.setRenderEffect` clock glass so lockscreen & AOD animations run
++ * at 120fps directly on the clock View with ZERO external SurfaceControls and ZERO per-frame
++ * screenshot overhead.
++ */
++internal object PrismWallpaperBackdropCache {
++    private const val TAG = "PrismWallpaperCache"
++    private const val REFRESH_MIN_MS = 10_000L
++    @Volatile private var cachedShader: BitmapShader? = null
++    @Volatile private var cachedFlag: Int = 0
++    @Volatile private var lastLoadedMs: Long = 0L
++
++    fun invalidate() {
++        lastLoadedMs = 0L
++        cachedShader = null
++    }
++
++    fun getShader(context: Context, flag: Int = WallpaperManager.FLAG_LOCK): BitmapShader? {
++        val now = SystemClock.uptimeMillis()
++        cachedShader?.let { existing ->
++            if (cachedFlag == flag && now - lastLoadedMs < REFRESH_MIN_MS) return existing
++        }
++        synchronized(this) {
++            cachedShader?.let { existing ->
++                if (cachedFlag == flag && now - lastLoadedMs < REFRESH_MIN_MS) return existing
++            }
++            val dm = context.resources.displayMetrics
++            val screenW = dm.widthPixels.coerceAtLeast(1)
++            val screenH = dm.heightPixels.coerceAtLeast(1)
++            val targetW = (screenW / 2).coerceAtLeast(180)
++            val targetH = (screenH / 2).coerceAtLeast(320)
++
++            val bmp = loadWallpaperBitmap(context, flag, targetW, targetH)
++                ?: buildColorFallbackBitmap(context, flag, targetW, targetH)
++            val shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
++            val matrix = Matrix().apply {
++                setScale(screenW.toFloat() / bmp.width.toFloat(), screenH.toFloat() / bmp.height.toFloat())
++            }
++            shader.setLocalMatrix(matrix)
++            cachedShader = shader
++            cachedFlag = flag
++            lastLoadedMs = now
++            return shader
++        }
++    }
++
++    private fun loadWallpaperBitmap(context: Context, flag: Int, targetW: Int, targetH: Int): Bitmap? {
++        return runCatching {
++            val wm = WallpaperManager.getInstance(context)
++            val drawable = runCatching { wm.getDrawable(flag) }.getOrNull()
++                ?: runCatching { wm.getDrawable(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
++                ?: runCatching { wm.drawable }.getOrNull()
++            if (drawable is BitmapDrawable && drawable.bitmap != null && !drawable.bitmap.isRecycled) {
++                val srcBmp = drawable.bitmap
++                val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
++                val c = Canvas(out)
++                val scale = max(targetW.toFloat() / srcBmp.width, targetH.toFloat() / srcBmp.height)
++                val dx = (targetW - srcBmp.width * scale) * 0.5f
++                val dy = (targetH - srcBmp.height * scale) * 0.5f
++                val m = Matrix().apply {
++                    setScale(scale, scale)
++                    postTranslate(dx, dy)
++                }
++                c.drawBitmap(srcBmp, m, Paint(Paint.FILTER_BITMAP_FLAG))
++                out
++            } else {
++                null
++            }
++        }.onFailure {
++            Log.w(TAG, "Wallpaper bitmap unavailable, using WallpaperColors gradient fallback", it)
++        }.getOrNull()
++    }
++
++    private fun buildColorFallbackBitmap(context: Context, flag: Int, w: Int, h: Int): Bitmap {
++        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
++        val c = Canvas(out)
++        val colors = runCatching {
++            val wm = WallpaperManager.getInstance(context)
++            wm.getWallpaperColors(flag) ?: wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
++        }.getOrNull()
++        val c1 = colors?.primaryColor?.toArgb() ?: 0xFF3A4E7A.toInt()
++        val c2 = colors?.secondaryColor?.toArgb() ?: 0xFF6B5B95.toInt()
++        val c3 = colors?.tertiaryColor?.toArgb() ?: 0xFF283048.toInt()
++        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
++            shader = LinearGradient(
++                0f, 0f, w.toFloat(), h.toFloat(),
++                intArrayOf(c1, c2, c3),
++                floatArrayOf(0f, 0.55f, 1f),
++                Shader.TileMode.CLAMP,
++            )
++        }
++        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
++        return out
++    }
++}
++
++/**
++ * Native `View.setRenderEffect` GPU glyph liquid glass for ALL lock-screen clock styles
++ * (AOSP FlexClock, ColorOS FluidDigits, and all 94 Penguin ClockStyle faces):
++ *   - ZERO external SurfaceControls, ZERO `clockView.alpha = 0f` hiding, ZERO CPU SDF baking.
++ *   - Runs directly on the clock View's live 120fps animated glyphs so AOD <-> Lockscreen wake/sleep
++ *     animations and liquid glass NEVER fight each other and NEVER misalign.
++ *   - Preserves the clock's own live original color and supports both Kyant0 and HyperLight styles.
++ */
++internal class PrismClockGlyphGlass {
++    private var attachedView: View? = null
++    private var preDrawListener: ViewTreeObserver.OnPreDrawListener? = null
++    private var lastLocX = Int.MIN_VALUE
++    private var lastLocY = Int.MIN_VALUE
++    private var lastParamsHash = 0
++    private var lastGlassStrength = -1f
++    private val tmpLoc = IntArray(2)
++
++    val isActive: Boolean
++        get() = attachedView != null
++
++    fun renderView(clockView: View, forceRebuildSdf: Boolean = false) {
++        val params = PrismGlassConfig.paramsForLockClock()
++        val toggleEnabled = PrismGlassSupport.isClockGlassSettingEnabled(clockView.context)
++        if (params == null || !toggleEnabled || !clockView.isAttachedToWindow) {
++            release()
++            return
++        }
++        if (attachedView !== clockView) {
++            release()
++            attachedView = clockView
++            val listener = ViewTreeObserver.OnPreDrawListener {
++                attachedView?.let { v ->
++                    if (v.isAttachedToWindow) updateRenderEffect(v, force = false)
++                }
++                true
++            }
++            preDrawListener = listener
++            clockView.viewTreeObserver.addOnPreDrawListener(listener)
++        }
++        updateRenderEffect(clockView, force = forceRebuildSdf)
++    }
++
++    fun renderCustomGlyphs(
++        hostView: View,
++        @Suppress("UNUSED_PARAMETER") boundsInSurface: Rect,
++        @Suppress("UNUSED_PARAMETER") alpha: Float,
++        @Suppress("UNUSED_PARAMETER") drawMask: (Canvas) -> Unit,
++    ): Boolean {
++        renderView(hostView, forceRebuildSdf = false)
++        return false
++    }
++
++    fun hideLayerOnly() {
++        attachedView?.let { updateRenderEffect(it, force = true, strengthOverride = 0f) }
++    }
++
++    fun hideForDoze() {
++        attachedView?.let { updateRenderEffect(it, force = true, strengthOverride = 0f) }
++    }
++
++    private fun updateRenderEffect(
++        clockView: View,
++        force: Boolean,
++        strengthOverride: Float? = null,
++    ) {
++        val params = PrismGlassConfig.paramsForLockClock()
++        val toggleEnabled = PrismGlassSupport.isClockGlassSettingEnabled(clockView.context)
++        if (params == null || !toggleEnabled) {
++            clockView.setRenderEffect(null)
++            return
++        }
++        val strength = strengthOverride ?: (1f - PrismGlassSupport.dozeAmount).coerceIn(0f, 1f)
++        if (strength <= 0.01f) {
++            if (lastGlassStrength != 0f || force) {
++                clockView.setRenderEffect(null)
++                lastGlassStrength = 0f
++            }
++            return
++        }
++
++        clockView.getLocationOnScreen(tmpLoc)
++        val pHash = params.hashCode()
++        if (!force && tmpLoc[0] == lastLocX && tmpLoc[1] == lastLocY &&
++            pHash == lastParamsHash && lastGlassStrength == strength
++        ) {
++            return
++        }
++
++        val backdrop = PrismWallpaperBackdropCache.getShader(clockView.context, WallpaperManager.FLAG_LOCK)
++            ?: run {
++                clockView.setRenderEffect(null)
++                return
++            }
++
++        runCatching {
++            val dm = clockView.resources.displayMetrics
++            val density = dm.density
++            val sh = RuntimeShader(CLOCK_GLYPH_RENDER_EFFECT_SHADER)
++            val angleRad = Math.toRadians(params.lightAngleDeg.toDouble())
++            val refractionPx = (14f * density * params.refraction).coerceIn(2f * density, 22f * density)
++            val stepPx = (2.0f * density).coerceIn(1.5f, 6.0f)
++
++            sh.setInputShader("backdrop", backdrop)
++            sh.setFloatUniform("viewOrigin", tmpLoc[0].toFloat(), tmpLoc[1].toFloat(), dm.widthPixels.toFloat(), dm.heightPixels.toFloat())
++            sh.setFloatUniform("optics", refractionPx, stepPx, params.depthEffect, params.chromatic.coerceIn(0f, 0.5f))
++            sh.setFloatUniform("lightSat", cos(angleRad).toFloat(), sin(angleRad).toFloat(), params.saturation, params.brightness)
++            sh.setFloatUniform("hlCore", params.softGlow, params.reflection, params.directionalLight, params.burn)
++            sh.setFloatUniform("glassMeta", if (params.isHyperLight) 1f else 0f, params.edgeHighlight, strength, 0f)
++
++            clockView.setRenderEffect(RenderEffect.createRuntimeShaderEffect(sh, "content"))
++            lastLocX = tmpLoc[0]
++            lastLocY = tmpLoc[1]
++            lastParamsHash = pHash
++            lastGlassStrength = strength
++        }.onFailure {
++            Log.w(TAG, "Failed to apply native RenderEffect clock glass", it)
++            clockView.setRenderEffect(null)
++        }
++    }
++
++    fun release() {
++        val v = attachedView
++        val l = preDrawListener
++        if (v != null && l != null) {
++            runCatching {
++                if (v.viewTreeObserver.isAlive) v.viewTreeObserver.removeOnPreDrawListener(l)
++            }
++        }
++        v?.setRenderEffect(null)
++        attachedView = null
++        preDrawListener = null
++        lastLocX = Int.MIN_VALUE
++        lastLocY = Int.MIN_VALUE
++        lastParamsHash = 0
++        lastGlassStrength = -1f
++    }
++
++    companion object {
++        private const val TAG = "PrismClockGlyphGlass"
++
++        internal val CLOCK_GLYPH_RENDER_EFFECT_SHADER = """
++            uniform shader content;
++            uniform shader backdrop;
++            uniform float4 viewOrigin;
++            uniform float4 optics;
++            uniform float4 lightSat;
++            uniform float4 hlCore;
++            uniform float4 glassMeta;
++
++            half4 main(float2 coord) {
++                half4 glyph = content.eval(coord);
++                if (glyph.a <= 0.002) {
++                    return half4(0.0);
++                }
++                half3 origRgb = clamp(glyph.rgb / half(max(glyph.a, 0.001)), half3(0.0), half3(1.0));
++                float glassStrength = glassMeta.z;
++                if (glassStrength <= 0.01) {
++                    return glyph;
++                }
++
++                float refractionPx = optics.x;
++                float stepPx = optics.y;
++                float chromatic = optics.w;
++                float2 lightNormal = normalize(lightSat.xy);
++                float saturation = lightSat.z;
++                float brightness = lightSat.w;
++                float styleMode = glassMeta.x;
++                float edgeHighlight = glassMeta.y;
++
++                float aL = content.eval(coord - float2(stepPx, 0.0)).a;
++                float aR = content.eval(coord + float2(stepPx, 0.0)).a;
++                float aT = content.eval(coord - float2(0.0, stepPx)).a;
++                float aB = content.eval(coord + float2(0.0, stepPx)).a;
++                float2 grad = float2(aL - aR, aT - aB);
++                float gradLen = length(grad);
++                float2 normal = gradLen > 0.002 ? (grad / gradLen) : float2(0.0, -1.0);
++                float edgeFactor = clamp(gradLen * 1.65, 0.0, 1.0);
++
++                float2 maxScreen = max(viewOrigin.zw - float2(1.0), float2(1.0));
++                float2 screenCoord = viewOrigin.xy + coord;
++                float2 refracted = clamp(
++                    screenCoord - normal * refractionPx * (0.30 + 0.70 * edgeFactor),
++                    float2(0.0),
++                    maxScreen
++                );
++
++                half3 bgRgb;
++                if (chromatic > 0.002 && edgeFactor > 0.08) {
++                    float2 disp = normal * refractionPx * chromatic * 0.55 * edgeFactor;
++                    half r = backdrop.eval(clamp(refracted + disp, float2(0.0), maxScreen)).r;
++                    half g = backdrop.eval(refracted).g;
++                    half b = backdrop.eval(clamp(refracted - disp, float2(0.0), maxScreen)).b;
++                    bgRgb = half3(r, g, b);
++                } else {
++                    bgRgb = backdrop.eval(refracted).rgb;
++                }
++
++                half lum = dot(bgRgb, half3(0.213, 0.715, 0.072));
++                half3 glassRgb = clamp(mix(half3(lum), bgRgb, half(saturation)), half3(0.0), half3(1.0));
++                glassRgb = mix(glassRgb, origRgb, half(0.40 * (1.0 - 0.35 * edgeFactor)));
++
++                if (styleMode >= 0.5) {
++                    glassRgb = clamp(glassRgb * half(brightness) + half3(hlCore.x * 0.14), half3(0.0), half3(1.0));
++                    float bevel = clamp(dot(normal, lightNormal), 0.0, 1.0);
++                    glassRgb = clamp(
++                        glassRgb + half3(bevel * hlCore.z * edgeFactor * 0.55 + hlCore.y * 0.12),
++                        half3(0.0),
++                        half3(1.0)
++                    );
++                    if (hlCore.w > 0.005) {
++                        glassRgb = clamp(glassRgb * half(1.0 + hlCore.w * 0.28), half3(0.0), half3(1.0));
++                    }
++                } else {
++                    float bevel = clamp(dot(normal, lightNormal), 0.0, 1.0);
++                    float backBevel = clamp(dot(normal, -lightNormal), 0.0, 1.0);
++                    glassRgb *= half(1.0 + 0.65 * edgeHighlight * edgeFactor * bevel);
++                    glassRgb *= half(1.0 + 0.45 * edgeHighlight * edgeFactor * backBevel);
++                }
++
++                half3 finalRgb = mix(origRgb, clamp(glassRgb, half3(0.0), half3(1.0)), half(glassStrength));
++                return half4(finalRgb * glyph.a, glyph.a);
++            }
++        """.trimIndent()
++    }
++}
++
++internal fun resolveQsGlassBounds(root: View, outRect: Rect): Boolean {
++    val panel = root.findViewById<View>(R.id.quick_settings_panel)
++    val target = panel ?: root.findViewById<View>(R.id.qs_frame) ?: return false
++    if (!target.getLocalVisibleRect(outRect) || outRect.isEmpty) return false
++    val loc = IntArray(2)
++    target.getLocationInSurface(loc)
++    outRect.offset(loc[0], loc[1])
++    if (panel == null) {
++        val density = root.resources.displayMetrics.density
++        val insetX = (12f * density).roundToInt()
++        val insetTop = (44f * density).roundToInt()
++        val insetBottom = (16f * density).roundToInt()
++        if (outRect.width() > insetX * 4 && outRect.height() > insetTop + insetBottom + 100) {
++            outRect.inset(insetX, 0)
++            outRect.top += insetTop
++            outRect.bottom -= insetBottom
++        }
++    }
++    return !outRect.isEmpty
++}
++
++internal fun viewRectInSurface(view: View, out: Rect): Boolean {
++    if (!view.isAttachedToWindow || view.width <= 0 || view.height <= 0) return false
++    if (view.visibility != View.VISIBLE) return false
++    val loc = IntArray(2)
++    view.getLocationInSurface(loc)
++    val scaledW = (view.width * view.scaleX).roundToInt()
++    val scaledH = (view.height * view.scaleY).roundToInt()
++    if (scaledW <= 0 || scaledH <= 0) return false
++    out.set(loc[0], loc[1], loc[0] + scaledW, loc[1] + scaledH)
++    return !out.isEmpty
++}
++
++internal fun findLockClockView(root: View): View? {
++    val stack = ArrayDeque<View>()
++    stack.addLast(root)
++    var best: View? = null
++    var bestShown: View? = null
++    while (stack.isNotEmpty()) {
++        val view = stack.removeLast()
++        val name = view.javaClass.simpleName
++        val sized = view.width > 0 && view.height > 0
++        if (name.contains("Clock", ignoreCase = true) && sized) {
++            val current = best
++            if (current == null || view.width * view.height > current.width * current.height) best = view
++            if (view.visibility == View.VISIBLE) {
++                val shown = bestShown
++                if (shown == null || view.width * view.height > shown.width * shown.height) {
++                    bestShown = view
++                }
++            }
++        }
++        if (view is ViewGroup && view.childCount > 0) {
++            for (index in 0 until view.childCount) stack.addLast(view.getChildAt(index))
++        }
++    }
++    return bestShown ?: best
++}
++
++/**
++ * Single-owner manager for universal Kyant0 SDF glyph liquid glass across ALL lock-screen clocks
++ * (AOSP FlexClock, ColorOS FluidDigits, and all 94 Penguin ClockStyle faces).
++ *
++ * Guarantees at most ONE [PrismClockGlyphGlass] SurfaceControl exists at any instant so multiple
++ * clocks can never stack, race, or flash over each other.
++ */
++object PrismGlassSupport {
++    private const val TAG = "PrismGlassSupport"
++    const val KEY_CLOCK_LIQUID_GLASS = "lock_screen_clock_liquid_glass"
++
++    private val activeGlyph = PrismClockGlyphGlass()
++    private var activeView: View? = null
++    @Volatile private var fluidOwnsLockClock = false
++    @Volatile var isShadeCovered: Boolean = false
++        private set
++    @Volatile var isDozing: Boolean = false
++        private set
++    @Volatile var dozeAmount: Float = 0f
++        private set
++    @Volatile var lockscreenAlpha: Float = 1f
++        private set
++
++    fun setLockscreenAlpha(alpha: Float) {
++        val clamped = alpha.coerceIn(0f, 1f)
++        if (kotlin.math.abs(lockscreenAlpha - clamped) < 0.005f) return
++        lockscreenAlpha = clamped
++        if (clamped <= 0.02f) {
++            activeGlyph.hideLayerOnly()
++        } else if (!isShadeCovered && !isDozing && !fluidOwnsLockClock && PrismGlassConfig.lockEnabled()) {
++            activeView?.let { v ->
++                if (v.isAttachedToWindow) activeGlyph.renderView(v, forceRebuildSdf = false)
++            }
++        }
++    }
++
++    fun isClockGlassSettingEnabled(context: android.content.Context): Boolean =
++        runCatching {
++            android.provider.Settings.Secure.getIntForUser(
++                context.contentResolver,
++                KEY_CLOCK_LIQUID_GLASS,
++                1,
++                android.os.UserHandle.USER_CURRENT,
++            ) != 0
++        }.getOrDefault(true)
++
++    fun setLockscreenVisibility(
++        shadeCovered: Boolean,
++        isDozing: Boolean,
++        dozeAmount: Float = if (isDozing) 1f else 0f,
++    ) {
++        val clampedDoze = dozeAmount.coerceIn(0f, 1f)
++        if (this.isShadeCovered == shadeCovered && this.isDozing == isDozing &&
++            kotlin.math.abs(this.dozeAmount - clampedDoze) < 0.005f
++        ) return
++        this.isShadeCovered = shadeCovered
++        this.isDozing = isDozing
++        this.dozeAmount = clampedDoze
++        if (!fluidOwnsLockClock && PrismGlassConfig.lockEnabled()) {
++            activeView?.let { v ->
++                if (v.isAttachedToWindow) activeGlyph.renderView(v, forceRebuildSdf = false)
++            }
++        }
++    }
++
++    init {
++        PrismGlassConfig.registerListener {
++            if (!PrismGlassConfig.lockEnabled() || isShadeCovered) {
++                activeGlyph.release()
++            } else if (!fluidOwnsLockClock) {
++                activeView?.let { v ->
++                    if (v.isAttachedToWindow) activeGlyph.renderView(v, forceRebuildSdf = true)
++                }
++            }
++        }
++    }
++
++    fun renderFluidClockGlyphs(
++        hostView: View,
++        boundsInSurface: Rect,
++        alpha: Float,
++        drawMask: (Canvas) -> Unit,
++    ): Boolean {
++        if (!PrismGlassConfig.lockEnabled() || isShadeCovered) {
++            releaseFluidClockGlyphs()
++            return false
++        }
++        if (!fluidOwnsLockClock) {
++            activeGlyph.release()
++            activeView = null
++            fluidOwnsLockClock = true
++        }
++        return activeGlyph.renderCustomGlyphs(hostView, boundsInSurface, alpha, drawMask)
++    }
++
++    fun releaseFluidClockGlyphs() {
++        if (fluidOwnsLockClock) {
++            fluidOwnsLockClock = false
++            activeGlyph.release()
++        }
++    }
++
++    @Deprecated("No-op: single-owner attachToClock replaces heuristic shade scraping")
++    fun attachLockToShade(@Suppress("UNUSED_PARAMETER") shade: View) = Unit
++
++    @Deprecated("No-op: single-owner detach replaces heuristic shade scraping")
++    fun detachLock() = Unit
++
++    fun attachToClock(view: View) {
++        if (!PrismGlassConfig.lockEnabled() || fluidOwnsLockClock || isShadeCovered) {
++            if (activeView === view) detach(view)
++            return
++        }
++        // If custom Penguin clock style is active, do not let AOSP FlexClock steal the single glass layer.
++        val isCustomStyle = runCatching {
++            android.provider.Settings.Secure.getIntForUser(
++                view.context.contentResolver,
++                "lock_screen_custom_clock_style",
++                0,
++                android.os.UserHandle.USER_CURRENT,
++            ) != 0
++        }.getOrDefault(false)
++        val isClockStyleView = view.javaClass.simpleName == "ClockStyle"
++        if (isCustomStyle && !isClockStyleView) {
++            if (activeView === view) detach(view)
++            return
++        }
++        if (activeView !== view) {
++            activeGlyph.release()
++            activeView = view
++        }
++        activeGlyph.renderView(view, forceRebuildSdf = true)
++    }
++
++    fun detach(view: View) {
++        if (activeView === view) {
++            activeGlyph.release()
++            activeView = null
++        }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismQsElementGlass.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismQsElementGlass.kt
+new file mode 100644
+index 000000000..4d78f7e39
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismQsElementGlass.kt
+@@ -0,0 +1,656 @@
++// SPDX-License-Identifier: Apache-2.0
++/*
++ * ROM-native single-pass HyperLight & Kyant0 Region Glass for SystemUI Compose & Views:
++ *   - ZERO per-element SurfaceControls (uses native HWUI BackgroundBlurDrawable + SkiaRenderEngine
++ *     single-pass BlurRegion post-process, taking 1 backdrop snapshot per frame across all elements).
++ *   - Supports dual styles: Kyant0 optical liquid glass ("kyant") and HyperLight soft/liquid glass
++ *     ("hyperlight") with full Prism parameter freedom.
++ */
++package com.android.systemui.prism
++
++import android.graphics.Color as AndroidColor
++import android.graphics.RenderEffect
++import android.graphics.RuntimeShader
++import android.graphics.Shader
++import android.os.IBinder
++import android.util.Log
++import android.view.SurfaceControl
++import android.view.View
++import androidx.compose.foundation.shape.CornerBasedShape
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.compositionLocalOf
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.composed
++import androidx.compose.ui.draw.drawWithContent
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.BlendMode
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.ShaderBrush
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.addOutline
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.graphics.nativeCanvas
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalView
++import androidx.compose.ui.unit.dp
++import com.android.internal.graphics.drawable.BackgroundBlurDrawable
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import java.util.WeakHashMap
++import kotlin.math.cos
++import kotlin.math.min
++import kotlin.math.roundToInt
++import kotlin.math.sin
++
++/**
++ * Visibility & alpha hooks provided by SystemUI containers (e.g. [QSFragmentCompose]) so
++ * `BackgroundBlurDrawable` regions immediately deactivate when the container collapses,
++ * preventing any region from ever leaking onto the lockscreen.
++ */
++val LocalSystemUiGlassVisible = compositionLocalOf { true }
++val LocalSystemUiGlassAlpha = compositionLocalOf<() -> Float> { { 1f } }
++
++private const val REGION_GLASS_MAGIC = 170184.0f
++
++// Single-pass dual-style (Kyant0 + HyperLight) AGSL shader executed by SkiaRenderEngine
++// for every BlurRegion on the window, sharing ONE backdrop snapshot & ONE downsampled blur pass.
++internal val PRISM_REGION_GLASS_SHADER = """
++    uniform shader inLayer;
++    uniform float4 regionRect;  // (left, top, width, height) written per-region by SkiaRenderEngine
++    uniform float4 regionMeta;  // (cornerRadiusPx, alpha, blurRadiusPx, styleMode: 0=kyant, 1=hyperlight)
++    uniform float4 optics;      // (refractionAmountPx NEGATIVE, refractionHeightPx, depthEffect, chromatic)
++    uniform float4 lightSat;    // (cos(angle), sin(angle), saturation, brightness)
++    uniform float4 tintColor;   // (tintR, tintG, tintB, tintA)
++    uniform float4 hlCore;      // (softGlow, reflection, directionalLight, burn)
++    uniform float4 hlBorder;    // (edgeHighlight, borderThicknessPx, dynamicBorder, innerTintA)
++    uniform float4 innerTint;   // (innerR, innerG, innerB, innerA)
++    uniform float4 misc;        // (darkMode 0/1, normalWidthPx, bloomWidthPx, blendStrength)
++    uniform float4 reserved;    // future: touch glow / optical margin
++
++    float sdRoundedRect(float2 coord, float2 halfSize, float radius) {
++        float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
++        float outside = length(max(cornerCoord, 0.0)) - radius;
++        float inside = min(max(cornerCoord.x, cornerCoord.y), 0.0);
++        return outside + inside;
++    }
++
++    float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
++        float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
++        float2 sgn = float2(coord.x >= 0.0 ? 1.0 : -1.0, coord.y >= 0.0 ? 1.0 : -1.0);
++        if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
++            float2 clamped = max(cornerCoord, 0.0);
++            float len = length(clamped);
++            return sgn * (len > 0.0001 ? (clamped / len) : float2(0.0, 1.0));
++        } else {
++            float gradX = step(cornerCoord.y, cornerCoord.x);
++            return sgn * float2(gradX, 1.0 - gradX);
++        }
++    }
++
++    float circleMap(float x) {
++        float c = clamp(x, 0.0, 0.9995);
++        return 1.0 - sqrt(1.0 - c * c);
++    }
++
++    float3 blendOverlay(float3 b, float3 s) {
++        return float3(
++            b.r < 0.5 ? 2.0 * b.r * s.r : 1.0 - 2.0 * (1.0 - b.r) * (1.0 - s.r),
++            b.g < 0.5 ? 2.0 * b.g * s.g : 1.0 - 2.0 * (1.0 - b.g) * (1.0 - s.g),
++            b.b < 0.5 ? 2.0 * b.b * s.b : 1.0 - 2.0 * (1.0 - b.b) * (1.0 - s.b));
++    }
++
++    float3 blendColorDodge(float3 b, float3 s) {
++        return float3(
++            b.r <= 0.0 ? 0.0 : (s.r >= 1.0 ? 1.0 : min(1.0, b.r / (1.0 - s.r))),
++            b.g <= 0.0 ? 0.0 : (s.g >= 1.0 ? 1.0 : min(1.0, b.g / (1.0 - s.g))),
++            b.b <= 0.0 ? 0.0 : (s.b >= 1.0 ? 1.0 : min(1.0, b.b / (1.0 - s.b))));
++    }
++
++    float3 blendColorBurn(float3 b, float3 s) {
++        return float3(
++            b.r >= 1.0 ? 1.0 : (s.r <= 0.0 ? 0.0 : 1.0 - min(1.0, (1.0 - b.r) / s.r)),
++            b.g >= 1.0 ? 1.0 : (s.g <= 0.0 ? 0.0 : 1.0 - min(1.0, (1.0 - b.g) / s.g)),
++            b.b >= 1.0 ? 1.0 : (s.b <= 0.0 ? 0.0 : 1.0 - min(1.0, (1.0 - b.b) / s.b)));
++    }
++
++    float3 applyBlendLayer(float3 base, float4 color, int mode) {
++        float3 blended = color.rgb;
++        if (mode == 1) blended = blendOverlay(base, color.rgb);
++        else if (mode == 2) blended = blendColorDodge(base, color.rgb);
++        else if (mode == 3) blended = blendColorBurn(base, color.rgb);
++        return mix(base, blended, color.a);
++    }
++
++    // HyperLight public highlight-glass palette, independently interpreted:
++    // light: overlay #E6747474 -> color-dodge #99525252 -> src-over #33D1D1D1
++    // dark:  color-burn #C7CCCCCC -> src-over #2E525252
++    float3 hyperLightPalette(float3 base, float darkMode, float strength) {
++        float3 c = base;
++        if (darkMode >= 0.5) {
++            c = applyBlendLayer(c, float4(0.80, 0.80, 0.80, 0.78 * strength), 3);
++            c = applyBlendLayer(c, float4(0.322, 0.322, 0.322, 0.18 * strength), 0);
++        } else {
++            c = applyBlendLayer(c, float4(0.455, 0.455, 0.455, 0.90 * strength), 1);
++            c = applyBlendLayer(c, float4(0.322, 0.322, 0.322, 0.60 * strength), 2);
++            c = applyBlendLayer(c, float4(0.82, 0.82, 0.82, 0.20 * strength), 0);
++        }
++        return c;
++    }
++
++    half4 main(float2 coord) {
++        float2 origin = regionRect.xy;
++        float2 size = max(regionRect.zw, float2(2.0));
++        float2 halfSize = max(size * 0.5, float2(1.0));
++        float radius = min(regionMeta.x, min(halfSize.x, halfSize.y));
++        float styleMode = regionMeta.w;
++
++        float refractionAmount = optics.x; // NEGATIVE per Kyant0 Lens.kt:49
++        float refractionHeight = clamp(optics.y, 4.0, min(halfSize.x, halfSize.y) * 0.92);
++        float depthEffect = clamp(optics.z, 0.0, 1.0);
++        float chromatic = clamp(optics.w, 0.0, 1.0);
++
++        float2 lightNormal = normalize(lightSat.xy);
++        float saturation = lightSat.z;
++        float brightness = lightSat.w;
++
++        float2 localCoord = coord - origin;
++        float2 centeredCoord = localCoord - halfSize;
++        float sd = sdRoundedRect(centeredCoord, halfSize, radius);
++        float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
++        float2 sdGrad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
++        float insideDist = max(-sd, 0.0);
++
++        // Refraction: intentionally NOT clamped to the glass rect. The child shader
++        // samples the full shared blurred backdrop, so edge pixels are real content
++        // instead of stretched edge texels.
++        float2 sampleCoord = coord;
++        float displacement = 0.0;
++        float2 radial = length(centeredCoord) > 0.001
++            ? (centeredCoord / length(centeredCoord)) : float2(0.0, -1.0);
++        float2 rawGrad = sdGrad + depthEffect * radial;
++        float2 refractionGrad = length(rawGrad) > 0.0001 ? normalize(rawGrad) : sdGrad;
++        if (-sd < refractionHeight && abs(refractionAmount) >= 0.1) {
++            displacement = circleMap(1.0 - insideDist / refractionHeight) * refractionAmount;
++            sampleCoord = coord + displacement * refractionGrad;
++        }
++
++        half4 backdrop;
++        if (chromatic > 0.002 && abs(displacement) > 0.25) {
++            float dispersionIntensity = chromatic
++                * ((centeredCoord.x * centeredCoord.y) / max(halfSize.x * halfSize.y, 1.0));
++            float2 disp = displacement * refractionGrad * dispersionIntensity;
++            half4 red    = inLayer.eval(sampleCoord + disp);
++            half4 orange = inLayer.eval(sampleCoord + disp * (2.0 / 3.0));
++            half4 yellow = inLayer.eval(sampleCoord + disp * (1.0 / 3.0));
++            half4 green  = inLayer.eval(sampleCoord);
++            half4 cyan   = inLayer.eval(sampleCoord - disp * (1.0 / 3.0));
++            half4 blue   = inLayer.eval(sampleCoord - disp * (2.0 / 3.0));
++            half4 purple = inLayer.eval(sampleCoord - disp);
++            backdrop = half4(0.0);
++            backdrop.r = (red.r + orange.r + yellow.r) / half(3.5) + purple.r / half(7.0);
++            backdrop.g = orange.g / half(7.0) + (yellow.g + green.g + cyan.g) / half(3.5);
++            backdrop.b = (cyan.b + blue.b + purple.b) / half(3.0);
++            backdrop.a = (red.a + orange.a + yellow.a + green.a + cyan.a + blue.a + purple.a) / half(7.0);
++        } else {
++            backdrop = inLayer.eval(sampleCoord);
++        }
++
++        float3 color = float3(backdrop.rgb);
++        color = mix(float3(dot(color, float3(0.213, 0.715, 0.072))), color, saturation);
++
++        float darkMode = misc.x;
++        float normalWidth = max(misc.y, 1.0);
++        float bloomWidth = max(misc.z, 0.8);
++        float blendStrength = clamp(misc.w, 0.0, 1.0);
++        float dynamicBorder = hlBorder.z;
++        float edgeHighlight = clamp(hlBorder.x, 0.0, 1.0);
++
++        if (styleMode >= 0.5) {
++            // HyperLight: public highlight-glass palette + soft glow + dual-light bloom.
++            color = hyperLightPalette(color, darkMode, blendStrength);
++            color = clamp(color * brightness, float3(0.0), float3(1.0));
++
++            float2 normPos = centeredCoord / max(halfSize, float2(1.0));
++            float radialGlow = clamp(1.0 - length(normPos * float2(0.85, 1.0)) * 0.72, 0.0, 1.0);
++            color += float3(0.10 * hlCore.x * radialGlow);
++
++            float sheen = clamp(dot(normPos, -lightNormal) * 0.5 + 0.5, 0.0, 1.0);
++            color += float3(0.10 * hlCore.y * smoothstep(0.25, 1.0, sheen));
++
++            color = mix(color, float3(tintColor.rgb), clamp(tintColor.a, 0.0, 1.0));
++            float centerMask = clamp(1.0 - length(normPos), 0.0, 1.0);
++            color = mix(color, float3(innerTint.rgb),
++                        clamp(innerTint.a, 0.0, 1.0) * (0.35 + 0.65 * centerMask));
++
++            float burn = clamp(hlCore.w, 0.0, 1.0);
++            color = clamp(color + float3(burn * 0.35 * smoothstep(0.38, 1.0, color)),
++                          float3(0.0), float3(1.0));
++
++            float2 light2 = dynamicBorder >= 0.5
++                ? float2(lightNormal.x * 0.85 - lightNormal.y * 0.53,
++                         lightNormal.x * 0.53 + lightNormal.y * 0.85)
++                : float2(0.47, 0.88);
++            float rim = 1.0 - smoothstep(0.0, normalWidth * 1.35, insideDist);
++            float bloom = 1.0 - smoothstep(0.0, max(bloomWidth * 4.0, normalWidth * 1.8), insideDist);
++            float lobe1 = pow(max(dot(sdGrad, lightNormal), 0.0), 1.2) * 0.60;
++            float lobe2 = pow(max(dot(sdGrad, light2), 0.0), 1.6) * 0.35;
++            float rimIntensity = clamp(hlCore.z, 0.0, 1.0)
++                * (rim * (lobe1 + lobe2) + bloom * 0.05);
++            color += float3(rimIntensity);
++            color += float3(reserved.x * 0.02 * rim);
++        } else {
++            // Kyant0: vibrancy + flat tint + directional edge highlight.
++            color = mix(color, float3(tintColor.rgb), clamp(tintColor.a, 0.0, 1.0));
++            float rim = 1.0 - smoothstep(0.0, max(normalWidth * 1.9, 2.0), insideDist);
++            float lobe = pow(abs(dot(sdGrad, lightNormal)), 1.0);
++            color += float3(edgeHighlight * lobe * rim * 0.72);
++        }
++
++        color = clamp(color, float3(0.0), float3(1.0));
++        return half4(half3(color), half(1.0));
++    }
++""".trimIndent()
++
++// Foreground luminous specular border (drawn crisp on top of content with BlendMode.Plus).
++private val KYANT_HIGHLIGHT_BORDER_SHADER = """
++    uniform float2 size;
++    uniform float radius;
++    uniform float angle;
++    uniform float intensityScale;
++    uniform float dynamicBorder;
++
++    float2 gradSdRoundedRect(float2 coord, float2 halfSize, float r) {
++        float2 cornerCoord = abs(coord) - (halfSize - float2(r));
++        float2 sgn = float2(coord.x >= 0.0 ? 1.0 : -1.0, coord.y >= 0.0 ? 1.0 : -1.0);
++        if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
++            float2 clamped = max(cornerCoord, 0.0);
++            float len = length(clamped);
++            return sgn * (len > 0.0001 ? (clamped / len) : float2(0.0, 1.0));
++        } else {
++            float gradX = step(cornerCoord.y, cornerCoord.x);
++            return sgn * float2(gradX, 1.0 - gradX);
++        }
++    }
++
++    half4 main(float2 coord) {
++        float2 halfSize = max(size * 0.5, float2(1.0));
++        float2 centeredCoord = coord - halfSize;
++        float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
++        float2 grad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
++        float2 normal = float2(cos(angle), sin(angle));
++        float angular = dynamicBorder >= 0.5 ? abs(dot(grad, normal)) : 0.72;
++        float intensity = angular * intensityScale;
++        return half4(1.0, 1.0, 1.0, 1.0) * half(clamp(intensity, 0.0, 1.0));
++    }
++""".trimIndent()
++
++/**
++ * Registers the single-pass Region Glass shader ONCE on a host window's [SurfaceControl].
++ * Zero child SurfaceControls are created; SkiaRenderEngine executes the shader once per
++ * active HWUI [BackgroundBlurDrawable] region from a single backdrop snapshot.
++ */
++internal object PrismWindowRegionGlass {
++    private const val TAG = "PrismWindowRegionGlass"
++    @Volatile private var sharedToken: IBinder? = null
++    private val attachedStamps = WeakHashMap<SurfaceControl, Long>()
++
++    private fun ensureToken(): IBinder? {
++        sharedToken?.let { return it }
++        synchronized(this) {
++            sharedToken?.let { return it }
++            return runCatching {
++                SurfaceControl.registerShader("PrismRegionGlass", PRISM_REGION_GLASS_SHADER)
++            }.onFailure {
++                Log.w(TAG, "Failed to register PrismRegionGlass AGSL shader", it)
++            }.getOrNull()?.also { sharedToken = it }
++        }
++    }
++
++    fun syncWindow(hostView: View, params: PrismGlassParams) {
++        if (!hostView.isAttachedToWindow) return
++        val windowSc = hostView.viewRootImpl?.surfaceControl ?: return
++        if (!windowSc.isValid) return
++        val density = hostView.resources.displayMetrics.density
++        val darkMode = (hostView.context.resources.configuration.uiMode
++            and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
++            android.content.res.Configuration.UI_MODE_NIGHT_YES
++        val stamp = 31L * params.hashCode() + (density * 100f).roundToInt() +
++            (if (darkMode) 7L else 0L)
++        synchronized(attachedStamps) {
++            if (attachedStamps[windowSc] == stamp) return
++        }
++        val token = ensureToken() ?: return
++        val uniforms = buildRegionUniforms(params, density, darkMode)
++        runCatching {
++            SurfaceControl.Transaction().use { tx ->
++                tx.setPostProcess(
++                    windowSc,
++                    token,
++                    uniforms,
++                    SurfaceControl.Transaction.SAMPLE_BEHIND,
++                ).apply()
++            }
++            synchronized(attachedStamps) { attachedStamps[windowSc] = stamp }
++        }.onFailure {
++            Log.w(TAG, "Failed to bind PrismRegionGlass on window SurfaceControl", it)
++        }
++    }
++
++    fun isBound(hostView: View): Boolean {
++        val windowSc = hostView.viewRootImpl?.surfaceControl ?: return false
++        synchronized(attachedStamps) { return attachedStamps.containsKey(windowSc) }
++    }
++
++    fun clearWindow(hostView: View) {
++        val windowSc = hostView.viewRootImpl?.surfaceControl ?: return
++        synchronized(attachedStamps) { attachedStamps.remove(windowSc) }
++        runCatching {
++            SurfaceControl.Transaction().use { tx ->
++                tx.setPostProcess(
++                    windowSc,
++                    null,
++                    null,
++                    SurfaceControl.Transaction.SAMPLE_BEHIND,
++                ).apply()
++            }
++        }.onFailure {
++            Log.w(TAG, "Failed to clear PrismRegionGlass post-process", it)
++        }
++    }
++
++    private fun buildRegionUniforms(
++        params: PrismGlassParams,
++        density: Float,
++        darkMode: Boolean,
++    ): ByteArray {
++        val isHl = params.isHyperLight
++        val refractionHeightPx = (params.refractionHeightDp * density)
++            .coerceIn(6f * density, 64f * density)
++        // Kyant0 Lens demo uses up to 48dp; the old 42dp * 0.42 default was almost invisible.
++        val refractionAmountPx = -(48f * density * params.refraction)
++            .coerceIn(0f, 64f * density)
++        val angleRad = Math.toRadians(params.lightAngleDeg.toDouble())
++        val baseTint = params.tint
++        val tintAlpha = if (baseTint == null) {
++            if (isHl) 0f else 0.05f
++        } else {
++            (AndroidColor.alpha(baseTint) / 255f).coerceIn(0f, 0.45f)
++        }
++        val tintR = if (baseTint == null) 1f else AndroidColor.red(baseTint) / 255f
++        val tintG = if (baseTint == null) 1f else AndroidColor.green(baseTint) / 255f
++        val tintB = if (baseTint == null) 1f else AndroidColor.blue(baseTint) / 255f
++        val inner = if (isHl) params.innerTint else null
++        val innerAlpha = if (inner == null) 0f else
++            (AndroidColor.alpha(inner) / 255f).coerceIn(0f, 1f)
++        val innerR = if (inner == null) 1f else AndroidColor.red(inner) / 255f
++        val innerG = if (inner == null) 1f else AndroidColor.green(inner) / 255f
++        val innerB = if (inner == null) 1f else AndroidColor.blue(inner) / 255f
++
++        return ByteBuffer.allocate(160).order(ByteOrder.nativeOrder())
++            // regionRect (0..3): magic in x tells SkiaRenderEngine to run per-BlurRegion
++            .putFloat(REGION_GLASS_MAGIC)
++            .putFloat(0f)
++            .putFloat(0f)
++            .putFloat(0f)
++            // regionMeta (4..7): w = styleMode (0 = Kyant0, 1 = HyperLight)
++            .putFloat(0f)
++            .putFloat(1f)
++            .putFloat(0f)
++            .putFloat(if (isHl) 1f else 0f)
++            // optics (8..11)
++            .putFloat(refractionAmountPx)
++            .putFloat(refractionHeightPx)
++            .putFloat(params.depthEffect.coerceIn(0f, 1f))
++            .putFloat(params.chromatic.coerceIn(0f, 0.5f))
++            // lightSat (12..15)
++            .putFloat(cos(angleRad).toFloat())
++            .putFloat(sin(angleRad).toFloat())
++            .putFloat(params.saturation.coerceIn(0.5f, 2f))
++            .putFloat(params.brightness.coerceIn(0.6f, 1.6f))
++            // tintColor (16..19)
++            .putFloat(tintR)
++            .putFloat(tintG)
++            .putFloat(tintB)
++            .putFloat(tintAlpha)
++            // hlCore (20..23)
++            .putFloat(params.softGlow.coerceIn(0f, 1f))
++            .putFloat(params.reflection.coerceIn(0f, 1f))
++            .putFloat(params.directionalLight.coerceIn(0f, 1f))
++            .putFloat(params.burn.coerceIn(0f, 1f))
++            // hlBorder (24..27)
++            .putFloat(params.edgeHighlight.coerceIn(0f, 1f))
++            .putFloat((if (isHl) params.borderThicknessDp else 0.75f) * density)
++            .putFloat(if (params.dynamicBorder) 1f else 0f)
++            .putFloat(innerAlpha)
++            // innerTint (28..31)
++            .putFloat(innerR)
++            .putFloat(innerG)
++            .putFloat(innerB)
++            .putFloat(innerAlpha)
++            // misc (32..35): darkMode, normalWidthPx, bloomWidthPx, blendStrength
++            .putFloat(if (darkMode) 1f else 0f)
++            .putFloat((if (isHl) params.borderThicknessDp else 0.75f) * density)
++            .putFloat(0.8f * density)
++            .putFloat(if (isHl) params.blendStrength.coerceIn(0f, 1f) else 0f)
++            // reserved (36..39)
++            .putFloat(0f)
++            .putFloat(0f)
++            .putFloat(0f)
++            .putFloat(0f)
++            .array()
++    }
++}
++
++@Composable
++internal fun rememberPrismQsGlassParams(): PrismGlassParams? {
++    var params by remember { mutableStateOf(PrismGlassConfig.paramsForQs()) }
++    DisposableEffect(Unit) {
++        val listener = { params = PrismGlassConfig.paramsForQs() }
++        PrismGlassConfig.registerListener(listener)
++        onDispose { PrismGlassConfig.unregisterListener(listener) }
++    }
++    return params
++}
++
++@Composable
++internal fun rememberPrismVolumeGlassParams(): PrismGlassParams? {
++    var params by remember { mutableStateOf(PrismGlassConfig.paramsForVolumePanel()) }
++    DisposableEffect(Unit) {
++        val listener = { params = PrismGlassConfig.paramsForVolumePanel() }
++        PrismGlassConfig.registerListener(listener)
++        onDispose { PrismGlassConfig.unregisterListener(listener) }
++    }
++    return params
++}
++
++@Composable
++internal fun rememberPrismPowerMenuGlassParams(): PrismGlassParams? {
++    var params by remember { mutableStateOf(PrismGlassConfig.paramsForPowerMenu()) }
++    DisposableEffect(Unit) {
++        val listener = { params = PrismGlassConfig.paramsForPowerMenu() }
++        PrismGlassConfig.registerListener(listener)
++        onDispose { PrismGlassConfig.unregisterListener(listener) }
++    }
++    return params
++}
++
++/**
++ * ROM-native single-pass HyperLight & Kyant0 liquid-glass modifier for SystemUI Compose elements
++ * (QS tiles, brightness slider, volume panel, power menu):
++ * uses Android's native HWUI [BackgroundBlurDrawable] (RenderThread-synced coordinates, zero
++ * extra SurfaceControls, zero lockscreen leaks, 120Hz native speed) backed by SkiaRenderEngine's
++ * single-pass Region Glass AGSL shader.
++ */
++internal fun Modifier.prismQsElementGlass(shape: Shape): Modifier = composed {
++    val params = rememberPrismQsGlassParams() ?: return@composed this
++    prismSurfaceGlass(shape = shape, params = params)
++}
++
++internal fun Modifier.prismSurfaceGlass(
++    shape: Shape,
++    params: PrismGlassParams?,
++    cornerRadiusOverrideDp: Float? = null,
++): Modifier = composed {
++    val hostView = LocalView.current
++    if (params == null) {
++        // Glass was disabled/removed: drop the window post-process instead of leaving an
++        // inert (or, on an old RenderEngine, full-window) shader attached to the layer.
++        LaunchedEffect(hostView) { PrismWindowRegionGlass.clearWindow(hostView) }
++        return@composed this
++    }
++    val glassVisible = LocalSystemUiGlassVisible.current
++    val alphaProvider = LocalSystemUiGlassAlpha.current
++    val densityObj = LocalDensity.current
++    val density = densityObj.density
++
++    val drawableHolder = remember(hostView) {
++        object {
++            var drawable: BackgroundBlurDrawable? = null
++            fun getOrCreate(): BackgroundBlurDrawable? {
++                drawable?.let { return it }
++                return runCatching {
++                    hostView.viewRootImpl?.createBackgroundBlurDrawable()?.apply {
++                        setColor(AndroidColor.TRANSPARENT)
++                        setVisible(false, false)
++                        alpha = 0
++                    }
++                }.getOrNull()?.also { drawable = it }
++            }
++            fun hide() {
++                drawable?.let {
++                    it.setVisible(false, false)
++                    it.alpha = 0
++                }
++            }
++        }
++    }
++
++    LaunchedEffect(hostView, params) {
++        PrismWindowRegionGlass.syncWindow(hostView, params)
++    }
++
++    LaunchedEffect(glassVisible, drawableHolder) {
++        if (!glassVisible) {
++            drawableHolder.hide()
++        }
++    }
++
++    DisposableEffect(drawableHolder) {
++        onDispose {
++            drawableHolder.hide()
++        }
++    }
++
++    fun resolveRadiusPx(w: Float, h: Float): Float {
++        if (cornerRadiusOverrideDp != null) {
++            return min(cornerRadiusOverrideDp * density, min(w, h) * 0.5f)
++        }
++        if (shape is CornerBasedShape) {
++            return shape.topStart.toPx(Size(w, h), densityObj).coerceIn(0f, min(w, h) * 0.5f)
++        }
++        return min(params.cornerRadiusDp * density, min(w, h) * 0.5f)
++    }
++
++    this.drawWithContent {
++        val w = size.width
++        val h = size.height
++        val liveAlpha = if (glassVisible) {
++            (alphaProvider() * effectiveViewAlpha(hostView)).coerceIn(0f, 1f)
++        } else {
++            0f
++        }
++        if (liveAlpha > 0.02f && w > 4f && h > 4f) {
++            val bd = drawableHolder.getOrCreate()
++            if (bd != null) {
++                if (!PrismWindowRegionGlass.isBound(hostView)) {
++                    PrismWindowRegionGlass.syncWindow(hostView, params)
++                }
++                val blurPx = (params.blurRadiusDp * density).roundToInt().coerceIn(1, 64)
++                val rPx = resolveRadiusPx(w, h)
++                bd.setBlurRadius(blurPx)
++                bd.setCornerRadius(rPx)
++                bd.setBounds(0, 0, w.roundToInt(), h.roundToInt())
++                bd.alpha = (liveAlpha * 255f).roundToInt().coerceIn(1, 255)
++                bd.setVisible(true, false)
++                bd.draw(drawContext.canvas.nativeCanvas)
++            }
++        } else {
++            drawableHolder.hide()
++        }
++        // Foreground content (icons, text, slider thumb) is ALWAYS drawn sharp on top.
++        // The optical rim is rendered once by the SF Region Glass shader; a second
++        // per-tile RuntimeShader stroke only adds UI-thread/GPU cost and a hard edge.
++        drawContent()
++    }
++}
++
++private fun effectiveViewAlpha(view: View): Float {
++    if (!view.isShown) return 0f
++    var a = view.alpha
++    var p = view.parent
++    while (p is View && a > 0.01f) {
++        if (p.visibility != View.VISIBLE) return 0f
++        a *= p.alpha
++        p = p.parent
++    }
++    return a.coerceIn(0f, 1f)
++}
++
++/**
++ * Optical liquid glass for individual notification cards (`NotificationBackgroundView`),
++ * drawing the matching Kyant0 / HyperLight highlight border and syncing window Region Glass.
++ */
++object PrismNotificationGlass {
++    private val borderPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
++        style = android.graphics.Paint.Style.STROKE
++        blendMode = android.graphics.BlendMode.PLUS
++    }
++
++    @JvmStatic
++    fun isEnabled(): Boolean = PrismGlassConfig.qsEnabled()
++
++    @JvmStatic
++    fun cardAlphaScale(): Float = if (PrismGlassConfig.qsEnabled()) 0.48f else 1f
++
++    @JvmStatic
++    fun drawCardOverlay(
++        view: View,
++        canvas: android.graphics.Canvas,
++        bounds: android.graphics.Rect?,
++        cornerRadii: FloatArray?,
++    ) {
++        val params = PrismGlassConfig.paramsForQs()
++        if (params == null || bounds == null || bounds.isEmpty) {
++            view.setBackdropRenderEffect(null)
++            return
++        }
++        val density = view.resources.displayMetrics.density
++        val w = bounds.width().toFloat()
++        val h = bounds.height().toFloat()
++        val rPx = cornerRadii?.firstOrNull()?.takeIf { it > 0f }
++            ?: min(params.cornerRadiusDp * density, min(w, h) * 0.5f)
++        val strength = if (params.isHyperLight) params.directionalLight else params.edgeHighlight
++        if (strength > 0.01f && w > 2f && h > 2f) {
++            runCatching {
++                val sh = RuntimeShader(KYANT_HIGHLIGHT_BORDER_SHADER)
++                sh.setFloatUniform("size", w, h)
++                sh.setFloatUniform("radius", rPx)
++                sh.setFloatUniform("angle", Math.toRadians(params.lightAngleDeg.toDouble()).toFloat())
++                sh.setFloatUniform("intensityScale", (strength * 0.55f).coerceIn(0f, 0.80f))
++                sh.setFloatUniform("dynamicBorder", if (params.isHyperLight && !params.dynamicBorder) 0f else 1f)
++                borderPaint.shader = sh
++                borderPaint.strokeWidth = (if (params.isHyperLight) params.borderThicknessDp else 0.75f) * density
++                canvas.save()
++                canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
++                canvas.drawRoundRect(0f, 0f, w, h, rPx, rPx, borderPaint)
++                canvas.restore()
++            }
++        }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+index f548ce898..1bf332866 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+@@ -114,6 +114,8 @@ import com.android.systemui.Flags
+ import com.android.systemui.Flags.notificationShadeBlur
+ import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
+ import com.android.systemui.brightness.ui.compose.ContainerColors
++import com.android.systemui.prism.LocalSystemUiGlassAlpha
++import com.android.systemui.prism.LocalSystemUiGlassVisible
+ import com.android.systemui.compose.modifiers.sysUiResTagContainer
+ import com.android.systemui.compose.modifiers.sysuiResTag
+ import com.android.systemui.dagger.qualifiers.Background
+@@ -277,6 +279,12 @@ constructor(
+     private fun Content(modifier: Modifier = Modifier) {
+         PlatformTheme(isDarkTheme = if (notificationShadeBlur()) isSystemInDarkTheme() else true) {
+             ProvideShortcutHelperIndication(interactionsConfig = interactionsConfig()) {
++                CompositionLocalProvider(
++                    LocalSystemUiGlassVisible provides viewModel.isQsVisibleAndAnyShadeExpanded,
++                    LocalSystemUiGlassAlpha provides {
++                        if (viewModel.isQsVisibleAndAnyShadeExpanded) viewModel.viewAlpha else 0f
++                    },
++                ) {
+                 Box(
+                     modifier =
+                         modifier
+@@ -306,6 +314,7 @@ constructor(
+                 ) {
+                     CollapsableQuickSettingsSTL()
+                 }
++                }
+             }
+         }
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt
+index 0e53d2b46..efb1e404a 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt
+@@ -93,6 +93,8 @@ import com.android.systemui.common.shared.model.Icon
+ import com.android.systemui.compose.modifiers.sysuiResTag
+ import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
+ import com.android.systemui.lifecycle.rememberViewModel
++import com.android.systemui.prism.prismQsElementGlass
++import com.android.systemui.prism.rememberPrismQsGlassParams
+ import com.android.systemui.qs.flags.QsDetailedView
+ import com.android.systemui.qs.panels.ui.compose.BounceableInfo
+ import com.android.systemui.qs.panels.ui.compose.Tooltip
+@@ -533,12 +535,28 @@ private fun TileExpandable(
+     modifier: Modifier = Modifier,
+     content: @Composable (Expandable) -> Unit,
+ ) {
++    val glassParams = rememberPrismQsGlassParams()
++    val effectiveColor: () -> Color =
++        if (glassParams != null) {
++            {
++                val base = color()
++                // Keep active accent tiles readable, but let inactive tiles become real
++                // translucent glass instead of an opaque lavender plate.
++                val isAccent = (maxOf(base.red, base.green, base.blue) -
++                    minOf(base.red, base.green, base.blue)) > 0.12f
++                val fill = if (isAccent) 0.34f else 0.16f
++                base.copy(alpha = (base.alpha * fill).coerceIn(0.08f, 0.38f))
++            }
++        } else {
++            color
++        }
+     Expandable(
+         expandable = expandable,
+-        controller = rememberExpandableController(color = color, shape = shape),
++        controller = rememberExpandableController(color = effectiveColor, shape = shape),
+         modifier =
+             modifier
+                 .clip(shape)
++                .prismQsElementGlass(shape)
+                 .motionTestValues { squishiness() exportAs TileMotionTestKeys.Squishness }
+                 .verticalSquish(squishiness),
+         useModifierBasedImplementation = true,
+@@ -566,10 +584,23 @@ internal fun CircularIconExpandable(
+     modifier: Modifier = Modifier,
+     content: @Composable () -> Unit,
+ ) {
++    val glassParams = rememberPrismQsGlassParams()
++    val effectiveColor: () -> Color =
++        if (glassParams != null) {
++            {
++                val base = color()
++                val isAccent = (maxOf(base.red, base.green, base.blue) -
++                    minOf(base.red, base.green, base.blue)) > 0.12f
++                val fill = if (isAccent) 0.36f else 0.18f
++                base.copy(alpha = (base.alpha * fill).coerceIn(0.08f, 0.40f))
++            }
++        } else {
++            color
++        }
+     Expandable(
+         expandable = expandable,
+-        controller = rememberExpandableController(color = color, shape = shape),
+-        modifier = modifier.clip(shape),
++        controller = rememberExpandableController(color = effectiveColor, shape = shape),
++        modifier = modifier.clip(shape).prismQsElementGlass(shape),
+         useModifierBasedImplementation = true,
+     ) {
+         content()
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/NotificationShadeDepthController.kt b/packages/SystemUI/src/com/android/systemui/statusbar/NotificationShadeDepthController.kt
+index 65c933463..c7c0f4b9c 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/NotificationShadeDepthController.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/NotificationShadeDepthController.kt
+@@ -46,7 +46,9 @@ import com.android.systemui.display.data.repository.FocusedDisplayRepository
+ import com.android.systemui.dump.DumpManager
+ import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
+ import com.android.systemui.plugins.statusbar.StatusBarStateController
++import com.android.systemui.prism.PrismGlassSupport
+ import com.android.systemui.scene.shared.flag.SceneContainerFlag
++import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
+ import com.android.systemui.shade.ShadeExpansionChangeEvent
+ import com.android.systemui.shade.ShadeExpansionListener
+ import com.android.systemui.shade.data.repository.ShadeDisplaysRepository
+@@ -90,6 +92,7 @@ constructor(
+     @Application private val applicationScope: CoroutineScope,
+     private val desktopModeRepository: DesktopModeRepository,
+     dumpManager: DumpManager,
++    secureSettingsRepository: SecureSettingsRepository,
+ ) : ShadeExpansionListener, Dumpable {
+     companion object {
+         private const val WAKE_UP_ANIMATION_ENABLED = true
+@@ -153,6 +156,9 @@ constructor(
+             )
+         }
+ 
++    // Configurable QS/shade panel blur intensity (0..100%, default 25% = 1/4 of stock).
++    private var qsPanelBlurScale: Float = 0.25f
++
+     var qsPanelExpansion = 0f
+         set(value) {
+             if (value.isNaN()) {
+@@ -284,7 +290,24 @@ constructor(
+         // Brightness slider removes blur
+         shadeRadius *= (1 - brightnessMirrorSpring.ratio)
+ 
+-        var blur = shadeRadius.toInt()
++        // Scale QS/shade background blur by user-configured intensity (default 25% = 1/4 of stock)
++        // WITHOUT distorting `zoomOut` (scaling `shadeRadius` before `blurRadiusToZoomOut` caused
++        // launcher pushback to snap prematurely mid-collapse).
++        var blur = (shadeRadius * qsPanelBlurScale).toInt()
++
++        // Ensure lockscreen clock glass hides ONLY when QS or full shade actually covers keyguard
++        // (note: on KEYGUARD, `shadeExpansion` is 1.0f by design, so NEVER check `shadeExpansion`
++        // while in KEYGUARD!). Pass `isDozing` separately so AOD seamlessly restores the plain clock.
++        val state = statusBarStateController.state
++        val shadeCovered =
++            state == StatusBarState.SHADE ||
++                state == StatusBarState.SHADE_LOCKED ||
++                qsPanelExpansion > 0.02f
++        PrismGlassSupport.setLockscreenVisibility(
++            shadeCovered = shadeCovered,
++            isDozing = statusBarStateController.isDozing,
++            dozeAmount = statusBarStateController.dozeAmount,
++        )
+ 
+         // If the blur comes from waking up, we don't want to zoom out the background
+         val zoomOut =
+@@ -505,6 +528,15 @@ constructor(
+             }
+         }
+         initBlurListeners()
++        applicationScope.launch {
++            secureSettingsRepository.intSetting("qs_panel_blur_intensity", 25).collect { pct ->
++                val next = pct.coerceIn(0, 100) / 100f
++                if (qsPanelBlurScale != next) {
++                    qsPanelBlurScale = next
++                    scheduleUpdate()
++                }
++            }
++        }
+     }
+ 
+     private fun initBlurListeners() {
+@@ -832,3 +864,4 @@ constructor(
+         fun onBlurRadiusChanged(blurRadius: Int) {}
+     }
+ }
++
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
+index 22525f492..9b475f003 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
+@@ -42,6 +42,7 @@ import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
+ import com.android.internal.util.ContrastColorUtil;
+ import com.android.systemui.Dumpable;
+ import com.android.systemui.common.shared.colors.SurfaceEffectColors;
++import com.android.systemui.prism.PrismNotificationGlass;
+ import com.android.systemui.res.R;
+ import com.android.systemui.statusbar.notification.shared.NotificationAddXOnHoverToDismiss;
+ import com.android.systemui.util.Assert;
+@@ -128,10 +129,15 @@ public class NotificationBackgroundView extends View implements Dumpable,
+             }
+ 
+             if (!NotificationAddXOnHoverToDismiss.isEnabled()) {
+-                if (mBackgroundBlurDrawable != null) {
+-                    draw(canvas, mBackgroundBlurDrawable);
+-                } else {
+-                    draw(canvas, mBackground);
++                Drawable activeDrawable = mBackgroundBlurDrawable != null
++                        ? mBackgroundBlurDrawable : mBackground;
++                if (activeDrawable != null) {
++                    if (PrismNotificationGlass.isEnabled() && activeDrawable == mBackground) {
++                        activeDrawable.setAlpha(Math.round(mDrawableAlpha * PrismNotificationGlass.cardAlphaScale()));
++                    }
++                    draw(canvas, activeDrawable);
++                    PrismNotificationGlass.drawCardOverlay(
++                            this, canvas, activeDrawable.getBounds(), mCornerRadii);
+                 }
+                 canvas.restore();
+                 return;
+@@ -149,9 +155,14 @@ public class NotificationBackgroundView extends View implements Dumpable,
+             if (mBackgroundBlurDrawable != null) {
+                 mBackgroundBlurDrawable.setBounds(backgroundBounds);
+                 mBackgroundBlurDrawable.draw(canvas);
++                PrismNotificationGlass.drawCardOverlay(this, canvas, backgroundBounds, mCornerRadii);
+             } else if (mBackground != null) {
++                if (PrismNotificationGlass.isEnabled()) {
++                    mBackground.setAlpha(Math.round(mDrawableAlpha * PrismNotificationGlass.cardAlphaScale()));
++                }
+                 mBackground.setBounds(backgroundBounds);
+                 mBackground.draw(canvas);
++                PrismNotificationGlass.drawCardOverlay(this, canvas, backgroundBounds, mCornerRadii);
+             }
+ 
+             canvas.restore();

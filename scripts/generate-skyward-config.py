@@ -73,6 +73,64 @@ def main():
     if "mobile" not in tomllib.loads(defaults):
         defaults += mobile_config(args.root, args.radio_helper)
     config.write_text(defaults)
+    prepare_recovery_properties(args.root)
+    normalize_vintf_manifests(args.root)
+
+
+def normalize_vintf_manifests(root: Path):
+    """Rewrite type="device" to type="framework" in recovery VINTF manifests so
+    servicemanager recognizes built-in recovery HALs (such as IBootControl) from
+    boot even when super partitions cannot be mounted."""
+    vintf_dir = root / "system/etc/vintf/manifest"
+    targets = [root / "system/etc/vintf/manifest.xml"]
+    if vintf_dir.is_dir():
+        targets.extend(sorted(vintf_dir.glob("*.xml")))
+    for path in targets:
+        if not path.is_file() or path.is_symlink():
+            continue
+        text = path.read_text()
+        updated = text.replace('type="device"', 'type="framework"').replace("type='device'", "type='framework'")
+        if updated != text:
+            path.write_text(updated)
+
+
+# Properties Skyward adopts at runtime from the installed system's build.prop
+# so KeyMint/TEE sees the installed OS version and patch levels across ROMs.
+ADOPTED_VERSION_PROPS = frozenset({
+    "ro.build.version.release",
+    "ro.build.version.security_patch",
+    "ro.vendor.build.security_patch",
+})
+RECOVERY_PROP_FILES = (
+    "prop.default",
+    "default.prop",
+    "system/build.prop",
+    "vendor/build.prop",
+    "odm/build.prop",
+    "system_ext/etc/build.prop",
+    "product/etc/build.prop",
+)
+
+
+def prepare_recovery_properties(root: Path):
+    """Strip build-time OS/patch props so runtime adoption works on other ROMs,
+    and enable update_engine_sideload downgrade override when the user confirms."""
+    for rel in RECOVERY_PROP_FILES:
+        path = root / rel
+        if not path.is_file() or path.is_symlink():
+            continue
+        lines = path.read_text().splitlines()
+        kept = []
+        for line in lines:
+            key, sep, _ = line.partition("=")
+            if sep and key.strip() in ADOPTED_VERSION_PROPS:
+                continue
+            if rel == "prop.default" and sep and key.strip() == "ro.ota.allow_downgrade":
+                continue
+            kept.append(line)
+        if rel == "prop.default":
+            kept.append("ro.ota.allow_downgrade=true")
+        path.write_text("\n".join(kept) + "\n")
 
 
 # Kernel module names (or substrings) that belong to a cellular datapath.

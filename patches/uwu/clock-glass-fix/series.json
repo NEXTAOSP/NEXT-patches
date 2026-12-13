@@ -1,0 +1,18 @@
+{
+  "baseline": "uwuAOSP 17.0.184 / AuroraAOSP rebrand",
+  "note": "时钟液态玻璃与时钟动画的当前实现（真实场景 SurfaceControl 字形玻璃 + AOD + 熄屏反向飞行）。本系列包含这些文件相对上游基线的完整当前内容，取代 liquid-glass-v2 / unified-glass-cos-clock / prism-glass-v2 中针对同一批文件的时钟玻璃 hunk；重放时不要先应用那些补丁的时钟部分。",
+  "projects": [
+    {
+      "path": "frameworks/base",
+      "revision": "4f0eb95989b3bd89614612d5bf69e70b9b832336",
+      "patch": "frameworks-base-clock-glass.patch",
+      "baseline": false
+    },
+    {
+      "path": "packages/apps/Launcher3",
+      "revision": "82dd637ace00bb6819d9c2a48185493d3aed871f",
+      "patch": "launcher3-clock-glass.patch",
+      "baseline": false
+    }
+  ]
+}

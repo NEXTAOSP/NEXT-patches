@@ -55,14 +55,15 @@ public final class PixelHomeSpringController {
     public static PixelHomeLanding.Landing beforeStart(Context context, RectFSpringAnim anim,
             RectF start, RectF target, PointF velocityPxPerMs, float dragFraction, float density,
             boolean redirectFling) {
-        if (anim == null || context == null || !PixelMotionPrefs.iconEnabled(context)) return null;
+        if (anim == null || context == null || !PixelMotionPrefs.homeLandingEnabled(context)) return null;
         float drag = dragFraction >= 0f ? dragFraction : takeNextDragFraction();
         if (!PixelHomeLanding.shouldTreatAsHomeIconGeometry(start, target, drag)) {
             return null;
         }
         int tracking = anim.mTracking;
-        if (tracking == RectFSpringAnim.TRACKING_CENTER
-                || tracking == RectFSpringAnim.TRACKING_BOTTOM) {
+        if (PrismMotionConfig.current().homeLanding.forceTopTracking
+                && (tracking == RectFSpringAnim.TRACKING_CENTER
+                || tracking == RectFSpringAnim.TRACKING_BOTTOM)) {
             anim.setTrackingForPixelMotion(RectFSpringAnim.TRACKING_TOP);
         }
         float speed = velocityPxPerMs == null ? 0f

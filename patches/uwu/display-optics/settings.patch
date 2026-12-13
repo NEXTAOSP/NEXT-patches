@@ -1,0 +1,3966 @@
+diff --git a/res/xml/display_settings.xml b/res/xml/display_settings.xml
+index 737fcac..65157eb 100644
+--- a/res/xml/display_settings.xml
++++ b/res/xml/display_settings.xml
+@@ -50,6 +50,20 @@
+             settings:keywords="@string/keywords_display_hdr_brightness"
+             settings:controller="com.android.settings.display.HdrBrightnessPreferenceController"/>
+ 
++        <Preference
++            android:key="aurora_pseudo_dc_entry"
++            android:title="@string/aurora_dc_title"
++            android:summary="@string/aurora_dc_summary"
++            android:fragment="com.android.settings.display.AuroraPseudoDcSettings"
++            settings:controller="com.android.settings.display.AuroraPseudoDcEntryController" />
++
++        <Preference
++            android:key="aurora_extra_dim_entry"
++            android:title="@string/aurora_extra_dim_title"
++            android:summary="@string/aurora_extra_dim_summary"
++            android:fragment="com.android.settings.display.AuroraExtraDimSettings"
++            settings:controller="com.android.settings.display.AuroraExtraDimEntryController" />
++
+     </PreferenceCategory>
+ 
+     <PreferenceCategory
+@@ -151,6 +179,13 @@
+             android:title="@string/accessibility_color_contrast_title"
+             settings:controller="com.android.settings.display.ContrastPreferenceController"
+             settings:searchable="true"/>
++
++        <Preference
++            android:key="aurora_color_calibration_entry"
++            android:title="@string/aurora_calib_title"
++            android:summary="@string/aurora_calib_summary"
++            android:fragment="com.android.settings.display.AuroraColorCalibrationSettings"
++            settings:controller="com.android.settings.display.AuroraColorCalibrationEntryController" />
+     </PreferenceCategory>
+ 
+     <PreferenceCategory
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index c1ee35e..3634626 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -6318,6 +6323,32 @@
+                 android:value="android.service.quicksettings.CATEGORY_CONNECTIVITY" />
+         </service>
+ 
++        <service
++            android:name="com.android.settings.display.AuroraPseudoDcTileService"
++            android:icon="@drawable/ic_aurora_pseudo_dc"
++            android:label="@string/aurora_dc_title"
++            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
++            android:exported="true">
++            <intent-filter>
++                <action android:name="android.service.quicksettings.action.QS_TILE" />
++            </intent-filter>
++            <meta-data android:name="android.service.quicksettings.TILE_CATEGORY"
++                android:value="android.service.quicksettings.CATEGORY_DISPLAY" />
++        </service>
++
++        <service
++            android:name="com.android.settings.display.AuroraExtraDimTileService"
++            android:icon="@drawable/ic_aurora_extra_dim"
++            android:label="@string/aurora_extra_dim_title"
++            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
++            android:exported="true">
++            <intent-filter>
++                <action android:name="android.service.quicksettings.action.QS_TILE" />
++            </intent-filter>
++            <meta-data android:name="android.service.quicksettings.TILE_CATEGORY"
++                android:value="android.service.quicksettings.CATEGORY_DISPLAY" />
++        </service>
++
+         <activity
+             android:name="com.android.settings.network.telephony.satellite.quicksettings.SatelliteLandingPageActivity"
+             android:label="@string/satellite_landing_page_label"
+diff --git a/src/com/android/settings/display/AuroraDisplayOpticsHelper.java b/src/com/android/settings/display/AuroraDisplayOpticsHelper.java
+new file mode 100644
+index 0000000..763d20c
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraDisplayOpticsHelper.java
+@@ -0,0 +1,751 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.ContentResolver;
++import android.content.Context;
++import android.database.ContentObserver;
++import android.hardware.display.DisplayManager;
++import android.net.Uri;
++import android.os.Handler;
++import android.os.Looper;
++import android.provider.Settings;
++import android.view.Display;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.Comparator;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Locale;
++import java.util.Set;
++
++/** Shared Settings.Secure helper, curve math, presets, and observer for Aurora Display Optics. */
++final class AuroraDisplayOpticsHelper extends ContentObserver {
++
++    // Pseudo-DC Dimming keys
++    static final String KEY_DC_ENABLED = "aurora_display_dc_enabled";
++    static final String KEY_DC_MODE = "aurora_display_dc_mode";
++    static final String KEY_DC_THRESHOLD = "aurora_display_dc_threshold";
++    static final String KEY_DC_MIN_SCALE = "aurora_display_dc_min_scale";
++    static final String KEY_DC_GAMMA = "aurora_display_dc_gamma";
++    static final String KEY_DC_R = "aurora_display_dc_r";
++    static final String KEY_DC_G = "aurora_display_dc_g";
++    static final String KEY_DC_B = "aurora_display_dc_b";
++    static final String KEY_DC_CCT = "aurora_display_dc_cct";
++    static final String KEY_DC_TINT = "aurora_display_dc_tint";
++    static final String KEY_DC_SAT = "aurora_display_dc_sat";
++    static final String KEY_DC_COLOR_BLEND = "aurora_display_dc_color_blend";
++
++    // Temporary live compare bypass bitmask
++    static final String KEY_COMPARE_BYPASS = "aurora_display_compare_bypass";
++    static final int BYPASS_DC_COLOR = 1;
++    static final int BYPASS_CALIB = 2;
++    static final int BYPASS_DC_ALL = 4;
++
++    // Ultra Dim keys
++    static final String KEY_EXTRA_DIM_ENABLED = "aurora_display_extra_dim_enabled";
++    static final String KEY_EXTRA_DIM_INTENSITY = "aurora_display_extra_dim_intensity";
++    static final String KEY_EXTRA_DIM_MIN_FLOOR = "aurora_display_extra_dim_min_floor";
++    static final String KEY_EXTRA_DIM_RESET_ON_BOOT = "aurora_display_extra_dim_reset_on_boot";
++
++    // Color Calibration keys
++    static final String KEY_CALIB_ENABLED = "aurora_display_calib_enabled";
++    static final String KEY_CALIB_HZ_ENABLED = "aurora_display_calib_hz_enabled";
++    static final String KEY_CALIB_BRIGHTNESS_ENABLED = "aurora_display_calib_brightness_enabled";
++    static final String KEY_CALIB_HZ_PROFILES = "aurora_display_calib_hz_profiles";
++    static final String KEY_CALIB_BRIGHTNESS_CURVE = "aurora_display_calib_brightness_curve";
++    static final String KEY_CALIB_SAMPLES = "aurora_display_calib_samples";
++
++    // Telemetry key published by system_server
++    static final String KEY_OPTICS_STATUS = "aurora_display_optics_status";
++
++    static final int DC_MODE_AUTO = 0;
++    static final int DC_MODE_CTM = 1;
++    static final int DC_MODE_HARDWARE = 2;
++
++    static final int DEFAULT_DC_THRESHOLD = 75;
++    static final int DEFAULT_DC_MIN_SCALE = 4;
++    static final int DEFAULT_DC_GAMMA = 200;
++    static final int DEFAULT_EXTRA_DIM_INTENSITY = 50;
++    static final int DEFAULT_EXTRA_DIM_MIN_FLOOR = 3;
++
++    static final float[] DEFAULT_CURVE_X = new float[] {0.0f, 0.15f, 0.35f, 0.65f, 1.0f};
++    static final float[] DEFAULT_CURVE_Y = new float[] {1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
++    static final float MIN_GAIN = 0.50f;
++    static final float MAX_GAIN = 1.00f;
++
++    static final class Status {
++        String backend = "off";
++        boolean hwSupported = false;
++        float requestedBacklight = 0.5f;
++        float panelBacklight = 0.5f;
++        float dcScale = 1.0f;
++        float extraDimScale = 1.0f;
++        float refreshRate = 60.0f;
++    }
++
++    static final class RefreshProfile {
++        int hz;
++        float r;
++        float g;
++        float b;
++        float cctShift;
++        float tintShift;
++        float saturation;
++
++        RefreshProfile(int hz, float r, float g, float b,
++                float cctShift, float tintShift, float saturation) {
++            this.hz = hz;
++            this.r = clamp(r, MIN_GAIN, MAX_GAIN);
++            this.g = clamp(g, MIN_GAIN, MAX_GAIN);
++            this.b = clamp(b, MIN_GAIN, MAX_GAIN);
++            this.cctShift = clamp(cctShift, -50.0f, 50.0f);
++            this.tintShift = clamp(tintShift, -50.0f, 50.0f);
++            this.saturation = clamp(saturation, 0.50f, 1.50f);
++        }
++
++        static RefreshProfile neutral(int hz) {
++            return new RefreshProfile(hz, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f);
++        }
++    }
++
++    static final class BrightnessCurve {
++        final float[] x;
++        final float[] r;
++        final float[] g;
++        final float[] b;
++
++        BrightnessCurve(float[] x, float[] r, float[] g, float[] b) {
++            this.x = x;
++            this.r = r;
++            this.g = g;
++            this.b = b;
++        }
++
++        static BrightnessCurve neutral() {
++            return new BrightnessCurve(
++                    Arrays.copyOf(DEFAULT_CURVE_X, DEFAULT_CURVE_X.length),
++                    Arrays.copyOf(DEFAULT_CURVE_Y, DEFAULT_CURVE_Y.length),
++                    Arrays.copyOf(DEFAULT_CURVE_Y, DEFAULT_CURVE_Y.length),
++                    Arrays.copyOf(DEFAULT_CURVE_Y, DEFAULT_CURVE_Y.length));
++        }
++
++        static BrightnessCurve antiGreenOled() {
++            return new BrightnessCurve(
++                    Arrays.copyOf(DEFAULT_CURVE_X, DEFAULT_CURVE_X.length),
++                    new float[] {1.00f, 1.00f, 1.00f, 1.00f, 1.00f},
++                    new float[] {0.88f, 0.93f, 0.97f, 1.00f, 1.00f},
++                    new float[] {0.98f, 0.99f, 1.00f, 1.00f, 1.00f});
++        }
++
++        static BrightnessCurve warmNight() {
++            return new BrightnessCurve(
++                    Arrays.copyOf(DEFAULT_CURVE_X, DEFAULT_CURVE_X.length),
++                    new float[] {1.00f, 1.00f, 1.00f, 1.00f, 1.00f},
++                    new float[] {0.93f, 0.95f, 0.97f, 0.99f, 1.00f},
++                    new float[] {0.80f, 0.85f, 0.90f, 0.95f, 0.98f});
++        }
++    }
++
++    private final Context mContext;
++    private final Runnable mCallback;
++    private final String[] mWatchedKeys;
++    private boolean mRegistered;
++
++    AuroraDisplayOpticsHelper(
++            @NonNull Context context,
++            @NonNull Runnable callback,
++            @NonNull String... watchedKeys) {
++        super(new Handler(Looper.getMainLooper()));
++        mContext = context.getApplicationContext();
++        mCallback = callback;
++        mWatchedKeys = watchedKeys;
++    }
++
++    void register() {
++        if (mRegistered) return;
++        final ContentResolver cr = mContext.getContentResolver();
++        for (String key : mWatchedKeys) {
++            cr.registerContentObserver(Settings.Secure.getUriFor(key), false, this);
++        }
++        mRegistered = true;
++    }
++
++    void unregister() {
++        if (!mRegistered) return;
++        mContext.getContentResolver().unregisterContentObserver(this);
++        mRegistered = false;
++    }
++
++    @Override
++    public void onChange(boolean selfChange, @Nullable Uri uri) {
++        mCallback.run();
++    }
++
++    // --- Pseudo-DC ---
++    static boolean isDcEnabled(@NonNull Context ctx) {
++        return Settings.Secure.getInt(ctx.getContentResolver(), KEY_DC_ENABLED, 0) != 0;
++    }
++
++    static boolean setDcEnabled(@NonNull Context ctx, boolean enabled) {
++        return Settings.Secure.putInt(ctx.getContentResolver(), KEY_DC_ENABLED, enabled ? 1 : 0);
++    }
++
++    static int getDcMode(@NonNull Context ctx) {
++        return Settings.Secure.getInt(ctx.getContentResolver(), KEY_DC_MODE, DC_MODE_AUTO);
++    }
++
++    static boolean setDcMode(@NonNull Context ctx, int mode) {
++        return Settings.Secure.putInt(ctx.getContentResolver(), KEY_DC_MODE, mode);
++    }
++
++    static int getDcThreshold(@NonNull Context ctx) {
++        return Math.max(20, Math.min(100,
++                Settings.Secure.getInt(ctx.getContentResolver(), KEY_DC_THRESHOLD,
++                        DEFAULT_DC_THRESHOLD)));
++    }
++
++    static boolean setDcThreshold(@NonNull Context ctx, int pct) {
++        return Settings.Secure.putInt(ctx.getContentResolver(), KEY_DC_THRESHOLD,
++                Math.max(20, Math.min(100, pct)));
++    }
++
++    static int getDcMinScale(@NonNull Context ctx) {
++        return Math.max(2, Math.min(25,
++                Settings.Secure.getInt(ctx.getContentResolver(), KEY_DC_MIN_SCALE,
++                        DEFAULT_DC_MIN_SCALE)));
++    }
++
++    static boolean setDcMinScale(@NonNull Context ctx, int pct) {
++        return Settings.Secure.putInt(ctx.getContentResolver(), KEY_DC_MIN_SCALE,
++                Math.max(2, Math.min(25, pct)));
++    }
++
++    static int getDcGamma(@NonNull Context ctx) {
++        return Math.max(100, Math.min(280,
++                Settings.Secure.getInt(ctx.getContentResolver(), KEY_DC_GAMMA, DEFAULT_DC_GAMMA)));
++    }
++
++    static boolean setDcGamma(@NonNull Context ctx, int gammaX100) {
++        return Settings.Secure.putInt(ctx.getContentResolver(), KEY_DC_GAMMA,
++                Math.max(100, Math.min(280, gammaX100)));
++    }
++
++    static int getDcR(@NonNull Context ctx) {
++        return Math.max(50, Math.min(100, Settings.Secure.getInt(ctx.getContentResolver(), KEY_DC_R, 100)));
++    }
++
++    static void setDcR(@NonNull Context ctx, int pct) {
++        Settings.Secure.putInt(ctx.getContentResolver(), KEY_DC_R, Math.max(50, Math.min(100, pct)));
++    }
++
++    static int getDcG(@NonNull Context ctx) {
++        return Math.max(50, Math.min(100, Settings.Secure.getInt(ctx.getContentResolver(), KEY_DC_G, 100)));
++    }
++
++    static void setDcG(@NonNull Context ctx, int pct) {
++        Settings.Secure.putInt(ctx.getContentResolver(), KEY_DC_G, Math.max(50, Math.min(100, pct)));
++    }
++
++    static int getDcB(@NonNull Context ctx) {
++        return Math.max(50, Math.min(100, Settings.Secure.getInt(ctx.getContentResolver(), KEY_DC_B, 100)));
++    }
++
++    static void setDcB(@NonNull Context ctx, int pct) {
++        Settings.Secure.putInt(ctx.getContentResolver(), KEY_DC_B, Math.max(50, Math.min(100, pct)));
++    }
++
++    static int getDcCct(@NonNull Context ctx) {
++        return Math.max(-50, Math.min(50, Settings.Secure.getInt(ctx.getContentResolver(), KEY_DC_CCT, 0)));
++    }
++
++    static void setDcCct(@NonNull Context ctx, int val) {
++        Settings.Secure.putInt(ctx.getContentResolver(), KEY_DC_CCT, Math.max(-50, Math.min(50, val)));
++    }
++
++    static int getDcTint(@NonNull Context ctx) {
++        return Math.max(-50, Math.min(50, Settings.Secure.getInt(ctx.getContentResolver(), KEY_DC_TINT, 0)));
++    }
++
++    static void setDcTint(@NonNull Context ctx, int val) {
++        Settings.Secure.putInt(ctx.getContentResolver(), KEY_DC_TINT, Math.max(-50, Math.min(50, val)));
++    }
++
++    static int getDcSat(@NonNull Context ctx) {
++        return Math.max(50, Math.min(150, Settings.Secure.getInt(ctx.getContentResolver(), KEY_DC_SAT, 100)));
++    }
++
++    static void setDcSat(@NonNull Context ctx, int pct) {
++        Settings.Secure.putInt(ctx.getContentResolver(), KEY_DC_SAT, Math.max(50, Math.min(150, pct)));
++    }
++
++    static boolean isDcColorBlend(@NonNull Context ctx) {
++        return Settings.Secure.getInt(ctx.getContentResolver(), KEY_DC_COLOR_BLEND, 1) != 0;
++    }
++
++    static void setDcColorBlend(@NonNull Context ctx, boolean blend) {
++        Settings.Secure.putInt(ctx.getContentResolver(), KEY_DC_COLOR_BLEND, blend ? 1 : 0);
++    }
++
++    static void setCompareBypass(@NonNull Context ctx, int mask) {
++        Settings.Secure.putInt(ctx.getContentResolver(), KEY_COMPARE_BYPASS, mask);
++    }
++
++    static final class BrightnessSample {
++        float brightness;
++        float r;
++        float g;
++        float b;
++
++        BrightnessSample(float brightness, float r, float g, float b) {
++            this.brightness = clamp(brightness, 0.0f, 1.0f);
++            this.r = clamp(r, MIN_GAIN, MAX_GAIN);
++            this.g = clamp(g, MIN_GAIN, MAX_GAIN);
++            this.b = clamp(b, MIN_GAIN, MAX_GAIN);
++        }
++    }
++
++    static List<BrightnessSample> readBrightnessSamples(@NonNull Context ctx) {
++        final List<BrightnessSample> out = new ArrayList<>();
++        final String raw = Settings.Secure.getString(ctx.getContentResolver(), KEY_CALIB_SAMPLES);
++        if (raw == null || raw.trim().isEmpty()) return out;
++        for (String entry : raw.trim().split(";")) {
++            final String[] p = entry.trim().split(",");
++            if (p.length != 4) continue;
++            try {
++                out.add(new BrightnessSample(
++                        Float.parseFloat(p[0]),
++                        Float.parseFloat(p[1]),
++                        Float.parseFloat(p[2]),
++                        Float.parseFloat(p[3])));
++            } catch (NumberFormatException ignored) {
++            }
++        }
++        Collections.sort(out, Comparator.comparingDouble(s -> s.brightness));
++        return out;
++    }
++
++    static void saveBrightnessSamples(
++            @NonNull Context ctx, @NonNull List<BrightnessSample> samples) {
++        final List<BrightnessSample> sorted = new ArrayList<>(samples);
++        Collections.sort(sorted, Comparator.comparingDouble(s -> s.brightness));
++        final StringBuilder sb = new StringBuilder();
++        for (int i = 0; i < sorted.size(); i++) {
++            final BrightnessSample s = sorted.get(i);
++            if (i > 0) sb.append(';');
++            sb.append(String.format(Locale.US, "%.3f,%.3f,%.3f,%.3f",
++                    s.brightness, s.r, s.g, s.b));
++        }
++        Settings.Secure.putString(ctx.getContentResolver(), KEY_CALIB_SAMPLES, sb.toString());
++    }
++
++    private static float toLogPerceptual(float brightness) {
++        final float b = clamp(brightness, 0.0f, 1.0f);
++        return (float) (Math.log1p(9.0 * b) / Math.log(10.0));
++    }
++
++    /** Fits a continuous 5-knot BrightnessCurve in Weber-Fechner log-luminance space. */
++    static BrightnessCurve fitScientificBrightnessCurve(List<BrightnessSample> samples) {
++        if (samples == null || samples.isEmpty()) return BrightnessCurve.neutral();
++        final List<BrightnessSample> sorted = new ArrayList<>(samples);
++        Collections.sort(sorted, Comparator.comparingDouble(s -> s.brightness));
++
++        final List<BrightnessSample> merged = new ArrayList<>();
++        for (BrightnessSample s : sorted) {
++            if (!merged.isEmpty()) {
++                final BrightnessSample prev = merged.get(merged.size() - 1);
++                if (Math.abs(s.brightness - prev.brightness) < 0.02f) {
++                    merged.set(merged.size() - 1, new BrightnessSample(
++                            (prev.brightness + s.brightness) * 0.5f,
++                            (prev.r + s.r) * 0.5f,
++                            (prev.g + s.g) * 0.5f,
++                            (prev.b + s.b) * 0.5f));
++                    continue;
++                }
++            }
++            merged.add(s);
++        }
++        if (merged.get(merged.size() - 1).brightness < 0.85f) {
++            merged.add(new BrightnessSample(1.0f, 1.0f, 1.0f, 1.0f));
++        }
++
++        final int m = merged.size();
++        final float[] ux = new float[m];
++        final float[] sr = new float[m];
++        final float[] sg = new float[m];
++        final float[] sb = new float[m];
++        for (int i = 0; i < m; i++) {
++            final BrightnessSample s = merged.get(i);
++            ux[i] = toLogPerceptual(s.brightness);
++            sr[i] = s.r;
++            sg[i] = s.g;
++            sb[i] = s.b;
++        }
++
++        final float[] outX = Arrays.copyOf(DEFAULT_CURVE_X, DEFAULT_CURVE_X.length);
++        final float[] outR = new float[outX.length];
++        final float[] outG = new float[outX.length];
++        final float[] outB = new float[outX.length];
++        for (int i = 0; i < outX.length; i++) {
++            final float u = toLogPerceptual(outX[i]);
++            float r = clamp(evaluateMonotoneCubicSpline(ux, sr, u), MIN_GAIN, MAX_GAIN);
++            float g = clamp(evaluateMonotoneCubicSpline(ux, sg, u), MIN_GAIN, MAX_GAIN);
++            float b = clamp(evaluateMonotoneCubicSpline(ux, sb, u), MIN_GAIN, MAX_GAIN);
++            final float peak = Math.max(r, Math.max(g, b));
++            if (peak > 0.01f && peak < 1.0f) {
++                final float boost = Math.min(1.0f / peak, 1.15f);
++                r = clamp(r * boost, MIN_GAIN, MAX_GAIN);
++                g = clamp(g * boost, MIN_GAIN, MAX_GAIN);
++                b = clamp(b * boost, MIN_GAIN, MAX_GAIN);
++            }
++            outR[i] = r;
++            outG[i] = g;
++            outB[i] = b;
++        }
++        return new BrightnessCurve(outX, outR, outG, outB);
++    }
++
++    @Nullable
++    static Display.Mode findModeForRefreshRate(@NonNull Context ctx, int targetHz) {
++        final DisplayManager dm = ctx.getSystemService(DisplayManager.class);
++        if (dm == null) return null;
++        final Display display = dm.getDisplay(Display.DEFAULT_DISPLAY);
++        if (display == null) return null;
++        final Display.Mode current = display.getMode();
++        Display.Mode best = null;
++        float bestDiff = Float.MAX_VALUE;
++        for (Display.Mode m : display.getSupportedModes()) {
++            if (current != null && (m.getPhysicalWidth() != current.getPhysicalWidth()
++                    || m.getPhysicalHeight() != current.getPhysicalHeight())) {
++                continue;
++            }
++            final float diff = Math.abs(m.getRefreshRate() - targetHz);
++            if (diff < bestDiff) {
++                bestDiff = diff;
++                best = m;
++            }
++        }
++        return best;
++    }
++
++    // --- Ultra Dim ---
++    static boolean isExtraDimEnabled(@NonNull Context ctx) {
++        return Settings.Secure.getInt(ctx.getContentResolver(), KEY_EXTRA_DIM_ENABLED, 0) != 0;
++    }
++
++    static boolean setExtraDimEnabled(@NonNull Context ctx, boolean enabled) {
++        return Settings.Secure.putInt(
++                ctx.getContentResolver(), KEY_EXTRA_DIM_ENABLED, enabled ? 1 : 0);
++    }
++
++    static int getExtraDimIntensity(@NonNull Context ctx) {
++        return Math.max(0, Math.min(95,
++                Settings.Secure.getInt(ctx.getContentResolver(), KEY_EXTRA_DIM_INTENSITY,
++                        DEFAULT_EXTRA_DIM_INTENSITY)));
++    }
++
++    static boolean setExtraDimIntensity(@NonNull Context ctx, int pct) {
++        return Settings.Secure.putInt(ctx.getContentResolver(), KEY_EXTRA_DIM_INTENSITY,
++                Math.max(0, Math.min(95, pct)));
++    }
++
++    static int getExtraDimMinFloor(@NonNull Context ctx) {
++        return Math.max(2, Math.min(20,
++                Settings.Secure.getInt(ctx.getContentResolver(), KEY_EXTRA_DIM_MIN_FLOOR,
++                        DEFAULT_EXTRA_DIM_MIN_FLOOR)));
++    }
++
++    static boolean setExtraDimMinFloor(@NonNull Context ctx, int pct) {
++        return Settings.Secure.putInt(ctx.getContentResolver(), KEY_EXTRA_DIM_MIN_FLOOR,
++                Math.max(2, Math.min(20, pct)));
++    }
++
++    static boolean isExtraDimResetOnBoot(@NonNull Context ctx) {
++        return Settings.Secure.getInt(ctx.getContentResolver(), KEY_EXTRA_DIM_RESET_ON_BOOT, 1)
++                != 0;
++    }
++
++    static boolean setExtraDimResetOnBoot(@NonNull Context ctx, boolean reset) {
++        return Settings.Secure.putInt(
++                ctx.getContentResolver(), KEY_EXTRA_DIM_RESET_ON_BOOT, reset ? 1 : 0);
++    }
++
++    // --- Color Calibration ---
++    static boolean isCalibEnabled(@NonNull Context ctx) {
++        return Settings.Secure.getInt(ctx.getContentResolver(), KEY_CALIB_ENABLED, 0) != 0;
++    }
++
++    static boolean setCalibEnabled(@NonNull Context ctx, boolean enabled) {
++        return Settings.Secure.putInt(ctx.getContentResolver(), KEY_CALIB_ENABLED, enabled ? 1 : 0);
++    }
++
++    static boolean isCalibHzEnabled(@NonNull Context ctx) {
++        return Settings.Secure.getInt(ctx.getContentResolver(), KEY_CALIB_HZ_ENABLED, 1) != 0;
++    }
++
++    static boolean setCalibHzEnabled(@NonNull Context ctx, boolean enabled) {
++        return Settings.Secure.putInt(
++                ctx.getContentResolver(), KEY_CALIB_HZ_ENABLED, enabled ? 1 : 0);
++    }
++
++    static boolean isCalibBrightnessEnabled(@NonNull Context ctx) {
++        return Settings.Secure.getInt(ctx.getContentResolver(), KEY_CALIB_BRIGHTNESS_ENABLED, 1)
++                != 0;
++    }
++
++    static boolean setCalibBrightnessEnabled(@NonNull Context ctx, boolean enabled) {
++        return Settings.Secure.putInt(
++                ctx.getContentResolver(), KEY_CALIB_BRIGHTNESS_ENABLED, enabled ? 1 : 0);
++    }
++
++    static BrightnessCurve readBrightnessCurve(@NonNull Context ctx) {
++        final String raw = Settings.Secure.getString(
++                ctx.getContentResolver(), KEY_CALIB_BRIGHTNESS_CURVE);
++        return parseBrightnessCurve(raw);
++    }
++
++    static void saveBrightnessCurve(@NonNull Context ctx, @NonNull BrightnessCurve curve) {
++        Settings.Secure.putString(ctx.getContentResolver(), KEY_CALIB_BRIGHTNESS_CURVE,
++                serializeBrightnessCurve(curve));
++    }
++
++    static List<RefreshProfile> readRefreshProfiles(@NonNull Context ctx) {
++        final String raw = Settings.Secure.getString(
++                ctx.getContentResolver(), KEY_CALIB_HZ_PROFILES);
++        return parseRefreshProfiles(raw);
++    }
++
++    static void saveRefreshProfiles(
++            @NonNull Context ctx, @NonNull List<RefreshProfile> profiles) {
++        Settings.Secure.putString(ctx.getContentResolver(), KEY_CALIB_HZ_PROFILES,
++                serializeRefreshProfiles(profiles));
++    }
++
++    static List<Integer> getSupportedRefreshRates(@NonNull Context ctx) {
++        final Set<Integer> rates = new LinkedHashSet<>();
++        final DisplayManager dm = ctx.getSystemService(DisplayManager.class);
++        if (dm != null) {
++            final Display display = dm.getDisplay(Display.DEFAULT_DISPLAY);
++            if (display != null) {
++                for (Display.Mode mode : display.getSupportedModes()) {
++                    final int hz = Math.round(mode.getRefreshRate());
++                    if (hz >= 24 && hz <= 480) {
++                        rates.add(hz);
++                    }
++                }
++                final int cur = Math.round(display.getRefreshRate());
++                if (cur >= 24 && cur <= 480) {
++                    rates.add(cur);
++                }
++            }
++        }
++        if (rates.isEmpty()) {
++            rates.add(60);
++        }
++        final List<Integer> sorted = new ArrayList<>(rates);
++        Collections.sort(sorted);
++        return sorted;
++    }
++
++    static int getCurrentRefreshRate(@NonNull Context ctx) {
++        final DisplayManager dm = ctx.getSystemService(DisplayManager.class);
++        if (dm != null) {
++            final Display display = dm.getDisplay(Display.DEFAULT_DISPLAY);
++            if (display != null && display.getRefreshRate() > 0f) {
++                return Math.round(display.getRefreshRate());
++            }
++        }
++        return 60;
++    }
++
++    static Status readStatus(@NonNull Context ctx) {
++        final Status st = new Status();
++        final String raw = Settings.Secure.getString(ctx.getContentResolver(), KEY_OPTICS_STATUS);
++        if (raw == null || raw.isEmpty()) {
++            st.refreshRate = getCurrentRefreshRate(ctx);
++            return st;
++        }
++        for (String pair : raw.split(";")) {
++            final int eq = pair.indexOf('=');
++            if (eq <= 0 || eq >= pair.length() - 1) continue;
++            final String k = pair.substring(0, eq).trim();
++            final String v = pair.substring(eq + 1).trim();
++            try {
++                switch (k) {
++                    case "backend": st.backend = v; break;
++                    case "hw": st.hwSupported = "1".equals(v); break;
++                    case "req": st.requestedBacklight = Float.parseFloat(v); break;
++                    case "panel": st.panelBacklight = Float.parseFloat(v); break;
++                    case "dcScale": st.dcScale = Float.parseFloat(v); break;
++                    case "edScale": st.extraDimScale = Float.parseFloat(v); break;
++                    case "hz": st.refreshRate = Float.parseFloat(v); break;
++                }
++            } catch (NumberFormatException ignored) {
++            }
++        }
++        return st;
++    }
++
++    /** Fritsch-Carlson Monotone Cubic Hermite Spline (mirrors AuroraDisplayOpticsMath). */
++    static float evaluateMonotoneCubicSpline(float[] xs, float[] ys, float x) {
++        if (xs == null || ys == null || xs.length == 0 || xs.length != ys.length) return 1.0f;
++        final int n = xs.length;
++        if (n == 1 || x <= xs[0]) return ys[0];
++        if (x >= xs[n - 1]) return ys[n - 1];
++        if (n == 2) {
++            final float denom = xs[1] - xs[0];
++            return denom <= 1e-6f ? ys[0] : ys[0] + ((x - xs[0]) / denom) * (ys[1] - ys[0]);
++        }
++        final float[] h = new float[n - 1];
++        final float[] d = new float[n - 1];
++        for (int i = 0; i < n - 1; i++) {
++            h[i] = xs[i + 1] - xs[i];
++            d[i] = (h[i] > 1e-6f) ? ((ys[i + 1] - ys[i]) / h[i]) : 0.0f;
++        }
++        final float[] m = new float[n];
++        m[0] = ((2.0f * h[0] + h[1]) * d[0] - h[0] * d[1]) / Math.max(1e-6f, h[0] + h[1]);
++        if (Math.signum(m[0]) != Math.signum(d[0])) m[0] = 0.0f;
++        else if (Math.signum(d[0]) != Math.signum(d[1]) && Math.abs(m[0]) > 3.0f * Math.abs(d[0])) {
++            m[0] = 3.0f * d[0];
++        }
++        m[n - 1] = ((2.0f * h[n - 2] + h[n - 3]) * d[n - 2] - h[n - 2] * d[n - 3])
++                / Math.max(1e-6f, h[n - 2] + h[n - 3]);
++        if (Math.signum(m[n - 1]) != Math.signum(d[n - 2])) m[n - 1] = 0.0f;
++        else if (Math.signum(d[n - 2]) != Math.signum(d[n - 3])
++                && Math.abs(m[n - 1]) > 3.0f * Math.abs(d[n - 2])) {
++            m[n - 1] = 3.0f * d[n - 2];
++        }
++        for (int i = 1; i < n - 1; i++) {
++            if (d[i - 1] == 0.0f || d[i] == 0.0f || Math.signum(d[i - 1]) != Math.signum(d[i])) {
++                m[i] = 0.0f;
++            } else {
++                final float w1 = 2.0f * h[i] + h[i - 1];
++                final float w2 = h[i] + 2.0f * h[i - 1];
++                m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]);
++            }
++        }
++        int k = 0;
++        for (int i = 0; i < n - 1; i++) {
++            if (x >= xs[i] && x <= xs[i + 1]) {
++                k = i;
++                break;
++            }
++        }
++        final float hk = h[k];
++        if (hk <= 1e-6f) return ys[k];
++        final float t = (x - xs[k]) / hk;
++        final float t2 = t * t;
++        final float t3 = t2 * t;
++        return (2f * t3 - 3f * t2 + 1f) * ys[k]
++                + (t3 - 2f * t2 + t) * hk * m[k]
++                + (-2f * t3 + 3f * t2) * ys[k + 1]
++                + (t3 - t2) * hk * m[k + 1];
++    }
++
++    static String serializeBrightnessCurve(BrightnessCurve curve) {
++        return joinFloats(curve.x) + "|" + joinFloats(curve.r)
++                + "|" + joinFloats(curve.g) + "|" + joinFloats(curve.b);
++    }
++
++    static BrightnessCurve parseBrightnessCurve(@Nullable String raw) {
++        if (raw == null || raw.trim().isEmpty()) return BrightnessCurve.neutral();
++        final String[] parts = raw.trim().split("\\|");
++        if (parts.length != 4) return BrightnessCurve.neutral();
++        final float[] x = parseFloatList(parts[0], 0.0f, 1.0f);
++        final float[] r = parseFloatList(parts[1], MIN_GAIN, MAX_GAIN);
++        final float[] g = parseFloatList(parts[2], MIN_GAIN, MAX_GAIN);
++        final float[] b = parseFloatList(parts[3], MIN_GAIN, MAX_GAIN);
++        if (x == null || r == null || g == null || b == null
++                || x.length < 2 || x.length > 9
++                || r.length != x.length || g.length != x.length || b.length != x.length) {
++            return BrightnessCurve.neutral();
++        }
++        return new BrightnessCurve(x, r, g, b);
++    }
++
++    static String serializeRefreshProfiles(List<RefreshProfile> profiles) {
++        final List<RefreshProfile> sorted = new ArrayList<>(profiles);
++        Collections.sort(sorted, Comparator.comparingInt(p -> p.hz));
++        final StringBuilder sb = new StringBuilder();
++        for (int i = 0; i < sorted.size(); i++) {
++            final RefreshProfile p = sorted.get(i);
++            if (i > 0) sb.append(';');
++            sb.append(String.format(Locale.US, "%d:%.3f,%.3f,%.3f,%.1f,%.1f,%.3f",
++                    p.hz, p.r, p.g, p.b, p.cctShift, p.tintShift, p.saturation));
++        }
++        return sb.toString();
++    }
++
++    static List<RefreshProfile> parseRefreshProfiles(@Nullable String raw) {
++        final List<RefreshProfile> out = new ArrayList<>();
++        if (raw == null || raw.trim().isEmpty()) return out;
++        for (String entry : raw.trim().split(";")) {
++            final String trimmed = entry.trim();
++            final int colon = trimmed.indexOf(':');
++            if (colon <= 0 || colon >= trimmed.length() - 1) continue;
++            try {
++                final int hz = Integer.parseInt(trimmed.substring(0, colon).trim());
++                final String[] vals = trimmed.substring(colon + 1).split(",");
++                if (vals.length != 6 || hz < 1 || hz > 480) continue;
++                out.add(new RefreshProfile(hz,
++                        Float.parseFloat(vals[0].trim()),
++                        Float.parseFloat(vals[1].trim()),
++                        Float.parseFloat(vals[2].trim()),
++                        Float.parseFloat(vals[3].trim()),
++                        Float.parseFloat(vals[4].trim()),
++                        Float.parseFloat(vals[5].trim())));
++            } catch (NumberFormatException ignored) {
++            }
++        }
++        Collections.sort(out, Comparator.comparingInt(p -> p.hz));
++        return out;
++    }
++
++    static float clamp(float value, float min, float max) {
++        if (Float.isNaN(value)) return min;
++        return Math.max(min, Math.min(max, value));
++    }
++
++    private static String joinFloats(float[] arr) {
++        final StringBuilder sb = new StringBuilder();
++        for (int i = 0; i < arr.length; i++) {
++            if (i > 0) sb.append(',');
++            sb.append(String.format(Locale.US, "%.3f", arr[i]));
++        }
++        return sb.toString();
++    }
++
++    private static float[] parseFloatList(String csv, float min, float max) {
++        final String[] tokens = csv.split(",");
++        final float[] out = new float[tokens.length];
++        for (int i = 0; i < tokens.length; i++) {
++            try {
++                final float v = Float.parseFloat(tokens[i].trim());
++                if (Float.isNaN(v) || Float.isInfinite(v)) return null;
++                out[i] = clamp(v, min, max);
++            } catch (NumberFormatException e) {
++                return null;
++            }
++        }
++        return out;
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraPseudoDcEntryController.java b/src/com/android/settings/display/AuroraPseudoDcEntryController.java
+new file mode 100644
+index 0000000..46fe959
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraPseudoDcEntryController.java
+@@ -0,0 +1,51 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.Context;
++
++import androidx.annotation.NonNull;
++
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++
++/** Display settings entry controller for Aurora Pseudo-DC Dimming. */
++public class AuroraPseudoDcEntryController extends BasePreferenceController {
++
++    public AuroraPseudoDcEntryController(@NonNull Context context, @NonNull String key) {
++        super(context, key);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        if (!AuroraDisplayOpticsHelper.isDcEnabled(mContext)) {
++            return mContext.getText(R.string.aurora_display_state_off);
++        }
++        final AuroraDisplayOpticsHelper.Status status =
++                AuroraDisplayOpticsHelper.readStatus(mContext);
++        if ("hardware".equals(status.backend)) {
++            return mContext.getText(R.string.aurora_dc_summary_hw_active);
++        }
++        final int threshold = AuroraDisplayOpticsHelper.getDcThreshold(mContext);
++        return mContext.getString(R.string.aurora_dc_summary_ctm_active, threshold);
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraExtraDimEntryController.java b/src/com/android/settings/display/AuroraExtraDimEntryController.java
+new file mode 100644
+index 0000000..9b15a54
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraExtraDimEntryController.java
+@@ -0,0 +1,46 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.Context;
++
++import androidx.annotation.NonNull;
++
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++
++/** Display settings entry controller for Aurora Ultra Dim (极暗模式). */
++public class AuroraExtraDimEntryController extends BasePreferenceController {
++
++    public AuroraExtraDimEntryController(@NonNull Context context, @NonNull String key) {
++        super(context, key);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        if (!AuroraDisplayOpticsHelper.isExtraDimEnabled(mContext)) {
++            return mContext.getText(R.string.aurora_display_state_off);
++        }
++        final int intensity = AuroraDisplayOpticsHelper.getExtraDimIntensity(mContext);
++        return mContext.getString(R.string.aurora_extra_dim_summary_active, intensity);
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraColorCalibrationEntryController.java b/src/com/android/settings/display/AuroraColorCalibrationEntryController.java
+new file mode 100644
+index 0000000..13a7e34
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraColorCalibrationEntryController.java
+@@ -0,0 +1,54 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.Context;
++
++import androidx.annotation.NonNull;
++
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++
++/** Display settings entry controller for Aurora Screen Color Calibration. */
++public class AuroraColorCalibrationEntryController extends BasePreferenceController {
++
++    public AuroraColorCalibrationEntryController(@NonNull Context context, @NonNull String key) {
++        super(context, key);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        if (!AuroraDisplayOpticsHelper.isCalibEnabled(mContext)) {
++            return mContext.getText(R.string.aurora_display_state_off);
++        }
++        final boolean hz = AuroraDisplayOpticsHelper.isCalibHzEnabled(mContext);
++        final boolean br = AuroraDisplayOpticsHelper.isCalibBrightnessEnabled(mContext);
++        if (hz && br) {
++            return mContext.getText(R.string.aurora_calib_summary_both);
++        } else if (hz) {
++            return mContext.getText(R.string.aurora_calib_summary_hz_only);
++        } else if (br) {
++            return mContext.getText(R.string.aurora_calib_summary_brightness_only);
++        }
++        return mContext.getText(R.string.aurora_display_state_on);
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraColorComparePreference.java b/src/com/android/settings/display/AuroraColorComparePreference.java
+new file mode 100644
+index 0000000..99794e6
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraColorComparePreference.java
+@@ -0,0 +1,239 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.app.Activity;
++import android.content.Context;
++import android.os.Handler;
++import android.os.Looper;
++import android.util.AttributeSet;
++import android.view.Display;
++import android.view.MotionEvent;
++import android.view.Window;
++import android.view.WindowManager;
++import android.widget.Button;
++import android.widget.TextView;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceViewHolder;
++
++import com.android.settings.R;
++
++/**
++ * Interactive reference swatch strip + live A/B comparator supporting:
++ * <ul>
++ *   <li>Hold-to-compare (Original vs Calibrated)</li>
++ *   <li>0.5s automatic alternating A/B color comparison</li>
++ *   <li>0.5s automatic refresh-rate alternating comparison (Ref Hz ↔ Target Hz)</li>
++ * </ul>
++ */
++public class AuroraColorComparePreference extends Preference {
++
++    private static final long COMPARE_INTERVAL_MS = 500L;
++
++    private final Handler mHandler = new Handler(Looper.getMainLooper());
++    private TextView mStatusView;
++    private Button mHoldBtn;
++    private Button mAutoBtn;
++
++    private int mBypassMask = AuroraDisplayOpticsHelper.BYPASS_CALIB;
++    private boolean mAutoColorComparing;
++    private boolean mShowingOriginal;
++    private boolean mHoldingOriginal;
++
++    // Refresh-rate 0.5s comparator state
++    private Activity mHostActivity;
++    private boolean mHzComparing;
++    private boolean mHzShowingTarget;
++    private int mRefHz = 120;
++    private int mTargetHz = 60;
++
++    private final Runnable mAutoColorTick = new Runnable() {
++        @Override
++        public void run() {
++            if (!mAutoColorComparing) return;
++            mShowingOriginal = !mShowingOriginal;
++            AuroraDisplayOpticsHelper.setCompareBypass(
++                    getContext(), mShowingOriginal ? mBypassMask : 0);
++            updateLabels();
++            mHandler.postDelayed(this, COMPARE_INTERVAL_MS);
++        }
++    };
++
++    private final Runnable mHzTick = new Runnable() {
++        @Override
++        public void run() {
++            if (!mHzComparing) return;
++            mHzShowingTarget = !mHzShowingTarget;
++            applyWindowRefreshRate(mHzShowingTarget ? mTargetHz : mRefHz);
++            updateLabels();
++            mHandler.postDelayed(this, COMPARE_INTERVAL_MS);
++        }
++    };
++
++    public AuroraColorComparePreference(@NonNull Context context, @Nullable AttributeSet attrs) {
++        super(context, attrs);
++        setLayoutResource(R.layout.aurora_color_compare_card);
++        setSelectable(false);
++    }
++
++    public void setBypassMask(int bypassMask) {
++        mBypassMask = bypassMask;
++    }
++
++    public void setHostActivity(@Nullable Activity activity) {
++        mHostActivity = activity;
++    }
++
++    public boolean isHzComparing() {
++        return mHzComparing;
++    }
++
++    public void startHzCompare(int refHz, int targetHz) {
++        stopAutoColorCompare();
++        mRefHz = refHz;
++        mTargetHz = targetHz;
++        mHzComparing = true;
++        mHzShowingTarget = false;
++        mHandler.removeCallbacks(mHzTick);
++        applyWindowRefreshRate(mRefHz);
++        updateLabels();
++        mHandler.postDelayed(mHzTick, COMPARE_INTERVAL_MS);
++    }
++
++    public void stopHzCompare() {
++        if (!mHzComparing) return;
++        mHzComparing = false;
++        mHandler.removeCallbacks(mHzTick);
++        restoreWindowRefreshRate();
++        updateLabels();
++    }
++
++    public void stopAll() {
++        stopAutoColorCompare();
++        stopHzCompare();
++        if (mHoldingOriginal) {
++            mHoldingOriginal = false;
++            AuroraDisplayOpticsHelper.setCompareBypass(getContext(), 0);
++        }
++        updateLabels();
++    }
++
++    private void stopAutoColorCompare() {
++        if (!mAutoColorComparing) return;
++        mAutoColorComparing = false;
++        mShowingOriginal = false;
++        mHandler.removeCallbacks(mAutoColorTick);
++        AuroraDisplayOpticsHelper.setCompareBypass(getContext(), 0);
++    }
++
++    @Override
++    public void onBindViewHolder(@NonNull PreferenceViewHolder holder) {
++        super.onBindViewHolder(holder);
++        mStatusView = (TextView) holder.findViewById(R.id.aurora_compare_status);
++        mHoldBtn = (Button) holder.findViewById(R.id.aurora_compare_btn_hold);
++        mAutoBtn = (Button) holder.findViewById(R.id.aurora_compare_btn_auto);
++
++        if (mHoldBtn != null) {
++            mHoldBtn.setOnTouchListener((v, event) -> {
++                switch (event.getActionMasked()) {
++                    case MotionEvent.ACTION_DOWN:
++                        stopAutoColorCompare();
++                        stopHzCompare();
++                        mHoldingOriginal = true;
++                        AuroraDisplayOpticsHelper.setCompareBypass(getContext(), mBypassMask);
++                        updateLabels();
++                        v.setPressed(true);
++                        return true;
++                    case MotionEvent.ACTION_UP:
++                    case MotionEvent.ACTION_CANCEL:
++                        mHoldingOriginal = false;
++                        AuroraDisplayOpticsHelper.setCompareBypass(getContext(), 0);
++                        updateLabels();
++                        v.setPressed(false);
++                        return true;
++                }
++                return false;
++            });
++        }
++
++        if (mAutoBtn != null) {
++            mAutoBtn.setOnClickListener(v -> {
++                if (mAutoColorComparing) {
++                    stopAutoColorCompare();
++                } else {
++                    stopHzCompare();
++                    mAutoColorComparing = true;
++                    mShowingOriginal = false;
++                    mHandler.removeCallbacks(mAutoColorTick);
++                    mHandler.post(mAutoColorTick);
++                }
++                updateLabels();
++            });
++        }
++        updateLabels();
++    }
++
++    private void applyWindowRefreshRate(int hz) {
++        if (mHostActivity == null || mHostActivity.isFinishing()) return;
++        final Window window = mHostActivity.getWindow();
++        if (window == null) return;
++        final WindowManager.LayoutParams lp = window.getAttributes();
++        final Display.Mode mode =
++                AuroraDisplayOpticsHelper.findModeForRefreshRate(getContext(), hz);
++        if (mode != null) {
++            lp.preferredDisplayModeId = mode.getModeId();
++            lp.preferredRefreshRate = mode.getRefreshRate();
++        } else {
++            lp.preferredDisplayModeId = 0;
++            lp.preferredRefreshRate = hz;
++        }
++        window.setAttributes(lp);
++    }
++
++    private void restoreWindowRefreshRate() {
++        if (mHostActivity == null || mHostActivity.isFinishing()) return;
++        final Window window = mHostActivity.getWindow();
++        if (window == null) return;
++        final WindowManager.LayoutParams lp = window.getAttributes();
++        lp.preferredDisplayModeId = 0;
++        lp.preferredRefreshRate = 0.0f;
++        window.setAttributes(lp);
++    }
++
++    private void updateLabels() {
++        final Context ctx = getContext();
++        if (mStatusView != null) {
++            if (mHzComparing) {
++                mStatusView.setText(mHzShowingTarget
++                        ? ctx.getString(R.string.aurora_compare_status_hz_target, mTargetHz)
++                        : ctx.getString(R.string.aurora_compare_status_hz_ref, mRefHz));
++            } else if (mHoldingOriginal || (mAutoColorComparing && mShowingOriginal)) {
++                mStatusView.setText(R.string.aurora_compare_status_original);
++            } else {
++                mStatusView.setText(R.string.aurora_compare_status_calibrated);
++            }
++        }
++        if (mAutoBtn != null) {
++            mAutoBtn.setText(mAutoColorComparing
++                    ? R.string.aurora_compare_auto_stop
++                    : R.string.aurora_compare_auto_start);
++        }
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraColorCurveView.java b/src/com/android/settings/display/AuroraColorCurveView.java
+new file mode 100644
+index 0000000..eb92c02
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraColorCurveView.java
+@@ -0,0 +1,368 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.Context;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.DashPathEffect;
++import android.graphics.Paint;
++import android.graphics.Path;
++import android.graphics.RectF;
++import android.util.AttributeSet;
++import android.view.MotionEvent;
++import android.view.View;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++
++import java.util.Locale;
++
++/**
++ * Interactive Fritsch-Carlson Monotone Cubic Spline curve editor for brightness-linked
++ * R / G / B screen color calibration.
++ */
++public class AuroraColorCurveView extends View {
++
++    public static final int CHANNEL_R = 0;
++    public static final int CHANNEL_G = 1;
++    public static final int CHANNEL_B = 2;
++    public static final int CHANNEL_ALL = 3;
++
++    public interface OnCurveChangedListener {
++        void onCurveChanged(@NonNull AuroraDisplayOpticsHelper.BrightnessCurve curve,
++                boolean finished);
++    }
++
++    private static final int COLOR_BG = 0xFF14171D;
++    private static final int COLOR_GRID = 0x33FFFFFF;
++    private static final int COLOR_LABEL = 0x99FFFFFF;
++    private static final int COLOR_R = 0xFFFF5252;
++    private static final int COLOR_G = 0xFF4CAF50;
++    private static final int COLOR_B = 0xFF448AFF;
++    private static final int COLOR_ALL = 0xFFE0E0E0;
++    private static final int COLOR_BRIGHTNESS_LINE = 0x99FFD54F;
++
++    private final Paint mBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private final Paint mGridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private final Paint mLabelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private final Paint mCurvePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private final Paint mHandleFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private final Paint mHandleStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private final Paint mBrightnessLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private final Path mCurvePath = new Path();
++    private final RectF mPlotRect = new RectF();
++    private final RectF mCardRect = new RectF();
++
++    private AuroraDisplayOpticsHelper.BrightnessCurve mCurve =
++            AuroraDisplayOpticsHelper.BrightnessCurve.neutral();
++    private int mActiveChannel = CHANNEL_G;
++    private float mCurrentBrightness = 0.5f;
++    private int mDraggedIndex = -1;
++    private boolean mInteractive = true;
++    private OnCurveChangedListener mListener;
++
++    public AuroraColorCurveView(Context context) {
++        this(context, null);
++    }
++
++    public AuroraColorCurveView(Context context, @Nullable AttributeSet attrs) {
++        this(context, attrs, 0);
++    }
++
++    public AuroraColorCurveView(Context context, @Nullable AttributeSet attrs, int defStyleAttr) {
++        super(context, attrs, defStyleAttr);
++        final float dp = getResources().getDisplayMetrics().density;
++
++        mBgPaint.setColor(COLOR_BG);
++        mBgPaint.setStyle(Paint.Style.FILL);
++
++        mGridPaint.setColor(COLOR_GRID);
++        mGridPaint.setStyle(Paint.Style.STROKE);
++        mGridPaint.setStrokeWidth(1f * dp);
++
++        mLabelPaint.setColor(COLOR_LABEL);
++        mLabelPaint.setTextSize(10f * dp);
++
++        mCurvePaint.setStyle(Paint.Style.STROKE);
++        mCurvePaint.setStrokeCap(Paint.Cap.ROUND);
++        mCurvePaint.setStrokeJoin(Paint.Join.ROUND);
++
++        mHandleFillPaint.setStyle(Paint.Style.FILL);
++
++        mHandleStrokePaint.setColor(Color.WHITE);
++        mHandleStrokePaint.setStyle(Paint.Style.STROKE);
++        mHandleStrokePaint.setStrokeWidth(2f * dp);
++
++        mBrightnessLinePaint.setColor(COLOR_BRIGHTNESS_LINE);
++        mBrightnessLinePaint.setStyle(Paint.Style.STROKE);
++        mBrightnessLinePaint.setStrokeWidth(1.5f * dp);
++        mBrightnessLinePaint.setPathEffect(new DashPathEffect(new float[] {6f * dp, 4f * dp}, 0f));
++    }
++
++    public void setCurve(@NonNull AuroraDisplayOpticsHelper.BrightnessCurve curve) {
++        mCurve = curve;
++        invalidate();
++    }
++
++    public AuroraDisplayOpticsHelper.BrightnessCurve getCurve() {
++        return mCurve;
++    }
++
++    public void setActiveChannel(int channel) {
++        mActiveChannel = channel;
++        invalidate();
++    }
++
++    public int getActiveChannel() {
++        return mActiveChannel;
++    }
++
++    public void setCurrentBrightness(float brightness) {
++        final float clamped = AuroraDisplayOpticsHelper.clamp(brightness, 0.0f, 1.0f);
++        if (Math.abs(clamped - mCurrentBrightness) >= 0.005f) {
++            mCurrentBrightness = clamped;
++            invalidate();
++        }
++    }
++
++    public void setInteractive(boolean interactive) {
++        mInteractive = interactive;
++        setAlpha(interactive ? 1.0f : 0.45f);
++        invalidate();
++    }
++
++    public void setOnCurveChangedListener(@Nullable OnCurveChangedListener listener) {
++        mListener = listener;
++    }
++
++    @Override
++    protected void onDraw(@NonNull Canvas canvas) {
++        super.onDraw(canvas);
++        final float dp = getResources().getDisplayMetrics().density;
++        final float w = getWidth();
++        final float h = getHeight();
++        if (w <= 0 || h <= 0) return;
++
++        mCardRect.set(0f, 0f, w, h);
++        canvas.drawRoundRect(mCardRect, 16f * dp, 16f * dp, mBgPaint);
++
++        final float padLeft = 36f * dp;
++        final float padRight = 16f * dp;
++        final float padTop = 18f * dp;
++        final float padBottom = 26f * dp;
++        mPlotRect.set(padLeft, padTop, w - padRight, h - padBottom);
++        if (mPlotRect.width() <= 0 || mPlotRect.height() <= 0) return;
++
++        // Horizontal grid lines (50%, 62.5%, 75%, 87.5%, 100%)
++        final float[] yTicks = new float[] {1.0f, 0.875f, 0.75f, 0.625f, 0.50f};
++        for (float val : yTicks) {
++            final float py = valueToY(val);
++            canvas.drawLine(mPlotRect.left, py, mPlotRect.right, py, mGridPaint);
++            final String label = String.format(Locale.US, "%d%%", Math.round(val * 100f));
++            canvas.drawText(label, 6f * dp, py + 3.5f * dp, mLabelPaint);
++        }
++
++        // Vertical grid lines matching curve knots
++        for (int i = 0; i < mCurve.x.length; i++) {
++            final float px = brightnessToX(mCurve.x[i]);
++            canvas.drawLine(px, mPlotRect.top, px, mPlotRect.bottom, mGridPaint);
++            final String label = String.format(Locale.US, "%d%%", Math.round(mCurve.x[i] * 100f));
++            final float tw = mLabelPaint.measureText(label);
++            final float tx = Math.max(mPlotRect.left, Math.min(mPlotRect.right - tw, px - tw / 2f));
++            canvas.drawText(label, tx, h - 8f * dp, mLabelPaint);
++        }
++
++        // Current brightness indicator line
++        final float curX = brightnessToX(mCurrentBrightness);
++        canvas.drawLine(curX, mPlotRect.top, curX, mPlotRect.bottom, mBrightnessLinePaint);
++
++        // Draw inactive channels first, then active channel on top
++        if (mActiveChannel != CHANNEL_R) drawSpline(canvas, mCurve.r, COLOR_R, false, dp);
++        if (mActiveChannel != CHANNEL_G) drawSpline(canvas, mCurve.g, COLOR_G, false, dp);
++        if (mActiveChannel != CHANNEL_B) drawSpline(canvas, mCurve.b, COLOR_B, false, dp);
++
++        if (mActiveChannel == CHANNEL_R) {
++            drawSpline(canvas, mCurve.r, COLOR_R, true, dp);
++            drawHandles(canvas, mCurve.r, COLOR_R, dp);
++        } else if (mActiveChannel == CHANNEL_G) {
++            drawSpline(canvas, mCurve.g, COLOR_G, true, dp);
++            drawHandles(canvas, mCurve.g, COLOR_G, dp);
++        } else if (mActiveChannel == CHANNEL_B) {
++            drawSpline(canvas, mCurve.b, COLOR_B, true, dp);
++            drawHandles(canvas, mCurve.b, COLOR_B, dp);
++        } else {
++            // CHANNEL_ALL: highlight all three curves and draw combined handles on average
++            drawSpline(canvas, mCurve.r, COLOR_R, true, dp);
++            drawSpline(canvas, mCurve.g, COLOR_G, true, dp);
++            drawSpline(canvas, mCurve.b, COLOR_B, true, dp);
++            final float[] avg = new float[mCurve.x.length];
++            for (int i = 0; i < avg.length; i++) {
++                avg[i] = (mCurve.r[i] + mCurve.g[i] + mCurve.b[i]) / 3.0f;
++            }
++            drawHandles(canvas, avg, COLOR_ALL, dp);
++        }
++    }
++
++    private void drawSpline(Canvas canvas, float[] ys, int color, boolean active, float dp) {
++        mCurvePath.reset();
++        final int steps = 64;
++        for (int i = 0; i <= steps; i++) {
++            final float b = i / (float) steps;
++            final float v = AuroraDisplayOpticsHelper.clamp(
++                    AuroraDisplayOpticsHelper.evaluateMonotoneCubicSpline(mCurve.x, ys, b),
++                    AuroraDisplayOpticsHelper.MIN_GAIN,
++                    AuroraDisplayOpticsHelper.MAX_GAIN);
++            final float px = brightnessToX(b);
++            final float py = valueToY(v);
++            if (i == 0) mCurvePath.moveTo(px, py);
++            else mCurvePath.lineTo(px, py);
++        }
++        mCurvePaint.setColor(active ? color : ((color & 0x00FFFFFF) | 0x66000000));
++        mCurvePaint.setStrokeWidth((active ? 3.0f : 1.6f) * dp);
++        canvas.drawPath(mCurvePath, mCurvePaint);
++    }
++
++    private void drawHandles(Canvas canvas, float[] ys, int color, float dp) {
++        for (int i = 0; i < mCurve.x.length; i++) {
++            final float px = brightnessToX(mCurve.x[i]);
++            final float py = valueToY(ys[i]);
++            final float radius = (i == mDraggedIndex ? 9f : 6.5f) * dp;
++            mHandleFillPaint.setColor(color);
++            canvas.drawCircle(px, py, radius, mHandleFillPaint);
++            canvas.drawCircle(px, py, radius, mHandleStrokePaint);
++        }
++    }
++
++    @Override
++    public boolean onTouchEvent(MotionEvent event) {
++        if (!mInteractive) return false;
++        final float dp = getResources().getDisplayMetrics().density;
++        final float tx = event.getX();
++        final float ty = event.getY();
++
++        switch (event.getActionMasked()) {
++            case MotionEvent.ACTION_DOWN: {
++                final int nearest = findNearestKnot(tx, ty, 32f * dp);
++                if (nearest >= 0) {
++                    mDraggedIndex = nearest;
++                    if (getParent() != null) {
++                        getParent().requestDisallowInterceptTouchEvent(true);
++                    }
++                    updateKnotFromY(mDraggedIndex, ty, false);
++                    return true;
++                }
++                return false;
++            }
++            case MotionEvent.ACTION_MOVE: {
++                if (mDraggedIndex >= 0) {
++                    updateKnotFromY(mDraggedIndex, ty, false);
++                    return true;
++                }
++                return false;
++            }
++            case MotionEvent.ACTION_UP:
++            case MotionEvent.ACTION_CANCEL: {
++                if (mDraggedIndex >= 0) {
++                    updateKnotFromY(mDraggedIndex, ty, true);
++                    mDraggedIndex = -1;
++                    if (getParent() != null) {
++                        getParent().requestDisallowInterceptTouchEvent(false);
++                    }
++                    invalidate();
++                    return true;
++                }
++                return false;
++            }
++        }
++        return super.onTouchEvent(event);
++    }
++
++    private int findNearestKnot(float tx, float ty, float maxDistPx) {
++        int best = -1;
++        float bestDist = maxDistPx * maxDistPx;
++        final float[] ys = getActiveYArray();
++        for (int i = 0; i < mCurve.x.length; i++) {
++            final float dx = tx - brightnessToX(mCurve.x[i]);
++            final float dy = ty - valueToY(ys[i]);
++            final float d2 = dx * dx + dy * dy;
++            if (d2 <= bestDist) {
++                bestDist = d2;
++                best = i;
++            }
++        }
++        return best;
++    }
++
++    private float[] getActiveYArray() {
++        switch (mActiveChannel) {
++            case CHANNEL_R: return mCurve.r;
++            case CHANNEL_B: return mCurve.b;
++            case CHANNEL_ALL: {
++                final float[] avg = new float[mCurve.x.length];
++                for (int i = 0; i < avg.length; i++) {
++                    avg[i] = (mCurve.r[i] + mCurve.g[i] + mCurve.b[i]) / 3.0f;
++                }
++                return avg;
++            }
++            case CHANNEL_G:
++            default:
++                return mCurve.g;
++        }
++    }
++
++    private void updateKnotFromY(int index, float py, boolean finished) {
++        final float newVal = yToValue(py);
++        if (mActiveChannel == CHANNEL_R) {
++            mCurve.r[index] = newVal;
++        } else if (mActiveChannel == CHANNEL_G) {
++            mCurve.g[index] = newVal;
++        } else if (mActiveChannel == CHANNEL_B) {
++            mCurve.b[index] = newVal;
++        } else {
++            mCurve.r[index] = newVal;
++            mCurve.g[index] = newVal;
++            mCurve.b[index] = newVal;
++        }
++        invalidate();
++        if (mListener != null) {
++            mListener.onCurveChanged(mCurve, finished);
++        }
++    }
++
++    private float brightnessToX(float brightness) {
++        return mPlotRect.left + AuroraDisplayOpticsHelper.clamp(brightness, 0f, 1f)
++                * mPlotRect.width();
++    }
++
++    private float valueToY(float gain) {
++        final float norm = (AuroraDisplayOpticsHelper.clamp(
++                gain, AuroraDisplayOpticsHelper.MIN_GAIN, AuroraDisplayOpticsHelper.MAX_GAIN)
++                - AuroraDisplayOpticsHelper.MIN_GAIN)
++                / (AuroraDisplayOpticsHelper.MAX_GAIN - AuroraDisplayOpticsHelper.MIN_GAIN);
++        return mPlotRect.bottom - norm * mPlotRect.height();
++    }
++
++    private float yToValue(float py) {
++        final float norm = AuroraDisplayOpticsHelper.clamp(
++                (mPlotRect.bottom - py) / Math.max(1f, mPlotRect.height()), 0f, 1f);
++        final float raw = AuroraDisplayOpticsHelper.MIN_GAIN
++                + norm * (AuroraDisplayOpticsHelper.MAX_GAIN - AuroraDisplayOpticsHelper.MIN_GAIN);
++        // Snap to 1% increments for crisp tactile editing
++        return Math.round(raw * 100f) / 100f;
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraColorCurvePreference.java b/src/com/android/settings/display/AuroraColorCurvePreference.java
+new file mode 100644
+index 0000000..ed33fe5
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraColorCurvePreference.java
+@@ -0,0 +1,141 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.Context;
++import android.util.AttributeSet;
++import android.widget.Button;
++import android.widget.TextView;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceViewHolder;
++
++import com.android.settings.R;
++
++import java.util.Locale;
++
++/** Custom Preference hosting the interactive RGB brightness calibration curve editor. */
++public class AuroraColorCurvePreference extends Preference {
++
++    private AuroraColorCurveView mCurveView;
++    private TextView mReadoutView;
++    private Button mBtnR;
++    private Button mBtnG;
++    private Button mBtnB;
++    private Button mBtnAll;
++
++    private int mActiveChannel = AuroraColorCurveView.CHANNEL_G;
++    private AuroraDisplayOpticsHelper.BrightnessCurve mCurve;
++    private float mCurrentBrightness = 0.5f;
++    private boolean mInteractive = true;
++
++    public AuroraColorCurvePreference(@NonNull Context context, @Nullable AttributeSet attrs) {
++        super(context, attrs);
++        setLayoutResource(R.layout.aurora_color_curve_editor);
++        setSelectable(false);
++    }
++
++    public void refresh() {
++        final Context ctx = getContext();
++        mCurve = AuroraDisplayOpticsHelper.readBrightnessCurve(ctx);
++        final AuroraDisplayOpticsHelper.Status st = AuroraDisplayOpticsHelper.readStatus(ctx);
++        mCurrentBrightness = st.requestedBacklight;
++        mInteractive = AuroraDisplayOpticsHelper.isCalibEnabled(ctx)
++                && AuroraDisplayOpticsHelper.isCalibBrightnessEnabled(ctx);
++        bindState();
++    }
++
++    @Override
++    public void onBindViewHolder(@NonNull PreferenceViewHolder holder) {
++        super.onBindViewHolder(holder);
++        mCurveView = (AuroraColorCurveView) holder.findViewById(R.id.aurora_color_curve_view);
++        mReadoutView = (TextView) holder.findViewById(R.id.aurora_color_curve_readout);
++        mBtnR = (Button) holder.findViewById(R.id.aurora_curve_btn_r);
++        mBtnG = (Button) holder.findViewById(R.id.aurora_curve_btn_g);
++        mBtnB = (Button) holder.findViewById(R.id.aurora_curve_btn_b);
++        mBtnAll = (Button) holder.findViewById(R.id.aurora_curve_btn_all);
++
++        if (mCurve == null) {
++            mCurve = AuroraDisplayOpticsHelper.readBrightnessCurve(getContext());
++        }
++
++        if (mBtnR != null) {
++            mBtnR.setOnClickListener(v -> selectChannel(AuroraColorCurveView.CHANNEL_R));
++        }
++        if (mBtnG != null) {
++            mBtnG.setOnClickListener(v -> selectChannel(AuroraColorCurveView.CHANNEL_G));
++        }
++        if (mBtnB != null) {
++            mBtnB.setOnClickListener(v -> selectChannel(AuroraColorCurveView.CHANNEL_B));
++        }
++        if (mBtnAll != null) {
++            mBtnAll.setOnClickListener(v -> selectChannel(AuroraColorCurveView.CHANNEL_ALL));
++        }
++
++        if (mCurveView != null) {
++            mCurveView.setOnCurveChangedListener((curve, finished) -> {
++                mCurve = curve;
++                AuroraDisplayOpticsHelper.saveBrightnessCurve(getContext(), curve);
++                updateReadout();
++            });
++        }
++        bindState();
++    }
++
++    private void selectChannel(int channel) {
++        mActiveChannel = channel;
++        bindState();
++    }
++
++    private void bindState() {
++        if (mCurveView != null && mCurve != null) {
++            mCurveView.setCurve(mCurve);
++            mCurveView.setActiveChannel(mActiveChannel);
++            mCurveView.setCurrentBrightness(mCurrentBrightness);
++            mCurveView.setInteractive(mInteractive);
++        }
++        updateButtonSelection(mBtnR, mActiveChannel == AuroraColorCurveView.CHANNEL_R);
++        updateButtonSelection(mBtnG, mActiveChannel == AuroraColorCurveView.CHANNEL_G);
++        updateButtonSelection(mBtnB, mActiveChannel == AuroraColorCurveView.CHANNEL_B);
++        updateButtonSelection(mBtnAll, mActiveChannel == AuroraColorCurveView.CHANNEL_ALL);
++        updateReadout();
++    }
++
++    private void updateButtonSelection(@Nullable Button btn, boolean selected) {
++        if (btn == null) return;
++        btn.setAlpha(selected ? 1.0f : 0.48f);
++        btn.setEnabled(mInteractive);
++    }
++
++    private void updateReadout() {
++        if (mReadoutView == null || mCurve == null) return;
++        final float r = AuroraDisplayOpticsHelper.evaluateMonotoneCubicSpline(
++                mCurve.x, mCurve.r, mCurrentBrightness);
++        final float g = AuroraDisplayOpticsHelper.evaluateMonotoneCubicSpline(
++                mCurve.x, mCurve.g, mCurrentBrightness);
++        final float b = AuroraDisplayOpticsHelper.evaluateMonotoneCubicSpline(
++                mCurve.x, mCurve.b, mCurrentBrightness);
++        mReadoutView.setText(getContext().getString(
++                R.string.aurora_calib_curve_readout,
++                Math.round(mCurrentBrightness * 100f),
++                Math.round(r * 100f),
++                Math.round(g * 100f),
++                Math.round(b * 100f)));
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraPseudoDcSettings.java b/src/com/android/settings/display/AuroraPseudoDcSettings.java
+new file mode 100644
+index 0000000..dda9bc1
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraPseudoDcSettings.java
+@@ -0,0 +1,337 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.app.settings.SettingsEnums;
++import android.os.Bundle;
++
++import androidx.preference.ListPreference;
++import androidx.preference.Preference;
++import androidx.preference.SwitchPreferenceCompat;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settingslib.widget.SliderPreference;
++
++import java.util.Locale;
++
++/** Settings subpage for Aurora Pseudo-DC Dimming + DC Color Compensation + A/B Compare. */
++public class AuroraPseudoDcSettings extends DashboardFragment {
++    private static final String TAG = "AuroraPseudoDcSettings";
++
++    private static final String KEY_ENABLED = "aurora_dc_enabled";
++    private static final String KEY_MODE = "aurora_dc_mode";
++    private static final String KEY_THRESHOLD = "aurora_dc_threshold";
++    private static final String KEY_MIN_SCALE = "aurora_dc_min_scale";
++    private static final String KEY_GAMMA = "aurora_dc_gamma";
++    private static final String KEY_COMPARE_CARD = "aurora_dc_compare_card";
++    private static final String KEY_COLOR_BLEND = "aurora_dc_color_blend";
++    private static final String KEY_DC_R = "aurora_dc_r";
++    private static final String KEY_DC_G = "aurora_dc_g";
++    private static final String KEY_DC_B = "aurora_dc_b";
++    private static final String KEY_DC_CCT = "aurora_dc_cct";
++    private static final String KEY_DC_TINT = "aurora_dc_tint";
++    private static final String KEY_DC_SAT = "aurora_dc_sat";
++    private static final String KEY_DC_COLOR_RESET = "aurora_dc_color_reset";
++    private static final String KEY_STATUS = "aurora_dc_status";
++    private static final String KEY_RESET = "aurora_dc_reset";
++
++    private SwitchPreferenceCompat mEnabledPref;
++    private ListPreference mModePref;
++    private SliderPreference mThresholdPref;
++    private SliderPreference mMinScalePref;
++    private SliderPreference mGammaPref;
++    private AuroraColorComparePreference mComparePref;
++    private SwitchPreferenceCompat mColorBlendPref;
++    private SliderPreference mDcRPref;
++    private SliderPreference mDcGPref;
++    private SliderPreference mDcBPref;
++    private SliderPreference mDcCctPref;
++    private SliderPreference mDcTintPref;
++    private SliderPreference mDcSatPref;
++    private Preference mDcColorResetPref;
++    private Preference mStatusPref;
++    private AuroraDisplayOpticsHelper mObserver;
++    private boolean mUpdating;
++
++    private interface IntConsumer {
++        void accept(int value);
++    }
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.DISPLAY;
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.aurora_pseudo_dc_settings;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++
++    @Override
++    public void onCreate(Bundle icicle) {
++        super.onCreate(icicle);
++        mEnabledPref = findPreference(KEY_ENABLED);
++        mModePref = findPreference(KEY_MODE);
++        mThresholdPref = findPreference(KEY_THRESHOLD);
++        mMinScalePref = findPreference(KEY_MIN_SCALE);
++        mGammaPref = findPreference(KEY_GAMMA);
++        mComparePref = findPreference(KEY_COMPARE_CARD);
++        mColorBlendPref = findPreference(KEY_COLOR_BLEND);
++        mDcRPref = findPreference(KEY_DC_R);
++        mDcGPref = findPreference(KEY_DC_G);
++        mDcBPref = findPreference(KEY_DC_B);
++        mDcCctPref = findPreference(KEY_DC_CCT);
++        mDcTintPref = findPreference(KEY_DC_TINT);
++        mDcSatPref = findPreference(KEY_DC_SAT);
++        mDcColorResetPref = findPreference(KEY_DC_COLOR_RESET);
++        mStatusPref = findPreference(KEY_STATUS);
++        final Preference resetPref = findPreference(KEY_RESET);
++
++        if (mComparePref != null) {
++            mComparePref.setBypassMask(AuroraDisplayOpticsHelper.BYPASS_DC_COLOR);
++            mComparePref.setHostActivity(getActivity());
++        }
++
++        if (mEnabledPref != null) {
++            mEnabledPref.setOnPreferenceChangeListener((pref, newVal) -> {
++                AuroraDisplayOpticsHelper.setDcEnabled(requireContext(), (Boolean) newVal);
++                refreshUi();
++                return true;
++            });
++        }
++        if (mModePref != null) {
++            mModePref.setOnPreferenceChangeListener((pref, newVal) -> {
++                AuroraDisplayOpticsHelper.setDcMode(
++                        requireContext(), Integer.parseInt(String.valueOf(newVal)));
++                refreshUi();
++                return true;
++            });
++        }
++
++        bindSlider(mThresholdPref, 20, 100,
++                v -> AuroraDisplayOpticsHelper.setDcThreshold(requireContext(), v));
++        bindSlider(mMinScalePref, 2, 25,
++                v -> AuroraDisplayOpticsHelper.setDcMinScale(requireContext(), v));
++        bindSlider(mGammaPref, 100, 280,
++                v -> AuroraDisplayOpticsHelper.setDcGamma(requireContext(), v));
++
++        if (mColorBlendPref != null) {
++            mColorBlendPref.setOnPreferenceChangeListener((pref, newVal) -> {
++                AuroraDisplayOpticsHelper.setDcColorBlend(requireContext(), (Boolean) newVal);
++                return true;
++            });
++        }
++        bindSlider(mDcRPref, 50, 100,
++                v -> AuroraDisplayOpticsHelper.setDcR(requireContext(), v));
++        bindSlider(mDcGPref, 50, 100,
++                v -> AuroraDisplayOpticsHelper.setDcG(requireContext(), v));
++        bindSlider(mDcBPref, 50, 100,
++                v -> AuroraDisplayOpticsHelper.setDcB(requireContext(), v));
++        bindSlider(mDcCctPref, 0, 100,
++                v -> AuroraDisplayOpticsHelper.setDcCct(requireContext(), v - 50));
++        bindSlider(mDcTintPref, 0, 100,
++                v -> AuroraDisplayOpticsHelper.setDcTint(requireContext(), v - 50));
++        bindSlider(mDcSatPref, 50, 150,
++                v -> AuroraDisplayOpticsHelper.setDcSat(requireContext(), v));
++
++        if (mDcColorResetPref != null) {
++            mDcColorResetPref.setOnPreferenceClickListener(pref -> {
++                resetDcColor();
++                refreshUi();
++                return true;
++            });
++        }
++        if (resetPref != null) {
++            resetPref.setOnPreferenceClickListener(pref -> {
++                AuroraDisplayOpticsHelper.setDcMode(
++                        requireContext(), AuroraDisplayOpticsHelper.DC_MODE_AUTO);
++                AuroraDisplayOpticsHelper.setDcThreshold(
++                        requireContext(), AuroraDisplayOpticsHelper.DEFAULT_DC_THRESHOLD);
++                AuroraDisplayOpticsHelper.setDcMinScale(
++                        requireContext(), AuroraDisplayOpticsHelper.DEFAULT_DC_MIN_SCALE);
++                AuroraDisplayOpticsHelper.setDcGamma(
++                        requireContext(), AuroraDisplayOpticsHelper.DEFAULT_DC_GAMMA);
++                resetDcColor();
++                refreshUi();
++                return true;
++            });
++        }
++
++        mObserver = new AuroraDisplayOpticsHelper(
++                requireContext(),
++                this::updateSummaries,
++                AuroraDisplayOpticsHelper.KEY_DC_ENABLED,
++                AuroraDisplayOpticsHelper.KEY_DC_MODE,
++                AuroraDisplayOpticsHelper.KEY_OPTICS_STATUS);
++    }
++
++    private void resetDcColor() {
++        AuroraDisplayOpticsHelper.setDcR(requireContext(), 100);
++        AuroraDisplayOpticsHelper.setDcG(requireContext(), 100);
++        AuroraDisplayOpticsHelper.setDcB(requireContext(), 100);
++        AuroraDisplayOpticsHelper.setDcCct(requireContext(), 0);
++        AuroraDisplayOpticsHelper.setDcTint(requireContext(), 0);
++        AuroraDisplayOpticsHelper.setDcSat(requireContext(), 100);
++        AuroraDisplayOpticsHelper.setDcColorBlend(requireContext(), true);
++    }
++
++    private void bindSlider(SliderPreference pref, int min, int max, IntConsumer onChanged) {
++        if (pref == null) return;
++        pref.setMin(min);
++        pref.setMax(max);
++        pref.setUpdatesContinuously(true);
++        pref.setOnPreferenceChangeListener((p, newVal) -> {
++            if (mUpdating) return true;
++            onChanged.accept((Integer) newVal);
++            updateSummaries();
++            return true;
++        });
++    }
++
++    @Override
++    public void onStart() {
++        super.onStart();
++        if (mComparePref != null) mComparePref.setHostActivity(getActivity());
++        if (mObserver != null) mObserver.register();
++        refreshUi();
++    }
++
++    @Override
++    public void onStop() {
++        if (mComparePref != null) mComparePref.stopAll();
++        if (mObserver != null) mObserver.unregister();
++        super.onStop();
++    }
++
++    private void refreshUi() {
++        if (!isAdded()) return;
++        mUpdating = true;
++        try {
++            final boolean enabled = AuroraDisplayOpticsHelper.isDcEnabled(requireContext());
++            final int mode = AuroraDisplayOpticsHelper.getDcMode(requireContext());
++            if (mEnabledPref != null) mEnabledPref.setChecked(enabled);
++            if (mModePref != null) {
++                mModePref.setEnabled(enabled);
++                mModePref.setValue(String.valueOf(mode));
++                final CharSequence entry = mModePref.getEntry();
++                if (entry != null) mModePref.setSummary(entry);
++            }
++            setSlider(mThresholdPref, enabled,
++                    AuroraDisplayOpticsHelper.getDcThreshold(requireContext()));
++            setSlider(mMinScalePref, enabled,
++                    AuroraDisplayOpticsHelper.getDcMinScale(requireContext()));
++            setSlider(mGammaPref, enabled,
++                    AuroraDisplayOpticsHelper.getDcGamma(requireContext()));
++
++            if (mColorBlendPref != null) {
++                mColorBlendPref.setEnabled(enabled);
++                mColorBlendPref.setChecked(
++                        AuroraDisplayOpticsHelper.isDcColorBlend(requireContext()));
++            }
++            setSlider(mDcRPref, enabled, AuroraDisplayOpticsHelper.getDcR(requireContext()));
++            setSlider(mDcGPref, enabled, AuroraDisplayOpticsHelper.getDcG(requireContext()));
++            setSlider(mDcBPref, enabled, AuroraDisplayOpticsHelper.getDcB(requireContext()));
++            setSlider(mDcCctPref, enabled,
++                    AuroraDisplayOpticsHelper.getDcCct(requireContext()) + 50);
++            setSlider(mDcTintPref, enabled,
++                    AuroraDisplayOpticsHelper.getDcTint(requireContext()) + 50);
++            setSlider(mDcSatPref, enabled, AuroraDisplayOpticsHelper.getDcSat(requireContext()));
++            if (mDcColorResetPref != null) mDcColorResetPref.setEnabled(enabled);
++            updateSummaries();
++        } finally {
++            mUpdating = false;
++        }
++    }
++
++    private void setSlider(SliderPreference pref, boolean enabled, int value) {
++        if (pref == null) return;
++        pref.setEnabled(enabled);
++        pref.setValue(value);
++    }
++
++    private void updateSummaries() {
++        if (!isAdded()) return;
++        if (mThresholdPref != null) {
++            mThresholdPref.setSummary(getString(
++                    R.string.aurora_dc_threshold_summary,
++                    AuroraDisplayOpticsHelper.getDcThreshold(requireContext())));
++        }
++        if (mMinScalePref != null) {
++            mMinScalePref.setSummary(getString(
++                    R.string.aurora_dc_min_scale_summary,
++                    AuroraDisplayOpticsHelper.getDcMinScale(requireContext())));
++        }
++        if (mGammaPref != null) {
++            final float g = AuroraDisplayOpticsHelper.getDcGamma(requireContext()) / 100.0f;
++            mGammaPref.setSummary(getString(
++                    R.string.aurora_dc_gamma_summary,
++                    String.format(Locale.US, "%.2f", g)));
++        }
++        if (mDcRPref != null) {
++            mDcRPref.setSummary(AuroraDisplayOpticsHelper.getDcR(requireContext()) + "%");
++        }
++        if (mDcGPref != null) {
++            mDcGPref.setSummary(AuroraDisplayOpticsHelper.getDcG(requireContext()) + "%");
++        }
++        if (mDcBPref != null) {
++            mDcBPref.setSummary(AuroraDisplayOpticsHelper.getDcB(requireContext()) + "%");
++        }
++        if (mDcCctPref != null) {
++            final int v = AuroraDisplayOpticsHelper.getDcCct(requireContext());
++            mDcCctPref.setSummary(v == 0
++                    ? getString(R.string.aurora_calib_neutral_value)
++                    : String.format(Locale.US, "%+d", v));
++        }
++        if (mDcTintPref != null) {
++            final int v = AuroraDisplayOpticsHelper.getDcTint(requireContext());
++            mDcTintPref.setSummary(v == 0
++                    ? getString(R.string.aurora_calib_neutral_value)
++                    : String.format(Locale.US, "%+d", v));
++        }
++        if (mDcSatPref != null) {
++            mDcSatPref.setSummary(AuroraDisplayOpticsHelper.getDcSat(requireContext()) + "%");
++        }
++        if (mStatusPref != null) {
++            final AuroraDisplayOpticsHelper.Status st =
++                    AuroraDisplayOpticsHelper.readStatus(requireContext());
++            final String backendLabel;
++            if ("hardware".equals(st.backend)) {
++                backendLabel = getString(R.string.aurora_dc_backend_hw);
++            } else if ("ctm".equals(st.backend) || "ctm_fallback".equals(st.backend)) {
++                backendLabel = getString(R.string.aurora_dc_backend_ctm);
++            } else {
++                backendLabel = getString(R.string.aurora_display_state_off);
++            }
++            final String hwLabel = getString(st.hwSupported
++                    ? R.string.aurora_dc_hw_supported
++                    : R.string.aurora_dc_hw_unsupported);
++            mStatusPref.setSummary(getString(
++                    R.string.aurora_dc_status_summary,
++                    backendLabel,
++                    hwLabel,
++                    Math.round(st.requestedBacklight * 100f),
++                    Math.round(st.panelBacklight * 100f),
++                    Math.round(st.dcScale * 100f)));
++        }
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraExtraDimSettings.java b/src/com/android/settings/display/AuroraExtraDimSettings.java
+new file mode 100644
+index 0000000..eb40af7
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraExtraDimSettings.java
+@@ -0,0 +1,179 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.app.settings.SettingsEnums;
++import android.os.Bundle;
++
++import androidx.preference.Preference;
++import androidx.preference.SwitchPreferenceCompat;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settingslib.widget.SliderPreference;
++
++/** Settings subpage for Aurora Ultra Dim (极暗模式). */
++public class AuroraExtraDimSettings extends DashboardFragment {
++    private static final String TAG = "AuroraExtraDimSettings";
++
++    private static final String KEY_ENABLED = "aurora_extra_dim_enabled";
++    private static final String KEY_INTENSITY = "aurora_extra_dim_intensity";
++    private static final String KEY_MIN_FLOOR = "aurora_extra_dim_min_floor";
++    private static final String KEY_RESET_ON_BOOT = "aurora_extra_dim_reset_on_boot";
++    private static final String KEY_STATUS = "aurora_extra_dim_status";
++    private static final String KEY_RESET = "aurora_extra_dim_reset";
++
++    private SwitchPreferenceCompat mEnabledPref;
++    private SliderPreference mIntensityPref;
++    private SliderPreference mMinFloorPref;
++    private SwitchPreferenceCompat mResetOnBootPref;
++    private Preference mStatusPref;
++    private AuroraDisplayOpticsHelper mObserver;
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.DISPLAY;
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.aurora_extra_dim_settings;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++
++    @Override
++    public void onCreate(Bundle icicle) {
++        super.onCreate(icicle);
++        mEnabledPref = findPreference(KEY_ENABLED);
++        mIntensityPref = findPreference(KEY_INTENSITY);
++        mMinFloorPref = findPreference(KEY_MIN_FLOOR);
++        mResetOnBootPref = findPreference(KEY_RESET_ON_BOOT);
++        mStatusPref = findPreference(KEY_STATUS);
++        final Preference resetPref = findPreference(KEY_RESET);
++
++        if (mEnabledPref != null) {
++            mEnabledPref.setOnPreferenceChangeListener((pref, newVal) -> {
++                AuroraDisplayOpticsHelper.setExtraDimEnabled(requireContext(), (Boolean) newVal);
++                refreshUi();
++                return true;
++            });
++        }
++        if (mIntensityPref != null) {
++            mIntensityPref.setMin(0);
++            mIntensityPref.setMax(95);
++            mIntensityPref.setUpdatesContinuously(true);
++            mIntensityPref.setOnPreferenceChangeListener((pref, newVal) -> {
++                AuroraDisplayOpticsHelper.setExtraDimIntensity(requireContext(), (Integer) newVal);
++                updateSummaries();
++                return true;
++            });
++        }
++        if (mMinFloorPref != null) {
++            mMinFloorPref.setMin(2);
++            mMinFloorPref.setMax(20);
++            mMinFloorPref.setUpdatesContinuously(true);
++            mMinFloorPref.setOnPreferenceChangeListener((pref, newVal) -> {
++                AuroraDisplayOpticsHelper.setExtraDimMinFloor(requireContext(), (Integer) newVal);
++                updateSummaries();
++                return true;
++            });
++        }
++        if (mResetOnBootPref != null) {
++            mResetOnBootPref.setOnPreferenceChangeListener((pref, newVal) -> {
++                AuroraDisplayOpticsHelper.setExtraDimResetOnBoot(
++                        requireContext(), (Boolean) newVal);
++                return true;
++            });
++        }
++        if (resetPref != null) {
++            resetPref.setOnPreferenceClickListener(pref -> {
++                AuroraDisplayOpticsHelper.setExtraDimIntensity(
++                        requireContext(), AuroraDisplayOpticsHelper.DEFAULT_EXTRA_DIM_INTENSITY);
++                AuroraDisplayOpticsHelper.setExtraDimMinFloor(
++                        requireContext(), AuroraDisplayOpticsHelper.DEFAULT_EXTRA_DIM_MIN_FLOOR);
++                AuroraDisplayOpticsHelper.setExtraDimResetOnBoot(requireContext(), true);
++                refreshUi();
++                return true;
++            });
++        }
++
++        mObserver = new AuroraDisplayOpticsHelper(
++                requireContext(),
++                this::refreshUi,
++                AuroraDisplayOpticsHelper.KEY_EXTRA_DIM_ENABLED,
++                AuroraDisplayOpticsHelper.KEY_OPTICS_STATUS);
++    }
++
++    @Override
++    public void onStart() {
++        super.onStart();
++        if (mObserver != null) mObserver.register();
++        refreshUi();
++    }
++
++    @Override
++    public void onStop() {
++        if (mObserver != null) mObserver.unregister();
++        super.onStop();
++    }
++
++    private void refreshUi() {
++        if (!isAdded()) return;
++        final boolean enabled = AuroraDisplayOpticsHelper.isExtraDimEnabled(requireContext());
++        if (mEnabledPref != null) mEnabledPref.setChecked(enabled);
++        if (mIntensityPref != null) {
++            mIntensityPref.setEnabled(enabled);
++            mIntensityPref.setValue(
++                    AuroraDisplayOpticsHelper.getExtraDimIntensity(requireContext()));
++        }
++        if (mMinFloorPref != null) {
++            mMinFloorPref.setEnabled(enabled);
++            mMinFloorPref.setValue(
++                    AuroraDisplayOpticsHelper.getExtraDimMinFloor(requireContext()));
++        }
++        if (mResetOnBootPref != null) {
++            mResetOnBootPref.setChecked(
++                    AuroraDisplayOpticsHelper.isExtraDimResetOnBoot(requireContext()));
++        }
++        updateSummaries();
++    }
++
++    private void updateSummaries() {
++        if (!isAdded()) return;
++        if (mIntensityPref != null) {
++            mIntensityPref.setSummary(getString(
++                    R.string.aurora_extra_dim_intensity_summary,
++                    AuroraDisplayOpticsHelper.getExtraDimIntensity(requireContext())));
++        }
++        if (mMinFloorPref != null) {
++            mMinFloorPref.setSummary(getString(
++                    R.string.aurora_extra_dim_min_floor_summary,
++                    AuroraDisplayOpticsHelper.getExtraDimMinFloor(requireContext())));
++        }
++        if (mStatusPref != null) {
++            final AuroraDisplayOpticsHelper.Status st =
++                    AuroraDisplayOpticsHelper.readStatus(requireContext());
++            mStatusPref.setSummary(getString(
++                    R.string.aurora_extra_dim_status_summary,
++                    Math.round(st.extraDimScale * 100f)));
++        }
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraColorCalibrationSettings.java b/src/com/android/settings/display/AuroraColorCalibrationSettings.java
+new file mode 100644
+index 0000000..bced09a
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraColorCalibrationSettings.java
+@@ -0,0 +1,772 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.app.AlertDialog;
++import android.app.settings.SettingsEnums;
++import android.graphics.Color;
++import android.os.Bundle;
++import android.os.Handler;
++import android.os.Looper;
++import android.view.Gravity;
++import android.view.View;
++import android.view.Window;
++import android.view.WindowManager;
++import android.widget.Button;
++import android.widget.LinearLayout;
++import android.widget.SeekBar;
++import android.widget.TextView;
++
++import androidx.preference.ListPreference;
++import androidx.preference.Preference;
++import androidx.preference.SwitchPreferenceCompat;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settingslib.widget.SliderPreference;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Locale;
++
++/**
++ * Settings subpage for Aurora Screen Color Calibration:
++ * <ul>
++ *   <li>Live A/B Color Compare Card (hold-to-compare & 0.5s auto-compare)</li>
++ *   <li>Scientific Multi-Brightness Calibration Wizard (Weber-Fechner log-luminance PCHIP fit)</li>
++ *   <li>Interactive Fritsch-Carlson cubic spline curve editor</li>
++ *   <li>Per-refresh-rate calibration with 0.5s Reference Hz ↔ Target Hz live comparator</li>
++ * </ul>
++ */
++public class AuroraColorCalibrationSettings extends DashboardFragment {
++    private static final String TAG = "AuroraColorCalibration";
++
++    private static final String KEY_ENABLED = "aurora_calib_enabled";
++    private static final String KEY_COMPARE_CARD = "aurora_calib_compare_card";
++    private static final String KEY_PRESET = "aurora_calib_preset";
++    private static final String KEY_BRIGHTNESS_ENABLED = "aurora_calib_brightness_enabled";
++    private static final String KEY_WIZARD = "aurora_calib_wizard";
++    private static final String KEY_CURVE_EDITOR = "aurora_calib_curve_editor";
++    private static final String KEY_CURVE_RESET = "aurora_calib_curve_reset";
++    private static final String KEY_HZ_ENABLED = "aurora_calib_hz_enabled";
++    private static final String KEY_HZ_REF_SELECTOR = "aurora_calib_hz_ref_selector";
++    private static final String KEY_HZ_SELECTOR = "aurora_calib_hz_selector";
++    private static final String KEY_HZ_COMPARE_TOGGLE = "aurora_calib_hz_compare_toggle";
++    private static final String KEY_HZ_R = "aurora_calib_hz_r";
++    private static final String KEY_HZ_G = "aurora_calib_hz_g";
++    private static final String KEY_HZ_B = "aurora_calib_hz_b";
++    private static final String KEY_HZ_CCT = "aurora_calib_hz_cct";
++    private static final String KEY_HZ_TINT = "aurora_calib_hz_tint";
++    private static final String KEY_HZ_SAT = "aurora_calib_hz_sat";
++    private static final String KEY_HZ_COPY_ALL = "aurora_calib_hz_copy_all";
++    private static final String KEY_HZ_RESET = "aurora_calib_hz_reset";
++
++    private SwitchPreferenceCompat mEnabledPref;
++    private AuroraColorComparePreference mComparePref;
++    private Preference mPresetPref;
++    private SwitchPreferenceCompat mBrightnessEnabledPref;
++    private Preference mWizardPref;
++    private AuroraColorCurvePreference mCurvePref;
++    private Preference mCurveResetPref;
++
++    private SwitchPreferenceCompat mHzEnabledPref;
++    private ListPreference mHzRefSelectorPref;
++    private ListPreference mHzSelectorPref;
++    private SwitchPreferenceCompat mHzCompareTogglePref;
++    private SliderPreference mHzRPref;
++    private SliderPreference mHzGPref;
++    private SliderPreference mHzBPref;
++    private SliderPreference mHzCctPref;
++    private SliderPreference mHzTintPref;
++    private SliderPreference mHzSatPref;
++    private Preference mHzCopyAllPref;
++    private Preference mHzResetPref;
++
++    private AuroraDisplayOpticsHelper mObserver;
++    private List<Integer> mSupportedRates = new ArrayList<>();
++    private int mRefHz = 120;
++    private int mSelectedHz = 60;
++    private boolean mUpdatingControls;
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.DISPLAY;
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.aurora_color_calibration_settings;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++
++    @Override
++    public void onCreate(Bundle icicle) {
++        super.onCreate(icicle);
++        mEnabledPref = findPreference(KEY_ENABLED);
++        mComparePref = findPreference(KEY_COMPARE_CARD);
++        mPresetPref = findPreference(KEY_PRESET);
++        mBrightnessEnabledPref = findPreference(KEY_BRIGHTNESS_ENABLED);
++        mWizardPref = findPreference(KEY_WIZARD);
++        mCurvePref = findPreference(KEY_CURVE_EDITOR);
++        mCurveResetPref = findPreference(KEY_CURVE_RESET);
++
++        mHzEnabledPref = findPreference(KEY_HZ_ENABLED);
++        mHzRefSelectorPref = findPreference(KEY_HZ_REF_SELECTOR);
++        mHzSelectorPref = findPreference(KEY_HZ_SELECTOR);
++        mHzCompareTogglePref = findPreference(KEY_HZ_COMPARE_TOGGLE);
++        mHzRPref = findPreference(KEY_HZ_R);
++        mHzGPref = findPreference(KEY_HZ_G);
++        mHzBPref = findPreference(KEY_HZ_B);
++        mHzCctPref = findPreference(KEY_HZ_CCT);
++        mHzTintPref = findPreference(KEY_HZ_TINT);
++        mHzSatPref = findPreference(KEY_HZ_SAT);
++        mHzCopyAllPref = findPreference(KEY_HZ_COPY_ALL);
++        mHzResetPref = findPreference(KEY_HZ_RESET);
++
++        if (mComparePref != null) {
++            mComparePref.setBypassMask(AuroraDisplayOpticsHelper.BYPASS_CALIB);
++            mComparePref.setHostActivity(getActivity());
++        }
++
++        mSupportedRates = AuroraDisplayOpticsHelper.getSupportedRefreshRates(requireContext());
++        if (!mSupportedRates.isEmpty()) {
++            mRefHz = mSupportedRates.get(mSupportedRates.size() - 1);
++            mSelectedHz = mSupportedRates.get(0);
++        } else {
++            mRefHz = 60;
++            mSelectedHz = 60;
++        }
++
++        if (mEnabledPref != null) {
++            mEnabledPref.setOnPreferenceChangeListener((pref, newVal) -> {
++                AuroraDisplayOpticsHelper.setCalibEnabled(requireContext(), (Boolean) newVal);
++                refreshUi();
++                return true;
++            });
++        }
++        if (mPresetPref != null) {
++            mPresetPref.setOnPreferenceClickListener(pref -> {
++                showPresetDialog();
++                return true;
++            });
++        }
++        if (mBrightnessEnabledPref != null) {
++            mBrightnessEnabledPref.setOnPreferenceChangeListener((pref, newVal) -> {
++                AuroraDisplayOpticsHelper.setCalibBrightnessEnabled(
++                        requireContext(), (Boolean) newVal);
++                refreshUi();
++                return true;
++            });
++        }
++        if (mWizardPref != null) {
++            mWizardPref.setOnPreferenceClickListener(pref -> {
++                showBrightnessCalibrationWizard();
++                return true;
++            });
++        }
++        if (mCurveResetPref != null) {
++            mCurveResetPref.setOnPreferenceClickListener(pref -> {
++                AuroraDisplayOpticsHelper.saveBrightnessCurve(
++                        requireContext(), AuroraDisplayOpticsHelper.BrightnessCurve.neutral());
++                AuroraDisplayOpticsHelper.saveBrightnessSamples(
++                        requireContext(), new ArrayList<>());
++                refreshUi();
++                return true;
++            });
++        }
++        if (mHzEnabledPref != null) {
++            mHzEnabledPref.setOnPreferenceChangeListener((pref, newVal) -> {
++                AuroraDisplayOpticsHelper.setCalibHzEnabled(requireContext(), (Boolean) newVal);
++                refreshUi();
++                return true;
++            });
++        }
++        if (mHzRefSelectorPref != null) {
++            mHzRefSelectorPref.setOnPreferenceChangeListener((pref, newVal) -> {
++                mRefHz = Integer.parseInt(String.valueOf(newVal));
++                if (mComparePref != null && mComparePref.isHzComparing()) {
++                    mComparePref.startHzCompare(mRefHz, mSelectedHz);
++                }
++                refreshUi();
++                return true;
++            });
++        }
++        if (mHzSelectorPref != null) {
++            mHzSelectorPref.setOnPreferenceChangeListener((pref, newVal) -> {
++                mSelectedHz = Integer.parseInt(String.valueOf(newVal));
++                if (mComparePref != null && mComparePref.isHzComparing()) {
++                    mComparePref.startHzCompare(mRefHz, mSelectedHz);
++                }
++                refreshUi();
++                return true;
++            });
++        }
++        if (mHzCompareTogglePref != null) {
++            mHzCompareTogglePref.setOnPreferenceChangeListener((pref, newVal) -> {
++                final boolean start = (Boolean) newVal;
++                if (mComparePref != null) {
++                    if (start) {
++                        mComparePref.setHostActivity(getActivity());
++                        mComparePref.startHzCompare(mRefHz, mSelectedHz);
++                    } else {
++                        mComparePref.stopHzCompare();
++                    }
++                }
++                return true;
++            });
++        }
++
++        configureGainSlider(mHzRPref, 50, 100, val -> updateSelectedHzProfile(p -> p.r = val / 100f));
++        configureGainSlider(mHzGPref, 50, 100, val -> updateSelectedHzProfile(p -> p.g = val / 100f));
++        configureGainSlider(mHzBPref, 50, 100, val -> updateSelectedHzProfile(p -> p.b = val / 100f));
++        configureGainSlider(mHzCctPref, 0, 100,
++                val -> updateSelectedHzProfile(p -> p.cctShift = val - 50f));
++        configureGainSlider(mHzTintPref, 0, 100,
++                val -> updateSelectedHzProfile(p -> p.tintShift = val - 50f));
++        configureGainSlider(mHzSatPref, 50, 150,
++                val -> updateSelectedHzProfile(p -> p.saturation = val / 100f));
++
++        if (mHzCopyAllPref != null) {
++            mHzCopyAllPref.setOnPreferenceClickListener(pref -> {
++                final AuroraDisplayOpticsHelper.RefreshProfile src =
++                        getOrCreateProfile(mSelectedHz);
++                final List<AuroraDisplayOpticsHelper.RefreshProfile> all = new ArrayList<>();
++                for (int hz : mSupportedRates) {
++                    all.add(new AuroraDisplayOpticsHelper.RefreshProfile(
++                            hz, src.r, src.g, src.b, src.cctShift, src.tintShift, src.saturation));
++                }
++                AuroraDisplayOpticsHelper.saveRefreshProfiles(requireContext(), all);
++                refreshUi();
++                return true;
++            });
++        }
++        if (mHzResetPref != null) {
++            mHzResetPref.setOnPreferenceClickListener(pref -> {
++                updateSelectedHzProfile(p -> {
++                    p.r = 1.0f;
++                    p.g = 1.0f;
++                    p.b = 1.0f;
++                    p.cctShift = 0.0f;
++                    p.tintShift = 0.0f;
++                    p.saturation = 1.0f;
++                });
++                refreshUi();
++                return true;
++            });
++        }
++
++        mObserver = new AuroraDisplayOpticsHelper(
++                requireContext(),
++                this::refreshTelemetryOnly,
++                AuroraDisplayOpticsHelper.KEY_OPTICS_STATUS);
++    }
++
++    @Override
++    public void onStart() {
++        super.onStart();
++        if (mComparePref != null) mComparePref.setHostActivity(getActivity());
++        if (mObserver != null) mObserver.register();
++        refreshUi();
++    }
++
++    @Override
++    public void onStop() {
++        if (mComparePref != null) mComparePref.stopAll();
++        if (mHzCompareTogglePref != null) mHzCompareTogglePref.setChecked(false);
++        if (mObserver != null) mObserver.unregister();
++        super.onStop();
++    }
++
++    private interface IntConsumer {
++        void accept(int value);
++    }
++
++    private interface ProfileMutator {
++        void mutate(AuroraDisplayOpticsHelper.RefreshProfile profile);
++    }
++
++    private void configureGainSlider(
++            SliderPreference pref, int min, int max, IntConsumer onChanged) {
++        if (pref == null) return;
++        pref.setMin(min);
++        pref.setMax(max);
++        pref.setUpdatesContinuously(true);
++        pref.setOnPreferenceChangeListener((p, newVal) -> {
++            if (mUpdatingControls) return true;
++            onChanged.accept((Integer) newVal);
++            updateHzSummaries();
++            return true;
++        });
++    }
++
++    private AuroraDisplayOpticsHelper.RefreshProfile getOrCreateProfile(int hz) {
++        final List<AuroraDisplayOpticsHelper.RefreshProfile> list =
++                AuroraDisplayOpticsHelper.readRefreshProfiles(requireContext());
++        for (AuroraDisplayOpticsHelper.RefreshProfile p : list) {
++            if (p.hz == hz) return p;
++        }
++        return AuroraDisplayOpticsHelper.RefreshProfile.neutral(hz);
++    }
++
++    private void updateSelectedHzProfile(ProfileMutator mutator) {
++        final List<AuroraDisplayOpticsHelper.RefreshProfile> list =
++                AuroraDisplayOpticsHelper.readRefreshProfiles(requireContext());
++        AuroraDisplayOpticsHelper.RefreshProfile target = null;
++        for (AuroraDisplayOpticsHelper.RefreshProfile p : list) {
++            if (p.hz == mSelectedHz) {
++                target = p;
++                break;
++            }
++        }
++        if (target == null) {
++            target = AuroraDisplayOpticsHelper.RefreshProfile.neutral(mSelectedHz);
++            list.add(target);
++        }
++        mutator.mutate(target);
++        AuroraDisplayOpticsHelper.saveRefreshProfiles(requireContext(), list);
++    }
++
++    private void refreshTelemetryOnly() {
++        if (!isAdded()) return;
++        if (mCurvePref != null) mCurvePref.refresh();
++        populateHzSelectorEntries();
++    }
++
++    private void refreshUi() {
++        if (!isAdded()) return;
++        mUpdatingControls = true;
++        try {
++            final boolean enabled = AuroraDisplayOpticsHelper.isCalibEnabled(requireContext());
++            final boolean brEnabled =
++                    AuroraDisplayOpticsHelper.isCalibBrightnessEnabled(requireContext());
++            final boolean hzEnabled =
++                    AuroraDisplayOpticsHelper.isCalibHzEnabled(requireContext());
++
++            if (mEnabledPref != null) mEnabledPref.setChecked(enabled);
++            if (mPresetPref != null) mPresetPref.setEnabled(enabled);
++            if (mBrightnessEnabledPref != null) {
++                mBrightnessEnabledPref.setEnabled(enabled);
++                mBrightnessEnabledPref.setChecked(brEnabled);
++            }
++            if (mWizardPref != null) {
++                mWizardPref.setEnabled(enabled && brEnabled);
++                final List<AuroraDisplayOpticsHelper.BrightnessSample> samples =
++                        AuroraDisplayOpticsHelper.readBrightnessSamples(requireContext());
++                mWizardPref.setSummary(samples.isEmpty()
++                        ? getString(R.string.aurora_calib_wizard_summary)
++                        : getString(R.string.aurora_calib_wizard_summary_count, samples.size()));
++            }
++            if (mCurvePref != null) mCurvePref.refresh();
++            if (mCurveResetPref != null) mCurveResetPref.setEnabled(enabled && brEnabled);
++
++            if (mHzEnabledPref != null) {
++                mHzEnabledPref.setEnabled(enabled);
++                mHzEnabledPref.setChecked(hzEnabled);
++            }
++
++            populateHzSelectorEntries();
++            final boolean hzControlsActive = enabled && hzEnabled;
++            final AuroraDisplayOpticsHelper.RefreshProfile p = getOrCreateProfile(mSelectedHz);
++
++            if (mHzRefSelectorPref != null) {
++                mHzRefSelectorPref.setEnabled(hzControlsActive && mSupportedRates.size() > 1);
++                mHzRefSelectorPref.setValue(String.valueOf(mRefHz));
++            }
++            if (mHzSelectorPref != null) {
++                mHzSelectorPref.setEnabled(hzControlsActive);
++                mHzSelectorPref.setValue(String.valueOf(mSelectedHz));
++            }
++            if (mHzCompareTogglePref != null) {
++                mHzCompareTogglePref.setEnabled(
++                        hzControlsActive && mSupportedRates.size() > 1 && mRefHz != mSelectedHz);
++                mHzCompareTogglePref.setChecked(
++                        mComparePref != null && mComparePref.isHzComparing());
++            }
++            setSliderState(mHzRPref, hzControlsActive, Math.round(p.r * 100f));
++            setSliderState(mHzGPref, hzControlsActive, Math.round(p.g * 100f));
++            setSliderState(mHzBPref, hzControlsActive, Math.round(p.b * 100f));
++            setSliderState(mHzCctPref, hzControlsActive, Math.round(p.cctShift + 50f));
++            setSliderState(mHzTintPref, hzControlsActive, Math.round(p.tintShift + 50f));
++            setSliderState(mHzSatPref, hzControlsActive, Math.round(p.saturation * 100f));
++            if (mHzCopyAllPref != null) mHzCopyAllPref.setEnabled(hzControlsActive);
++            if (mHzResetPref != null) mHzResetPref.setEnabled(hzControlsActive);
++
++            updateHzSummaries();
++        } finally {
++            mUpdatingControls = false;
++        }
++    }
++
++    private void setSliderState(SliderPreference pref, boolean enabled, int value) {
++        if (pref == null) return;
++        pref.setEnabled(enabled);
++        pref.setValue(value);
++    }
++
++    private void populateHzSelectorEntries() {
++        if (!isAdded()) return;
++        final int activeHz = AuroraDisplayOpticsHelper.getCurrentRefreshRate(requireContext());
++        final CharSequence[] entries = new CharSequence[mSupportedRates.size()];
++        final CharSequence[] values = new CharSequence[mSupportedRates.size()];
++        for (int i = 0; i < mSupportedRates.size(); i++) {
++            final int hz = mSupportedRates.get(i);
++            values[i] = String.valueOf(hz);
++            entries[i] = (hz == activeHz)
++                    ? getString(R.string.aurora_calib_hz_entry_current, hz)
++                    : getString(R.string.aurora_calib_hz_entry, hz);
++        }
++        if (mHzRefSelectorPref != null) {
++            mHzRefSelectorPref.setEntries(entries);
++            mHzRefSelectorPref.setEntryValues(values);
++            mHzRefSelectorPref.setSummary(getString(R.string.aurora_calib_hz_entry, mRefHz));
++        }
++        if (mHzSelectorPref != null) {
++            mHzSelectorPref.setEntries(entries);
++            mHzSelectorPref.setEntryValues(values);
++            mHzSelectorPref.setSummary(mSelectedHz == activeHz
++                    ? getString(R.string.aurora_calib_hz_entry_current, mSelectedHz)
++                    : getString(R.string.aurora_calib_hz_entry, mSelectedHz));
++        }
++    }
++
++    private void updateHzSummaries() {
++        if (!isAdded()) return;
++        final AuroraDisplayOpticsHelper.RefreshProfile p = getOrCreateProfile(mSelectedHz);
++        if (mHzRPref != null) {
++            mHzRPref.setSummary(String.format(Locale.US, "%d%%", Math.round(p.r * 100f)));
++        }
++        if (mHzGPref != null) {
++            mHzGPref.setSummary(String.format(Locale.US, "%d%%", Math.round(p.g * 100f)));
++        }
++        if (mHzBPref != null) {
++            mHzBPref.setSummary(String.format(Locale.US, "%d%%", Math.round(p.b * 100f)));
++        }
++        if (mHzCctPref != null) {
++            final int v = Math.round(p.cctShift);
++            mHzCctPref.setSummary(v == 0
++                    ? getString(R.string.aurora_calib_neutral_value)
++                    : String.format(Locale.US, "%+d", v));
++        }
++        if (mHzTintPref != null) {
++            final int v = Math.round(p.tintShift);
++            mHzTintPref.setSummary(v == 0
++                    ? getString(R.string.aurora_calib_neutral_value)
++                    : String.format(Locale.US, "%+d", v));
++        }
++        if (mHzSatPref != null) {
++            mHzSatPref.setSummary(
++                    String.format(Locale.US, "%d%%", Math.round(p.saturation * 100f)));
++        }
++    }
++
++    /**
++     * Interactive Multi-Brightness Scientific Calibration Wizard:
++     * Steps through logarithmic brightness anchors, previews real screen brightness + neutral
++     * gray ramp + 0.5s original compare, records per-brightness RGB samples, and fits the
++     * continuous Weber-Fechner log-luminance PCHIP calibration curve.
++     */
++    private void showBrightnessCalibrationWizard() {
++        if (!isAdded()) return;
++        if (mComparePref != null) mComparePref.stopAll();
++
++        final float[] anchors = new float[] {0.05f, 0.15f, 0.35f, 0.65f, 1.00f};
++        final List<AuroraDisplayOpticsHelper.BrightnessSample> samples =
++                new ArrayList<>(AuroraDisplayOpticsHelper.readBrightnessSamples(requireContext()));
++        final AuroraDisplayOpticsHelper.BrightnessCurve savedCurveBefore =
++                AuroraDisplayOpticsHelper.readBrightnessCurve(requireContext());
++
++        final int[] curAnchorIdx = new int[] {0};
++        final float[] curRgb = new float[] {1.0f, 1.0f, 1.0f};
++        final boolean[] autoComparing = new boolean[] {false};
++        final boolean[] showingOriginal = new boolean[] {false};
++        final Handler wizHandler = new Handler(Looper.getMainLooper());
++
++        final float dp = getResources().getDisplayMetrics().density;
++        final LinearLayout root = new LinearLayout(requireContext());
++        root.setOrientation(LinearLayout.VERTICAL);
++        root.setPadding((int) (18 * dp), (int) (12 * dp), (int) (18 * dp), (int) (8 * dp));
++
++        final TextView infoView = new TextView(requireContext());
++        infoView.setTextSize(13f);
++        root.addView(infoView);
++
++        // Brightness anchor selector row
++        final LinearLayout anchorRow = new LinearLayout(requireContext());
++        anchorRow.setOrientation(LinearLayout.HORIZONTAL);
++        final Button[] anchorBtns = new Button[anchors.length];
++        for (int i = 0; i < anchors.length; i++) {
++            final int idx = i;
++            final Button b = new Button(requireContext(), null,
++                    android.R.attr.buttonBarButtonStyle);
++            b.setText(Math.round(anchors[i] * 100f) + "%");
++            b.setTextSize(11f);
++            b.setPadding(0, 0, 0, 0);
++            anchorRow.addView(b, new LinearLayout.LayoutParams(
++                    0, (int) (36 * dp), 1f));
++            anchorBtns[i] = b;
++            b.setOnClickListener(v -> curAnchorIdx[0] = idx);
++        }
++        root.addView(anchorRow);
++
++        // Grayscale reference swatch bar
++        final LinearLayout swatch = new LinearLayout(requireContext());
++        swatch.setOrientation(LinearLayout.HORIZONTAL);
++        final int[] grays = new int[] {0xFF1E1E1E, 0xFF484848, 0xFF808080, 0xFFB8B8B8, 0xFFFFFFFF};
++        for (int c : grays) {
++            final View v = new View(requireContext());
++            v.setBackgroundColor(c);
++            swatch.addView(v, new LinearLayout.LayoutParams(0, (int) (32 * dp), 1f));
++        }
++        final LinearLayout.LayoutParams swatchLp = new LinearLayout.LayoutParams(
++                LinearLayout.LayoutParams.MATCH_PARENT, (int) (32 * dp));
++        swatchLp.topMargin = (int) (8 * dp);
++        swatchLp.bottomMargin = (int) (8 * dp);
++        root.addView(swatch, swatchLp);
++
++        final TextView rLabel = new TextView(requireContext());
++        final SeekBar rSeek = new SeekBar(requireContext());
++        rSeek.setMax(50); // 50..100
++        final TextView gLabel = new TextView(requireContext());
++        final SeekBar gSeek = new SeekBar(requireContext());
++        gSeek.setMax(50);
++        final TextView bLabel = new TextView(requireContext());
++        final SeekBar bSeek = new SeekBar(requireContext());
++        bSeek.setMax(50);
++
++        root.addView(rLabel);
++        root.addView(rSeek);
++        root.addView(gLabel);
++        root.addView(gSeek);
++        root.addView(bLabel);
++        root.addView(bSeek);
++
++        // Action row inside wizard: Record Point + 0.5s Original Compare
++        final LinearLayout actionRow = new LinearLayout(requireContext());
++        actionRow.setOrientation(LinearLayout.HORIZONTAL);
++        final Button recordBtn = new Button(requireContext(), null,
++                android.R.attr.buttonBarButtonStyle);
++        recordBtn.setText(R.string.aurora_calib_wizard_record_point);
++        final Button compareBtn = new Button(requireContext(), null,
++                android.R.attr.buttonBarButtonStyle);
++        compareBtn.setText(R.string.aurora_compare_auto_start);
++        actionRow.addView(recordBtn, new LinearLayout.LayoutParams(0, (int) (40 * dp), 1f));
++        actionRow.addView(compareBtn, new LinearLayout.LayoutParams(0, (int) (40 * dp), 1f));
++        root.addView(actionRow);
++
++        final AlertDialog dialog = new AlertDialog.Builder(requireContext())
++                .setTitle(R.string.aurora_calib_wizard_title)
++                .setView(root)
++                .setNegativeButton(android.R.string.cancel, (d, w) -> {
++                    AuroraDisplayOpticsHelper.saveBrightnessCurve(
++                            requireContext(), savedCurveBefore);
++                })
++                .setPositiveButton(R.string.aurora_calib_wizard_fit_apply, (d, w) -> {
++                    final AuroraDisplayOpticsHelper.BrightnessCurve fitted =
++                            AuroraDisplayOpticsHelper.fitScientificBrightnessCurve(samples);
++                    AuroraDisplayOpticsHelper.saveBrightnessSamples(requireContext(), samples);
++                    AuroraDisplayOpticsHelper.saveBrightnessCurve(requireContext(), fitted);
++                    refreshUi();
++                })
++                .create();
++
++        final Runnable previewLive = () -> {
++            final float r = curRgb[0], g = curRgb[1], b = curRgb[2];
++            rLabel.setText(String.format(Locale.US, "R: %d%%", Math.round(r * 100f)));
++            gLabel.setText(String.format(Locale.US, "G: %d%%", Math.round(g * 100f)));
++            bLabel.setText(String.format(Locale.US, "B: %d%%", Math.round(b * 100f)));
++            final AuroraDisplayOpticsHelper.BrightnessCurve previewCurve =
++                    new AuroraDisplayOpticsHelper.BrightnessCurve(
++                            AuroraDisplayOpticsHelper.DEFAULT_CURVE_X,
++                            new float[] {r, r, r, r, r},
++                            new float[] {g, g, g, g, g},
++                            new float[] {b, b, b, b, b});
++            AuroraDisplayOpticsHelper.saveBrightnessCurve(requireContext(), previewCurve);
++        };
++
++        final Runnable refreshWizardHeader = () -> {
++            final float targetB = anchors[curAnchorIdx[0]];
++            for (int i = 0; i < anchorBtns.length; i++) {
++                anchorBtns[i].setAlpha(i == curAnchorIdx[0] ? 1.0f : 0.45f);
++            }
++            // Temporarily set dialog window brightness so user sees that exact physical level
++            final Window w = dialog.getWindow();
++            if (w != null) {
++                final WindowManager.LayoutParams lp = w.getAttributes();
++                lp.screenBrightness = Math.max(0.02f, targetB);
++                w.setAttributes(lp);
++            }
++            final StringBuilder recorded = new StringBuilder();
++            for (AuroraDisplayOpticsHelper.BrightnessSample s : samples) {
++                if (recorded.length() > 0) recorded.append(", ");
++                recorded.append(Math.round(s.brightness * 100f)).append('%');
++            }
++            infoView.setText(getString(R.string.aurora_calib_wizard_status,
++                    Math.round(targetB * 100f),
++                    recorded.length() == 0 ? "-" : recorded.toString()));
++        };
++
++        final Runnable loadAnchorValues = () -> {
++            final float targetB = anchors[curAnchorIdx[0]];
++            AuroraDisplayOpticsHelper.BrightnessSample found = null;
++            for (AuroraDisplayOpticsHelper.BrightnessSample s : samples) {
++                if (Math.abs(s.brightness - targetB) < 0.03f) {
++                    found = s;
++                    break;
++                }
++            }
++            if (found != null) {
++                curRgb[0] = found.r;
++                curRgb[1] = found.g;
++                curRgb[2] = found.b;
++            } else {
++                curRgb[0] = AuroraDisplayOpticsHelper.evaluateMonotoneCubicSpline(
++                        savedCurveBefore.x, savedCurveBefore.r, targetB);
++                curRgb[1] = AuroraDisplayOpticsHelper.evaluateMonotoneCubicSpline(
++                        savedCurveBefore.x, savedCurveBefore.g, targetB);
++                curRgb[2] = AuroraDisplayOpticsHelper.evaluateMonotoneCubicSpline(
++                        savedCurveBefore.x, savedCurveBefore.b, targetB);
++            }
++            rSeek.setProgress(Math.round((curRgb[0] - 0.50f) * 100f));
++            gSeek.setProgress(Math.round((curRgb[1] - 0.50f) * 100f));
++            bSeek.setProgress(Math.round((curRgb[2] - 0.50f) * 100f));
++            refreshWizardHeader.run();
++            previewLive.run();
++        };
++
++        for (int i = 0; i < anchorBtns.length; i++) {
++            final int idx = i;
++            anchorBtns[i].setOnClickListener(v -> {
++                curAnchorIdx[0] = idx;
++                loadAnchorValues.run();
++            });
++        }
++
++        final SeekBar.OnSeekBarChangeListener seekListener = new SeekBar.OnSeekBarChangeListener() {
++            @Override
++            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
++                if (!fromUser) return;
++                curRgb[0] = 0.50f + rSeek.getProgress() / 100.0f;
++                curRgb[1] = 0.50f + gSeek.getProgress() / 100.0f;
++                curRgb[2] = 0.50f + bSeek.getProgress() / 100.0f;
++                previewLive.run();
++            }
++            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
++            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
++        };
++        rSeek.setOnSeekBarChangeListener(seekListener);
++        gSeek.setOnSeekBarChangeListener(seekListener);
++        bSeek.setOnSeekBarChangeListener(seekListener);
++
++        recordBtn.setOnClickListener(v -> {
++            final float targetB = anchors[curAnchorIdx[0]];
++            samples.removeIf(s -> Math.abs(s.brightness - targetB) < 0.03f);
++            samples.add(new AuroraDisplayOpticsHelper.BrightnessSample(
++                    targetB, curRgb[0], curRgb[1], curRgb[2]));
++            refreshWizardHeader.run();
++        });
++
++        final Runnable compareTick = new Runnable() {
++            @Override
++            public void run() {
++                if (!autoComparing[0]) return;
++                showingOriginal[0] = !showingOriginal[0];
++                AuroraDisplayOpticsHelper.setCompareBypass(requireContext(),
++                        showingOriginal[0] ? AuroraDisplayOpticsHelper.BYPASS_CALIB : 0);
++                wizHandler.postDelayed(this, 500L);
++            }
++        };
++
++        compareBtn.setOnClickListener(v -> {
++            autoComparing[0] = !autoComparing[0];
++            if (autoComparing[0]) {
++                compareBtn.setText(R.string.aurora_compare_auto_stop);
++                showingOriginal[0] = false;
++                wizHandler.post(compareTick);
++            } else {
++                compareBtn.setText(R.string.aurora_compare_auto_start);
++                wizHandler.removeCallbacks(compareTick);
++                AuroraDisplayOpticsHelper.setCompareBypass(requireContext(), 0);
++            }
++        });
++
++        dialog.setOnDismissListener(d -> {
++            autoComparing[0] = false;
++            wizHandler.removeCallbacks(compareTick);
++            AuroraDisplayOpticsHelper.setCompareBypass(requireContext(), 0);
++        });
++
++        dialog.show();
++        loadAnchorValues.run();
++    }
++
++    private void showPresetDialog() {
++        if (!isAdded()) return;
++        final CharSequence[] items = new CharSequence[] {
++                getString(R.string.aurora_calib_preset_neutral),
++                getString(R.string.aurora_calib_preset_anti_green),
++                getString(R.string.aurora_calib_preset_warm_night),
++                getString(R.string.aurora_calib_preset_cinema)
++        };
++        new AlertDialog.Builder(requireContext())
++                .setTitle(R.string.aurora_calib_preset_title)
++                .setItems(items, (dialog, which) -> applyPreset(which))
++                .setNegativeButton(android.R.string.cancel, null)
++                .show();
++    }
++
++    private void applyPreset(int index) {
++        if (index == 0) {
++            AuroraDisplayOpticsHelper.saveBrightnessCurve(
++                    requireContext(), AuroraDisplayOpticsHelper.BrightnessCurve.neutral());
++            AuroraDisplayOpticsHelper.saveBrightnessSamples(requireContext(), new ArrayList<>());
++            AuroraDisplayOpticsHelper.saveRefreshProfiles(requireContext(), new ArrayList<>());
++        } else if (index == 1) {
++            AuroraDisplayOpticsHelper.saveBrightnessCurve(
++                    requireContext(), AuroraDisplayOpticsHelper.BrightnessCurve.antiGreenOled());
++            final List<AuroraDisplayOpticsHelper.RefreshProfile> list = new ArrayList<>();
++            for (int hz : mSupportedRates) {
++                final float tint = hz >= 90 ? -6.0f : -2.0f;
++                list.add(new AuroraDisplayOpticsHelper.RefreshProfile(
++                        hz, 1.0f, 1.0f, 1.0f, 0.0f, tint, 1.0f));
++            }
++            AuroraDisplayOpticsHelper.saveRefreshProfiles(requireContext(), list);
++        } else if (index == 2) {
++            AuroraDisplayOpticsHelper.saveBrightnessCurve(
++                    requireContext(), AuroraDisplayOpticsHelper.BrightnessCurve.warmNight());
++            final List<AuroraDisplayOpticsHelper.RefreshProfile> list = new ArrayList<>();
++            for (int hz : mSupportedRates) {
++                list.add(new AuroraDisplayOpticsHelper.RefreshProfile(
++                        hz, 1.0f, 1.0f, 1.0f, 10.0f, 0.0f, 0.96f));
++            }
++            AuroraDisplayOpticsHelper.saveRefreshProfiles(requireContext(), list);
++        } else if (index == 3) {
++            AuroraDisplayOpticsHelper.saveBrightnessCurve(
++                    requireContext(), AuroraDisplayOpticsHelper.BrightnessCurve.neutral());
++            final List<AuroraDisplayOpticsHelper.RefreshProfile> list = new ArrayList<>();
++            for (int hz : mSupportedRates) {
++                list.add(new AuroraDisplayOpticsHelper.RefreshProfile(
++                        hz, 1.0f, 0.98f, 0.96f, 4.0f, -2.0f, 0.92f));
++            }
++            AuroraDisplayOpticsHelper.saveRefreshProfiles(requireContext(), list);
++        }
++        refreshUi();
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraPseudoDcTileService.java b/src/com/android/settings/display/AuroraPseudoDcTileService.java
+new file mode 100644
+index 0000000..d08b2df
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraPseudoDcTileService.java
+@@ -0,0 +1,53 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.service.quicksettings.Tile;
++import android.service.quicksettings.TileService;
++
++import com.android.settings.R;
++
++/** Quick Settings tile for one-tap Aurora Pseudo-DC Dimming toggle. */
++public class AuroraPseudoDcTileService extends TileService {
++
++    @Override
++    public void onStartListening() {
++        super.onStartListening();
++        updateTile();
++    }
++
++    @Override
++    public void onClick() {
++        super.onClick();
++        final boolean next = !AuroraDisplayOpticsHelper.isDcEnabled(this);
++        AuroraDisplayOpticsHelper.setDcEnabled(this, next);
++        updateTile();
++    }
++
++    private void updateTile() {
++        final Tile tile = getQsTile();
++        if (tile == null) return;
++        final boolean enabled = AuroraDisplayOpticsHelper.isDcEnabled(this);
++        tile.setState(enabled ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
++        tile.setLabel(getString(R.string.aurora_dc_title));
++        tile.setSubtitle(enabled
++                ? getString(R.string.aurora_dc_tile_on,
++                        AuroraDisplayOpticsHelper.getDcThreshold(this))
++                : getString(R.string.aurora_display_state_off));
++        tile.updateTile();
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraExtraDimTileService.java b/src/com/android/settings/display/AuroraExtraDimTileService.java
+new file mode 100644
+index 0000000..51fec66
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraExtraDimTileService.java
+@@ -0,0 +1,53 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.service.quicksettings.Tile;
++import android.service.quicksettings.TileService;
++
++import com.android.settings.R;
++
++/** Quick Settings tile for one-tap Aurora Ultra Dim (极暗模式) toggle. */
++public class AuroraExtraDimTileService extends TileService {
++
++    @Override
++    public void onStartListening() {
++        super.onStartListening();
++        updateTile();
++    }
++
++    @Override
++    public void onClick() {
++        super.onClick();
++        final boolean next = !AuroraDisplayOpticsHelper.isExtraDimEnabled(this);
++        AuroraDisplayOpticsHelper.setExtraDimEnabled(this, next);
++        updateTile();
++    }
++
++    private void updateTile() {
++        final Tile tile = getQsTile();
++        if (tile == null) return;
++        final boolean enabled = AuroraDisplayOpticsHelper.isExtraDimEnabled(this);
++        tile.setState(enabled ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
++        tile.setLabel(getString(R.string.aurora_extra_dim_title));
++        tile.setSubtitle(enabled
++                ? getString(R.string.aurora_extra_dim_summary_active,
++                        AuroraDisplayOpticsHelper.getExtraDimIntensity(this))
++                : getString(R.string.aurora_display_state_off));
++        tile.updateTile();
++    }
++}
+diff --git a/res/layout/aurora_color_compare_card.xml b/res/layout/aurora_color_compare_card.xml
+new file mode 100644
+index 0000000..d195df0
+--- /dev/null
++++ b/res/layout/aurora_color_compare_card.xml
+@@ -0,0 +1,70 @@
++<?xml version="1.0" encoding="utf-8"?>
++<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:orientation="vertical"
++    android:paddingStart="16dp"
++    android:paddingEnd="16dp"
++    android:paddingTop="10dp"
++    android:paddingBottom="10dp">
++
++    <TextView
++        android:id="@+id/aurora_compare_status"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:textAppearance="?android:attr/textAppearanceSmall"
++        android:textColor="?android:attr/textColorPrimary"
++        android:layout_marginBottom="6dp" />
++
++    <!-- Neutral gray-ramp + pure white strip (exposes OLED green tint & white-point shift) -->
++    <LinearLayout
++        android:layout_width="match_parent"
++        android:layout_height="36dp"
++        android:orientation="horizontal">
++        <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#1E1E1E" />
++        <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#484848" />
++        <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#808080" />
++        <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#B8B8B8" />
++        <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#FFFFFF" />
++    </LinearLayout>
++
++    <!-- Primary + skin-tone reference strip -->
++    <LinearLayout
++        android:layout_width="match_parent"
++        android:layout_height="22dp"
++        android:orientation="horizontal"
++        android:layout_marginTop="2dp">
++        <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#E53935" />
++        <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#43A047" />
++        <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#1E88E5" />
++        <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#F5CBA7" />
++        <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#FDD835" />
++        <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="#00ACC1" />
++    </LinearLayout>
++
++    <LinearLayout
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:orientation="horizontal"
++        android:layout_marginTop="8dp">
++
++        <Button
++            android:id="@+id/aurora_compare_btn_hold"
++            style="?android:attr/buttonBarButtonStyle"
++            android:layout_width="0dp"
++            android:layout_height="40dp"
++            android:layout_weight="1"
++            android:text="@string/aurora_compare_hold_original"
++            android:textSize="12sp" />
++
++        <Button
++            android:id="@+id/aurora_compare_btn_auto"
++            style="?android:attr/buttonBarButtonStyle"
++            android:layout_width="0dp"
++            android:layout_height="40dp"
++            android:layout_weight="1"
++            android:text="@string/aurora_compare_auto_start"
++            android:textSize="12sp" />
++    </LinearLayout>
++
++</LinearLayout>
+diff --git a/res/layout/aurora_color_curve_editor.xml b/res/layout/aurora_color_curve_editor.xml
+new file mode 100644
+index 0000000..5a8b823
+--- /dev/null
++++ b/res/layout/aurora_color_curve_editor.xml
+@@ -0,0 +1,75 @@
++<?xml version="1.0" encoding="utf-8"?>
++<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:orientation="vertical"
++    android:paddingStart="16dp"
++    android:paddingEnd="16dp"
++    android:paddingTop="12dp"
++    android:paddingBottom="12dp">
++
++    <LinearLayout
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:orientation="horizontal"
++        android:gravity="center_vertical"
++        android:layout_marginBottom="8dp">
++
++        <Button
++            android:id="@+id/aurora_curve_btn_r"
++            style="?android:attr/buttonBarButtonStyle"
++            android:layout_width="0dp"
++            android:layout_height="36dp"
++            android:layout_weight="1"
++            android:text="@string/aurora_calib_channel_r"
++            android:textColor="#FF5252"
++            android:textSize="12sp"
++            android:padding="0dp" />
++
++        <Button
++            android:id="@+id/aurora_curve_btn_g"
++            style="?android:attr/buttonBarButtonStyle"
++            android:layout_width="0dp"
++            android:layout_height="36dp"
++            android:layout_weight="1"
++            android:text="@string/aurora_calib_channel_g"
++            android:textColor="#4CAF50"
++            android:textSize="12sp"
++            android:padding="0dp" />
++
++        <Button
++            android:id="@+id/aurora_curve_btn_b"
++            style="?android:attr/buttonBarButtonStyle"
++            android:layout_width="0dp"
++            android:layout_height="36dp"
++            android:layout_weight="1"
++            android:text="@string/aurora_calib_channel_b"
++            android:textColor="#448AFF"
++            android:textSize="12sp"
++            android:padding="0dp" />
++
++        <Button
++            android:id="@+id/aurora_curve_btn_all"
++            style="?android:attr/buttonBarButtonStyle"
++            android:layout_width="0dp"
++            android:layout_height="36dp"
++            android:layout_weight="1"
++            android:text="@string/aurora_calib_channel_all"
++            android:textSize="12sp"
++            android:padding="0dp" />
++    </LinearLayout>
++
++    <com.android.settings.display.AuroraColorCurveView
++        android:id="@+id/aurora_color_curve_view"
++        android:layout_width="match_parent"
++        android:layout_height="220dp" />
++
++    <TextView
++        android:id="@+id/aurora_color_curve_readout"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_marginTop="8dp"
++        android:textAppearance="?android:attr/textAppearanceSmall"
++        android:textColor="?android:attr/textColorSecondary" />
++
++</LinearLayout>
+diff --git a/res/xml/aurora_pseudo_dc_settings.xml b/res/xml/aurora_pseudo_dc_settings.xml
+new file mode 100644
+index 0000000..ad618a2
+--- /dev/null
++++ b/res/xml/aurora_pseudo_dc_settings.xml
+@@ -0,0 +1,125 @@
++<?xml version="1.0" encoding="utf-8"?>
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
++    android:key="aurora_pseudo_dc_screen"
++    android:title="@string/aurora_dc_title">
++
++    <SwitchPreferenceCompat
++        android:key="aurora_dc_enabled"
++        android:title="@string/aurora_dc_enable_title"
++        android:summary="@string/aurora_dc_enable_summary"
++        android:persistent="false" />
++
++    <ListPreference
++        android:key="aurora_dc_mode"
++        android:title="@string/aurora_dc_mode_title"
++        android:entries="@array/aurora_dc_mode_entries"
++        android:entryValues="@array/aurora_dc_mode_values"
++        android:persistent="false" />
++
++    <PreferenceCategory
++        android:key="aurora_dc_category_tuning"
++        android:title="@string/aurora_dc_category_tuning">
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_dc_threshold"
++            android:title="@string/aurora_dc_threshold_title"
++            android:min="20"
++            android:max="100"
++            android:persistent="false" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_dc_min_scale"
++            android:title="@string/aurora_dc_min_scale_title"
++            android:min="2"
++            android:max="25"
++            android:persistent="false" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_dc_gamma"
++            android:title="@string/aurora_dc_gamma_title"
++            android:min="100"
++            android:max="280"
++            android:persistent="false" />
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="aurora_dc_category_color"
++        android:title="@string/aurora_dc_category_color">
++
++        <com.android.settings.display.AuroraColorComparePreference
++            android:key="aurora_dc_compare_card"
++            android:persistent="false" />
++
++        <SwitchPreferenceCompat
++            android:key="aurora_dc_color_blend"
++            android:title="@string/aurora_dc_color_blend_title"
++            android:summary="@string/aurora_dc_color_blend_summary"
++            android:persistent="false" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_dc_r"
++            android:title="@string/aurora_calib_hz_r_title"
++            android:min="50"
++            android:max="100"
++            android:persistent="false" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_dc_g"
++            android:title="@string/aurora_calib_hz_g_title"
++            android:min="50"
++            android:max="100"
++            android:persistent="false" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_dc_b"
++            android:title="@string/aurora_calib_hz_b_title"
++            android:min="50"
++            android:max="100"
++            android:persistent="false" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_dc_cct"
++            android:title="@string/aurora_calib_hz_cct_title"
++            android:min="0"
++            android:max="100"
++            android:persistent="false" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_dc_tint"
++            android:title="@string/aurora_calib_hz_tint_title"
++            android:min="0"
++            android:max="100"
++            android:persistent="false" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_dc_sat"
++            android:title="@string/aurora_calib_hz_sat_title"
++            android:min="50"
++            android:max="150"
++            android:persistent="false" />
++
++        <Preference
++            android:key="aurora_dc_color_reset"
++            android:title="@string/aurora_dc_color_reset_title"
++            android:summary="@string/aurora_dc_color_reset_summary"
++            android:persistent="false" />
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="aurora_dc_category_info"
++        android:title="@string/aurora_dc_category_info">
++
++        <Preference
++            android:key="aurora_dc_status"
++            android:title="@string/aurora_dc_status_title"
++            android:selectable="false"
++            android:persistent="false" />
++
++        <Preference
++            android:key="aurora_dc_reset"
++            android:title="@string/aurora_dc_reset_title"
++            android:summary="@string/aurora_dc_reset_summary"
++            android:persistent="false" />
++    </PreferenceCategory>
++
++</PreferenceScreen>
+diff --git a/res/xml/aurora_extra_dim_settings.xml b/res/xml/aurora_extra_dim_settings.xml
+new file mode 100644
+index 0000000..d936b2c
+--- /dev/null
++++ b/res/xml/aurora_extra_dim_settings.xml
+@@ -0,0 +1,49 @@
++<?xml version="1.0" encoding="utf-8"?>
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
++    android:key="aurora_extra_dim_screen"
++    android:title="@string/aurora_extra_dim_title">
++
++    <SwitchPreferenceCompat
++        android:key="aurora_extra_dim_enabled"
++        android:title="@string/aurora_extra_dim_enable_title"
++        android:summary="@string/aurora_extra_dim_enable_summary"
++        android:persistent="false" />
++
++    <com.android.settingslib.widget.SliderPreference
++        android:key="aurora_extra_dim_intensity"
++        android:title="@string/aurora_extra_dim_intensity_title"
++        android:min="0"
++        android:max="95"
++        android:persistent="false" />
++
++    <PreferenceCategory
++        android:key="aurora_extra_dim_category_safety"
++        android:title="@string/aurora_extra_dim_category_safety">
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_extra_dim_min_floor"
++            android:title="@string/aurora_extra_dim_min_floor_title"
++            android:min="2"
++            android:max="20"
++            android:persistent="false" />
++
++        <SwitchPreferenceCompat
++            android:key="aurora_extra_dim_reset_on_boot"
++            android:title="@string/aurora_extra_dim_reset_on_boot_title"
++            android:summary="@string/aurora_extra_dim_reset_on_boot_summary"
++            android:persistent="false" />
++
++        <Preference
++            android:key="aurora_extra_dim_status"
++            android:title="@string/aurora_extra_dim_status_title"
++            android:selectable="false"
++            android:persistent="false" />
++
++        <Preference
++            android:key="aurora_extra_dim_reset"
++            android:title="@string/aurora_extra_dim_reset_title"
++            android:summary="@string/aurora_extra_dim_reset_summary"
++            android:persistent="false" />
++    </PreferenceCategory>
++
++</PreferenceScreen>
+diff --git a/res/xml/aurora_color_calibration_settings.xml b/res/xml/aurora_color_calibration_settings.xml
+new file mode 100644
+index 0000000..ce1d4ef
+--- /dev/null
++++ b/res/xml/aurora_color_calibration_settings.xml
+@@ -0,0 +1,130 @@
++<?xml version="1.0" encoding="utf-8"?>
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
++    android:key="aurora_color_calibration_screen"
++    android:title="@string/aurora_calib_title">
++
++    <SwitchPreferenceCompat
++        android:key="aurora_calib_enabled"
++        android:title="@string/aurora_calib_enable_title"
++        android:summary="@string/aurora_calib_enable_summary"
++        android:persistent="false" />
++
++    <com.android.settings.display.AuroraColorComparePreference
++        android:key="aurora_calib_compare_card"
++        android:persistent="false" />
++
++    <Preference
++        android:key="aurora_calib_preset"
++        android:title="@string/aurora_calib_preset_title"
++        android:summary="@string/aurora_calib_preset_summary"
++        android:persistent="false" />
++
++    <PreferenceCategory
++        android:key="aurora_calib_category_brightness"
++        android:title="@string/aurora_calib_category_brightness">
++
++        <SwitchPreferenceCompat
++            android:key="aurora_calib_brightness_enabled"
++            android:title="@string/aurora_calib_brightness_enable_title"
++            android:summary="@string/aurora_calib_brightness_enable_summary"
++            android:persistent="false" />
++
++        <Preference
++            android:key="aurora_calib_wizard"
++            android:title="@string/aurora_calib_wizard_title"
++            android:summary="@string/aurora_calib_wizard_summary"
++            android:persistent="false" />
++
++        <com.android.settings.display.AuroraColorCurvePreference
++            android:key="aurora_calib_curve_editor"
++            android:persistent="false" />
++
++        <Preference
++            android:key="aurora_calib_curve_reset"
++            android:title="@string/aurora_calib_curve_reset_title"
++            android:summary="@string/aurora_calib_curve_reset_summary"
++            android:persistent="false" />
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="aurora_calib_category_hz"
++        android:title="@string/aurora_calib_category_hz">
++
++        <SwitchPreferenceCompat
++            android:key="aurora_calib_hz_enabled"
++            android:title="@string/aurora_calib_hz_enable_title"
++            android:summary="@string/aurora_calib_hz_enable_summary"
++            android:persistent="false" />
++
++        <ListPreference
++            android:key="aurora_calib_hz_ref_selector"
++            android:title="@string/aurora_calib_hz_ref_selector_title"
++            android:persistent="false" />
++
++        <ListPreference
++            android:key="aurora_calib_hz_selector"
++            android:title="@string/aurora_calib_hz_selector_title"
++            android:persistent="false" />
++
++        <SwitchPreferenceCompat
++            android:key="aurora_calib_hz_compare_toggle"
++            android:title="@string/aurora_calib_hz_compare_title"
++            android:summary="@string/aurora_calib_hz_compare_summary"
++            android:persistent="false" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_calib_hz_r"
++            android:title="@string/aurora_calib_hz_r_title"
++            android:min="50"
++            android:max="100"
++            android:persistent="false" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_calib_hz_g"
++            android:title="@string/aurora_calib_hz_g_title"
++            android:min="50"
++            android:max="100"
++            android:persistent="false" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_calib_hz_b"
++            android:title="@string/aurora_calib_hz_b_title"
++            android:min="50"
++            android:max="100"
++            android:persistent="false" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_calib_hz_cct"
++            android:title="@string/aurora_calib_hz_cct_title"
++            android:min="0"
++            android:max="100"
++            android:persistent="false" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_calib_hz_tint"
++            android:title="@string/aurora_calib_hz_tint_title"
++            android:min="0"
++            android:max="100"
++            android:persistent="false" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_calib_hz_sat"
++            android:title="@string/aurora_calib_hz_sat_title"
++            android:min="50"
++            android:max="150"
++            android:persistent="false" />
++
++        <Preference
++            android:key="aurora_calib_hz_copy_all"
++            android:title="@string/aurora_calib_hz_copy_all_title"
++            android:summary="@string/aurora_calib_hz_copy_all_summary"
++            android:persistent="false" />
++
++        <Preference
++            android:key="aurora_calib_hz_reset"
++            android:title="@string/aurora_calib_hz_reset_title"
++            android:summary="@string/aurora_calib_hz_reset_summary"
++            android:persistent="false" />
++    </PreferenceCategory>
++
++</PreferenceScreen>
+diff --git a/res/drawable/ic_aurora_pseudo_dc.xml b/res/drawable/ic_aurora_pseudo_dc.xml
+new file mode 100644
+index 0000000..8bf1a59
+--- /dev/null
++++ b/res/drawable/ic_aurora_pseudo_dc.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24"
++    android:tint="?android:attr/colorControlNormal">
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:pathData="M12,4.5C7,4.5 2.73,7.61 1,12c1.73,4.39 6,7.5 11,7.5s9.27,-3.11 11,-7.5C21.27,7.61 17,4.5 12,4.5zM12,17c-2.76,0 -5,-2.24 -5,-5s2.24,-5 5,-5 5,2.24 5,5 -2.24,5 -5,5zM12,9c-1.66,0 -3,1.34 -3,3s1.34,3 3,3 3,-1.34 3,-3 -1.34,-3 -3,-3z" />
++</vector>
+diff --git a/res/drawable/ic_aurora_extra_dim.xml b/res/drawable/ic_aurora_extra_dim.xml
+new file mode 100644
+index 0000000..e28b8f8
+--- /dev/null
++++ b/res/drawable/ic_aurora_extra_dim.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24"
++    android:tint="?android:attr/colorControlNormal">
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:pathData="M12,3a9,9 0 1,0 9,9c0,-0.46 -0.04,-0.92 -0.1,-1.36a5.389,5.389 0 0,1 -4.4,2.26 5.403,5.403 0 0,1 -3.14,-9.8c-0.44,-0.06 -0.9,-0.1 -1.36,-0.1z" />
++</vector>
+diff --git a/res/values/aurora_display_optics.xml b/res/values/aurora_display_optics.xml
+new file mode 100644
+index 0000000..fb8363e
+--- /dev/null
++++ b/res/values/aurora_display_optics.xml
+@@ -0,0 +1,127 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <!-- Common -->
++    <string name="aurora_display_state_off">Off</string>
++    <string name="aurora_display_state_on">On</string>
++
++    <!-- Pseudo-DC Dimming -->
++    <string name="aurora_dc_title">Anti-Flicker (Pseudo-DC Dimming)</string>
++    <string name="aurora_dc_summary">Reduce low-brightness OLED PWM flicker</string>
++    <string name="aurora_dc_enable_title">Use Anti-Flicker Dimming</string>
++    <string name="aurora_dc_enable_summary">Keeps the panel above its low-frequency PWM floor and dims smoothly using SurfaceFlinger hardware color matrix (screenshots stay unaffected)</string>
++    <string name="aurora_dc_mode_title">Dimming backend</string>
++    <string-array name="aurora_dc_mode_entries">
++        <item>Auto (Hardware DC if available, otherwise System CTM)</item>
++        <item>System Color Matrix Pseudo-DC (Universal)</item>
++        <item>Hardware Kernel DC Dimming (Device dependent)</item>
++    </string-array>
++    <string-array name="aurora_dc_mode_values" translatable="false">
++        <item>0</item>
++        <item>1</item>
++        <item>2</item>
++    </string-array>
++    <string name="aurora_dc_category_tuning">Pseudo-DC Curve &amp; Threshold</string>
++    <string name="aurora_dc_threshold_title">Activation threshold</string>
++    <string name="aurora_dc_threshold_summary">Lock panel backlight at %1$d%% when brightness drops below this point</string>
++    <string name="aurora_dc_min_scale_title">Minimum visibility floor</string>
++    <string name="aurora_dc_min_scale_summary">Lowest CTM luminance floor: %1$d%% (prevents pitch-black screen)</string>
++    <string name="aurora_dc_gamma_title">Dimming transition gamma</string>
++    <string name="aurora_dc_gamma_summary">Perceptual curve exponent: %1$s</string>
++    <string name="aurora_dc_category_info">Live Telemetry &amp; Reset</string>
++    <string name="aurora_dc_status_title">Active status</string>
++    <string name="aurora_dc_status_summary">Backend: %1$s (%2$s)\nRequested: %3$d%% · Panel: %4$d%% · CTM scale: %5$d%%</string>
++    <string name="aurora_dc_backend_hw">Hardware DC</string>
++    <string name="aurora_dc_backend_ctm">System CTM Pseudo-DC</string>
++    <string name="aurora_dc_hw_supported">HW node detected</string>
++    <string name="aurora_dc_hw_unsupported">Universal CTM mode</string>
++    <string name="aurora_dc_summary_hw_active">Hardware DC active</string>
++    <string name="aurora_dc_summary_ctm_active">System CTM · Threshold %1$d%%</string>
++    <string name="aurora_dc_tile_on">Threshold %1$d%%</string>
++    <string name="aurora_dc_reset_title">Reset Pseudo-DC defaults</string>
++    <string name="aurora_dc_reset_summary">Restore threshold, floor, gamma, and color compensation to defaults</string>
++    <string name="aurora_dc_category_color">Pseudo-DC Color Compensation</string>
++    <string name="aurora_dc_color_blend_title">Fade color compensation with dimming depth</string>
++    <string name="aurora_dc_color_blend_summary">Applies neutral color above the DC threshold and ramps compensation smoothly as brightness lowers</string>
++    <string name="aurora_dc_color_reset_title">Reset Pseudo-DC color compensation</string>
++    <string name="aurora_dc_color_reset_summary">Restore R, G, B, temperature, tint, and saturation to neutral</string>
++
++    <!-- Live A/B Compare -->
++    <string name="aurora_compare_hold_original">Hold for original</string>
++    <string name="aurora_compare_auto_start">0.5s A/B compare</string>
++    <string name="aurora_compare_auto_stop">Stop 0.5s compare</string>
++    <string name="aurora_compare_status_calibrated">Preview: Calibrated</string>
++    <string name="aurora_compare_status_original">Preview: Original (Uncompensated)</string>
++    <string name="aurora_compare_status_hz_ref">0.5s Hz Compare: %1$d Hz (Reference)</string>
++    <string name="aurora_compare_status_hz_target">0.5s Hz Compare: %1$d Hz (Target)</string>
++
++    <!-- Ultra Dim -->
++    <string name="aurora_extra_dim_title">Ultra Dim</string>
++    <string name="aurora_extra_dim_summary">Dim screen beyond the minimum hardware brightness</string>
++    <string name="aurora_extra_dim_enable_title">Enable Ultra Dim</string>
++    <string name="aurora_extra_dim_enable_summary">Uses a smooth perceptual SurfaceFlinger color matrix curve for comfortable dark-room reading; screenshots remain normal</string>
++    <string name="aurora_extra_dim_intensity_title">Dimming intensity</string>
++    <string name="aurora_extra_dim_intensity_summary">Intensity: %1$d%% (higher is darker)</string>
++    <string name="aurora_extra_dim_category_safety">Visibility Guardrails</string>
++    <string name="aurora_extra_dim_min_floor_title">Minimum luminance floor</string>
++    <string name="aurora_extra_dim_min_floor_summary">Never dims below %1$d%% luminance to prevent accidental blackout</string>
++    <string name="aurora_extra_dim_reset_on_boot_title">Turn off automatically after reboot</string>
++    <string name="aurora_extra_dim_reset_on_boot_summary">Recommended so the display stays readable outdoors after restarting</string>
++    <string name="aurora_extra_dim_status_title">Effective luminance</string>
++    <string name="aurora_extra_dim_status_summary">Current Ultra Dim output factor: %1$d%%</string>
++    <string name="aurora_extra_dim_summary_active">Intensity %1$d%%</string>
++    <string name="aurora_extra_dim_reset_title">Reset Ultra Dim defaults</string>
++    <string name="aurora_extra_dim_reset_summary">Restore default intensity and safety floor</string>
++
++    <!-- Screen Color Calibration -->
++    <string name="aurora_calib_title">Screen Color Calibration</string>
++    <string name="aurora_calib_summary">Refresh-rate &amp; brightness-curve RGB calibration</string>
++    <string name="aurora_calib_enable_title">Enable Screen Color Calibration</string>
++    <string name="aurora_calib_enable_summary">Real-time SurfaceFlinger color calibration by display refresh rate and brightness curve</string>
++    <string name="aurora_calib_summary_both">Refresh rate + Brightness curve</string>
++    <string name="aurora_calib_summary_hz_only">Refresh rate calibration active</string>
++    <string name="aurora_calib_summary_brightness_only">Brightness curve active</string>
++    <string name="aurora_calib_preset_title">Quick presets</string>
++    <string name="aurora_calib_preset_summary">Apply curated OLED calibration curves or restore neutral</string>
++    <string name="aurora_calib_preset_neutral">Standard (Neutral / Reset all)</string>
++    <string name="aurora_calib_preset_anti_green">OLED Low-Brightness Anti-Green Tint</string>
++    <string name="aurora_calib_preset_warm_night">Warm Eye-Care Curve</string>
++    <string name="aurora_calib_preset_cinema">Cinema Natural</string>
++
++    <string name="aurora_calib_category_brightness">Brightness Color Calibration (Curve)</string>
++    <string name="aurora_calib_brightness_enable_title">Enable brightness color curve</string>
++    <string name="aurora_calib_brightness_enable_summary">Smooth Fritsch-Carlson monotone cubic spline across brightness levels</string>
++    <string name="aurora_calib_channel_r">R Red</string>
++    <string name="aurora_calib_channel_g">G Green</string>
++    <string name="aurora_calib_channel_b">B Blue</string>
++    <string name="aurora_calib_channel_all">RGB All</string>
++    <string name="aurora_calib_curve_readout">Current brightness %1$d%%  ·  Curve gain R %2$d%% / G %3$d%% / B %4$d%%</string>
++    <string name="aurora_calib_curve_reset_title">Reset brightness curve</string>
++    <string name="aurora_calib_curve_reset_summary">Flatten R, G, B curves back to 100%%</string>
++
++    <string name="aurora_calib_category_hz">Refresh-Rate Color Calibration</string>
++    <string name="aurora_calib_hz_enable_title">Enable refresh-rate calibration</string>
++    <string name="aurora_calib_hz_enable_summary">Automatically switches or interpolates color profile when display refresh rate changes</string>
++    <string name="aurora_calib_hz_selector_title">Target refresh rate</string>
++    <string name="aurora_calib_hz_ref_selector_title">Reference refresh rate (for 0.5s compare)</string>
++    <string name="aurora_calib_hz_compare_title">0.5s Refresh-Rate A/B Compare</string>
++    <string name="aurora_calib_hz_compare_summary">Alternates between reference and target refresh rate every 0.5s so you can match white balance visually</string>
++    <string name="aurora_calib_wizard_title">Scientific Multi-Brightness Calibration</string>
++    <string name="aurora_calib_wizard_summary">Calibrate RGB at multiple brightness anchors and fit a smooth log-luminance curve automatically</string>
++    <string name="aurora_calib_wizard_summary_count">%1$d brightness calibration points recorded · Tap to refine &amp; refit</string>
++    <string name="aurora_calib_wizard_status">Testing brightness: %1$d%%\nRecorded anchors: %2$s</string>
++    <string name="aurora_calib_wizard_record_point">Record this brightness</string>
++    <string name="aurora_calib_wizard_fit_apply">Fit scientific curve &amp; apply</string>
++    <string name="aurora_calib_hz_entry">%1$d Hz</string>
++    <string name="aurora_calib_hz_entry_current">%1$d Hz (Active)</string>
++    <string name="aurora_calib_hz_r_title">Red gain</string>
++    <string name="aurora_calib_hz_g_title">Green gain</string>
++    <string name="aurora_calib_hz_b_title">Blue gain</string>
++    <string name="aurora_calib_hz_cct_title">Color temperature (Cool ↔ Warm)</string>
++    <string name="aurora_calib_hz_tint_title">Green / Magenta tint (Anti-Green ↔ Green)</string>
++    <string name="aurora_calib_hz_sat_title">Saturation</string>
++    <string name="aurora_calib_neutral_value">Neutral (0)</string>
++    <string name="aurora_calib_hz_copy_all_title">Copy profile to all refresh rates</string>
++    <string name="aurora_calib_hz_copy_all_summary">Apply this refresh rate\'s RGB/Tint/Saturation settings to every supported rate</string>
++    <string name="aurora_calib_hz_reset_title">Reset this refresh rate</string>
++    <string name="aurora_calib_hz_reset_summary">Restore neutral color profile for the selected refresh rate</string>
++</resources>
+diff --git a/res/values-zh-rCN/aurora_display_optics.xml b/res/values-zh-rCN/aurora_display_optics.xml
+new file mode 100644
+index 0000000..ceba109
+--- /dev/null
++++ b/res/values-zh-rCN/aurora_display_optics.xml
+@@ -0,0 +1,122 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <!-- Common -->
++    <string name="aurora_display_state_off">已关闭</string>
++    <string name="aurora_display_state_on">已开启</string>
++
++    <!-- Pseudo-DC Dimming -->
++    <string name="aurora_dc_title">防频闪（伪 DC 调光）</string>
++    <string name="aurora_dc_summary">降低低亮度下 OLED 低频 PWM 频闪</string>
++    <string name="aurora_dc_enable_title">开启防频闪调光</string>
++    <string name="aurora_dc_enable_summary">低亮度时将面板背光锁定在无频闪阈值以上，并通过 SurfaceFlinger 硬件色彩矩阵平滑调暗（不影响截屏与录屏亮度）</string>
++    <string name="aurora_dc_mode_title">调光实现方式</string>
++    <string-array name="aurora_dc_mode_entries">
++        <item>自动选择（支持硬件 DC 时优先硬件，否则系统色彩矩阵）</item>
++        <item>系统色彩矩阵伪 DC（全机型通用，推荐）</item>
++        <item>硬件内核 DC 调光（需内核支持）</item>
++    </string-array>
++    <string name="aurora_dc_category_tuning">伪 DC 阈值与曲线调校</string>
++    <string name="aurora_dc_threshold_title">触发亮度阈值</string>
++    <string name="aurora_dc_threshold_summary">低于 %1$d%% 亮度时锁定面板物理背光并启用矩阵调暗</string>
++    <string name="aurora_dc_min_scale_title">最低可见亮度保护</string>
++    <string name="aurora_dc_min_scale_summary">矩阵调暗下限：%1$d%%（防止低亮度黑屏不可见）</string>
++    <string name="aurora_dc_gamma_title">调光过渡伽马曲线</string>
++    <string name="aurora_dc_gamma_summary">感知过渡指数：%1$s</string>
++    <string name="aurora_dc_category_info">实时状态与重置</string>
++    <string name="aurora_dc_status_title">当前运行状态</string>
++    <string name="aurora_dc_status_summary">当前方式：%1$s（%2$s）\n请求亮度：%3$d%% · 面板背光：%4$d%% · 矩阵缩放：%5$d%%</string>
++    <string name="aurora_dc_backend_hw">硬件 DC 调光</string>
++    <string name="aurora_dc_backend_ctm">系统色彩矩阵伪 DC</string>
++    <string name="aurora_dc_hw_supported">已检测到硬件节点</string>
++    <string name="aurora_dc_hw_unsupported">通用色彩矩阵模式</string>
++    <string name="aurora_dc_summary_hw_active">硬件 DC 已开启</string>
++    <string name="aurora_dc_summary_ctm_active">系统色彩矩阵 · 阈值 %1$d%%</string>
++    <string name="aurora_dc_tile_on">阈值 %1$d%%</string>
++    <string name="aurora_dc_reset_title">恢复伪 DC 默认参数</string>
++    <string name="aurora_dc_reset_summary">将阈值、最低亮度保护、过渡曲线与颜色补偿恢复为默认值</string>
++    <string name="aurora_dc_category_color">伪 DC 专属颜色补偿</string>
++    <string name="aurora_dc_color_blend_title">随调暗深度平滑渐入</string>
++    <string name="aurora_dc_color_blend_summary">高于触发阈值时自动归零不偏色，亮度越低补偿越充分</string>
++    <string name="aurora_dc_color_reset_title">重置伪 DC 颜色补偿</string>
++    <string name="aurora_dc_color_reset_summary">将伪 DC 的 R / G / B、色温、偏移与饱和度恢复标准</string>
++
++    <!-- Live A/B Compare -->
++    <string name="aurora_compare_hold_original">按住对比原色</string>
++    <string name="aurora_compare_auto_start">0.5 秒自动对比</string>
++    <string name="aurora_compare_auto_stop">停止 0.5 秒对比</string>
++    <string name="aurora_compare_status_calibrated">当前画面：已校准</string>
++    <string name="aurora_compare_status_original">当前画面：原色（未调色）</string>
++    <string name="aurora_compare_status_hz_ref">0.5 秒刷新率对比：%1$d Hz（基准）</string>
++    <string name="aurora_compare_status_hz_target">0.5 秒刷新率对比：%1$d Hz（待校准）</string>
++
++    <!-- Ultra Dim -->
++    <string name="aurora_extra_dim_title">极暗模式</string>
++    <string name="aurora_extra_dim_summary">突破屏幕最低硬件亮度，适合暗光阅读</string>
++    <string name="aurora_extra_dim_enable_title">开启极暗模式</string>
++    <string name="aurora_extra_dim_enable_summary">通过平滑感知指数曲线在 SurfaceFlinger 层进一步压低画面亮度，截屏与录屏不受影响</string>
++    <string name="aurora_extra_dim_intensity_title">变暗强度</string>
++    <string name="aurora_extra_dim_intensity_summary">当前强度：%1$d%%（数值越高画面越暗）</string>
++    <string name="aurora_extra_dim_category_safety">防黑屏安全护栏</string>
++    <string name="aurora_extra_dim_min_floor_title">最低亮度底线</string>
++    <string name="aurora_extra_dim_min_floor_summary">输出亮度永不低于 %1$d%%，避免误操作致黑屏</string>
++    <string name="aurora_extra_dim_reset_on_boot_title">重启后自动关闭极暗</string>
++    <string name="aurora_extra_dim_reset_on_boot_summary">推荐开启，防止在强光下重启后看不清屏幕</string>
++    <string name="aurora_extra_dim_status_title">当前等效输出</string>
++    <string name="aurora_extra_dim_status_summary">当前极暗亮度系数：%1$d%%</string>
++    <string name="aurora_extra_dim_summary_active">强度 %1$d%%</string>
++    <string name="aurora_extra_dim_reset_title">恢复极暗默认参数</string>
++    <string name="aurora_extra_dim_reset_summary">将变暗强度与安全底线恢复为默认值</string>
++
++    <!-- Screen Color Calibration -->
++    <string name="aurora_calib_title">屏幕颜色校准</string>
++    <string name="aurora_calib_summary">刷新率颜色校准与亮度颜色曲线校准</string>
++    <string name="aurora_calib_enable_title">开启屏幕颜色校准</string>
++    <string name="aurora_calib_enable_summary">基于当前刷新率与实时亮度曲线动态合成硬件色彩矩阵</string>
++    <string name="aurora_calib_summary_both">已开启 · 刷新率 + 亮度曲线</string>
++    <string name="aurora_calib_summary_hz_only">已开启 · 仅刷新率校准</string>
++    <string name="aurora_calib_summary_brightness_only">已开启 · 仅亮度曲线</string>
++    <string name="aurora_calib_preset_title">快速预设方案</string>
++    <string name="aurora_calib_preset_summary">一键应用常见 OLED 校准曲线或恢复标准</string>
++    <string name="aurora_calib_preset_neutral">标准（还原默认）</string>
++    <string name="aurora_calib_preset_anti_green">OLED 低亮度去绿</string>
++    <string name="aurora_calib_preset_warm_night">护眼暖白曲线</string>
++    <string name="aurora_calib_preset_cinema">影院自然</string>
++
++    <string name="aurora_calib_category_brightness">亮度颜色校准（曲线）</string>
++    <string name="aurora_calib_brightness_enable_title">启用亮度颜色曲线</string>
++    <string name="aurora_calib_brightness_enable_summary">采用 Fritsch-Carlson 单调三次样条插值，随亮度平滑校准 RGB</string>
++    <string name="aurora_calib_channel_r">R 红</string>
++    <string name="aurora_calib_channel_g">G 绿</string>
++    <string name="aurora_calib_channel_b">B 蓝</string>
++    <string name="aurora_calib_channel_all">RGB 同步</string>
++    <string name="aurora_calib_curve_readout">当前亮度 %1$d%%  ·  曲线增益 R %2$d%% / G %3$d%% / B %4$d%%</string>
++    <string name="aurora_calib_curve_reset_title">重置亮度曲线</string>
++    <string name="aurora_calib_curve_reset_summary">将 R / G / B 亮度曲线恢复为平直 100%%</string>
++
++    <string name="aurora_calib_category_hz">刷新率颜色校准</string>
++    <string name="aurora_calib_hz_enable_title">启用刷新率颜色校准</string>
++    <string name="aurora_calib_hz_enable_summary">随系统切换刷新率自动匹配或平滑插值对应色彩参数</string>
++    <string name="aurora_calib_hz_selector_title">选择要校准的目标刷新率</string>
++    <string name="aurora_calib_hz_ref_selector_title">基准刷新率（用于 0.5 秒对比）</string>
++    <string name="aurora_calib_hz_compare_title">0.5 秒刷新率切换对比</string>
++    <string name="aurora_calib_hz_compare_summary">每 0.5 秒在基准与目标刷新率间自动切换，配合灰阶色卡肉眼对齐白平衡</string>
++    <string name="aurora_calib_wizard_title">科学多亮度校准向导</string>
++    <string name="aurora_calib_wizard_summary">在不同亮度锚点分别校准 RGB，在对数感知亮度空间自动拟合连续校正曲线</string>
++    <string name="aurora_calib_wizard_summary_count">已记录 %1$d 个亮度校准点 · 点击继续微调并重新拟合曲线</string>
++    <string name="aurora_calib_wizard_status">当前测试亮度：%1$d%%\n已记录校准点：%2$s</string>
++    <string name="aurora_calib_wizard_record_point">记录当前亮度点</string>
++    <string name="aurora_calib_wizard_fit_apply">科学拟合曲线并应用</string>
++    <string name="aurora_calib_hz_entry">%1$d Hz</string>
++    <string name="aurora_calib_hz_entry_current">%1$d Hz（当前）</string>
++    <string name="aurora_calib_hz_r_title">红色增益 (R)</string>
++    <string name="aurora_calib_hz_g_title">绿色增益 (G)</string>
++    <string name="aurora_calib_hz_b_title">蓝色增益 (B)</string>
++    <string name="aurora_calib_hz_cct_title">色温偏移（冷 ↔ 暖）</string>
++    <string name="aurora_calib_hz_tint_title">绿 / 洋红偏移（去绿 ↔ 偏绿）</string>
++    <string name="aurora_calib_hz_sat_title">饱和度</string>
++    <string name="aurora_calib_neutral_value">标准 (0)</string>
++    <string name="aurora_calib_hz_copy_all_title">复制到全部刷新率</string>
++    <string name="aurora_calib_hz_copy_all_summary">将当前刷新率的 RGB / 色温 / 饱和度参数应用到所有支持的刷新率</string>
++    <string name="aurora_calib_hz_reset_title">重置当前刷新率</string>
++    <string name="aurora_calib_hz_reset_summary">将所选刷新率的色彩参数恢复为标准值</string>
++</resources>

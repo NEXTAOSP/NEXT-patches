@@ -2,6 +2,7 @@
 package org.prismengine.runtime
 
 import kotlinx.serialization.json.*
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -15,17 +16,23 @@ import java.security.MessageDigest
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-private const val MAX_JSON = 128 * 1024
-private const val MAX_RESOURCE = 4 * 1024 * 1024
+private const val MAX_JSON = 256 * 1024
+private const val MAX_SHADER = 32 * 1024
+private const val MAX_RESOURCE = 8 * 1024 * 1024
 private const val MAX_FONT_RESOURCE = 16 * 1024 * 1024
-private const val MAX_PACK = 32 * 1024 * 1024
-private const val MAX_ENTRIES = 256
+private const val MAX_BOOTANIM_RESOURCE = 32 * 1024 * 1024
+private const val MAX_PACK = 96 * 1024 * 1024
+private const val MAX_ENTRIES = 1024
 private val ROOT_ENTRIES = setOf("manifest.json", "archetype.json", "motion.json", "tokens.json", "properties.json")
-private val RESOURCE_PATH = Regex("resources/([0-9a-f]{64})\\.(png|jpg|webp|ttf|otf|ogg)")
+private val RESOURCE_PATH = Regex("resources/([0-9a-f]{64})\\.(png|jpg|webp|ttf|otf|ogg|zip)")
+private val SHADER_PATH = Regex("shaders/([a-z0-9_-]{1,48})\\.agsl")
 private val APP_OVERRIDE_PATH = Regex("apps/([a-zA-Z][a-zA-Z0-9_]*(?:\\.[a-zA-Z][a-zA-Z0-9_]*)+)/(archetype|motion|tokens)\\.json")
-private val SYSTEM_DOC_PATH = Regex("system/(icons|audio|haptics|qs_header|udfps|wallpaper)\\.json")
+private val SYSTEM_DOC_PATH = Regex(
+    "system/(icons|audio|haptics|qs_header|udfps|wallpaper|lockscreen|glass|motion|volume_panel|power_menu|battery_bar|cutout_ring|dynamic_bar|bootanimation|aod|clock_widget)\\.json",
+)
 private val HEX = "0123456789abcdef"
 
 fun sha256(bytes: ByteArray): String = buildString(64) {
@@ -65,10 +72,21 @@ object PackIo {
                 val resMatch = RESOURCE_PATH.matchEntire(name)
                 if (resMatch != null) {
                     val ext = resMatch.groupValues[2]
-                    val limit = if (ext == "ttf" || ext == "otf") MAX_FONT_RESOURCE else MAX_RESOURCE
+                    val limit = when (ext) {
+                        "ttf", "otf" -> MAX_FONT_RESOURCE
+                        "zip" -> MAX_BOOTANIM_RESOURCE
+                        else -> MAX_RESOURCE
+                    }
                     val content = bytes(name, limit)
                     require(sha256(content) == resMatch.groupValues[1]) { "Resource SHA-256 mismatch: $name" }
                     require(staticMedia(content, ext)) { "Invalid static resource: $name" }
+                    resources[name] = content
+                    continue
+                }
+                val shaderMatch = SHADER_PATH.matchEntire(name)
+                if (shaderMatch != null) {
+                    val content = bytes(name, MAX_SHADER)
+                    require(content.none { it == 0.toByte() }) { "Binary payload disallowed in AGSL shader: $name" }
                     resources[name] = content
                     continue
                 }
@@ -147,17 +165,21 @@ object PackIo {
             }
             entry("manifest.json", PackJson.encodeToString(pack.manifest).toByteArray(), MAX_JSON)
             for ((document, value) in pack.documents.toSortedMap()) {
-                entry("$document.json", PackJson.encodeToString(value).toByteArray(), MAX_JSON)
+                entry("$document.json", value.toString().toByteArray(), MAX_JSON)
             }
             entry("properties.json", PackJson.encodeToString(pack.properties).toByteArray(), MAX_JSON)
             pack.forEachAppOverride { pkg, doc, value ->
-                entry("apps/$pkg/$doc.json", PackJson.encodeToString(value).toByteArray(), MAX_JSON)
+                entry("apps/$pkg/$doc.json", value.toString().toByteArray(), MAX_JSON)
             }
             pack.forEachSystemDoc { doc, value ->
-                entry("system/$doc.json", PackJson.encodeToString(value).toByteArray(), MAX_JSON)
+                entry("system/$doc.json", value.toString().toByteArray(), MAX_JSON)
             }
             pack.forEachResource { name, content ->
-                val limit = if (name.endsWith(".ttf") || name.endsWith(".otf")) MAX_FONT_RESOURCE else MAX_RESOURCE
+                val limit = when {
+                    name.endsWith(".ttf") || name.endsWith(".otf") -> MAX_FONT_RESOURCE
+                    name.endsWith(".zip") -> MAX_BOOTANIM_RESOURCE
+                    else -> MAX_RESOURCE
+                }
                 entry(name, content, limit)
             }
         }
@@ -168,7 +190,7 @@ private fun Sequence<ZipEntry>.associateUnique(): Map<String, ZipEntry> = buildM
     for (entry in this@associateUnique) require(put(entry.name, entry) == null) { "Duplicate ZIP entry" }
 }
 
-private fun staticMedia(content: ByteArray, suffix: String): Boolean {
+internal fun staticMedia(content: ByteArray, suffix: String): Boolean {
     fun at(index: Int) = content.getOrNull(index)?.toInt()?.and(255)
     fun signature(index: Int, vararg values: Int) = values.indices.all { at(index + it) == values[it] }
     return when (suffix) {
@@ -178,8 +200,37 @@ private fun staticMedia(content: ByteArray, suffix: String): Boolean {
         "ttf" -> signature(0, 0, 1, 0, 0) || signature(0, 116, 114, 117, 101) || signature(0, 79, 84, 84, 79)
         "otf" -> signature(0, 79, 84, 84, 79) || signature(0, 0, 1, 0, 0)
         "ogg" -> signature(0, 79, 103, 103, 83)
+        "zip" -> signature(0, 80, 75, 3, 4) && isSafeBootAnimationZip(content)
         else -> false
     }
+}
+
+private fun isSafeBootAnimationZip(content: ByteArray): Boolean {
+    var hasDesc = false
+    var entries = 0
+    return runCatching {
+        ZipInputStream(ByteArrayInputStream(content)).use { zis ->
+            while (true) {
+                val entry = zis.nextEntry ?: break
+                entries++
+                if (entries > 512) return false
+                val name = entry.name
+                if (name.startsWith("/") || name.contains("..")) return false
+                if (!entry.isDirectory) {
+                    val lower = name.lowercase()
+                    if (lower == "desc.txt") {
+                        hasDesc = true
+                    } else {
+                        val ok = lower.endsWith(".png") || lower.endsWith(".jpg") ||
+                            lower.endsWith(".jpeg") || lower.endsWith(".webp") || lower.endsWith(".wav")
+                        if (!ok) return false
+                    }
+                }
+                zis.closeEntry()
+            }
+        }
+        hasDesc && entries in 2..512
+    }.getOrDefault(false)
 }
 
 private fun parseBoundedJson(content: ByteArray): JsonElement {

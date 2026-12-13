@@ -1,0 +1,58 @@
+diff --git a/src/org/uwuaosp/settingsext/SettingsExtActivity.kt b/src/org/uwuaosp/settingsext/SettingsExtActivity.kt
+index 4671c99..7ce45f4 100644
+--- a/src/org/uwuaosp/settingsext/SettingsExtActivity.kt
++++ b/src/org/uwuaosp/settingsext/SettingsExtActivity.kt
+@@ -85,6 +85,8 @@ private const val PREF_AI_ENTRY_UNLOCKED = "ai_entry_unlocked"
+ private const val LAUNCHER_PACKAGE = "com.android.launcher3"
+ private const val PRISM_PACKAGE = "org.uwuaosp.prism"
+ private const val PRISM_SETTINGS_ACTIVITY = "org.uwuaosp.prism.PrismSettingsActivity"
++private const val PRISM_STUDIO_PACKAGE = "org.prismengine.studio"
++private const val PRISM_STUDIO_ACTIVITY = "org.prismengine.studio.StudioActivity"
+ 
+ @Composable
+ internal fun SettingsExtTheme(content: @Composable () -> Unit) {
+@@ -310,6 +312,22 @@ private fun SettingsExtHomeScreen(onNavigateUp: () -> Unit) {
+             },
+                 )
+             }
++            item {
++                PreferenceRow(
++            title = stringResource(R.string.settings_ext_prism_studio_title),
++            summary = stringResource(R.string.settings_ext_prism_studio_summary),
++            iconContent = {
++                SettingsHomepageIcon(iconRes = R.drawable.ic_interface_settings)
++            },
++            onClick = {
++                context.startActivity(
++                    Intent().setComponent(
++                        ComponentName(PRISM_STUDIO_PACKAGE, PRISM_STUDIO_ACTIVITY),
++                    ),
++                )
++            },
++                )
++            }
+         }
+     }
+ }
+diff --git a/res/values/aurora_prism_extra.xml b/res/values/aurora_prism_extra.xml
+new file mode 100644
+index 0000000..69a1985
+--- /dev/null
++++ b/res/values/aurora_prism_extra.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="settings_ext_prism_studio_title">Prism Studio</string>
++    <string name="settings_ext_prism_studio_summary">Themes, layout and system appearance</string>
++</resources>
+diff --git a/res/values-zh-rCN/aurora_prism_extra.xml b/res/values-zh-rCN/aurora_prism_extra.xml
+new file mode 100644
+index 0000000..7a98a3a
+--- /dev/null
++++ b/res/values-zh-rCN/aurora_prism_extra.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="settings_ext_prism_studio_title">Prism Studio</string>
++    <string name="settings_ext_prism_studio_summary">主题、布局与系统外观</string>
++</resources>

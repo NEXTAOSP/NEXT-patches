@@ -82,6 +82,7 @@ private class GraphEffects(
             is PrismNode.Slider -> node.enabled
             is PrismNode.Choice -> node.enabled
             is PrismNode.Metric -> false
+            is PrismNode.Custom -> false
         }
         val press by animateFloatAsState(
             if (pointerEnabled && !pointer.moved && (pointer.down || pressed?.value == true)) 1f else 0f,

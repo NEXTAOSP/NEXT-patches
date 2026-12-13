@@ -1,0 +1,5 @@
+# Aurora KSU late-load state. Readable by init, shell, system apps and the
+# grant domain only; untrusted apps must not see root/manager state.
+sys.aurora.ksu.                              u:object_r:aurora_ksu_prop:s0
+persist.sys.aurora.ksu.                      u:object_r:aurora_ksu_prop:s0
+debug.aurora.ksu.                            u:object_r:aurora_ksu_prop:s0
