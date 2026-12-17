@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ycrrongos <innovatorycr@gmail.com>
+Date: Thu, 17 Dec 2026 06:36:00 -0800
+Subject: [PATCH] kernel/sys: block cross-app UID probing via getpriority(PRIO_USER)
+
+Detectors (e.g. Chunqiu NativeCheck 4.5.8+ "隐藏应用列表生效2" / HMA_Demo)
+enumerate ordinary app UIDs with raw syscall(__NR_getpriority, PRIO_USER, uid)
+and cross-check active UIDs against PackageManager.getPackagesForUid(uid) to
+detect hidden apps even when PackageManager filtering is active.
+
+When an ordinary app process (UID >= 10000) queries PRIO_USER for a different
+app UID, return -ESRCH directly in sys_getpriority without installing seccomp
+filters (avoiding SECCOMP_FILTER_FLAG_NEW_LISTENER detection).
+
+Applicable to Android GKI 5.10 / 5.15 / 6.1 / 6.6 / 6.12 kernels.
+---
+ kernel/sys.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/kernel/sys.c b/kernel/sys.c
+index 111111111111..222222222222 100644
+--- a/kernel/sys.c
++++ b/kernel/sys.c
+@@ -329,6 +329,12 @@ SYSCALL_DEFINE2(getpriority, int, which, int, who)
+ 		if (!who)
+ 			uid = cred->uid;
+ 		else if (!uid_eq(uid, cred->uid)) {
++			/* NEXTAOSP: block cross-app UID probing via getpriority(PRIO_USER) */
++			uid_t cuid = from_kuid_munged(cred->user_ns, cred->uid);
++			if (cuid >= 10000 && who >= 10000 &&
++			    (cuid % 100000) != ((uid_t)who % 100000))
++				goto out_unlock;
++
+ 			user = find_user(uid);
+ 			if (!user)
+ 				goto out_unlock;	/* No processes for this user */
+-- 
+2.43.0

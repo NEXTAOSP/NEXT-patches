@@ -1,0 +1,14 @@
+{
+  "_comment": "Auto-maintained by scripts/scan-lineage-trace-leaks.py; merged into libc/bionic/custom_rom_hide_extra.h",
+  "blocked_paths": [
+    "/system_ext/etc/permissions/VoltageSetupWizard.xml",
+    "/vendor/etc/vintf/manifest/vendor.lineage.health-service.default.xml",
+    "/vendor/etc/vintf/manifest/vendor.lineage.livedisplay-service.sysfs-se.xml",
+    "/vendor/etc/vintf/manifest/vendor.lineage.touch-service.nubia_sm8650.xml"
+  ],
+  "filtered_xml_paths": [],
+  "artifact_prefixes": [],
+  "keywords": [],
+  "vintf_keywords": [],
+  "empty_props": []
+}
