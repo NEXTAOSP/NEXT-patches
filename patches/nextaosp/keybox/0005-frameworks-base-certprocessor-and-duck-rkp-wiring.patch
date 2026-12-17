@@ -1,0 +1,312 @@
+diff --git a/Android.bp b/Android.bp
+index 5c9b969..4d07b32 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -118,6 +118,7 @@ filegroup {
+         ":android.security.legacykeystore-java-source",
+         ":android.security.maintenance-java-source",
+         ":android.security.metrics-java-source",
++        ":android.security.postprocessor-java-source",
+         ":android.system.keystore2-V6-java-source",
+         ":android.hardware.cas-V1-java-source",
+         ":credstore_aidl",
+diff --git a/core/java/android/app/IActivityManager.aidl b/core/java/android/app/IActivityManager.aidl
+index e704a11..d96f2c0 100644
+--- a/core/java/android/app/IActivityManager.aidl
++++ b/core/java/android/app/IActivityManager.aidl
+@@ -1094,4 +1094,7 @@ interface IActivityManager {
+     String getSpoofTrickyStoreTarget();
+     String getSpoofTrickyStoreKeyBox();
+     String getSpoofTrickyStorePatch();
++    Bundle getDuckRkpState();
++    void setDuckRkpEnabled(boolean enabled);
++    void provisionDuckRkp();
+ }
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index 9974e05..3181f86 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -15864,6 +15864,12 @@ public final class Settings {
+          */
+         public static final String SPOOF_KEYBOX_LAST_SYNC_TIME =
+                 "spoof_keybox_last_sync_time";
++
++        /**
++         * Whether local device RKP (Duck RKP) keybox generation is enabled (0/1).
++         * @hide
++         */
++        public static final String SPOOF_DUCK_RKP_ENABLED = "spoof_duck_rkp_enabled";
+     }
+ 
+     /**
+diff --git a/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java b/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java
+index 7707885..7cecea4 100644
+--- a/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java
++++ b/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java
+@@ -573,6 +573,7 @@ public class SecureSettingsValidators {
+         VALIDATORS.put(Secure.SPOOF_KEYBOX_CUSTOM_URL, ANY_STRING_VALIDATOR);
+         VALIDATORS.put(Secure.SPOOF_KEYBOX_LAST_SYNC_STATUS, ANY_STRING_VALIDATOR);
+         VALIDATORS.put(Secure.SPOOF_KEYBOX_LAST_SYNC_TIME, ANY_STRING_VALIDATOR);
++        VALIDATORS.put(Secure.SPOOF_DUCK_RKP_ENABLED, BOOLEAN_VALIDATOR);
+         VALIDATORS.put(Secure.TRACKER_SHIELD_ENABLED, BOOLEAN_VALIDATOR);
+         VALIDATORS.put(Secure.TRACKER_SHIELD_DEFAULT_PROFILE,
+                 new DiscreteValueValidator(new String[] {"0", "1", "2", "3"}));
+diff --git a/services/core/java/com/android/server/am/ActivityManagerService.java b/services/core/java/com/android/server/am/ActivityManagerService.java
+index 8474f49..5ac7d73 100644
+--- a/services/core/java/com/android/server/am/ActivityManagerService.java
++++ b/services/core/java/com/android/server/am/ActivityManagerService.java
+@@ -21391,6 +21391,59 @@ public class ActivityManagerService extends IActivityManager.Stub
+         return service != null ? service.getTrickyStorePatch() : null;
+     }
+ 
++    private void enforceDuckRkpPermission() {
++        mContext.enforceCallingOrSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS,
++                "Device RKP requires WRITE_SECURE_SETTINGS");
++        if (UserHandle.getUserId(Binder.getCallingUid()) != UserHandle.USER_SYSTEM) {
++            throw new SecurityException("Device RKP is only available for system user");
++        }
++    }
++
++    @Override
++    public Bundle getDuckRkpState() {
++        enforceDuckRkpPermission();
++        final AxSpoofManagerInternal service = getAxSpoofManager();
++        if (service == null) {
++            return new Bundle();
++        }
++        final long token = Binder.clearCallingIdentity();
++        try {
++            return service.getDuckRkpState();
++        } finally {
++            Binder.restoreCallingIdentity(token);
++        }
++    }
++
++    @Override
++    public void setDuckRkpEnabled(boolean enabled) {
++        enforceDuckRkpPermission();
++        final AxSpoofManagerInternal service = getAxSpoofManager();
++        if (service == null) {
++            return;
++        }
++        final long token = Binder.clearCallingIdentity();
++        try {
++            service.setDuckRkpEnabled(enabled);
++        } finally {
++            Binder.restoreCallingIdentity(token);
++        }
++    }
++
++    @Override
++    public void provisionDuckRkp() {
++        enforceDuckRkpPermission();
++        final AxSpoofManagerInternal service = getAxSpoofManager();
++        if (service == null) {
++            return;
++        }
++        final long token = Binder.clearCallingIdentity();
++        try {
++            service.provisionDuckRkp();
++        } finally {
++            Binder.restoreCallingIdentity(token);
++        }
++    }
++
+     // uid indexed collection of lists of ANR warning callback.
+     @GuardedBy("mAnrWarningCallbacks")
+     private final SparseArray<List<IAnrWarningCallback>> mAnrWarningCallbacks = new SparseArray<>();
+diff --git a/services/core/java/com/android/server/security/rkp/DuckRkpNative.java b/services/core/java/com/android/server/security/rkp/DuckRkpNative.java
+new file mode 100644
+index 0000000..94e7483
+--- /dev/null
++++ b/services/core/java/com/android/server/security/rkp/DuckRkpNative.java
+@@ -0,0 +1,40 @@
++/*
++ * Copyright (C) 2026 NEXTAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package com.android.server.security.rkp;
++
++import co.nstant.in.cbor.model.Map;
++
++/**
++ * Fallback stub for optional vendor native RKP HAL.
++ * Returning false from {@link #available()} routes Duck RKP cleanly through the standard
++ * AOSP {@code IRemotelyProvisionedComponent} AIDL V1 path without requiring vendor HAL binaries.
++ */
++final class DuckRkpNative {
++    private DuckRkpNative() {}
++
++    static boolean available() {
++        return false;
++    }
++
++    static byte[] signV2(Map publicKey, byte[] challenge) throws Exception {
++        throw new UnsupportedOperationException("Vendor native RKP HAL not present");
++    }
++
++    static byte[] signV1(Map publicKey, byte[] challenge, byte[] eek, String fingerprint)
++            throws Exception {
++        throw new UnsupportedOperationException("Vendor native RKP HAL not present");
++    }
++}
+diff --git a/services/core/java/com/android/server/spoof/AxSpoofManagerInternal.java b/services/core/java/com/android/server/spoof/AxSpoofManagerInternal.java
+index 20b2456..d099a80 100644
+--- a/services/core/java/com/android/server/spoof/AxSpoofManagerInternal.java
++++ b/services/core/java/com/android/server/spoof/AxSpoofManagerInternal.java
+@@ -15,6 +15,8 @@
+  */
+ package com.android.server.spoof;
+ 
++import android.os.Bundle;
++
+ public interface AxSpoofManagerInternal {
+     String getPifConfig();
+ 
+@@ -27,4 +29,10 @@ public interface AxSpoofManagerInternal {
+     String getTrickyStoreKeyBox();
+ 
+     String getTrickyStorePatch();
++
++    Bundle getDuckRkpState();
++
++    void setDuckRkpEnabled(boolean enabled);
++
++    void provisionDuckRkp();
+ }
+diff --git a/services/core/java/com/android/server/spoof/AxSpoofManagerService.java b/services/core/java/com/android/server/spoof/AxSpoofManagerService.java
+index fae2249..f5ba981 100644
+--- a/services/core/java/com/android/server/spoof/AxSpoofManagerService.java
++++ b/services/core/java/com/android/server/spoof/AxSpoofManagerService.java
+@@ -20,7 +20,10 @@ import android.content.ContentResolver;
+ import android.content.Context;
+ import android.database.ContentObserver;
+ import android.net.Uri;
++import android.os.Bundle;
+ import android.os.Process;
++import android.security.trickystore.CertProcessorService;
++import com.android.server.security.rkp.DuckRkpManager;
+ import android.os.UserHandle;
+ import android.provider.Settings;
+ import android.security.trickystore.TrickyStoreService;
+@@ -52,12 +55,14 @@ public final class AxSpoofManagerService extends SystemService {
+             Settings.Secure.SPOOF_KEYBOX_CHECK_INTERVAL_HOURS,
+             Settings.Secure.SPOOF_KEYBOX_SOURCE,
+             Settings.Secure.SPOOF_KEYBOX_CUSTOM_URL,
++            Settings.Secure.SPOOF_DUCK_RKP_ENABLED,
+     };
+ 
+     private final ContentResolver mResolver;
+     private final Map<String, String> mCache = new ConcurrentHashMap<>();
+     private final AxSpoofManagerInternal mLocalService = new LocalService();
+     private final KeyboxAutoUpdateController mKeyboxAutoUpdater;
++    private volatile DuckRkpManager mDuckRkpManager;
+ 
+     private ContentObserver mObserver;
+     private volatile boolean mReady;
+@@ -72,6 +77,7 @@ public final class AxSpoofManagerService extends SystemService {
+     @Override
+     public void onStart() {
+         publishLocalService(AxSpoofManagerInternal.class, mLocalService);
++        CertProcessorService.register();
+     }
+ 
+     @Override
+@@ -79,6 +85,15 @@ public final class AxSpoofManagerService extends SystemService {
+         if (phase == PHASE_ACTIVITY_MANAGER_READY) {
+             systemReady();
+         } else if (phase == PHASE_BOOT_COMPLETED) {
++            if (mDuckRkpManager == null) {
++                mDuckRkpManager = new DuckRkpManager(
++                        getContext(),
++                        BackgroundThread.getHandler(),
++                        () -> {
++                            maybeSeedDefaultTargets(true);
++                            restartPifTargets();
++                        });
++            }
+             mKeyboxAutoUpdater.onBootCompleted(mUserId);
+         }
+     }
+@@ -134,6 +149,11 @@ public final class AxSpoofManagerService extends SystemService {
+                     restartPhotos();
+                 } else if (Settings.Secure.SPOOF_TRICKYSTORE_KEYBOX.equals(key)) {
+                     maybeSeedDefaultTargets(true);
++                } else if (Settings.Secure.SPOOF_DUCK_RKP_ENABLED.equals(key)) {
++                    if (mDuckRkpManager != null) {
++                        mDuckRkpManager.onSettingsChanged(false);
++                    }
++                    mKeyboxAutoUpdater.onConfigChanged();
+                 } else if (Settings.Secure.SPOOF_KEYBOX_AUTO_UPDATE_ENABLED.equals(key)
+                         || Settings.Secure.SPOOF_KEYBOX_CHECK_INTERVAL_HOURS.equals(key)
+                         || Settings.Secure.SPOOF_KEYBOX_SOURCE.equals(key)
+@@ -283,6 +303,13 @@ public final class AxSpoofManagerService extends SystemService {
+ 
+         @Override
+         public String getTrickyStoreKeyBox() {
++            final DuckRkpManager rkp = mDuckRkpManager;
++            if (rkp != null) {
++                final String rkpKeybox = rkp.getKeybox();
++                if (!TextUtils.isEmpty(rkpKeybox)) {
++                    return rkpKeybox;
++                }
++            }
+             return getCached(Settings.Secure.SPOOF_TRICKYSTORE_KEYBOX);
+         }
+ 
+@@ -290,5 +317,27 @@ public final class AxSpoofManagerService extends SystemService {
+         public String getTrickyStorePatch() {
+             return getCached(Settings.Secure.SPOOF_TRICKYSTORE_PATCH);
+         }
++
++        @Override
++        public Bundle getDuckRkpState() {
++            final DuckRkpManager rkp = mDuckRkpManager;
++            return rkp != null ? rkp.getState() : new Bundle();
++        }
++
++        @Override
++        public void setDuckRkpEnabled(boolean enabled) {
++            final DuckRkpManager rkp = mDuckRkpManager;
++            if (rkp != null) {
++                rkp.setEnabled(enabled);
++            }
++        }
++
++        @Override
++        public void provisionDuckRkp() {
++            final DuckRkpManager rkp = mDuckRkpManager;
++            if (rkp != null) {
++                rkp.provision();
++            }
++        }
+     }
+ }
+diff --git a/services/core/java/com/android/server/spoof/KeyboxAutoUpdateController.java b/services/core/java/com/android/server/spoof/KeyboxAutoUpdateController.java
+index 9a09d23..e3a53e1 100644
+--- a/services/core/java/com/android/server/spoof/KeyboxAutoUpdateController.java
++++ b/services/core/java/com/android/server/spoof/KeyboxAutoUpdateController.java
+@@ -160,8 +160,11 @@ final class KeyboxAutoUpdateController {
+     }
+ 
+     private boolean isEnabled() {
+-        return Settings.Secure.getIntForUser(
++        boolean autoEnabled = Settings.Secure.getIntForUser(
+                 mResolver, Settings.Secure.SPOOF_KEYBOX_AUTO_UPDATE_ENABLED, 0, mUserId) == 1;
++        boolean duckRkpEnabled = Settings.Secure.getIntForUser(
++                mResolver, Settings.Secure.SPOOF_DUCK_RKP_ENABLED, 0, mUserId) != 0;
++        return autoEnabled && !duckRkpEnabled;
+     }
+ 
+     private int getIntervalHours() {

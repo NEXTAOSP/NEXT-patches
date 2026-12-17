@@ -1,0 +1,261 @@
+diff --git a/res/layout/fragment_spoof_integrity.xml b/res/layout/fragment_spoof_integrity.xml
+index 82e082b..6c63ed6 100644
+--- a/res/layout/fragment_spoof_integrity.xml
++++ b/res/layout/fragment_spoof_integrity.xml
+@@ -326,6 +326,27 @@
+                 android:layout_marginTop="4dp"
+                 android:visibility="gone" />
+ 
++            <include
++                android:id="@+id/row_keybox_duck_rkp"
++                layout="@layout/row_spoof_switch"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="8dp" />
++
++            <include
++                android:id="@+id/row_keybox_duck_rkp_provision"
++                layout="@layout/row_spoof_action"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content" />
++
++            <TextView
++                android:id="@+id/keybox_duck_rkp_status"
++                style="@style/Widget.Powerhub.Spoof.RowSummary"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="4dp"
++                android:visibility="gone" />
++
+             <include
+                 android:id="@+id/row_patch"
+                 layout="@layout/row_spoof_action"
+diff --git a/res/values-zh/powerhub_strings.xml b/res/values-zh/powerhub_strings.xml
+index 66078b3..48b1169 100644
+--- a/res/values-zh/powerhub_strings.xml
++++ b/res/values-zh/powerhub_strings.xml
+@@ -347,6 +347,17 @@
+     <string name="spoof_keybox_sync_offline">自动检测已顺延（当前离线）</string>
+     <string name="spoof_keybox_sync_revoked_none">当前 Keybox 已吊销，暂无未吊销社区替代源 · %1$s</string>
+     <string name="spoof_keybox_sync_error">上次自动检测失败（%1$s）· %2$s</string>
++    <string name="spoof_duck_rkp_title">本地生成 RKP Keybox（Duck RKP）</string>
++    <string name="spoof_duck_rkp_summary">在本机通过 TEE 向 RKP 签发独立 Keybox（高通机型适用）；开启期间自动暂停社区 Keybox 覆盖，关闭后可随时切回社区源。</string>
++    <string name="spoof_duck_rkp_provision_title">立即生成 / 刷新本地 RKP Keybox</string>
++    <string name="spoof_duck_rkp_provision_summary">调用本机 RKP 接口申请新的独立密钥证书链。</string>
++    <string name="spoof_duck_rkp_provisioning">正在申请本地 RKP Keybox…</string>
++    <string name="spoof_duck_rkp_status_active">Duck RKP 生效中（正在使用本地生成的 RKP Keybox）</string>
++    <string name="spoof_duck_rkp_status_busy">Duck RKP 正在后台签发中…</string>
++    <string name="spoof_duck_rkp_status_ready">当前设备支持 Duck RKP（未开启）</string>
++    <string name="spoof_duck_rkp_status_unsupported">当前硬件或固件不支持本地 RKP，请使用上方社区 Keybox 方案</string>
++    <string name="spoof_duck_rkp_status_error">Duck RKP 状态异常：%1$s</string>
++    <string name="spoof_duck_rkp_action_failed">Duck RKP 操作失败：%1$s</string>
+     <string name="target_mode_distribution">自动 %1$d · Leaf hack %2$d · Cert gen %3$d · 跳过 %4$d</string>
+     <string name="trickystore_restart_title">重启伪装目标应用</string>
+     <string name="trickystore_restart_summary">重启 GMS 和 Play 商店以使更改生效</string>
+diff --git a/res/values/powerhub_strings.xml b/res/values/powerhub_strings.xml
+index ae43b88..98c5552 100644
+--- a/res/values/powerhub_strings.xml
++++ b/res/values/powerhub_strings.xml
+@@ -373,6 +373,17 @@
+     <string name="spoof_keybox_sync_offline">Auto-check deferred (offline)</string>
+     <string name="spoof_keybox_sync_revoked_none">Keybox revoked, no unrevoked community replacement yet · %1$s</string>
+     <string name="spoof_keybox_sync_error">Last auto-check failed (%1$s) · %2$s</string>
++    <string name="spoof_duck_rkp_title">Local Device RKP Keybox (Duck RKP)</string>
++    <string name="spoof_duck_rkp_summary">Generate a per-device RKP keybox locally instead of using shared community keyboxes (Qualcomm devices). Community auto-update pauses while enabled.</string>
++    <string name="spoof_duck_rkp_provision_title">Generate / refresh RKP keybox</string>
++    <string name="spoof_duck_rkp_provision_summary">Request a fresh RKP certificate chain from Google RKP using this device's TEE.</string>
++    <string name="spoof_duck_rkp_provisioning">Requesting local RKP keybox…</string>
++    <string name="spoof_duck_rkp_status_active">Duck RKP active (generated keybox in use)</string>
++    <string name="spoof_duck_rkp_status_busy">Duck RKP provisioning in progress…</string>
++    <string name="spoof_duck_rkp_status_ready">Duck RKP supported on this device (disabled)</string>
++    <string name="spoof_duck_rkp_status_unsupported">Device RKP unavailable on this hardware/firmware; use community keybox above</string>
++    <string name="spoof_duck_rkp_status_error">Duck RKP error: %1$s</string>
++    <string name="spoof_duck_rkp_action_failed">Duck RKP action failed: %1$s</string>
+     <string name="target_mode_distribution">Auto %1$d · Leaf hack %2$d · Cert gen %3$d · Skip %4$d</string>
+     <string name="trickystore_restart_title">Restart spoof targets</string>
+     <string name="trickystore_restart_summary">Restart GMS and Play Store so changes take effect</string>
+diff --git a/src/com/power/hub/fragments/IntegritySpoofFragment.java b/src/com/power/hub/fragments/IntegritySpoofFragment.java
+index e08ef7b..1696e36 100644
+--- a/src/com/power/hub/fragments/IntegritySpoofFragment.java
++++ b/src/com/power/hub/fragments/IntegritySpoofFragment.java
+@@ -17,6 +17,7 @@
+ package com.power.hub.fragments;
+ 
+ import android.app.Activity;
++import android.app.ActivityManager;
+ import android.content.Intent;
+ import android.database.Cursor;
+ import android.net.Uri;
+@@ -116,6 +117,9 @@ public class IntegritySpoofFragment extends Fragment {
+     private View mRowKeyboxSource;
+     private View mRowKeyboxCustomUrl;
+     private TextView mKeyboxAutoSyncStatus;
++    private View mRowKeyboxDuckRkp;
++    private View mRowKeyboxDuckRkpProvision;
++    private TextView mKeyboxDuckRkpStatus;
+     private KeyboxRevocationChecker mRevocationChecker;
+     private KeyboxCommunityFetcher mKeyboxFetcher;
+     private boolean mChecking;
+@@ -236,6 +240,9 @@ public class IntegritySpoofFragment extends Fragment {
+         mRowKeyboxSource = view.findViewById(R.id.row_keybox_source);
+         mRowKeyboxCustomUrl = view.findViewById(R.id.row_keybox_custom_url);
+         mKeyboxAutoSyncStatus = view.findViewById(R.id.keybox_auto_sync_status);
++        mRowKeyboxDuckRkp = view.findViewById(R.id.row_keybox_duck_rkp);
++        mRowKeyboxDuckRkpProvision = view.findViewById(R.id.row_keybox_duck_rkp_provision);
++        mKeyboxDuckRkpStatus = view.findViewById(R.id.keybox_duck_rkp_status);
+ 
+         mTargetStatus = view.findViewById(R.id.target_status);
+         mTargetDistribution = view.findViewById(R.id.target_distribution);
+@@ -250,6 +257,7 @@ public class IntegritySpoofFragment extends Fragment {
+         mRowKeyboxInterval.setOnClickListener(v -> showKeyboxIntervalPicker());
+         mRowKeyboxSource.setOnClickListener(v -> showKeyboxSourcePicker());
+         mRowKeyboxCustomUrl.setOnClickListener(v -> showKeyboxCustomUrlDialog());
++        mRowKeyboxDuckRkpProvision.setOnClickListener(v -> triggerDuckRkpProvision());
+         mRowKeyboxCheck.setOnClickListener(v -> runRevocationCheck(true));
+         mRowKeyboxDetails.setOnClickListener(v -> showKeyboxDetails());
+         view.findViewById(R.id.row_patch).setOnClickListener(v -> openPatchEditor());
+@@ -496,6 +504,7 @@ public class IntegritySpoofFragment extends Fragment {
+         refreshToggles();
+         refreshKeybox();
+         refreshKeyboxAutoUpdate();
++        refreshDuckRkp();
+         refreshTargets();
+         refreshPatchRow();
+         maybeAutoCheckRevocation();
+@@ -1066,6 +1075,136 @@ public class IntegritySpoofFragment extends Fragment {
+         }, "SpoofKeyboxCommunityFetch").start();
+     }
+ 
++    private void refreshDuckRkp() {
++        new Thread(() -> {
++            Bundle state = null;
++            try {
++                state = ActivityManager.getService().getDuckRkpState();
++            } catch (Throwable t) {
++                Log.w(TAG, "Unable to query Duck RKP state", t);
++            }
++            final Bundle finalState = state;
++            Activity activity = getActivity();
++            if (activity == null) {
++                return;
++            }
++            activity.runOnUiThread(() -> {
++                if (!isAdded() || getView() == null) {
++                    return;
++                }
++                bindDuckRkpState(finalState);
++            });
++        }, "SpoofDuckRkpState").start();
++    }
++
++    private void bindDuckRkpState(@Nullable Bundle state) {
++        boolean available = state != null && state.getBoolean("available", false);
++        boolean enabled = state != null && state.getBoolean("enabled", false);
++        boolean busy = state != null && state.getBoolean("busy", false);
++        boolean active = state != null && state.getBoolean("active", false);
++        String error = state != null ? state.getString("error", "") : "";
++
++        SpoofUi.bindSwitchRow(
++                mRowKeyboxDuckRkp,
++                getString(R.string.spoof_duck_rkp_title),
++                getString(R.string.spoof_duck_rkp_summary),
++                enabled,
++                available && !busy);
++        MaterialSwitch sw = mRowKeyboxDuckRkp.findViewById(R.id.row_switch);
++        if (sw != null) {
++            sw.setOnCheckedChangeListener(null);
++            sw.setChecked(enabled);
++            sw.setEnabled(available && !busy);
++            sw.setOnCheckedChangeListener((btn, isChecked) -> setDuckRkpEnabledAsync(isChecked));
++            mRowKeyboxDuckRkp.setOnClickListener(v -> {
++                if (available && !busy) {
++                    sw.toggle();
++                }
++            });
++        }
++
++        SpoofUi.bindActionRow(
++                mRowKeyboxDuckRkpProvision, 0,
++                getString(R.string.spoof_duck_rkp_provision_title),
++                busy ? getString(R.string.spoof_duck_rkp_provisioning)
++                        : getString(R.string.spoof_duck_rkp_provision_summary));
++        mRowKeyboxDuckRkpProvision.setVisibility(available && enabled ? View.VISIBLE : View.GONE);
++        mRowKeyboxDuckRkpProvision.setEnabled(available && enabled && !busy);
++
++        String statusText;
++        if (!available) {
++            statusText = getString(R.string.spoof_duck_rkp_status_unsupported);
++        } else if (busy) {
++            statusText = getString(R.string.spoof_duck_rkp_status_busy);
++        } else if (active) {
++            statusText = getString(R.string.spoof_duck_rkp_status_active);
++        } else if (!TextUtils.isEmpty(error)) {
++            statusText = getString(R.string.spoof_duck_rkp_status_error, error);
++        } else {
++            statusText = getString(R.string.spoof_duck_rkp_status_ready);
++        }
++        mKeyboxDuckRkpStatus.setText(statusText);
++        mKeyboxDuckRkpStatus.setVisibility(View.VISIBLE);
++    }
++
++    private void setDuckRkpEnabledAsync(boolean enabled) {
++        new Thread(() -> {
++            String err = null;
++            try {
++                ActivityManager.getService().setDuckRkpEnabled(enabled);
++            } catch (Throwable t) {
++                err = t.getMessage();
++                Log.w(TAG, "Failed setting Duck RKP enabled=" + enabled, t);
++            }
++            final String finalErr = err;
++            Activity activity = getActivity();
++            if (activity == null) {
++                return;
++            }
++            activity.runOnUiThread(() -> {
++                if (!isAdded() || getView() == null) {
++                    return;
++                }
++                if (finalErr != null) {
++                    Toast.makeText(requireContext(),
++                            getString(R.string.spoof_duck_rkp_action_failed, finalErr),
++                            Toast.LENGTH_LONG).show();
++                }
++                refreshUi();
++            });
++        }, "SpoofDuckRkpToggle").start();
++    }
++
++    private void triggerDuckRkpProvision() {
++        Toast.makeText(requireContext(), R.string.spoof_duck_rkp_provisioning,
++                Toast.LENGTH_SHORT).show();
++        new Thread(() -> {
++            String err = null;
++            try {
++                ActivityManager.getService().provisionDuckRkp();
++            } catch (Throwable t) {
++                err = t.getMessage();
++                Log.w(TAG, "Failed provisioning Duck RKP", t);
++            }
++            final String finalErr = err;
++            Activity activity = getActivity();
++            if (activity == null) {
++                return;
++            }
++            activity.runOnUiThread(() -> {
++                if (!isAdded() || getView() == null) {
++                    return;
++                }
++                if (finalErr != null) {
++                    Toast.makeText(requireContext(),
++                            getString(R.string.spoof_duck_rkp_action_failed, finalErr),
++                            Toast.LENGTH_LONG).show();
++                }
++                refreshDuckRkp();
++            });
++        }, "SpoofDuckRkpProvision").start();
++    }
++
+     private void runRevocationCheck(boolean manual) {
+         if (mChecking) {
+             return;

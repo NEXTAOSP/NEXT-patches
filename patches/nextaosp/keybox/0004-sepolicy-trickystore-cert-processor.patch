@@ -1,0 +1,41 @@
+diff --git a/common/private/keystore.te b/common/private/keystore.te
+new file mode 100644
+index 0000000..ae2bdb2
+--- /dev/null
++++ b/common/private/keystore.te
+@@ -0,0 +1,2 @@
++# TrickyStore certificate post-processor
++allow keystore trickystore_cert_processor_service:service_manager find;
+diff --git a/common/private/service.te b/common/private/service.te
+index 903fed1..f10674f 100644
+--- a/common/private/service.te
++++ b/common/private/service.te
+@@ -16,3 +16,6 @@ type display_resolution_manager_service, system_api_service, system_server_servi
+ 
+ # Refresh Rate Manager
+ type refresh_rate_manager_service, system_api_service, system_server_service, service_manager_type;
++
++# TrickyStore certificate post-processor
++type trickystore_cert_processor_service, system_server_service, service_manager_type;
+diff --git a/common/private/service_contexts b/common/private/service_contexts
+index eba9dbb..bd0ae8e 100644
+--- a/common/private/service_contexts
++++ b/common/private/service_contexts
+@@ -17,3 +17,6 @@ resolution_ext                            u:object_r:display_resolution_manager_
+ 
+ # Refresh Rate Manager
+ refresh_rate_ext                          u:object_r:refresh_rate_manager_service:s0
++
++# TrickyStore certificate post-processor
++trickystore_cert_processor.service        u:object_r:trickystore_cert_processor_service:s0
+diff --git a/common/private/system_server.te b/common/private/system_server.te
+index 155f823..f05950d 100644
+--- a/common/private/system_server.te
++++ b/common/private/system_server.te
+@@ -34,3 +34,6 @@ add_service(system_server, display_resolution_manager_service);
+ 
+ # Refresh Rate Manager
+ add_service(system_server, refresh_rate_manager_service);
++
++# TrickyStore certificate post-processor
++add_service(system_server, trickystore_cert_processor_service);
