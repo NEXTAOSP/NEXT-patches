@@ -1,0 +1,15 @@
+{
+  "id": "aurora-smartisan-os-launcher",
+  "name": "Smartisan OS Classic Launcher",
+  "version": 1,
+  "packFormat": 1,
+  "minEngineVersion": 1,
+  "author": "AuroraAOSP",
+  "license": "Apache-2.0",
+  "capabilities": [
+    "archetype.layout.v1",
+    "motion.vm.v1",
+    "editor.properties.v1",
+    "system.launcher.v1"
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "properties": [
+    {
+      "key": "launcher.grid.preset",
+      "label": "单板块宫格数",
+      "type": "enum",
+      "options": [
+        "12_grid_3x4",
+        "20_grid_4x5"
+      ],
+      "default": "12_grid_3x4"
+    },
+    {
+      "key": "launcher.backdrop.mode",
+      "label": "桌面材质主题",
+      "type": "enum",
+      "options": [
+        "procedural_linen",
+        "frosted_wallpaper",
+        "procedural_wood"
+      ],
+      "default": "procedural_linen"
+    },
+    {
+      "key": "launcher.icons.label.visible",
+      "label": "显示桌面图标名称",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "launcher.dock.showLabels",
+      "label": "显示 Dock 栏文字",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "key": "launcher.icons.dropShadow.sensorTiltEnabled",
+      "label": "桌面图标感应光影",
+      "type": "boolean",
+      "default": true
+    }
+  ]
+}

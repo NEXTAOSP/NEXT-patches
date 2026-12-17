@@ -1,0 +1,15 @@
+{
+  "id": "aurora-win10-mobile-statusbar",
+  "name": "Windows 10 Mobile Status Bar",
+  "version": 1,
+  "packFormat": 1,
+  "minEngineVersion": 1,
+  "author": "AuroraAOSP",
+  "license": "Apache-2.0",
+  "capabilities": [
+    "archetype.layout.v1",
+    "motion.vm.v1",
+    "editor.properties.v1",
+    "system.statusbar.v1"
+  ]
+}

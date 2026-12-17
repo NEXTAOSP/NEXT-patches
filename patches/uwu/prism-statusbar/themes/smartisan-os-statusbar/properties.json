@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "properties": [
+    {
+      "key": "statusbar.signal.style",
+      "label": "信号图标风格",
+      "type": "enum",
+      "options": [
+        "dots",
+        "bars"
+      ],
+      "default": "dots"
+    },
+    {
+      "key": "statusbar.battery.percentMode",
+      "label": "电量百分比位置",
+      "type": "enum",
+      "options": [
+        "start",
+        "inside",
+        "hidden"
+      ],
+      "default": "start"
+    },
+    {
+      "key": "statusbar.surface.heightDp",
+      "label": "状态栏高度 (dp)",
+      "type": "int",
+      "min": 24,
+      "max": 36,
+      "step": 2,
+      "default": 28
+    },
+    {
+      "key": "statusbar.carrier.enabled",
+      "label": "显示运营商名称",
+      "type": "boolean",
+      "default": true
+    }
+  ]
+}

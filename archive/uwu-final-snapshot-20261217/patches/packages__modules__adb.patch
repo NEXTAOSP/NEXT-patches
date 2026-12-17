@@ -1,0 +1,22 @@
+diff --git a/daemon/main.cpp b/daemon/main.cpp
+index 87e56dd..432f46d 100644
+--- a/daemon/main.cpp
++++ b/daemon/main.cpp
+@@ -219,14 +219,13 @@ int adbd_main() {
+     // descriptor will always be open.
+     adbd_cloexec_auth_socket();
+ 
+-#if defined(__ANDROID__)
++#if defined(__ANDROID_RECOVERY__)
++    auth_required = false;
++#elif defined(__ANDROID__)
+     bool device_unlocked = android::base::GetProperty("ro.boot.verifiedbootstate", "") == "orange";
+     if (device_unlocked || ANDROID_DEBUGGABLE || __android_log_is_debuggable()) {
+         // If we're on userdebug/eng or the device is unlocked, permit no-authentication.
+         auth_required = android::base::GetBoolProperty("ro.adb.secure", false);
+-#if defined(__ANDROID_RECOVERY__)
+-        auth_required &= android::base::GetBoolProperty("ro.adb.secure.recovery", true);
+-#endif
+     }
+ #endif
+ 

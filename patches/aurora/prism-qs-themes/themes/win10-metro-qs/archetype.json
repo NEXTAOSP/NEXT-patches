@@ -1,0 +1,7 @@
+{
+  "archetype": "metro",
+  "density": "compact",
+  "surfacePhilosophy": "flat_solid",
+  "cornerLanguage": "sharp_0dp",
+  "blurPolicy": "disabled_zero_overhead"
+}

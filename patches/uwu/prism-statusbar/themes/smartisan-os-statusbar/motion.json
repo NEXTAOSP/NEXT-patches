@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "durationScale": 1.0,
+  "springs": {
+    "expressive": {
+      "dampingRatio": 0.82,
+      "stiffness": 420.0
+    },
+    "standard": {
+      "dampingRatio": 0.88,
+      "stiffness": 520.0
+    },
+    "snappy": {
+      "dampingRatio": 0.92,
+      "stiffness": 860.0
+    }
+  }
+}

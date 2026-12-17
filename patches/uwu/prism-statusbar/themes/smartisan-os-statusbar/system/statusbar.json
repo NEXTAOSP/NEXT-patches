@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "surface": {
+    "heightDp": 28,
+    "paddingStartDp": 12,
+    "paddingEndDp": 12,
+    "paddingTopDp": 0,
+    "paddingBottomDp": 0,
+    "mode": "gradient",
+    "backgroundDark": "#E61C1C1E",
+    "gradientEndDark": "#D4141416",
+    "backgroundLight": "#F2F4F4F7",
+    "gradientEndLight": "#E6E8E8ED",
+    "bottomBorderWidthDp": 0.5,
+    "bottomBorderColorDark": "#33FFFFFF",
+    "bottomBorderColorLight": "#24000000",
+    "useGlass": false,
+    "glassBlurRadiusDp": 0.0
+  },
+  "layout": {
+    "startSlots": [
+      "carrier",
+      "notifications"
+    ],
+    "centerSlots": [
+      "clock"
+    ],
+    "endSlots": [
+      "network_traffic",
+      "system_icons",
+      "battery"
+    ],
+    "itemSpacingDp": 5.0,
+    "iconSizeDp": 14.5,
+    "cutoutPolicy": "shift_start"
+  },
+  "clock": {
+    "enabled": true,
+    "textSizeSp": 13.5,
+    "fontWeight": 500,
+    "letterSpacingEm": 0.01,
+    "tabularNums": true,
+    "casing": "none",
+    "amPmStyle": "hidden",
+    "showSeconds": false,
+    "chipCornerRadiusDp": 0.0
+  },
+  "battery": {
+    "style": "horizontal",
+    "widthDp": 23.0,
+    "heightDp": 11.5,
+    "cornerRadiusDp": 2.6,
+    "strokeWidthDp": 1.1,
+    "fillInsetDp": 1.4,
+    "capPosition": "end",
+    "capWidthDp": 1.6,
+    "capHeightFraction": 0.42,
+    "capCornerRadiusDp": 0.8,
+    "fillStyle": "solid",
+    "percentMode": "start",
+    "percentTextSizeSp": 11.5,
+    "percentFontWeight": 500,
+    "showPercentSign": true,
+    "chargingGlyph": "bolt_inside",
+    "lowThreshold": 15,
+    "lowColor": "#E54D42",
+    "chargingColor": "#4CD964"
+  },
+  "signal": {
+    "style": "dots",
+    "barCount": 5,
+    "barWidthDp": 2.6,
+    "barGapDp": 1.8,
+    "heightDp": 11.5,
+    "cornerRadiusDp": 1.3,
+    "minHeightFraction": 0.25,
+    "inactiveStyle": "outlined",
+    "inactiveAlpha": 0.42,
+    "ratPosition": "end",
+    "ratTextSizeSp": 9.5
+  },
+  "wifi": {
+    "style": "arcs",
+    "arcCount": 3,
+    "sizeDp": 13.0,
+    "strokeWidthDp": 1.55,
+    "arcGapDp": 1.3,
+    "cornerCap": "round",
+    "inactiveAlpha": 0.28
+  },
+  "carrier": {
+    "enabled": true,
+    "textSizeSp": 11.5,
+    "fontWeight": 500,
+    "maxWidthDp": 76,
+    "customText": "中国移动"
+  },
+  "networkTraffic": {
+    "enabled": true,
+    "layout": "single_line",
+    "textSizeSp": 10.0,
+    "showArrows": true
+  },
+  "notifications": {
+    "maxVisibleIcons": 4,
+    "iconSizeDp": 14.0,
+    "iconSpacingDp": 3.5,
+    "monochromeTint": true,
+    "overflowStyle": "dot"
+  }
+}

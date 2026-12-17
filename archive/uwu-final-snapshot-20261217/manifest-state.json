@@ -1,0 +1,156 @@
+{
+  "bionic": {
+    "head": "ff3bb041547924ac1a7504e4b3bd3ea18169ca2f",
+    "branch": "HEAD",
+    "log1": "ff3bb04 libc: libstdc++: Introduce libstdc++_vendor",
+    "patch": "patches/bionic.patch",
+    "patch_bytes": 11831,
+    "untracked": [
+      "libc/bionic/aurora_env_hide.cpp",
+      "libc/private/aurora_env_hide.h"
+    ]
+  },
+  "device/generic/common": {
+    "head": "813bf45a942bec76a77ecace0410179606d720aa",
+    "branch": "HEAD",
+    "log1": "813bf45 Merge cherrypicks of ['googleplex-android-review.googlesource.com/39416934'] into 26Q2-release.",
+    "patch": "patches/device__generic__common.patch",
+    "patch_bytes": 551,
+    "untracked": []
+  },
+  "device/lineage/sepolicy": {
+    "head": "b99c7d1910f55e7a83336b6da80eb159dcec89a2",
+    "branch": "HEAD",
+    "log1": "b99c7d1 atv: system_ext: Dontaudit Netflix relabeling its app data",
+    "patch": "patches/device__lineage__sepolicy.patch",
+    "patch_bytes": 4377,
+    "untracked": [
+      "common/private/adbroot_debug/adbd.te",
+      "common/private/adbroot_debug/adbroot.te",
+      "common/private/adbroot_debug/file_contexts",
+      "common/private/adbroot_debug/system_server.te"
+    ]
+  },
+  "device/nubia/cerro": {
+    "head": "98c99c8d343f76b2e19cfa0340bdf1179cdcd7f7",
+    "branch": "aurora-17.0",
+    "log1": "98c99c8 cerro: add AuroraAOSP device configuration, display calibration, and ksu grant",
+    "patch": null,
+    "patch_bytes": 0,
+    "untracked": []
+  },
+  "device/nubia/sm8650-common": {
+    "head": "c96a8a7c73d1393eda1086c6ff4c6918ec0520af",
+    "branch": "aurora-17.0",
+    "log1": "c96a8a7 sm8650-common: sync AuroraAOSP overlays, sepolicy, perf, and audio configs",
+    "patch": null,
+    "patch_bytes": 0,
+    "untracked": [
+      "build/host-bin/perl",
+      "sepolicy/private/skyward_data.te.disabled"
+    ]
+  },
+  "frameworks/base": {
+    "head": "e0d4d21619d75c9dea9eabef74a497b6aba33f6d",
+    "branch": "aurora-17.0",
+    "log1": "e0d4d2161 display: fix Pseudo-DC 0% floor, ramp calibration tracking, AOD ExtraDim pause, and RBC mutex",
+    "patch": "patches/frameworks__base.patch",
+    "patch_bytes": 66321,
+    "untracked": []
+  },
+  "frameworks/native": {
+    "head": "ea00e6e374ed62c132723c3dfc5c9c74985baa66",
+    "branch": "aurora-17.0",
+    "log1": "ea00e6e renderengine: pass per-corner radii to Prism region glass shader",
+    "patch": null,
+    "patch_bytes": 0,
+    "untracked": []
+  },
+  "kernel/nubia/sm8650": {
+    "head": "ee7b47c872fed0a8841a3bf1c7b18986d0e5e831",
+    "branch": "HEAD",
+    "log1": "ee7b47c87 local: clean tree for Aurora release build",
+    "patch": "patches/kernel__nubia__sm8650.patch",
+    "patch_bytes": 454,
+    "untracked": []
+  },
+  "packages/apps/Launcher3": {
+    "head": "884464b9378c08a4e37d47f806043a06661e5050",
+    "branch": "aurora-17.0",
+    "log1": "884464b Launcher3: apply Prism launcher.host.v1 wiring hooks",
+    "patch": "patches/packages__apps__Launcher3.patch",
+    "patch_bytes": 74992,
+    "untracked": [
+      "src/com/android/launcher3/prism/PrismLauncherRenderer.kt",
+      "src/com/android/launcher3/prism/PrismLauncherTheme.kt"
+    ]
+  },
+  "packages/apps/Settings": {
+    "head": "aa6896d840d8f26c725874711e3382f370fa9e76",
+    "branch": "aurora-17.0",
+    "log1": "aa6896d Settings: restore calibration brightness curve when wizard dialog is dismissed",
+    "patch": null,
+    "patch_bytes": 0,
+    "untracked": []
+  },
+  "packages/apps/Updater": {
+    "head": "8ce3f56810fb6ad3eef9c5140c68b66604ae5535",
+    "branch": "HEAD",
+    "log1": "8ce3f56 Updater: point Aurora OTA at official server",
+    "patch": "patches/packages__apps__Updater.patch",
+    "patch_bytes": 73017,
+    "untracked": [
+      "app/src/main/java/org/evolution/updater/data/UpdateChannel.kt"
+    ]
+  },
+  "packages/apps/uwuSettingsExt": {
+    "head": "138d339b0deb69461ca6129189678bb8fc4f8bc0",
+    "branch": "aurora-17.0",
+    "log1": "138d339 uwuSettingsExt: clean deprecated/duplicate entries and sync clock liquid glass",
+    "patch": null,
+    "patch_bytes": 0,
+    "untracked": []
+  },
+  "packages/modules/Nfc": {
+    "head": "940212c440f57032a19cf0f90c7faa8eca48d546",
+    "branch": "HEAD",
+    "log1": "940212c [coastguard skipped] Merge sparse cherrypicks from sparse-15270341-L46300030109559485 into 26Q2-release.",
+    "patch": "patches/packages__modules__Nfc.patch",
+    "patch_bytes": 4718,
+    "untracked": []
+  },
+  "packages/modules/adb": {
+    "head": "f83360242ba6a66ae7570e126009ab530eeef120",
+    "branch": "HEAD",
+    "log1": "f833602 Fix Use-After-Free in TLS handshake.",
+    "patch": "patches/packages__modules__adb.patch",
+    "patch_bytes": 859,
+    "untracked": []
+  },
+  "system/netd": {
+    "head": "43c893c7f33de178d6edaf5be49aed0794b3a917",
+    "branch": "HEAD",
+    "log1": "43c893c Snap for 15106092 from 9d9b4fd554f038e2c3665b6b1f6ad859d931e79e to 26Q2-release",
+    "patch": "patches/system__netd.patch",
+    "patch_bytes": 3594,
+    "untracked": []
+  },
+  "vendor/nubia/cerro": {
+    "head": "0fd37230c65587472b347bf38633911613d30b05",
+    "branch": "HEAD",
+    "log1": "0fd3723 cerro: Update blobs to NebulaAIOS1.0.26_NX721J_V",
+    "patch": "patches/vendor__nubia__cerro.patch",
+    "patch_bytes": 5921,
+    "untracked": [
+      "radio/Android.bp"
+    ]
+  },
+  "vendor/nubia/sm8650-common": {
+    "head": "a836e2ef5f17c740f6bef9411a0bed6996626c11",
+    "branch": "HEAD",
+    "log1": "a836e2e sm8650-common: Build libvmmem from source",
+    "patch": "patches/vendor__nubia__sm8650-common.patch",
+    "patch_bytes": 10003,
+    "untracked": []
+  }
+}

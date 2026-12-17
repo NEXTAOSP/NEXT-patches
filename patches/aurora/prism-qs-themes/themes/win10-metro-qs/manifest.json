@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "aurora.prism.win10-metro-qs",
+  "name": "Windows 10 Mobile Metro Action Center",
+  "version": "1.0.0",
+  "author": "AuroraAOSP",
+  "description": "原汁原味 Windows 10 Mobile 操作中心与通知栏极限主题：0dp 锐利直角瓷贴、纯黑底色、#0078D7 强调色、3D 按压倾斜、0 模糊零 GPU 开销，完全兼容锁屏与熄屏 AOD。",
+  "tags": [
+    "metro",
+    "win10-mobile",
+    "wp10",
+    "zero-blur",
+    "qs",
+    "notifications"
+  ],
+  "minPrismVersion": 1,
+  "targets": [
+    "qs_panel",
+    "notifications",
+    "tokens",
+    "motion"
+  ]
+}

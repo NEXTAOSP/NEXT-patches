@@ -1,0 +1,8 @@
+{
+  "preset": "metro_snappy",
+  "pressScale": 0.96,
+  "pressTiltDeg": 5.5,
+  "springStiffness": 620.0,
+  "springDamping": 0.88,
+  "cascadeMotion": false
+}

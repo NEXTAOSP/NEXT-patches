@@ -1,0 +1,15 @@
+{
+  "shell": "panorama_pivot",
+  "collection": "tile_grid",
+  "controls": "angular_flat",
+  "overlays": "full_bleed_band",
+  "controlRecipe": {
+    "switch": {
+      "trackWidthDp": 44,
+      "trackHeightDp": 20,
+      "cornerRadiusDp": 0,
+      "thumbSizeDp": 12,
+      "borderWidthDp": 2
+    }
+  }
+}

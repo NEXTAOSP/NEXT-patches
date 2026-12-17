@@ -1,0 +1,10 @@
+{
+  "name": "prism-windowing-host",
+  "description": "Prism Windowing Host-Guest Runtime (windowing.host.v1) backed by SystemUI + WMShell TaskView, plus Clean-Room Smartisan OneStep 4.0 Guest theme",
+  "patches": [
+    {
+      "repo": "frameworks/base",
+      "file": "frameworks-base-prism-windowing-host-v1.patch"
+    }
+  ]
+}

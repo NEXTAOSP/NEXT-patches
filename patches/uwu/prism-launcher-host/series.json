@@ -1,0 +1,10 @@
+{
+  "baseline": "uwuAOSP 17.0.182",
+  "projects": [
+    {
+      "path": "packages/apps/Launcher3",
+      "patch": "launcher3-prism-host-guest-v2.patch",
+      "baseline": false
+    }
+  ]
+}

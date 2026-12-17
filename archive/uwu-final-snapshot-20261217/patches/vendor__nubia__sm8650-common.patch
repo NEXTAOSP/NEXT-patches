@@ -1,0 +1,358 @@
+diff --git a/Android.bp b/Android.bp
+index 620ea46..2c916e8 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -15605,6 +15605,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdcodecv4l2_proprietary",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -15636,6 +15638,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdcommonutils_proprietary",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -15667,6 +15671,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdconfigutils_proprietary",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -15698,6 +15704,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfddisplayconfig_vendor",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -15728,6 +15736,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdhdcpcp",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -15757,6 +15767,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdhdcpservice_proprietary",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -15788,6 +15800,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdmminterface_proprietary",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -15815,6 +15829,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdmmservice_proprietary",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -15844,6 +15860,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdmmsrc_proprietary",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -15891,6 +15909,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdmodulehdcpsession",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -15922,6 +15942,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdrtsp_vendor",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -15952,6 +15974,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdsessionmodule",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -15983,6 +16007,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdsourcesession_proprietary",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -16019,6 +16045,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdsourcesm_proprietary",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -16058,6 +16086,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfduibcinterface_vendor",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -16088,6 +16118,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfduibcsink_vendor",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -16115,6 +16147,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfduibcsinkinterface_vendor",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -16146,6 +16180,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfduibcsrc_vendor",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -16177,6 +16213,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfduibcsrcinterface_vendor",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -16208,6 +16246,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdutils_proprietary",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23343,6 +23383,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdavenhancements",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23373,6 +23415,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdclient",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23409,6 +23453,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdcommonutils",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23454,6 +23500,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdconfigutils",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23485,6 +23533,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfddisplayconfig",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23517,6 +23567,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdmminterface",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23544,6 +23596,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdmmsink",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23591,6 +23645,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdmmsrc_system",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23637,6 +23693,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdnative",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23678,6 +23736,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdrtsp",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23708,6 +23768,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdservice",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23733,7 +23795,7 @@ cc_prebuilt_library_shared {
+                 "libaudioclient",
+                 "libaudiofoundation",
+                 "audioclient-types-aidl-cpp",
+-                "android.media.audio.common.types-V4-cpp",
++                "android.media.audio.common.types-V5-cpp",
+                 "libwfdmmsrc_system",
+                 "libwfdavenhancements",
+                 "libhidlbase",
+@@ -23754,6 +23816,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfdsinksm",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23794,6 +23858,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfduibcinterface",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23824,6 +23890,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfduibcsink",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23853,6 +23921,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfduibcsinkinterface",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23884,6 +23954,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfduibcsrc",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+@@ -23915,6 +23987,8 @@ cc_prebuilt_library_shared {
+ 
+ cc_prebuilt_library_shared {
+     name: "libwfduibcsrcinterface",
++    check_elf_files: false,
++    allow_undefined_symbols: true,
+     owner: "nubia",
+     strip: {
+         none: true,
+diff --git a/proprietary/vendor/etc/media_codecs_pineapple.xml b/proprietary/vendor/etc/media_codecs_pineapple.xml
+index 74fbaf3..e3a6b26 100644
+--- a/proprietary/vendor/etc/media_codecs_pineapple.xml
++++ b/proprietary/vendor/etc/media_codecs_pineapple.xml
+@@ -119,6 +119,7 @@
+ <MediaCodecs>
+     <Include href="media_codecs_vendor_audio.xml" />
+     <Include href="media_codecs_c2_audio.xml" />
++    <Include href="media_codecs_dolby_audio.xml" />
+     <Settings>
+         <Setting name="max-video-encoder-input-buffers" value="11" />
+     </Settings>

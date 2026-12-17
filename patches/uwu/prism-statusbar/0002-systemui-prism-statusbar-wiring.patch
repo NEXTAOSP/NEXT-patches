@@ -1,0 +1,275 @@
+diff --git a/packages/SystemUI/res/layout/status_bar.xml b/packages/SystemUI/res/layout/status_bar.xml
+index 556b640db..6182f3e41 100644
+--- a/packages/SystemUI/res/layout/status_bar.xml
++++ b/packages/SystemUI/res/layout/status_bar.xml
+@@ -184,6 +184,17 @@
+         </FrameLayout>
+     </LinearLayout>
+ 
++
++    <LinearLayout
++        android:id="@+id/status_bar_center_side_container"
++        android:layout_width="wrap_content"
++        android:layout_height="match_parent"
++        android:layout_gravity="center"
++        android:gravity="center"
++        android:orientation="horizontal"
++        android:clipChildren="false"
++        android:visibility="gone" />
++
+     <com.android.systemui.android.batterybar.BatteryBarController
+         android:id="@+id/battery_bar"
+         android:layout_width="match_parent"
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarView.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarView.java
+index 5c3fdcf02..a9ff9b2ed 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarView.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarView.java
+@@ -79,6 +79,11 @@ public class PhoneStatusBarView extends FrameLayout {
+     private int mStatusBarPaddingStart = 0;
+     private int mStatusBarPaddingTop = 0;
+     private int mStatusBarPaddingEnd = 0;
++    @Nullable private Integer mPrismHeightDp = null;
++    @Nullable private Integer mPrismPadStartDp = null;
++    @Nullable private Integer mPrismPadTopDp = null;
++    @Nullable private Integer mPrismPadEndDp = null;
++    @Nullable private Integer mPrismPadBottomDp = null;
+     private int mIslandWidthPx = 0;
+     @Nullable
+     private BiPredicate<Float, Float> mIslandHitTest;
+@@ -319,8 +324,10 @@ public class PhoneStatusBarView extends FrameLayout {
+         final int waterfallTopInset =
+                 mDisplayCutout == null ? 0 : mDisplayCutout.getWaterfallInsets().top;
+         ViewGroup.LayoutParams layoutParams = getLayoutParams();
+-        mStatusBarHeight = SystemBarUtils.getStatusBarHeight(mContext);
+-        layoutParams.height = mStatusBarHeight - waterfallTopInset;
++        mStatusBarHeight = mPrismHeightDp != null
++                ? convertToDip(mPrismHeightDp)
++                : SystemBarUtils.getStatusBarHeight(mContext);
++        layoutParams.height = Math.max(1, mStatusBarHeight - waterfallTopInset);
+         updateSystemIconsContainerHeight();
+         updatePaddings();
+         setLayoutParams(layoutParams);
+@@ -367,11 +374,16 @@ public class PhoneStatusBarView extends FrameLayout {
+         int statusBarPaddingEnd = Math.max(0, getResources().getDimensionPixelSize(
+                 R.dimen.status_bar_padding_end) + mStatusBarPaddingEnd);
+ 
++        int effectiveStart = mPrismPadStartDp != null ? convertToDip(mPrismPadStartDp) : statusBarPaddingStart;
++        int effectiveTop = mPrismPadTopDp != null ? convertToDip(mPrismPadTopDp) : statusBarPaddingTop;
++        int effectiveEnd = mPrismPadEndDp != null ? convertToDip(mPrismPadEndDp) : statusBarPaddingEnd;
++        int effectiveBottom = mPrismPadBottomDp != null ? convertToDip(mPrismPadBottomDp) : 0;
++
+         findViewById(R.id.status_bar_contents).setPaddingRelative(
+-                statusBarPaddingStart,
+-                statusBarPaddingTop,
+-                statusBarPaddingEnd,
+-                0);
++                effectiveStart,
++                effectiveTop,
++                effectiveEnd,
++                effectiveBottom);
+ 
+         findViewById(R.id.notification_lights_out)
+                 .setPaddingRelative(0, statusBarPaddingStart, 0, 0);
+@@ -434,6 +446,31 @@ public class PhoneStatusBarView extends FrameLayout {
+                 getPaddingBottom());
+     }
+ 
++
++    public void setPrismStatusBarMetrics(
++            @Nullable Integer heightDp,
++            @Nullable Integer padStartDp,
++            @Nullable Integer padTopDp,
++            @Nullable Integer padEndDp,
++            @Nullable Integer padBottomDp) {
++        mPrismHeightDp = heightDp;
++        mPrismPadStartDp = padStartDp;
++        mPrismPadTopDp = padTopDp;
++        mPrismPadEndDp = padEndDp;
++        mPrismPadBottomDp = padBottomDp;
++        updateStatusBarHeight();
++        requestLayout();
++    }
++
++    public boolean hasCenterDisplayCutout() {
++        if (mDisplayCutout == null || mDisplayCutout.isEmpty()) return false;
++        if (mHasCornerCutoutFetcher != null && mHasCornerCutoutFetcher.fetchHasCornerCutout()) {
++            return false;
++        }
++        Rect top = mDisplayCutout.getBoundingRectTop();
++        return top != null && !top.isEmpty();
++    }
++
+     interface HasCornerCutoutFetcher {
+         boolean fetchHasCornerCutout();
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarViewController.kt b/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarViewController.kt
+index e5d484169..ca7be5220 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarViewController.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarViewController.kt
+@@ -34,6 +34,7 @@ import androidx.annotation.VisibleForTesting
+ import com.android.systemui.Gefingerpoken
+ import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.DisplayAware
+ import com.android.systemui.plugins.DarkIconDispatcher
++import com.android.systemui.prism.PrismStatusBarController
+ import com.android.systemui.res.R
+ import com.android.systemui.scene.shared.flag.SceneContainerFlag
+ import com.android.systemui.scene.ui.view.WindowRootView
+@@ -103,6 +104,7 @@ private constructor(
+     private lateinit var clock: Clock
+     private lateinit var startSideContainer: View
+     private lateinit var endSideContainer: View
++    private var prismStatusBarController: PrismStatusBarController? = null
+ 
+     private val shadeInvocationSplitRatio: Float =
+         resources.getFloat(R.dimen.config_invocationGestureSplitRatio)
+@@ -217,6 +219,7 @@ private constructor(
+             STATUSBAR_EXTRA_PADDING_TOP,
+             STATUSBAR_EXTRA_PADDING_END,
+         )
++        prismStatusBarController = PrismStatusBarController(mView).also { it.attach() }
+     }
+ 
+     override fun onTuningChanged(key: String?, newValue: String?) {
+@@ -321,6 +324,8 @@ private constructor(
+         progressProvider?.setReadyToHandleTransition(false)
+         configurationController.removeCallback(configurationListener)
+         tunerService.removeTunable(this)
++        prismStatusBarController?.detach()
++        prismStatusBarController = null
+     }
+ 
+     init {
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt
+index 54f7415f0..ecf713f3b 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/battery/ui/composable/UnifiedBattery.kt
+@@ -53,6 +53,8 @@ import androidx.compose.ui.util.fastFirst
+ import androidx.compose.ui.util.fastFirstOrNull
+ import com.android.systemui.common.ui.compose.load
+ import com.android.systemui.compose.modifiers.sysuiResTag
++import com.android.systemui.prism.PrismParametricBattery
++import com.android.systemui.prism.PrismSystemTheme
+ import com.android.systemui.statusbar.phone.domain.interactor.IsAreaDark
+ import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryColors
+ import com.android.systemui.statusbar.pipeline.battery.shared.ui.BatteryFrame
+@@ -187,6 +189,23 @@ fun UnifiedBattery(
+         }
+     }
+ 
++    val prismBattery = PrismSystemTheme.statusBar()?.takeIf { it.enabled }?.battery
++    if (prismBattery != null && prismBattery.style != "native") {
++        PrismParametricBattery(
++            level = viewModel.level ?: 0,
++            isCharging = viewModel.attribution != null && !viewModel.isFull,
++            isPowerSave = false,
++            colors = colorProvider(),
++            spec = prismBattery,
++            modifier = modifier.sysuiResTag(BatteryViewModel.TEST_TAG).onLayoutRectChanged {
++                relativeLayoutBounds ->
++                bounds =
++                    with(relativeLayoutBounds.boundsInScreen) { Rect(left, top, right, bottom) }
++            },
++        )
++        return
++    }
++
+     BatteryLayout(
+         attribution = viewModel.attribution,
+         levelProvider = { viewModel.level },
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/ui/binder/MobileIconBinder.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/ui/binder/MobileIconBinder.kt
+index 3904cebea..d74ddc075 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/ui/binder/MobileIconBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/mobile/ui/binder/MobileIconBinder.kt
+@@ -34,6 +34,8 @@ import com.android.settingslib.graph.SignalDrawable
+ import com.android.systemui.common.ui.binder.IconViewBinder
+ import com.android.systemui.lifecycle.repeatWhenAttached
+ import com.android.systemui.plugins.DarkIconDispatcher
++import com.android.systemui.prism.PrismParametricSignalDrawable
++import com.android.systemui.prism.PrismSystemTheme
+ import com.android.systemui.res.R
+ import com.android.systemui.statusbar.StatusBarIconView
+ import com.android.systemui.statusbar.StatusBarIconView.STATE_HIDDEN
+@@ -67,6 +69,8 @@ object MobileIconBinder {
+         val networkTypeContainer = view.requireViewById<FrameLayout>(R.id.mobile_type_container)
+         val iconView = view.requireViewById<ImageView>(R.id.mobile_signal)
+         val mobileDrawable = SignalDrawable(view.context)
++        var prismSignalDrawable: PrismParametricSignalDrawable? = null
++        var prismSignalSpec: PrismSystemTheme.StatusBarSignal? = null
+         val roamingView = view.requireViewById<ImageView>(R.id.mobile_roaming)
+         val roamingSpace = view.requireViewById<Space>(R.id.mobile_roaming_space)
+         val endSideRoamingView = view.requireViewById<ImageView>(R.id.mobile_roaming_updated)
+@@ -159,8 +163,22 @@ object MobileIconBinder {
+                                             packedSignalDrawableState = packedSignalDrawableState,
+                                             shouldRequestLayout = shouldRequestLayout,
+                                         )
+-                                    iconView.setImageDrawable(mobileDrawable)
+-                                    mobileDrawable.level = packedSignalDrawableState
++                                    val sbSignal = PrismSystemTheme.statusBar()?.takeIf { it.enabled }?.signal
++                                    if (sbSignal != null && sbSignal.style != "native") {
++                                        if (prismSignalDrawable == null || prismSignalSpec != sbSignal) {
++                                            prismSignalSpec = sbSignal
++                                            prismSignalDrawable = PrismParametricSignalDrawable(view.context, sbSignal)
++                                        }
++                                        prismSignalDrawable?.updateState(
++                                            level = newIcon.level,
++                                            numLevels = newIcon.numberOfLevels,
++                                            exclamation = newIcon.showExclamationMark,
++                                        )
++                                        iconView.setImageDrawable(prismSignalDrawable)
++                                    } else {
++                                        iconView.setImageDrawable(mobileDrawable)
++                                        mobileDrawable.level = packedSignalDrawableState
++                                    }
+                                     viewModel.verboseLogger?.logBinderSignalIconResult(
+                                         parentView = view,
+                                         subId = viewModel.subscriptionId,
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/wifi/ui/binder/WifiViewBinder.kt b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/wifi/ui/binder/WifiViewBinder.kt
+index a7eecf9a6..085a605cf 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/wifi/ui/binder/WifiViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/pipeline/wifi/ui/binder/WifiViewBinder.kt
+@@ -26,7 +26,10 @@ import androidx.lifecycle.repeatOnLifecycle
+ import com.android.app.tracing.coroutines.launchTraced as launch
+ import com.android.systemui.common.ui.binder.IconViewBinder
+ import com.android.systemui.lifecycle.repeatWhenAttached
++import com.android.systemui.prism.PrismParametricWifiDrawable
++import com.android.systemui.prism.PrismSystemTheme
+ import com.android.systemui.res.R
++import com.android.systemui.statusbar.connectivity.WifiIcons
+ import com.android.systemui.statusbar.StatusBarIconView
+ import com.android.systemui.statusbar.StatusBarIconView.STATE_HIDDEN
+ import com.android.systemui.statusbar.pipeline.shared.ui.binder.ModernStatusBarViewBinding
+@@ -70,6 +73,8 @@ object WifiViewBinder {
+         val decorTint: MutableStateFlow<Int> = MutableStateFlow(viewModel.defaultColor)
+ 
+         var isCollecting: Boolean = false
++        var prismWifiDrawable: PrismParametricWifiDrawable? = null
++        var prismWifiSpec: PrismSystemTheme.StatusBarWifi? = null
+ 
+         view.repeatWhenAttached {
+             repeatOnLifecycle(Lifecycle.State.STARTED) {
+@@ -96,7 +101,24 @@ object WifiViewBinder {
+                     viewModel.wifiIcon.collect { wifiIcon ->
+                         view.isVisible = wifiIcon is WifiIcon.Visible
+                         if (wifiIcon is WifiIcon.Visible) {
+-                            IconViewBinder.bind(wifiIcon.icon, iconView)
++                            val sbWifi = PrismSystemTheme.statusBar()?.takeIf { it.enabled }?.wifi
++                            if (sbWifi != null && sbWifi.style != "native") {
++                                if (prismWifiDrawable == null || prismWifiSpec != sbWifi) {
++                                    prismWifiSpec = sbWifi
++                                    prismWifiDrawable = PrismParametricWifiDrawable(view.context, sbWifi)
++                                }
++                                val fullIdx = WifiIcons.WIFI_FULL_ICONS.indexOf(wifiIcon.res)
++                                val noNetIdx = WifiIcons.WIFI_NO_INTERNET_ICONS.indexOf(wifiIcon.res)
++                                val level = when {
++                                    fullIdx >= 0 -> fullIdx
++                                    noNetIdx >= 0 -> noNetIdx
++                                    else -> 0
++                                }
++                                prismWifiDrawable?.updateState(level, noNetIdx >= 0)
++                                iconView.setImageDrawable(prismWifiDrawable)
++                            } else {
++                                IconViewBinder.bind(wifiIcon.icon, iconView)
++                            }
+                         }
+                     }
+                 }

@@ -1,0 +1,93 @@
+diff --git a/NfcNci/src/com/android/nfc/NfcService.java b/NfcNci/src/com/android/nfc/NfcService.java
+index 9dc6a3c..aed86d8 100644
+--- a/NfcNci/src/com/android/nfc/NfcService.java
++++ b/NfcNci/src/com/android/nfc/NfcService.java
+@@ -2370,10 +2370,14 @@ public class NfcService implements DeviceHostListener, ForegroundUtils.Callback
+ 
+     public void playSound(int sound) {
+         synchronized (this) {
++            if (!areFeedbackSoundsEnabled()) {
++                return;
++            }
+             switch (sound) {
+                 case SOUND_END:
+                     // Lazy init sound pool when needed.
+                     initSoundPoolIfNeededAndPlaySound(() -> {
++                        if (!areFeedbackSoundsEnabled()) return;
+                         int playReturn = mSoundPool.play(mEndSound, 1.0f, 1.0f, 0, 0, 1.0f);
+                         Log.d(TAG, "playSound: Sound pool play return: " + playReturn);
+                     });
+@@ -2381,6 +2385,7 @@ public class NfcService implements DeviceHostListener, ForegroundUtils.Callback
+                 case SOUND_ERROR:
+                     // Lazy init sound pool when needed.
+                     initSoundPoolIfNeededAndPlaySound(() -> {
++                        if (!areFeedbackSoundsEnabled()) return;
+                         int playReturn = mSoundPool.play(mErrorSound, 1.0f, 1.0f, 0, 0, 1.0f);
+                         Log.d(TAG, "playSound: Sound pool play return: " + playReturn);
+                     });
+@@ -2389,6 +2394,18 @@ public class NfcService implements DeviceHostListener, ForegroundUtils.Callback
+         }
+     }
+ 
++    private boolean areFeedbackSoundsEnabled() {
++        try {
++            Context userContext = mContext.createContextAsUser(UserHandle.of(getUserId()), 0);
++            return Settings.Secure.getInt(userContext.getContentResolver(),
++                    "aurora_nfc_sounds_enabled", 1) != 0;
++        } catch (IllegalStateException | SecurityException e) {
++            // A stopping user or unavailable settings must not interrupt NFC operations.
++            Log.w(TAG, "Unable to read NFC feedback preference; skipping sound", e);
++            return false;
++        }
++    }
++
+     synchronized int getUserId() {
+         return mUserId;
+     }
+diff --git a/NfcNci/tests/unit/src/com/android/nfc/NfcServiceTest.java b/NfcNci/tests/unit/src/com/android/nfc/NfcServiceTest.java
+index 2548e32..15b4156 100644
+--- a/NfcNci/tests/unit/src/com/android/nfc/NfcServiceTest.java
++++ b/NfcNci/tests/unit/src/com/android/nfc/NfcServiceTest.java
+@@ -276,6 +276,8 @@ public final class NfcServiceTest {
+         when(mApplication.getResources()).thenReturn(mResources);
+         when(mApplication.createContextAsUser(any(), anyInt())).thenReturn(mApplication);
+         when(mApplication.getContentResolver()).thenReturn(mContentResolver);
++        when(android.provider.Settings.Secure.getInt(mContentResolver,
++                "aurora_nfc_sounds_enabled", 1)).thenReturn(1);
+         when(mApplication.getSystemService(DisplayManager.class)).thenReturn(mDisplayManager);
+         when(mApplication.getSystemService(VrManager.class)).thenReturn(mVrManager);
+         when(mApplication.getSystemService(RoleManager.class)).thenReturn(mRoleManager);
+@@ -694,6 +696,33 @@ public final class NfcServiceTest {
+         Assert.assertEquals(mNfcService.mEndSound, (int) value);
+     }
+ 
++    @Test
++    public void testFeedbackSoundsDisabledAndRestored() {
++        mNfcService.mSoundPool = mSoundPool;
++        when(android.provider.Settings.Secure.getInt(mContentResolver,
++                "aurora_nfc_sounds_enabled", 1)).thenReturn(0);
++        mNfcService.playSound(SOUND_END);
++        mNfcService.playSound(SOUND_ERROR);
++        verify(mSoundPool, never()).play(anyInt(), anyFloat(), anyFloat(),
++                anyInt(), anyInt(), anyFloat());
++
++        when(android.provider.Settings.Secure.getInt(mContentResolver,
++                "aurora_nfc_sounds_enabled", 1)).thenReturn(1);
++        mNfcService.playSound(SOUND_END);
++        verify(mSoundPool).play(mNfcService.mEndSound, 1.0f, 1.0f, 0, 0, 1.0f);
++    }
++
++    @Test
++    public void testFeedbackSoundsUnavailableUser_doesNotInterruptNfc() {
++        mNfcService.mSoundPool = mSoundPool;
++        when(mApplication.createContextAsUser(any(), anyInt()))
++                .thenThrow(new IllegalStateException("User stopped"));
++        mNfcService.playSound(SOUND_END);
++        mNfcService.playSound(SOUND_ERROR);
++        verify(mSoundPool, never()).play(anyInt(), anyFloat(), anyFloat(),
++                anyInt(), anyInt(), anyFloat());
++    }
++
+     @Test
+     public void testInitSoundPool_Error() {
+         mNfcService.playSound(SOUND_ERROR);

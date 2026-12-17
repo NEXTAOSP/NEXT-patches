@@ -42,34 +42,48 @@ type FlClashOverride struct {
 }
 
 type DNSOverride struct {
-	Enable        bool     `json:"enable"`
-	EnhancedMode  string   `json:"enhanced_mode,omitempty"` // fake-ip | redir-host
-	IPv6          bool     `json:"ipv6"`
-	RespectRules  bool     `json:"respect_rules"`
-	Nameserver    []string `json:"nameserver,omitempty"`
-	Fallback      []string `json:"fallback,omitempty"`
-	FakeIPFilter  []string `json:"fake_ip_filter,omitempty"`
-	DefaultNS     []string `json:"default_nameserver,omitempty"`
+	Enable       *bool    `json:"enable,omitempty"`
+	EnhancedMode string   `json:"enhanced_mode,omitempty"` // fake-ip | redir-host
+	IPv6         *bool    `json:"ipv6,omitempty"`
+	RespectRules *bool    `json:"respect_rules,omitempty"`
+	Nameserver   []string `json:"nameserver,omitempty"`
+	Fallback     []string `json:"fallback,omitempty"`
+	FakeIPFilter []string `json:"fake_ip_filter,omitempty"`
+	DefaultNS    []string `json:"default_nameserver,omitempty"`
 }
 
 type SnifferConfig struct {
-	Enable          bool `json:"enable"`
-	ForceDNSMapping bool `json:"force_dns_mapping"`
-	ParsePureIP     bool `json:"parse_pure_ip"`
-	SniffHTTP       bool `json:"sniff_http"`
-	SniffTLS        bool `json:"sniff_tls"`
-	SniffQUIC       bool `json:"sniff_quic"`
+	Enable          *bool `json:"enable,omitempty"`
+	ForceDNSMapping *bool `json:"force_dns_mapping,omitempty"`
+	ParsePureIP     *bool `json:"parse_pure_ip,omitempty"`
+	SniffHTTP       *bool `json:"sniff_http,omitempty"`
+	SniffTLS        *bool `json:"sniff_tls,omitempty"`
+	SniffQUIC       *bool `json:"sniff_quic,omitempty"`
+}
+
+type InspectGroup struct {
+	Name string   `json:"name"`
+	Type string   `json:"type"`
+	All  []string `json:"all"`
+}
+
+type InspectNode struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+	UDP  bool   `json:"udp"`
 }
 
 type ProfileSummary struct {
-	Valid          bool     `json:"valid"`
-	ProxyCount     int      `json:"proxy_count"`
-	GroupCount     int      `json:"group_count"`
-	RuleCount      int      `json:"rule_count"`
-	ProxyProviders []string `json:"proxy_providers"`
-	RuleProviders  []string `json:"rule_providers"`
-	Groups         []string `json:"groups"`
-	Error          string   `json:"error,omitempty"`
+	Valid          bool           `json:"valid"`
+	ProxyCount     int            `json:"proxy_count"`
+	GroupCount     int            `json:"group_count"`
+	RuleCount      int            `json:"rule_count"`
+	ProxyProviders []string       `json:"proxy_providers"`
+	RuleProviders  []string       `json:"rule_providers"`
+	Groups         []string       `json:"groups"`
+	GroupDetails   []InspectGroup `json:"group_details,omitempty"`
+	Nodes          []InspectNode  `json:"nodes,omitempty"`
+	Error          string         `json:"error,omitempty"`
 }
 
 // compileProfile parses raw Clash YAML or V2Ray/Base64 subscription bytes, applies
@@ -93,8 +107,11 @@ func compileProfile(raw []byte, subscription bool, ov *FlClashOverride) ([]byte,
 		"tcp-concurrent":    true,
 		"find-process-mode": "strict",
 		"geodata-mode":      false,
-		"keep-alive-idle":   15,
+		"keep-alive-idle":     15,
 		"keep-alive-interval": 15,
+		"profile": map[string]any{
+			"store-selected": true,
+		},
 	}
 
 	// Copy safe profile content sections from the imported document.
@@ -129,6 +146,16 @@ func compileProfile(raw []byte, subscription bool, ov *FlClashOverride) ([]byte,
 	ensureDefaultDNS(profile)
 	ensureDefaultSniffer(profile)
 
+	// Enforce loopback DNS listen address and satisfy Mihomo's respect-rules constraint.
+	if dnsMap, ok := profile["dns"].(map[string]any); ok {
+		dnsMap["listen"] = fmt.Sprintf("127.0.0.1:%d", defaultDNSPort)
+		if rr, ok := dnsMap["respect-rules"].(bool); ok && rr {
+			if len(extractStringList(dnsMap["proxy-server-nameserver"])) == 0 {
+				dnsMap["proxy-server-nameserver"] = []string{"223.5.5.5", "119.29.29.29"}
+			}
+		}
+	}
+
 	// Security lock-down: system daemon exclusively owns TPROXY ingress and UDS controller.
 	// Subscriptions or YAML merges must never inject tun, tproxy-port, redir-port, or open external-controller.
 	delete(profile, "tun")
@@ -139,9 +166,21 @@ func compileProfile(raw []byte, subscription bool, ov *FlClashOverride) ([]byte,
 	delete(profile, "external-controller")
 	delete(profile, "external-controller-tls")
 	delete(profile, "external-controller-unix")
+	delete(profile, "external-controller-pipe")
+	delete(profile, "external-doh-server")
 	delete(profile, "external-ui")
 	delete(profile, "secret")
 	delete(profile, "routing-mark")
+	delete(profile, "interface-name")
+	delete(profile, "bind-address")
+	delete(profile, "ebpf")
+	if mp, ok := asInt(profile["mixed-port"]); ok {
+		if mp <= 1024 || mp > 65535 || mp == proxyPort || mp == defaultDNSPort {
+			delete(profile, "mixed-port")
+		}
+	} else if _, exists := profile["mixed-port"]; exists {
+		delete(profile, "mixed-port")
+	}
 
 	// Explicit IPv4 + IPv6 loopback TPROXY listeners (both TCP and UDP).
 	listeners := []map[string]any{
@@ -197,19 +236,25 @@ func convertSubscriptionToMap(raw []byte) (map[string]any, error) {
 	}
 	const group = "Proxy"
 	choices := make([]string, 0, len(nodes)+1)
-	seen := make(map[string]int, len(nodes))
+	seen := map[string]bool{
+		"Proxy":      true,
+		"Auto":       true,
+		"DIRECT":     true,
+		"REJECT":     true,
+		"PASS":       true,
+		"COMPATIBLE": true,
+	}
 	for index, node := range nodes {
-		label, ok := node["name"].(string)
-		label = strings.TrimSpace(label)
-		if !ok || label == "" {
-			label = fmt.Sprintf("Node %d", index+1)
+		base, ok := node["name"].(string)
+		base = strings.TrimSpace(base)
+		if !ok || base == "" {
+			base = fmt.Sprintf("Node %d", index+1)
 		}
-		if count := seen[label]; count > 0 {
-			seen[label] = count + 1
-			label = fmt.Sprintf("%s #%d", label, count+1)
-		} else {
-			seen[label] = 1
+		label := base
+		for suffix := 2; seen[label]; suffix++ {
+			label = fmt.Sprintf("%s #%d", base, suffix)
 		}
+		seen[label] = true
 		node["name"] = label
 		choices = append(choices, label)
 	}
@@ -248,33 +293,47 @@ func applyStructuredOverrides(profile map[string]any, ov *FlClashOverride) {
 	if ov.AllowLan != nil {
 		profile["allow-lan"] = *ov.AllowLan
 	}
-	if ov.MixedPort > 1024 && ov.MixedPort <= 65535 {
+	if ov.MixedPort > 1024 && ov.MixedPort <= 65535 && ov.MixedPort != proxyPort && ov.MixedPort != defaultDNSPort {
 		profile["mixed-port"] = ov.MixedPort
 	}
 	if ov.GeodataMode != nil {
 		profile["geodata-mode"] = *ov.GeodataMode
 	}
 	if ov.DNS != nil {
-		dnsMap := map[string]any{
-			"enable":        ov.DNS.Enable,
-			"ipv6":          ov.DNS.IPv6,
-			"listen":        fmt.Sprintf("127.0.0.1:%d", defaultDNSPort),
-			"respect-rules": ov.DNS.RespectRules,
+		dnsMap, ok := profile["dns"].(map[string]any)
+		if !ok || dnsMap == nil {
+			dnsMap = map[string]any{}
+		}
+		if ov.DNS.Enable != nil {
+			dnsMap["enable"] = *ov.DNS.Enable
+		} else if _, exists := dnsMap["enable"]; !exists {
+			dnsMap["enable"] = true
+		}
+		if ov.DNS.IPv6 != nil {
+			dnsMap["ipv6"] = *ov.DNS.IPv6
+		} else if _, exists := dnsMap["ipv6"]; !exists {
+			dnsMap["ipv6"] = true
+		}
+		dnsMap["listen"] = fmt.Sprintf("127.0.0.1:%d", defaultDNSPort)
+		if ov.DNS.RespectRules != nil {
+			dnsMap["respect-rules"] = *ov.DNS.RespectRules
 		}
 		if ov.DNS.EnhancedMode == "fake-ip" || ov.DNS.EnhancedMode == "redir-host" {
 			dnsMap["enhanced-mode"] = ov.DNS.EnhancedMode
-		} else {
+		} else if _, exists := dnsMap["enhanced-mode"]; !exists {
 			dnsMap["enhanced-mode"] = "fake-ip"
 		}
-		dnsMap["fake-ip-range"] = "198.18.0.1/16"
+		if _, exists := dnsMap["fake-ip-range"]; !exists {
+			dnsMap["fake-ip-range"] = "198.18.0.1/16"
+		}
 		if len(ov.DNS.DefaultNS) > 0 {
 			dnsMap["default-nameserver"] = ov.DNS.DefaultNS
-		} else {
+		} else if _, exists := dnsMap["default-nameserver"]; !exists {
 			dnsMap["default-nameserver"] = []string{"223.5.5.5", "119.29.29.29", "8.8.8.8"}
 		}
 		if len(ov.DNS.Nameserver) > 0 {
 			dnsMap["nameserver"] = ov.DNS.Nameserver
-		} else {
+		} else if _, exists := dnsMap["nameserver"]; !exists {
 			dnsMap["nameserver"] = []string{"https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"}
 		}
 		if len(ov.DNS.Fallback) > 0 {
@@ -286,22 +345,54 @@ func applyStructuredOverrides(profile map[string]any, ov *FlClashOverride) {
 		profile["dns"] = dnsMap
 	}
 	if ov.Sniffer != nil {
-		sniffMap := map[string]any{}
-		if ov.Sniffer.SniffHTTP {
-			sniffMap["HTTP"] = map[string]any{"ports": []any{80, "8080-8880"}, "override-destination": true}
+		snifferMap, ok := profile["sniffer"].(map[string]any)
+		if !ok || snifferMap == nil {
+			snifferMap = map[string]any{}
 		}
-		if ov.Sniffer.SniffTLS {
-			sniffMap["TLS"] = map[string]any{"ports": []any{443, 8443}}
+		if ov.Sniffer.Enable != nil {
+			snifferMap["enable"] = *ov.Sniffer.Enable
+		} else if _, exists := snifferMap["enable"]; !exists {
+			snifferMap["enable"] = true
 		}
-		if ov.Sniffer.SniffQUIC {
-			sniffMap["QUIC"] = map[string]any{"ports": []any{443, 8443}}
+		if ov.Sniffer.ForceDNSMapping != nil {
+			snifferMap["force-dns-mapping"] = *ov.Sniffer.ForceDNSMapping
+		} else if _, exists := snifferMap["force-dns-mapping"]; !exists {
+			snifferMap["force-dns-mapping"] = true
 		}
-		profile["sniffer"] = map[string]any{
-			"enable":            ov.Sniffer.Enable,
-			"force-dns-mapping": ov.Sniffer.ForceDNSMapping,
-			"parse-pure-ip":     ov.Sniffer.ParsePureIP,
-			"sniff":             sniffMap,
+		if ov.Sniffer.ParsePureIP != nil {
+			snifferMap["parse-pure-ip"] = *ov.Sniffer.ParsePureIP
+		} else if _, exists := snifferMap["parse-pure-ip"]; !exists {
+			snifferMap["parse-pure-ip"] = true
 		}
+		if ov.Sniffer.SniffHTTP != nil || ov.Sniffer.SniffTLS != nil || ov.Sniffer.SniffQUIC != nil {
+			sniffMap, ok := snifferMap["sniff"].(map[string]any)
+			if !ok || sniffMap == nil {
+				sniffMap = map[string]any{}
+			}
+			if ov.Sniffer.SniffHTTP != nil {
+				if *ov.Sniffer.SniffHTTP {
+					sniffMap["HTTP"] = map[string]any{"ports": []any{80, "8080-8880"}, "override-destination": true}
+				} else {
+					delete(sniffMap, "HTTP")
+				}
+			}
+			if ov.Sniffer.SniffTLS != nil {
+				if *ov.Sniffer.SniffTLS {
+					sniffMap["TLS"] = map[string]any{"ports": []any{443, 8443}}
+				} else {
+					delete(sniffMap, "TLS")
+				}
+			}
+			if ov.Sniffer.SniffQUIC != nil {
+				if *ov.Sniffer.SniffQUIC {
+					sniffMap["QUIC"] = map[string]any{"ports": []any{443, 8443}}
+				} else {
+					delete(sniffMap, "QUIC")
+				}
+			}
+			snifferMap["sniff"] = sniffMap
+		}
+		profile["sniffer"] = snifferMap
 	}
 
 	// FlClash Rule Override: disabled -> prepend -> existing -> append (keeping MATCH last if possible).
@@ -341,7 +432,7 @@ func applyStructuredOverrides(profile map[string]any, ov *FlClashOverride) {
 }
 
 func ensureDefaultDNS(profile map[string]any) {
-	if _, ok := profile["dns"]; ok {
+	if m, ok := profile["dns"].(map[string]any); ok && len(m) > 0 {
 		return
 	}
 	profile["dns"] = map[string]any{
@@ -358,7 +449,7 @@ func ensureDefaultDNS(profile map[string]any) {
 }
 
 func ensureDefaultSniffer(profile map[string]any) {
-	if _, ok := profile["sniffer"]; ok {
+	if m, ok := profile["sniffer"].(map[string]any); ok && len(m) > 0 {
 		return
 	}
 	profile["sniffer"] = map[string]any{
@@ -370,6 +461,24 @@ func ensureDefaultSniffer(profile map[string]any) {
 			"TLS":  map[string]any{"ports": []any{443, 8443}},
 			"QUIC": map[string]any{"ports": []any{443, 8443}},
 		},
+	}
+}
+
+func asInt(v any) (int, bool) {
+	switch n := v.(type) {
+	case int:
+		return n, true
+	case int64:
+		return int(n), true
+	case uint64:
+		return int(n), true
+	case float64:
+		if n == float64(int(n)) {
+			return int(n), true
+		}
+		return 0, false
+	default:
+		return 0, false
 	}
 }
 
@@ -390,19 +499,20 @@ func inspectProfile(raw []byte, subscription bool) ProfileSummary {
 		ProxyProviders: []string{},
 		RuleProviders:  []string{},
 		Groups:         []string{},
+		GroupDetails:   []InspectGroup{},
+		Nodes:          []InspectNode{},
 	}
 	doc, err := parseRawProfile(raw, subscription)
 	if err != nil {
 		summary.Error = err.Error()
 		return summary
 	}
-	switch p := doc["proxies"].(type) {
-	case []any:
-		summary.ProxyCount = len(p)
-	case []map[string]any:
-		summary.ProxyCount = len(p)
+	summary.Nodes = extractInspectNodes(doc["proxies"])
+	summary.ProxyCount = len(summary.Nodes)
+	summary.GroupDetails = extractInspectGroups(doc["proxy-groups"])
+	for _, g := range summary.GroupDetails {
+		summary.Groups = append(summary.Groups, g.Name)
 	}
-	summary.Groups = extractGroupNames(doc["proxy-groups"])
 	summary.GroupCount = len(summary.Groups)
 	summary.RuleCount = len(extractStringList(doc["rules"]))
 	if pp, ok := doc["proxy-providers"].(map[string]any); ok {
@@ -421,6 +531,68 @@ func inspectProfile(raw []byte, subscription bool) ProfileSummary {
 	}
 	summary.Valid = true
 	return summary
+}
+
+func extractInspectGroups(value any) []InspectGroup {
+	var out []InspectGroup
+	addItem := func(m map[string]any) {
+		name, _ := m["name"].(string)
+		if name == "" {
+			return
+		}
+		typ, _ := m["type"].(string)
+		if typ == "" {
+			typ = "Selector"
+		}
+		out = append(out, InspectGroup{
+			Name: name,
+			Type: typ,
+			All:  extractStringList(m["proxies"]),
+		})
+	}
+	switch list := value.(type) {
+	case []map[string]any:
+		for _, item := range list {
+			addItem(item)
+		}
+	case []any:
+		for _, item := range list {
+			if m, ok := item.(map[string]any); ok {
+				addItem(m)
+			}
+		}
+	}
+	return out
+}
+
+func extractInspectNodes(value any) []InspectNode {
+	var out []InspectNode
+	addItem := func(m map[string]any) {
+		name, _ := m["name"].(string)
+		if name == "" {
+			return
+		}
+		typ, _ := m["type"].(string)
+		udp, _ := m["udp"].(bool)
+		out = append(out, InspectNode{
+			Name: name,
+			Type: typ,
+			UDP:  udp,
+		})
+	}
+	switch list := value.(type) {
+	case []map[string]any:
+		for _, item := range list {
+			addItem(item)
+		}
+	case []any:
+		for _, item := range list {
+			if m, ok := item.(map[string]any); ok {
+				addItem(m)
+			}
+		}
+	}
+	return out
 }
 
 func extractGroupNames(value any) []string {
@@ -495,7 +667,7 @@ func writeAtomic(path string, data []byte) error {
 	}
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
-	if err := tmp.Chmod(0o600); err != nil {
+	if err := tmp.Chmod(0o660); err != nil {
 		tmp.Close()
 		return err
 	}

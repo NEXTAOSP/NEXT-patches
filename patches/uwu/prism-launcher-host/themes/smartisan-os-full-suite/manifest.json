@@ -1,0 +1,15 @@
+{
+  "id": "aurora-smartisan-os-full-suite",
+  "name": "Smartisan OS Full Suite (StatusBar + Guest Launcher)",
+  "version": 1,
+  "packFormat": 1,
+  "minEngineVersion": 1,
+  "author": "AuroraAOSP",
+  "license": "Apache-2.0",
+  "capabilities": [
+    "archetype.layout.v1",
+    "motion.vm.v1",
+    "system.statusbar.v1",
+    "launcher.host.v1"
+  ]
+}

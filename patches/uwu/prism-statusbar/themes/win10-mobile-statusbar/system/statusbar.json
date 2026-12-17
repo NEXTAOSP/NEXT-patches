@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "surface": {
+    "heightDp": 24,
+    "paddingStartDp": 10,
+    "paddingEndDp": 10,
+    "paddingTopDp": 0,
+    "paddingBottomDp": 0,
+    "mode": "solid",
+    "backgroundDark": "#FF000000",
+    "backgroundLight": "#FFFFFFFF",
+    "bottomBorderWidthDp": 0.0,
+    "useGlass": false,
+    "glassBlurRadiusDp": 0.0
+  },
+  "layout": {
+    "startSlots": [
+      "system_icons",
+      "notifications"
+    ],
+    "centerSlots": [],
+    "endSlots": [
+      "battery",
+      "clock"
+    ],
+    "itemSpacingDp": 6.0,
+    "iconSizeDp": 13.0,
+    "cutoutPolicy": "shift_start"
+  },
+  "clock": {
+    "enabled": true,
+    "textSizeSp": 12.5,
+    "fontWeight": 400,
+    "letterSpacingEm": 0.0,
+    "tabularNums": true,
+    "casing": "none",
+    "amPmStyle": "hidden",
+    "showSeconds": false,
+    "chipCornerRadiusDp": 0.0
+  },
+  "battery": {
+    "style": "horizontal",
+    "widthDp": 21.0,
+    "heightDp": 10.5,
+    "cornerRadiusDp": 0.0,
+    "strokeWidthDp": 1.2,
+    "fillInsetDp": 1.5,
+    "capPosition": "end",
+    "capWidthDp": 1.8,
+    "capHeightFraction": 0.46,
+    "capCornerRadiusDp": 0.0,
+    "fillStyle": "solid",
+    "percentMode": "hidden",
+    "percentTextSizeSp": 11.0,
+    "percentFontWeight": 400,
+    "showPercentSign": true,
+    "chargingGlyph": "plug_inside",
+    "lowThreshold": 15,
+    "lowColor": "#E81123",
+    "chargingColor": "#FFFFFF"
+  },
+  "signal": {
+    "style": "bars",
+    "barCount": 5,
+    "barWidthDp": 2.0,
+    "barGapDp": 1.2,
+    "heightDp": 11.5,
+    "cornerRadiusDp": 0.0,
+    "minHeightFraction": 0.2,
+    "inactiveStyle": "dimmed",
+    "inactiveAlpha": 0.3,
+    "ratPosition": "top_start",
+    "ratTextSizeSp": 8.5
+  },
+  "wifi": {
+    "style": "arcs",
+    "arcCount": 4,
+    "sizeDp": 12.5,
+    "strokeWidthDp": 1.25,
+    "arcGapDp": 1.1,
+    "cornerCap": "butt",
+    "inactiveAlpha": 0.3
+  },
+  "carrier": {
+    "enabled": false,
+    "textSizeSp": 11.0,
+    "fontWeight": 400,
+    "maxWidthDp": 64
+  },
+  "networkTraffic": {
+    "enabled": false,
+    "layout": "single_line",
+    "textSizeSp": 9.5,
+    "showArrows": false
+  },
+  "notifications": {
+    "maxVisibleIcons": 4,
+    "iconSizeDp": 13.0,
+    "iconSpacingDp": 4.0,
+    "monochromeTint": true,
+    "overflowStyle": "none"
+  }
+}

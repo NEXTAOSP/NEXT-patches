@@ -26,13 +26,16 @@ data class PrismSystemTheme(
     val bootAnimation: SystemBootAnimationSpec? = null,
     val aod: SystemAodSpec? = null,
     val clockWidget: SystemClockWidgetSpec? = null,
+    val qsPanel: SystemQsPanelSpec? = null,
+    val notifications: SystemNotificationsSpec? = null,
 ) {
     val isEmpty: Boolean
         get() = icons == null && audio == null && haptics == null &&
             qsHeader == null && udfps == null && wallpaper == null && lockscreen == null &&
             glass == null && motion == null && volumePanel == null && powerMenu == null &&
             batteryBar == null && cutoutRing == null && dynamicBar == null &&
-            bootAnimation == null && aod == null && clockWidget == null
+            bootAnimation == null && aod == null && clockWidget == null &&
+            qsPanel == null && notifications == null
 }
 
 @Serializable
@@ -167,8 +170,8 @@ data class SystemGlassSpec(
     val chromatic: Float = 0.12f,
     /** Backdrop saturation boost inside the lens, 0.5..2.0. */
     val saturation: Float = 1.40f,
-    /** Directional light azimuth angle in degrees, 0..360 (45 = top-left specular). */
-    val lightAngleDeg: Float = 45f,
+    /** Directional light azimuth angle in degrees, 0..360 (235 = top-left specular in screen coordinates). */
+    val lightAngleDeg: Float = 235f,
     /** Corner radius of glass containers in dp. */
     val cornerRadiusDp: Float = 28f,
     /** Optional `#RRGGBB` or `#AARRGGBB` tint mixed over the refracted backdrop. */
@@ -540,6 +543,99 @@ data class SystemMotionSpec(
     val fluidClock: SystemFluidClockMotionSpec = SystemFluidClockMotionSpec(),
 )
 
+
+@Serializable
+data class SystemQsTileSpec(
+    val columns: Int = 4,
+    val gapDp: Float = 12f,
+    val cornerRadiusDp: Float = 20f,
+    val activeColor: String? = null,
+    val inactiveColor: String? = null,
+    val borderColor: String? = null,
+    val borderWidthDp: Float = 0f,
+    val showLabels: Boolean = true,
+)
+
+@Serializable
+data class SystemQsSurfaceSpec(
+    val useRegionGlass: Boolean = false,
+    val cardCornerRadiusDp: Float = 24f,
+    val sliderCornerRadiusDp: Float = 24f,
+    val backdropScrimColor: String? = null,
+)
+
+@Serializable
+data class SystemQsMotionSpec(
+    val pressScale: Float = 0.96f,
+    val pressTiltDeg: Float = 0f,
+    val cascadeMotion: Boolean = false,
+)
+
+@Serializable
+data class SystemQsRenderEngineSpec(
+    val mode: String = "stock",
+    val regionGlassShader: String? = null,
+    val cardSurfaceShader: String? = null,
+    val edgeSweepShader: String? = null,
+    val blurRadiusDp: Float = 26f,
+    val refractionHeightDp: Float = 22f,
+    val refractionAmountDp: Float = 44f,
+    val chromaticAberration: Boolean = true,
+    val depthEffect: Boolean = true,
+    val directionalLight: Float = 0.42f,
+    val saturation: Float = 1.24f,
+    val tintAlpha: Float = 0.22f,
+    val tintColor: String? = null,
+    val useRealSceneGlass: Boolean = false,
+)
+
+@Serializable
+data class SystemQsFooterSpec(
+    val style: String = "stock",
+    val showSettings: Boolean = true,
+    val showPower: Boolean = true,
+    val showEdit: Boolean = true,
+    val showExpandToggle: Boolean = false,
+)
+
+@Serializable
+data class SystemQsLockscreenCompatSpec(
+    val disableGlassOnAod: Boolean = true,
+    val disableGlassOnKeyguard: Boolean = false,
+    val preserveKeyguardClock: Boolean = true,
+    val preserveUdfpsLayer: Boolean = true,
+    val zeroBlurOnDoze: Boolean = true,
+)
+
+@Serializable
+data class SystemQsPanelSpec(
+    val enabled: Boolean = true,
+    val layoutMode: String = "stock",
+    val qqsColumns: Int = 4,
+    val tiles: SystemQsTileSpec = SystemQsTileSpec(),
+    val surface: SystemQsSurfaceSpec = SystemQsSurfaceSpec(),
+    val motion: SystemQsMotionSpec = SystemQsMotionSpec(),
+    val renderEngine: SystemQsRenderEngineSpec = SystemQsRenderEngineSpec(),
+    val footer: SystemQsFooterSpec = SystemQsFooterSpec(),
+    val lockscreenCompat: SystemQsLockscreenCompatSpec = SystemQsLockscreenCompatSpec(),
+)
+
+@Serializable
+data class SystemNotificationsSpec(
+    val enabled: Boolean = true,
+    val style: String = "stock",
+    val cornerRadiusDp: Float? = null,
+    val borderWidthDp: Float = 0f,
+    val borderColor: String? = null,
+    val accentStripeWidthDp: Float = 0f,
+    val accentColor: String? = null,
+    val cardAlphaScale: Float = 0.36f,
+    val useRealSceneGlass: Boolean = false,
+    val regionGlassShader: String? = null,
+    val disableGlassOnAod: Boolean = true,
+    val disableGlassOnKeyguard: Boolean = false,
+)
+
 internal object SystemCapabilities {
     const val FONT = "system.font.v1"
     const val ICONS = "system.icons.v1"
@@ -559,11 +655,13 @@ internal object SystemCapabilities {
     const val BOOT_ANIMATION = "system.bootanimation.v1"
     const val AOD = "system.aod.v1"
     const val CLOCK_WIDGET = "system.clock_widget.v1"
+    const val QS_PANEL = "system.qs_panel.v1"
+    const val NOTIFICATIONS = "system.notifications.v1"
 
     val ALL = setOf(
         FONT, ICONS, AUDIO, HAPTICS, QS_HEADER, UDFPS, WALLPAPER, LOCKSCREEN, GLASS, MOTION,
         VOLUME_PANEL, POWER_MENU, BATTERY_BAR, CUTOUT_RING, DYNAMIC_BAR,
-        BOOT_ANIMATION, AOD, CLOCK_WIDGET,
+        BOOT_ANIMATION, AOD, CLOCK_WIDGET, QS_PANEL, NOTIFICATIONS,
     )
 
     val RESERVED = emptySet<String>()
@@ -578,13 +676,14 @@ internal object SystemCapabilities {
 internal val SYSTEM_DOCUMENTS = setOf(
     "icons", "audio", "haptics", "qs_header", "udfps", "wallpaper", "lockscreen", "glass", "motion",
     "volume_panel", "power_menu", "battery_bar", "cutout_ring", "dynamic_bar",
-    "bootanimation", "aod", "clock_widget",
+    "bootanimation", "aod", "clock_widget", "qs_panel", "notifications",
 )
 
 private val IMAGE_RESOURCE_PATH = Regex("resources/[0-9a-f]{64}\\.(png|jpg|webp)")
 private val ICON_RESOURCE_PATH = Regex("resources/[0-9a-f]{64}\\.(png|webp)")
 private val AUDIO_RESOURCE_PATH = Regex("resources/[0-9a-f]{64}\\.ogg")
 private val ZIP_RESOURCE_PATH = Regex("resources/[0-9a-f]{64}\\.zip")
+private val SHADER_RESOURCE_PATH = Regex("shaders/[a-z0-9_-]{1,48}\\.agsl")
 private val SYSTEM_ICON_KEY = Regex("[a-zA-Z][a-zA-Z0-9_.]*/[a-zA-Z0-9_]+")
 private val AUDIO_EFFECT_KEY = Regex("[a-z][a-z0-9_]{0,47}")
 private val DAYLIGHT_SLOTS = setOf("morning", "afternoon", "evening", "night")
@@ -888,6 +987,89 @@ internal fun compileSystemTheme(
         }
     }
 
+    val qsPanel = systemDocs["qs_panel"]?.let { obj ->
+        require(SystemCapabilities.QS_PANEL in capabilities) {
+            "system/qs_panel.json requires capability ${SystemCapabilities.QS_PANEL}"
+        }
+        PackJson.decodeStrict<SystemQsPanelSpec>(obj).also { spec ->
+            require(spec.qqsColumns in 2..6) { "qs_panel.qqsColumns out of range" }
+            require(spec.tiles.columns in 2..6) { "qs_panel.tiles.columns out of range" }
+            require(spec.tiles.gapDp.isFinite() && spec.tiles.gapDp in 0f..32f) { "qs_panel.tiles.gapDp out of range" }
+            require(spec.tiles.cornerRadiusDp.isFinite() && spec.tiles.cornerRadiusDp in 0f..48f) {
+                "qs_panel.tiles.cornerRadiusDp out of range"
+            }
+            require(spec.tiles.borderWidthDp.isFinite() && spec.tiles.borderWidthDp in 0f..4f) {
+                "qs_panel.tiles.borderWidthDp out of range"
+            }
+            listOfNotNull(
+                spec.tiles.activeColor,
+                spec.tiles.inactiveColor,
+                spec.tiles.borderColor,
+                spec.surface.backdropScrimColor,
+                spec.renderEngine.tintColor,
+            ).forEach { require(HEX_COLOR.matches(it)) { "Invalid qs_panel color: $it" } }
+            require(spec.surface.cardCornerRadiusDp.isFinite() && spec.surface.cardCornerRadiusDp in 0f..48f) {
+                "qs_panel.surface.cardCornerRadiusDp out of range"
+            }
+            require(spec.surface.sliderCornerRadiusDp.isFinite() && spec.surface.sliderCornerRadiusDp in 0f..48f) {
+                "qs_panel.surface.sliderCornerRadiusDp out of range"
+            }
+            require(spec.motion.pressScale.isFinite() && spec.motion.pressScale in 0.85f..1f) {
+                "qs_panel.motion.pressScale out of range"
+            }
+            require(spec.motion.pressTiltDeg.isFinite() && spec.motion.pressTiltDeg in 0f..12f) {
+                "qs_panel.motion.pressTiltDeg out of range"
+            }
+            require(spec.renderEngine.blurRadiusDp.isFinite() && spec.renderEngine.blurRadiusDp in 0f..64f) {
+                "qs_panel.renderEngine.blurRadiusDp out of range"
+            }
+            require(spec.renderEngine.refractionHeightDp.isFinite() && spec.renderEngine.refractionHeightDp in 0f..64f) {
+                "qs_panel.renderEngine.refractionHeightDp out of range"
+            }
+            require(spec.renderEngine.refractionAmountDp.isFinite() && spec.renderEngine.refractionAmountDp in 0f..128f) {
+                "qs_panel.renderEngine.refractionAmountDp out of range"
+            }
+            require(spec.renderEngine.directionalLight.isFinite() && spec.renderEngine.directionalLight in 0f..1f) {
+                "qs_panel.renderEngine.directionalLight out of range"
+            }
+            require(spec.renderEngine.saturation.isFinite() && spec.renderEngine.saturation in 0.5f..2.5f) {
+                "qs_panel.renderEngine.saturation out of range"
+            }
+            require(spec.renderEngine.tintAlpha.isFinite() && spec.renderEngine.tintAlpha in 0f..1f) {
+                "qs_panel.renderEngine.tintAlpha out of range"
+            }
+            listOfNotNull(
+                spec.renderEngine.regionGlassShader,
+                spec.renderEngine.cardSurfaceShader,
+                spec.renderEngine.edgeSweepShader,
+            ).forEach { requireRes(it, SHADER_RESOURCE_PATH, "qs_panel shader") }
+        }
+    }
+
+    val notifications = systemDocs["notifications"]?.let { obj ->
+        require(SystemCapabilities.NOTIFICATIONS in capabilities) {
+            "system/notifications.json requires capability ${SystemCapabilities.NOTIFICATIONS}"
+        }
+        PackJson.decodeStrict<SystemNotificationsSpec>(obj).also { spec ->
+            spec.cornerRadiusDp?.let {
+                require(it.isFinite() && it in 0f..48f) { "notifications.cornerRadiusDp out of range" }
+            }
+            require(spec.borderWidthDp.isFinite() && spec.borderWidthDp in 0f..4f) {
+                "notifications.borderWidthDp out of range"
+            }
+            require(spec.accentStripeWidthDp.isFinite() && spec.accentStripeWidthDp in 0f..8f) {
+                "notifications.accentStripeWidthDp out of range"
+            }
+            require(spec.cardAlphaScale.isFinite() && spec.cardAlphaScale in 0.05f..1f) {
+                "notifications.cardAlphaScale out of range"
+            }
+            listOfNotNull(spec.borderColor, spec.accentColor).forEach {
+                require(HEX_COLOR.matches(it)) { "Invalid notifications color: $it" }
+            }
+            spec.regionGlassShader?.let { requireRes(it, SHADER_RESOURCE_PATH, "notifications shader") }
+        }
+    }
+
     return PrismSystemTheme(
         icons = icons,
         audio = audio,
@@ -906,6 +1088,8 @@ internal fun compileSystemTheme(
         bootAnimation = bootAnimation,
         aod = aod,
         clockWidget = clockWidget,
+        qsPanel = qsPanel,
+        notifications = notifications,
     )
 }
 
@@ -915,7 +1099,7 @@ private val CURVE_PRESETS = setOf(
     "stock", "linear", "a10_exaggerated", "a11_exaggerated",
     "a11_aggressive", "a10_overview_overshoot", "snappy", "bouncy",
 )
-private val DOCK_EDGE_MODES = setOf("auto", "bottom", "right")
+private val DOCK_EDGE_MODES = setOf("auto", "bottom", "right", "left", "top")
 private val SPLASH_BG_MODES = setOf("dominant", "solid", "custom")
 
 private fun validateMotionCurve(curve: MotionCurveSpec, label: String) {

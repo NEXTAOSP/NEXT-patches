@@ -1,6 +1,7 @@
 # Android checkout and build (never the truth source)
 /source/
 /source-voltage
+/source-voltageos/
 /source-lunaris/
 /source-ascp/
 /reference/
@@ -89,8 +90,10 @@ keystore.properties
 /releases/
 /edl-tools/
 /logcat.txt
-/source-voltage-CLANG-OK
-/source-voltage-SYNC-OK
+/source-voltage
+/source-voltageos/-CLANG-OK
+/source-voltage
+/source-voltageos/-SYNC-OK
 /网络资源/
 
 # Caches and logs

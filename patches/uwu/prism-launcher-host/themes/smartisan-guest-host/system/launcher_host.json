@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "guestComponent": "com.aurora.prism.guest.smartisan/.SmartisanGuestSurfaceService",
+  "attachTimeoutMs": 2500,
+  "maxCrashesInWindow": 3,
+  "crashWindowMs": 30000,
+  "transparentBackdrop": true
+}

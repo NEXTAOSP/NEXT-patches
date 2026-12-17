@@ -1,0 +1,15 @@
+{
+  "shell": "bottom_bar",
+  "collection": "grouped_cards",
+  "controls": "expressive",
+  "overlays": "expressive",
+  "controlRecipe": {
+    "switch": {
+      "trackWidthDp": 48,
+      "trackHeightDp": 28,
+      "cornerRadiusDp": 14,
+      "thumbSizeDp": 22,
+      "borderWidthDp": 1
+    }
+  }
+}

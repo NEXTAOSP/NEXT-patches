@@ -1,0 +1,11 @@
+{
+  "mode": "hyperlight_region_glass",
+  "regionGlassShader": "shaders/coloros_hyperlight_glass.agsl",
+  "blurRadiusDp": 26.0,
+  "refractionHeightDp": 22.0,
+  "refractionAmountDp": 44.0,
+  "chromaticAberration": true,
+  "directionalLight": 0.44,
+  "saturation": 1.26,
+  "tintAlpha": 0.22
+}

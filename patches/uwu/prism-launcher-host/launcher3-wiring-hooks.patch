@@ -1,0 +1,187 @@
+diff --git a/Android.bp b/Android.bp
+index f81c850..cfd10cf 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -41,6 +41,7 @@ filegroup {
+     srcs: [
+         "src/**/*.java",
+         "src/**/*.kt",
++        "src/**/*.aidl",
+     ],
+ }
+ 
+diff --git a/src/com/android/launcher3/BubbleTextView.java b/src/com/android/launcher3/BubbleTextView.java
+index d8670a5..1154226 100644
+--- a/src/com/android/launcher3/BubbleTextView.java
++++ b/src/com/android/launcher3/BubbleTextView.java
+@@ -86,6 +86,7 @@ import com.android.launcher3.accessibility.BaseAccessibilityDelegate;
+ import com.android.launcher3.anim.AnimatedFloat;
+ import com.android.launcher3.apppairs.AppPairIcon;
+ import com.android.launcher3.dot.DotInfo;
++import com.android.launcher3.prism.PrismLauncherRenderer;
+ import com.android.launcher3.dragndrop.DragOptions.PreDragCondition;
+ import com.android.launcher3.dragndrop.DraggableView;
+ import com.android.launcher3.folder.FolderIcon;
+@@ -938,6 +939,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
+ 
+     @Override
+     public void onDraw(Canvas canvas) {
++        PrismLauncherRenderer.applyBubbleTextStyle(this);
+         drawSelectedBackgroundIfNecessary(canvas);
+ 
+         super.onDraw(canvas);
+@@ -965,7 +967,11 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
+             final int scrollX = getScrollX();
+             final int scrollY = getScrollY();
+             canvas.translate(scrollX, scrollY);
+-            mDotRenderer.draw(canvas, mDotParams);
++            int notifCount = mDotInfo != null ? mDotInfo.getNotificationCount() : 0;
++            if (!PrismLauncherRenderer.drawNotificationBadge(
++                    canvas, mDotParams, notifCount, getResources().getDisplayMetrics().density)) {
++                mDotRenderer.draw(canvas, mDotParams);
++            }
+             canvas.translate(-scrollX, -scrollY);
+         }
+     }
+diff --git a/src/com/android/launcher3/CellLayout.java b/src/com/android/launcher3/CellLayout.java
+index a77561a..c7034b5 100644
+--- a/src/com/android/launcher3/CellLayout.java
++++ b/src/com/android/launcher3/CellLayout.java
+@@ -58,6 +58,7 @@ import androidx.core.view.ViewCompat;
+ import com.android.app.animation.Interpolators;
+ import com.android.launcher3.LauncherSettings.Favorites;
+ import com.android.launcher3.accessibility.DragAndDropAccessibilityDelegate;
++import com.android.launcher3.prism.PrismLauncherRenderer;
+ import com.android.launcher3.celllayout.CellLayoutLayoutParams;
+ import com.android.launcher3.celllayout.CellPosMapper.CellPos;
+ import com.android.launcher3.celllayout.DelegatedCellDrawing;
+@@ -506,6 +507,9 @@ public class CellLayout extends ViewGroup {
+         if (mBackground.getAlpha() > 0) {
+             mBackground.draw(canvas);
+         }
++        PrismLauncherRenderer.drawCellGrid(
++                canvas, this, mCountX, mCountY, mCellWidth, mCellHeight,
++                mBorderSpace.x, mBorderSpace.y);
+ 
+         if (DEBUG_VISUALIZE_OCCUPIED) {
+             Rect cellBounds = new Rect();
+diff --git a/src/com/android/launcher3/Hotseat.java b/src/com/android/launcher3/Hotseat.java
+index b6a91f3..9b0c76e 100644
+--- a/src/com/android/launcher3/Hotseat.java
++++ b/src/com/android/launcher3/Hotseat.java
+@@ -45,6 +45,8 @@ import com.android.launcher3.util.LauncherBindableItemsContainer.ItemOperator;
+ import com.android.launcher3.util.MultiPropertyFactory;
+ import com.android.launcher3.util.MultiPropertyFactory.MultiProperty;
+ import com.android.launcher3.util.MultiTranslateDelegate;
++import com.android.launcher3.prism.PrismLauncherRenderer;
++import com.android.launcher3.prism.PrismLauncherTheme;
+ import com.android.launcher3.util.MultiValueAlpha;
+ import com.android.launcher3.util.Themes;
+ import com.android.launcher3.views.ActivityContext;
+@@ -355,7 +357,10 @@ public class Hotseat extends FrameLayout implements Insettable {
+      * user turned off in settings.
+      */
+     private void updateQsbVisibility() {
+-        boolean showQsb = !"disabled".equals(mPrefs.get(LauncherPrefs.HOTSEAT_MODE))
++        PrismLauncherTheme.DockSpec prismDock = PrismLauncherTheme.dock();
++        boolean prismHideQsb = prismDock != null && prismDock.getHideQsb();
++        boolean showQsb = !prismHideQsb
++                && !"disabled".equals(mPrefs.get(LauncherPrefs.HOTSEAT_MODE))
+                 && !mActivity.getDeviceProfile().isVerticalBarLayout();
+         mQsb.setVisibility(showQsb ? VISIBLE : GONE);
+         mQsbAlphaChannels.setUpdateVisibility(showQsb);
+@@ -444,6 +449,12 @@ public class Hotseat extends FrameLayout implements Insettable {
+                 makeMeasureSpec(dp.getHotseatProfile().getQsbHeight(), MeasureSpec.EXACTLY));
+     }
+ 
++    @Override
++    protected void dispatchDraw(android.graphics.Canvas canvas) {
++        PrismLauncherRenderer.drawDockSurface(canvas, this);
++        super.dispatchDraw(canvas);
++    }
++
+     @Override
+     protected void onLayout(boolean changed, int l, int t, int r, int b) {
+         int width = r - l;
+diff --git a/src/com/android/launcher3/Launcher.java b/src/com/android/launcher3/Launcher.java
+index 23f52fc..b3f2cdc 100644
+--- a/src/com/android/launcher3/Launcher.java
++++ b/src/com/android/launcher3/Launcher.java
+@@ -102,7 +102,8 @@ import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
+ import static com.android.launcher3.util.ItemInfoMatcher.forFolderMatch;
+ import static com.android.launcher3.util.SettingsCache.TOUCHPAD_NATURAL_SCROLLING;
+ 
+-import com.android.launcher3.pixelmotion.PixelWorkspaceShift; // AuroraOS: PixelMotionSuite motion
++import com.android.launcher3.pixelmotion.PixelWorkspaceShift;
++import com.android.launcher3.prism.host.PrismGuestViewportController; // AuroraOS: PixelMotionSuite motion
+ import android.animation.Animator;
+ import android.animation.AnimatorSet;
+ import android.animation.ValueAnimator;
+@@ -328,6 +329,7 @@ public class Launcher extends StatefulActivity<LauncherState>
+ 
+     @Thunk
+     Hotseat mHotseat;
++    @Nullable private PrismGuestViewportController mPrismGuestViewport;
+ 
+     private DropTargetBar mDropTargetBar;
+ 
+@@ -1130,6 +1132,7 @@ public class Launcher extends StatefulActivity<LauncherState>
+         mLauncherUiState.setIsResumedActivity(true);
+         DragView.removeAllViews(this);
+         PixelWorkspaceShift.settleIfRaised(this); // AuroraOS: PixelMotionSuite motion settle a lifted workspace on resume
++        if (mPrismGuestViewport != null) mPrismGuestViewport.onResume();
+         TraceHelper.INSTANCE.endSection();
+     }
+ 
+@@ -1145,6 +1148,7 @@ public class Launcher extends StatefulActivity<LauncherState>
+         mDropTargetBar.animateToVisibility(false);
+ 
+         mAppWidgetHolder.setActivityResumed(false);
++        if (mPrismGuestViewport != null) mPrismGuestViewport.onPause();
+     }
+ 
+     /**
+@@ -1196,6 +1200,8 @@ public class Launcher extends StatefulActivity<LauncherState>
+         mOverviewPanel = findViewById(R.id.overview_panel);
+         mHotseat = findViewById(R.id.hotseat);
+         mHotseat.setWorkspace(mWorkspace);
++        mPrismGuestViewport = new PrismGuestViewportController(this);
++        mPrismGuestViewport.attachToLauncher();
+ 
+         // Setup the drag layer
+         mDragLayer.setup(mDragController, mWorkspace);
+@@ -1621,6 +1627,10 @@ public class Launcher extends StatefulActivity<LauncherState>
+         modelCallbacks.clearPendingBinds();
+         LauncherAppState.getIDP(this).removeOnChangeListener(this);
+         mOverlayManager.onActivityDestroyed();
++        if (mPrismGuestViewport != null) {
++            mPrismGuestViewport.destroy();
++            mPrismGuestViewport = null;
++        }
+         PillColorProvider.getInstance(mWorkspace.getContext()).unregisterObserver();
+     }
+ 
+diff --git a/src/com/android/launcher3/folder/PreviewBackground.java b/src/com/android/launcher3/folder/PreviewBackground.java
+index 1493b0a..55012dd 100644
+--- a/src/com/android/launcher3/folder/PreviewBackground.java
++++ b/src/com/android/launcher3/folder/PreviewBackground.java
+@@ -44,6 +44,7 @@ import android.view.animation.Interpolator;
+ import androidx.annotation.VisibleForTesting;
+ 
+ import com.android.launcher3.CellLayout;
++import com.android.launcher3.prism.PrismLauncherRenderer;
+ import com.android.launcher3.DeviceProfile;
+ import com.android.launcher3.Flags;
+ import com.android.launcher3.R;
+@@ -247,6 +248,11 @@ public class PreviewBackground extends DelegatedCellDrawing {
+     }
+ 
+     public void drawBackground(Canvas canvas) {
++        if (PrismLauncherRenderer.drawFolderPlaque(
++                canvas, getOffsetX(), getOffsetY(), getScaledRadius() * 2,
++                mContext.getResources().getDisplayMetrics().density)) {
++            return;
++        }
+         mPaint.setStyle(Paint.Style.FILL);
+         mPaint.setColor(getBgColor());
+ 

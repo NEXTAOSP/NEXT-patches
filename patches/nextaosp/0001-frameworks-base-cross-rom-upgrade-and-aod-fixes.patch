@@ -1,0 +1,180 @@
+diff --git a/services/core/java/com/android/server/display/LocalDisplayAdapter.java b/services/core/java/com/android/server/display/LocalDisplayAdapter.java
+index ae8e01484..23668c42c 100644
+--- a/services/core/java/com/android/server/display/LocalDisplayAdapter.java
++++ b/services/core/java/com/android/server/display/LocalDisplayAdapter.java
+@@ -960,8 +960,18 @@ final class LocalDisplayAdapter extends DisplayAdapter {
+                             }
+                         }
+ 
++                        final boolean exitingDozeToOn =
++                                Display.isDozeState(oldState) && state == Display.STATE_ON;
++                        if (exitingDozeToOn && currentState != state) {
++                            // Exit DOZE (LP mode) before applying ON brightness so panels that
++                            // ignore or reset backlight across the DOZE->ON transition do not
++                            // stay dark after wake.
++                            setDisplayState(state);
++                            currentState = state;
++                        }
++
+                         // Apply brightness changes given that we are in a non-suspended state.
+-                        if (brightnessChanged) {
++                        if (brightnessChanged || exitingDozeToOn) {
+                             setDisplayBrightness(brightnessState, sdrBrightnessState);
+                             mBrightnessState = brightnessState;
+                             mSdrBrightnessState = sdrBrightnessState;
+diff --git a/services/core/java/com/android/server/net/NetworkPolicyManagerService.java b/services/core/java/com/android/server/net/NetworkPolicyManagerService.java
+index 01bcacea8..35d01a533 100644
+--- a/services/core/java/com/android/server/net/NetworkPolicyManagerService.java
++++ b/services/core/java/com/android/server/net/NetworkPolicyManagerService.java
+@@ -396,7 +396,8 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
+ 
+     private static final int LINEAGE_VERSION_INIT = 1;
+     private static final int LINEAGE_VERSION_REINSTATED_POLICY_REJECT_ALL = 2;
+-    private static final int LINEAGE_VERSION_LATEST = LINEAGE_VERSION_REINSTATED_POLICY_REJECT_ALL;
++    private static final int LINEAGE_VERSION_FIX_CROSS_ROM_REJECT_ALL = 3;
++    private static final int LINEAGE_VERSION_LATEST = LINEAGE_VERSION_FIX_CROSS_ROM_REJECT_ALL;
+ 
+     @VisibleForTesting
+     public static final int TYPE_WARNING = SystemMessage.NOTE_NET_WARNING;
+@@ -2890,6 +2891,19 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
+     private void migrateToPolicyRejectAll() {
+         final Set<Integer> uidsAllowedOnRestrictedNetworks =
+                 ConnectivitySettingsManager.getUidsAllowedOnRestrictedNetworks(mContext);
++        if (uidsAllowedOnRestrictedNetworks.isEmpty()) {
++            // Non-Lineage/non-Calyx ROMs (e.g. AOSP, uwuAOSP, AuroraAOSP) do not populate
++            // uids_allowed_on_restricted_networks. Running the allowlist->denylist migration
++            // with an empty allowlist would assign POLICY_REJECT_ALL to every app on the device.
++            Slog.i(TAG, "migrateToPolicyRejectAll: restricted-network allowlist is empty; "
++                    + "skipping migration to preserve network access on cross-ROM upgrade");
++            synchronized (mUidRulesFirstLock) {
++                synchronized (mNetworkPoliciesSecondLock) {
++                    writePolicyAL();
++                }
++            }
++            return;
++        }
+         final Set<Integer> uidsToDeny = new ArraySet<>();
+ 
+         for (final UserInfo userInfo : UserManager.get(mContext).getUsers()) {
+@@ -2935,6 +2949,55 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
+         ConnectivitySettingsManager.setUidsAllowedOnRestrictedNetworks(mContext, Set.of());
+     }
+ 
++    private void recoverFromEmptyRestrictedMigration() {
++        final Set<Integer> eligibleUids = new ArraySet<>();
++        final Set<Integer> rejectedEligibleUids = new ArraySet<>();
++        for (final UserInfo userInfo : UserManager.get(mContext).getUsers()) {
++            final List<ApplicationInfo> appsForUser;
++            try {
++                appsForUser = mIPm.getInstalledApplications(
++                        PackageManager.MATCH_UNINSTALLED_PACKAGES, userInfo.id).getList();
++            } catch (RemoteException e) {
++                Slog.e(TAG, "recoverFromEmptyRestrictedMigration: Failed to retrieve package UIDs"
++                        + " for user " + userInfo.id, e);
++                continue;
++            }
++            for (final ApplicationInfo appInfo : appsForUser) {
++                final int uid = appInfo.uid;
++                if (hasRestrictedModeAccess(uid)) {
++                    continue;
++                }
++                synchronized (mUidRulesFirstLock) {
++                    if (appInfo.isSystemApp() && !hasInternetPermissionUL(uid)) {
++                        continue;
++                    }
++                    if (((appInfo.privateFlags & PRIVATE_FLAG_HIDDEN) != PRIVATE_FLAG_HIDDEN)
++                            && ((appInfo.flags & FLAG_INSTALLED) != FLAG_INSTALLED)) {
++                        continue;
++                    }
++                    eligibleUids.add(uid);
++                    if ((mUidPolicy.get(uid, POLICY_NONE) & POLICY_REJECT_ALL)
++                            == POLICY_REJECT_ALL) {
++                        rejectedEligibleUids.add(uid);
++                    }
++                }
++            }
++        }
++        if (eligibleUids.size() >= 10
++                && rejectedEligibleUids.size() * 10 >= eligibleUids.size() * 9) {
++            Slog.w(TAG, "recoverFromEmptyRestrictedMigration: " + rejectedEligibleUids.size()
++                    + "/" + eligibleUids.size()
++                    + " eligible UIDs have POLICY_REJECT_ALL; clearing mass-blocked policies");
++            setPolicyForUids(rejectedEligibleUids, POLICY_REJECT_ALL, false /* enabled */);
++        } else {
++            synchronized (mUidRulesFirstLock) {
++                synchronized (mNetworkPoliciesSecondLock) {
++                    writePolicyAL();
++                }
++            }
++        }
++    }
++
+     private void setPolicyForUids(final Set<Integer> uids, int policy, boolean enabled) {
+         synchronized (mUidRulesFirstLock) {
+             for (final int uid : uids) {
+@@ -3281,9 +3344,12 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
+ 
+         // There is nothing to migrate if coming from pre-12, from nothing, or from a restore.
+         final boolean isMigratingFromAtLeastAndroid12 = version >= VERSION_SUPPORTED_CARRIER_USAGE;
+-        if (!forRestore && lineageVersion < LINEAGE_VERSION_REINSTATED_POLICY_REJECT_ALL
+-                && isMigratingFromAtLeastAndroid12) {
+-            migrateToPolicyRejectAll();
++        if (!forRestore && isMigratingFromAtLeastAndroid12) {
++            if (lineageVersion < LINEAGE_VERSION_REINSTATED_POLICY_REJECT_ALL) {
++                migrateToPolicyRejectAll();
++            } else if (lineageVersion < LINEAGE_VERSION_FIX_CROSS_ROM_REJECT_ALL) {
++                recoverFromEmptyRestrictedMigration();
++            }
+         }
+     }
+ 
+diff --git a/services/core/java/com/android/server/webkit/WebViewUpdateServiceImpl2.java b/services/core/java/com/android/server/webkit/WebViewUpdateServiceImpl2.java
+index 09f3c2253..5b85c8880 100644
+--- a/services/core/java/com/android/server/webkit/WebViewUpdateServiceImpl2.java
++++ b/services/core/java/com/android/server/webkit/WebViewUpdateServiceImpl2.java
+@@ -527,6 +527,29 @@ class WebViewUpdateServiceImpl2 {
+             Slog.w(TAG, "Default WebView package (" + mDefaultProvider.packageName + ") not found");
+         }
+ 
++        // Fallback: if neither user-chosen nor default provider is valid (e.g. cross-ROM upgrade
++        // where a higher-priority provider has an older leftover version code), pick the first
++        // valid WebView provider installed and enabled for all users.
++        for (WebViewProviderInfo provider : getWebViewPackages()) {
++            if (provider == null || provider == mDefaultProvider) {
++                continue;
++            }
++            try {
++                PackageInfo packageInfo = mSystemInterface.getPackageInfoForProvider(provider);
++                if (validityResult(provider, packageInfo) == VALIDITY_OK) {
++                    List<UserPackage> userPackages =
++                            mSystemInterface.getPackageInfoForProviderAllUsers(provider);
++                    if (isInstalledAndEnabledForAllUsers(userPackages)) {
++                        Slog.w(TAG, "Default WebView package (" + mDefaultProvider.packageName
++                                + ") unusable; falling back to " + provider.packageName);
++                        return packageInfo;
++                    }
++                }
++            } catch (NameNotFoundException ignored) {
++                // Provider not installed; try next.
++            }
++        }
++
+         // This should never happen during normal operation (only with modified system images).
+         Counter.logIncrement("webview.value_webview_not_usable_for_all_users_counter");
+         mAnyWebViewInstalled = false;
+diff --git a/services/permission/java/com/android/server/permission/access/permission/AppIdPermissionPolicy.kt b/services/permission/java/com/android/server/permission/access/permission/AppIdPermissionPolicy.kt
+index 821521dd1..51188456d 100644
+--- a/services/permission/java/com/android/server/permission/access/permission/AppIdPermissionPolicy.kt
++++ b/services/permission/java/com/android/server/permission/access/permission/AppIdPermissionPolicy.kt
+@@ -1386,8 +1386,10 @@ class AppIdPermissionPolicy : SchemePolicy() {
+ 
+ 
+             if (!newFlags.hasBits(PermissionFlags.USER_SET)
++                    && !newFlags.hasBits(PermissionFlags.USER_FIXED)
+                     && isSpecialRuntimePermission(permissionName)
+-                    && requestingPackageStates.anyIndexed { _, it -> it.isSystem }) {
++                    && (requestingPackageStates.anyIndexed { _, it -> it.isSystem }
++                        || permissionName == Manifest.permission.INTERNET)) {
+                 newFlags = newFlags or PermissionFlags.RUNTIME_GRANTED
+             }
+ 

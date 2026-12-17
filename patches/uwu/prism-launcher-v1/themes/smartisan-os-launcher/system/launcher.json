@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "grid": {
+    "columns": 3,
+    "rows": 4,
+    "hotseatColumns": 3,
+    "edgeToEdge": true,
+    "cellGapDp": 0.0,
+    "horizontalMarginDp": 0.0,
+    "topPaddingDp": 0.0,
+    "bottomPaddingDp": 0.0,
+    "pageIndicatorStyle": "hidden",
+    "multiPlateOverview": true
+  },
+  "backdrop": {
+    "mode": "procedural_linen",
+    "blurRadiusDp": 0.0,
+    "tintColorDark": "#FF4B91D6",
+    "gradientEndDark": "#FF3D82C9",
+    "tintColorLight": "#FF569BE0",
+    "gradientEndLight": "#FF458BD2",
+    "textureAlpha": 0.07,
+    "textureGrainDp": 2.0
+  },
+  "cellFrame": {
+    "enabled": true,
+    "style": "beveled_plate",
+    "cornerRadiusDp": 0.0,
+    "dividerWidthDp": 1.0,
+    "dividerDarkColor": "#36000000",
+    "dividerHighlightColor": "#24FFFFFF",
+    "cellFillDark": "#00000000",
+    "cellFillLight": "#00000000",
+    "recessLighting": true,
+    "recessCenterGlowAlpha": 0.11,
+    "recessEdgeShadeAlpha": 0.1,
+    "pressedOverlayColor": "#26000000"
+  },
+  "dock": {
+    "style": "flush_plate",
+    "heightDp": 106,
+    "hideQsb": true,
+    "showLabels": true,
+    "topDividerWidthDp": 1.0,
+    "topDividerDarkColor": "#45000000",
+    "topDividerHighlightColor": "#2AFFFFFF",
+    "backgroundDark": "#14000000",
+    "backgroundLight": "#10000000",
+    "cellDividers": false
+  },
+  "icons": {
+    "sizeDp": 58.0,
+    "verticalBias": 0.43,
+    "dropShadow": {
+      "enabled": true,
+      "radiusDp": 5.0,
+      "dxDp": 0.0,
+      "dyDp": 3.0,
+      "color": "#48000000",
+      "sensorTiltEnabled": true,
+      "sensorTiltRangeDp": 3.5
+    },
+    "label": {
+      "visible": true,
+      "textSizeSp": 12.5,
+      "fontWeight": 500,
+      "colorDark": "#FFFFFFFF",
+      "colorLight": "#FFFFFFFF",
+      "shadowColor": "#59000000",
+      "shadowRadiusDp": 1.8,
+      "shadowDyDp": 1.0,
+      "maxLines": 1
+    }
+  },
+  "badge": {
+    "style": "numbered_circle",
+    "backgroundColor": "#FFD93829",
+    "borderColor": "#FFFFFFFF",
+    "borderWidthDp": 1.6,
+    "sizeDp": 21.0,
+    "textColor": "#FFFFFFFF",
+    "textSizeSp": 11.5,
+    "shadowColor": "#4D000000",
+    "position": "top_end"
+  },
+  "folder": {
+    "iconStyle": "shelf_plaque",
+    "plaqueBackgroundColor": "#FFF3F4F6",
+    "plaqueBorderColor": "#2E000000",
+    "plaqueCornerRadiusDp": 10.0,
+    "shelfDividerColor": "#26000000",
+    "shelfDividerWidthDp": 1.0,
+    "previewColumns": 2,
+    "expandedStyle": "frosted_plaque",
+    "expandedColumns": 3,
+    "expandedCornerRadiusDp": 14.0
+  },
+  "motion": {
+    "pageTransition": "plate_slide",
+    "tiltAngleDeg": 0.0,
+    "springDamping": 0.86,
+    "springStiffness": 460.0
+  }
+}

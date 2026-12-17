@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "aurora.prism.coloros-liquid-glass",
+  "name": "ColorOS Liquid Glass QS",
+  "version": "1.0.0",
+  "author": "AuroraAOSP",
+  "description": "ColorOS 风格 4 列控制中心布局（双大胶囊、2x2 媒体卡片、独立竖向亮度/音量条、我的设备、三段式响铃滑块、4 列圆形磁贴 + 级联展开动效），叠加主题内置 SurfaceFlinger 真液态玻璃 AGSL 折射渲染引擎，严格兼容锁屏与熄屏 AOD。",
+  "tags": [
+    "coloros",
+    "liquid-glass",
+    "hyperlight",
+    "agsl",
+    "qs",
+    "notifications"
+  ],
+  "minPrismVersion": 1,
+  "targets": [
+    "qs_panel",
+    "notifications",
+    "glass",
+    "tokens",
+    "motion"
+  ]
+}

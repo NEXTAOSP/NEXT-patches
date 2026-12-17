@@ -1,0 +1,10 @@
+{
+  "baseline": "uwuAOSP 17.0.182",
+  "projects": [
+    {
+      "path": "frameworks/base",
+      "patch": "frameworks-base-prism-statusbar.patch",
+      "baseline": false
+    }
+  ]
+}

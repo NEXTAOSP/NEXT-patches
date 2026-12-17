@@ -1,0 +1,174 @@
+// SPDX-FileCopyrightText: The uwuAOSP Project
+// SPDX-License-Identifier: Apache-2.0
+// Automatically generated file. DO NOT MODIFY
+
+soong_namespace {}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_aop",
+    filename: "aop.img",
+    src: "aop.img",
+    sha1: "68fe45aa284211466f1e3b2a27d843a0dfa133c9",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_aop_config",
+    filename: "aop_config.img",
+    src: "aop_config.img",
+    sha1: "fbd241c4960c1ee0c8f071c86593224bfc594f30",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_bluetooth",
+    filename: "bluetooth.img",
+    src: "bluetooth.img",
+    sha1: "956d0fb300533f653e6d25372db03e3ece58e7b7",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_cpucp",
+    filename: "cpucp.img",
+    src: "cpucp.img",
+    sha1: "535a85470db54c499fc3db706796237b5085fdf0",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_cpucp_dtb",
+    filename: "cpucp_dtb.img",
+    src: "cpucp_dtb.img",
+    sha1: "6d774318d99cf117e2a20aecc6ed06d19e99a8d7",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_devcfg",
+    filename: "devcfg.img",
+    src: "devcfg.img",
+    sha1: "b985e2f759deb11730d91c3cb5b077c3ad4b4f3d",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_dsp",
+    filename: "dsp.img",
+    src: "dsp.img",
+    sha1: "6ce3656a7511f4fce4e44c53825ec872c2fb5f46",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_featenabler",
+    filename: "featenabler.img",
+    src: "featenabler.img",
+    sha1: "979c607ab2ecca496f19129fbd49065de45c9aba",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_hyp",
+    filename: "hyp.img",
+    src: "hyp.img",
+    sha1: "d67cc721b0727532ccd790bd29dc092e1c028b13",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_imagefv",
+    filename: "imagefv.img",
+    src: "imagefv.img",
+    sha1: "f13d605cb9f949a2f34aa7bd1c29154430b8bd10",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_keymaster",
+    filename: "keymaster.img",
+    src: "keymaster.img",
+    sha1: "7bc5c48467acc139ee7a695a64cbad8b64bec84b",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_modem",
+    filename: "modem.img",
+    src: "modem.img",
+    sha1: "b2970d955be1b70f07f7acff00f19c5bdd0a920c",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_qupfw",
+    filename: "qupfw.img",
+    src: "qupfw.img",
+    sha1: "7f18412ae615a5c2c7503cf04641d289d9947ab8",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_shrm",
+    filename: "shrm.img",
+    src: "shrm.img",
+    sha1: "ed4185d17e27f8150c1ad2c6bf231238331c64de",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_spuservice",
+    filename: "spuservice.img",
+    src: "spuservice.img",
+    sha1: "ecc24cd498bdb73f674e1c8658774d9b7ea4cbde",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_tz",
+    filename: "tz.img",
+    src: "tz.img",
+    sha1: "e52c2abb8dda97bc5ed960efb3e412ac03ad1438",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_uefi",
+    filename: "uefi.img",
+    src: "uefi.img",
+    sha1: "688e0399d790654440247d08ab71e13168dba511",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_uefisecapp",
+    filename: "uefisecapp.img",
+    src: "uefisecapp.img",
+    sha1: "91454a812c31a2410b565147ec1ce2610f429355",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_xbl",
+    filename: "xbl.img",
+    src: "xbl.img",
+    sha1: "f4ee921cee690de315046a456093bbe93ae663d3",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_xbl_config",
+    filename: "xbl_config.img",
+    src: "xbl_config.img",
+    sha1: "30fe837b4906d5b8416c24c295941ca78e966c26",
+    visibility: ["//visibility:public"],
+}
+
+uwu_prebuilt_image {
+    name: "uwu_radio_xbl_ramdump",
+    filename: "xbl_ramdump.img",
+    src: "xbl_ramdump.img",
+    sha1: "58f6af347d847af7ab51bd3aa16406dfba4ed553",
+    visibility: ["//visibility:public"],
+}
+

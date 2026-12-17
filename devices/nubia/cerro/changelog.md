@@ -1,4 +1,4 @@
-### AuroraAOSP 1.0 (2026-12-13)
+### AuroraAOSP 1.0 (2026-12-14)
 
 **本次更新亮点**
 - **液态玻璃（HyperLight / Kyant0 双风格）全面完善**

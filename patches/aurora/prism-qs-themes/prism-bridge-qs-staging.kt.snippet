@@ -1,0 +1,41 @@
+// Drop-in staging hook for local vendor/auroraos/prism-studio (PrismBridge / PrismPackStager)
+// Call stageQsAndNotificationChannels(zipFile, activeDir) during `.prism` activation before bumping generation.txt.
+package org.auroraos.prism.studio.staging
+
+import java.io.File
+import java.util.zip.ZipFile
+
+object PrismQsStagingExtension {
+    private const val MAX_SHADER_BYTES = 32 * 1024L
+
+    fun stageQsAndNotificationChannels(packZip: ZipFile, activeDir: File) {
+        val systemDir = File(activeDir, "system").apply { mkdirs() }
+        val shadersDir = File(activeDir, "shaders").apply { mkdirs() }
+
+        for (entryName in listOf("system/qs_panel.json", "system/notifications.json", "system/glass.json")) {
+            val entry = packZip.getEntry(entryName) ?: continue
+            val outFile = File(systemDir, entryName.substringAfterLast('/'))
+            packZip.getInputStream(entry).use { input ->
+                outFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            outFile.setReadable(true, false)
+        }
+
+        // Stage all theme-embedded AGSL shaders under `/data/system/prism/active/shaders/`
+        val entries = packZip.entries()
+        while (entries.hasMoreElements()) {
+            val entry = entries.nextElement()
+            if (entry.isDirectory) continue
+            val name = entry.name
+            if (!name.startsWith("shaders/") || name.contains("..")) continue
+            if (!name.endsWith(".agsl") && !name.endsWith(".sksl")) continue
+            if (entry.size > MAX_SHADER_BYTES) continue
+            val baseName = name.substringAfterLast('/')
+            val outFile = File(shadersDir, baseName)
+            packZip.getInputStream(entry).use { input ->
+                outFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            outFile.setReadable(true, false)
+        }
+    }
+}

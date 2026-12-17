@@ -1,0 +1,12 @@
+diff --git a/arch/arm64/configs/oem/pineapple_diff.config b/arch/arm64/configs/oem/pineapple_diff.config
+index e972140b9..c351268b1 100644
+--- a/arch/arm64/configs/oem/pineapple_diff.config
++++ b/arch/arm64/configs/oem/pineapple_diff.config
+@@ -37,3 +37,7 @@ CONFIG_GPIO_SYSFS=y
+ 
+ #nubia hw version
+ CONFIG_NUBIA_HW_VERSION=m
++
++# Aurora env-hide: keep uname free of git hashes and -dirty.
++# CONFIG_LOCALVERSION_AUTO is not set
++CONFIG_LOCALVERSION=""

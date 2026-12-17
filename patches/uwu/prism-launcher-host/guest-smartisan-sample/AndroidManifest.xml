@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.aurora.prism.guest.smartisan">
+
+    <application
+        android:label="Smartisan OS Prism Guest Desktop"
+        android:allowBackup="false">
+
+        <!-- Runs in its own isolated/separate process; crashes never affect Launcher3 or Quickstep -->
+        <service
+            android:name=".SmartisanGuestSurfaceService"
+            android:exported="true"
+            android:process=":prism_guest">
+            <intent-filter>
+                <action android:name="com.aurora.prism.action.LAUNCHER_GUEST_SURFACE" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

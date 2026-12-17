@@ -1,0 +1,1682 @@
+diff --git a/app/src/main/java/org/evolution/updater/UpdaterApplication.kt b/app/src/main/java/org/evolution/updater/UpdaterApplication.kt
+index 6f2da98..12f4e80 100644
+--- a/app/src/main/java/org/evolution/updater/UpdaterApplication.kt
++++ b/app/src/main/java/org/evolution/updater/UpdaterApplication.kt
+@@ -25,7 +25,9 @@ import org.evolution.updater.util.SystemUpdateInfoPublisher
+ class UpdaterApplication : Application() {
+     private val coroutineScope = MainScope()
+     private val database by lazy { UpdatesDatabase.getInstance(applicationContext) }
+-    private val networkDataSource by lazy { UpdatesNetworkDataSource(applicationContext) }
++    private val networkDataSource by lazy {
++        UpdatesNetworkDataSource(applicationContext, userPreferencesRepository)
++    }
+     private val localDataSource by lazy { UpdatesLocalDataSource(database.updateDao()) }
+ 
+ 
+@@ -35,7 +37,9 @@ class UpdaterApplication : Application() {
+     val networkMonitor by lazy { NetworkMonitor(applicationContext, coroutineScope) }
+     val notificationHelper by lazy { NotificationHelper(applicationContext) }
+     val appStateRepository by lazy { AppStateRepository(applicationContext) }
+-    val changelogRepository by lazy { ChangelogRepository(applicationContext) }
++    val changelogRepository by lazy {
++        ChangelogRepository(applicationContext, userPreferencesRepository)
++    }
+     val userPreferencesRepository by lazy { UserPreferencesRepository(applicationContext) }
+     val systemUpdateInfoPublisher by lazy {
+         SystemUpdateInfoPublisher(applicationContext, localDataSource)
+diff --git a/app/src/main/java/org/evolution/updater/UpdatesScaffoldActivity.kt b/app/src/main/java/org/evolution/updater/UpdatesScaffoldActivity.kt
+index 9e70ddc..82ae0fb 100644
+--- a/app/src/main/java/org/evolution/updater/UpdatesScaffoldActivity.kt
++++ b/app/src/main/java/org/evolution/updater/UpdatesScaffoldActivity.kt
+@@ -6,11 +6,20 @@
+ package org.evolution.updater
+ 
+ import android.content.Intent
++import android.os.Build
+ import android.os.Bundle
+ import androidx.activity.ComponentActivity
+ import androidx.activity.compose.setContent
+ import androidx.activity.enableEdgeToEdge
+ import androidx.activity.viewModels
++import androidx.compose.foundation.isSystemInDarkTheme
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Surface
++import androidx.compose.material3.darkColorScheme
++import androidx.compose.material3.dynamicDarkColorScheme
++import androidx.compose.material3.dynamicLightColorScheme
++import androidx.compose.material3.lightColorScheme
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.collectAsState
+@@ -18,15 +27,18 @@ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.res.stringResource
+ import com.android.settingslib.spa.framework.compose.LocalNavController
+ import com.android.settingslib.spa.framework.compose.NavControllerWrapper
+-import com.android.settingslib.spa.framework.theme.SettingsTheme
++import kotlinx.coroutines.launch
+ import org.evolution.updater.controller.UpdaterController
+ import org.evolution.updater.data.ChangelogState
+ import org.evolution.updater.data.Update
++import org.evolution.updater.data.UpdateChannel
+ import org.evolution.updater.data.UpdateStatus
+ import org.evolution.updater.preferences.PreferencesActivity
+ import org.evolution.updater.ui.common.ProgressDialog
+@@ -60,30 +72,35 @@ abstract class UpdatesScaffoldActivity : ComponentActivity() {
+             }
+ 
+             CompositionLocalProvider(LocalNavController provides navController) {
+-                SettingsTheme {
+-                    val uiState by viewModel.uiState.collectAsState()
+-                    UpdatesScaffoldContent(
+-                        uiState = uiState,
+-                        updaterController = activeUpdaterController,
+-                        controllerStateVersion = controllerStateVersion,
+-                        onBackClick = { finish() },
+-                        onRefreshClick = { onRefreshClick() },
+-                        onLocalUpdateClick = { onLocalUpdateClick() },
+-                        onPreferencesClick = {
+-                            startActivity(
+-                                Intent(
+-                                    this@UpdatesScaffoldActivity,
+-                                    PreferencesActivity::class.java,
++                UpdaterMaterialTheme {
++                    Surface(
++                        modifier = Modifier.fillMaxSize(),
++                        color = MaterialTheme.colorScheme.background,
++                    ) {
++                        val uiState by viewModel.uiState.collectAsState()
++                        UpdatesScaffoldContent(
++                            uiState = uiState,
++                            updaterController = activeUpdaterController,
++                            controllerStateVersion = controllerStateVersion,
++                            onBackClick = { finish() },
++                            onRefreshClick = { onRefreshClick() },
++                            onLocalUpdateClick = { onLocalUpdateClick() },
++                            onPreferencesClick = {
++                                startActivity(
++                                    Intent(
++                                        this@UpdatesScaffoldActivity,
++                                        PreferencesActivity::class.java,
++                                    )
+                                 )
+-                            )
+-                        },
+-                        onControllerStateChanged = { notifyControllerStateChanged() },
+-                    )
+-                    if (importDialogVisible) {
+-                        ProgressDialog(
+-                            title = stringResource(R.string.local_update_import),
+-                            text = stringResource(R.string.local_update_import_progress),
++                            },
++                            onControllerStateChanged = { notifyControllerStateChanged() },
+                         )
++                        if (importDialogVisible) {
++                            ProgressDialog(
++                                title = stringResource(R.string.local_update_import),
++                                text = stringResource(R.string.local_update_import_progress),
++                            )
++                        }
+                     }
+                 }
+             }
+@@ -117,16 +134,19 @@ private fun UpdatesScaffoldContent(
+ ) {
+     val context = LocalContext.current
+     val activity = context as UpdatesScaffoldActivity
+-    val networkMonitor =
+-        remember { (context.applicationContext as UpdaterApplication).networkMonitor }
++    val application = remember { context.applicationContext as UpdaterApplication }
++    val coroutineScope = rememberCoroutineScope()
++    val networkMonitor = remember { application.networkMonitor }
+     val networkState by networkMonitor.networkState.collectAsState(
+         initial = networkMonitor.currentNetworkState,
+     )
+-    val userPreferencesRepository =
+-        remember { (context.applicationContext as UpdaterApplication).userPreferencesRepository }
++    val userPreferencesRepository = remember { application.userPreferencesRepository }
+     val streamUpdatesEnabled by userPreferencesRepository.streamUpdatesFlow.collectAsState(
+         initial = true,
+     )
++    val currentChannel by userPreferencesRepository.updateChannelFlow.collectAsState(
++        initial = UpdateChannel.default,
++    )
+     val showLogo by userPreferencesRepository.showLogoFlow.collectAsState(
+         initial = true,
+     )
+@@ -212,6 +232,14 @@ private fun UpdatesScaffoldContent(
+         onPreferencesClick = onPreferencesClick,
+         updateItem = if (isBusy) null else activeItem,
+         supportInfo = uiState.supportInfo,
++        currentChannel = currentChannel,
++        onChannelSelected = { channel ->
++            coroutineScope.launch {
++                userPreferencesRepository.setUpdateChannel(channel)
++                application.changelogRepository.clearCache()
++                onRefreshClick()
++            }
++        },
+         changelogState = if (activeItem?.downloadId == uiState.changelogUpdateId) {
+             uiState.changelogState
+         } else {
+@@ -271,3 +299,18 @@ private fun getHeadline(
+ 
+     else -> stringResource(R.string.system_up_to_date_title)
+ }
++
++@Composable
++private fun UpdaterMaterialTheme(content: @Composable () -> Unit) {
++    val context = LocalContext.current
++    val darkTheme = isSystemInDarkTheme()
++    val colorScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
++    } else {
++        if (darkTheme) darkColorScheme() else lightColorScheme()
++    }
++    MaterialTheme(
++        colorScheme = colorScheme,
++        content = content,
++    )
++}
+diff --git a/app/src/main/java/org/evolution/updater/data/ChangelogRepository.kt b/app/src/main/java/org/evolution/updater/data/ChangelogRepository.kt
+index 74e0912..234ca31 100644
+--- a/app/src/main/java/org/evolution/updater/data/ChangelogRepository.kt
++++ b/app/src/main/java/org/evolution/updater/data/ChangelogRepository.kt
+@@ -26,8 +26,11 @@ sealed interface ChangelogState {
+     data object Error : ChangelogState
+ }
+ 
+-/** Fetches the plain text changelog the OTA server publishes for the device. */
+-class ChangelogRepository(private val context: Context) {
++/** Fetches the changelog the OTA server publishes for the device and selected channel. */
++class ChangelogRepository(
++    private val context: Context,
++    private val userPreferencesRepository: UserPreferencesRepository,
++) {
+     private val client =
+         OkHttpClient.Builder().callTimeout(10, TimeUnit.SECONDS).followRedirects(false).build()
+ 
+@@ -35,19 +38,27 @@ class ChangelogRepository(private val context: Context) {
+ 
+     @Volatile private var cachedMarkdown: String? = null
+ 
++    fun clearCache() {
++        cachedKey = null
++        cachedMarkdown = null
++    }
++
+     suspend fun fetchChangelog(update: Update): String =
+         withContext(Dispatchers.IO) {
+             val device = DeviceInfoUtils.device
+             require(device.isNotBlank()) { "Missing device property" }
++            val channel = userPreferencesRepository.getUpdateChannel().storageValue
+ 
+-            val key = "$device/${update.downloadId}"
++            val key = "$device/$channel/${update.downloadId}"
+             if (cachedKey == key) {
+                 cachedMarkdown?.let {
+                     return@withContext it
+                 }
+             }
+ 
+-            val url = context.getString(R.string.menu_changelog_url, device)
++            val url = context.getString(R.string.menu_changelog_url)
++                .replace("{device}", device)
++                .replace("{channel}", channel)
+             val raw = fetch(url).trimEnd()
+             val lines = raw.lines()
+             val markdown =
+diff --git a/app/src/main/java/org/evolution/updater/data/UpdatesRepository.kt b/app/src/main/java/org/evolution/updater/data/UpdatesRepository.kt
+index fc50a2a..3bc130f 100644
+--- a/app/src/main/java/org/evolution/updater/data/UpdatesRepository.kt
++++ b/app/src/main/java/org/evolution/updater/data/UpdatesRepository.kt
+@@ -66,6 +66,14 @@ class UpdatesRepository(
+         val networkUpdates = networkResponse.map { it.toUpdate() }.filter { filterUpdates(it) }
+ 
+         if (networkUpdates.isEmpty()) {
++            withContext(Dispatchers.IO) {
++                localUpdates.values.filter {
++                    it.downloadId != Update.LOCAL_ID && it.downloadUrl != null
++                }.forEach {
++                    it.file?.delete()
++                    localDataSource.removeUpdate(it.downloadId)
++                }
++            }
+             systemUpdateInfoPublisher.publish()
+             return System.currentTimeMillis()
+         }
+diff --git a/app/src/main/java/org/evolution/updater/data/UserPreferencesRepository.kt b/app/src/main/java/org/evolution/updater/data/UserPreferencesRepository.kt
+index 50fe1c7..f681c74 100644
+--- a/app/src/main/java/org/evolution/updater/data/UserPreferencesRepository.kt
++++ b/app/src/main/java/org/evolution/updater/data/UserPreferencesRepository.kt
+@@ -41,6 +41,7 @@ private object UserPreferencesKeys {
+     val SHOW_LOGO = booleanPreferencesKey("show_logo")
+     val SHOW_UPDATER_ICON = booleanPreferencesKey("show_updater_icon")
+     val STREAM_UPDATES = booleanPreferencesKey("stream_updates")
++    val UPDATE_CHANNEL = stringPreferencesKey("update_channel")
+ }
+ 
+ class UserPreferencesRepository(context: Context) {
+@@ -142,6 +143,18 @@ class UserPreferencesRepository(context: Context) {
+         userPreferences.edit { it[UserPreferencesKeys.SHOW_UPDATER_ICON] = value }
+     }
+ 
++    val updateChannelFlow: Flow<UpdateChannel> = userPreferencesFlow.map { preferences ->
++        UpdateChannel.fromStorageValue(preferences[UserPreferencesKeys.UPDATE_CHANNEL])
++    }
++
++    suspend fun getUpdateChannel(): UpdateChannel = updateChannelFlow.first()
++
++    fun getUpdateChannelBlocking(): UpdateChannel = runBlocking { getUpdateChannel() }
++
++    suspend fun setUpdateChannel(channel: UpdateChannel) {
++        userPreferences.edit { it[UserPreferencesKeys.UPDATE_CHANNEL] = channel.storageValue }
++    }
++
+     fun getRecoveryUpdateEnabled(): Boolean = DeviceInfoUtils.isRecoveryUpdateEnabled
+ 
+     fun setRecoveryUpdateEnabled(enabled: Boolean) {
+diff --git a/app/src/main/java/org/evolution/updater/data/source/network/UpdatesNetworkDataSource.kt b/app/src/main/java/org/evolution/updater/data/source/network/UpdatesNetworkDataSource.kt
+index 5d7ab29..f6a631e 100644
+--- a/app/src/main/java/org/evolution/updater/data/source/network/UpdatesNetworkDataSource.kt
++++ b/app/src/main/java/org/evolution/updater/data/source/network/UpdatesNetworkDataSource.kt
+@@ -9,11 +9,15 @@ import kotlinx.serialization.json.Json
+ import okhttp3.OkHttpClient
+ import okhttp3.Request
+ import org.evolution.updater.R
++import org.evolution.updater.data.UserPreferencesRepository
+ import org.evolution.updater.deviceinfo.DeviceInfoUtils
+ import java.io.IOException
+ import java.util.concurrent.TimeUnit
+ 
+-class UpdatesNetworkDataSource(private val context: Context) {
++class UpdatesNetworkDataSource(
++    private val context: Context,
++    private val userPreferencesRepository: UserPreferencesRepository,
++) {
+     private val serverUrl: String
+         get() {
+             val base = DeviceInfoUtils.updaterUri.trim().ifEmpty {
+@@ -22,7 +26,10 @@ class UpdatesNetworkDataSource(private val context: Context) {
+             require(base.startsWith("https://") || base.startsWith("http://103.11.76.29/")) {
+                 "Update server URL must use HTTPS (or the direct AuroraAOSP IP): $base"
+             }
+-            return base.replace("{device}", DeviceInfoUtils.device)
++            val channel = userPreferencesRepository.getUpdateChannelBlocking().storageValue
++            return base
++                .replace("{device}", DeviceInfoUtils.device)
++                .replace("{channel}", channel)
+         }
+ 
+     private val client = OkHttpClient.Builder()
+diff --git a/app/src/main/java/org/evolution/updater/deviceinfo/DeviceInfoUtils.kt b/app/src/main/java/org/evolution/updater/deviceinfo/DeviceInfoUtils.kt
+index b439434..a77b242 100644
+--- a/app/src/main/java/org/evolution/updater/deviceinfo/DeviceInfoUtils.kt
++++ b/app/src/main/java/org/evolution/updater/deviceinfo/DeviceInfoUtils.kt
+@@ -17,6 +17,8 @@ object DeviceInfoUtils : SettingsLibDeviceInfoUtils() {
+     private const val PROP_BUILD_DATE = "ro.build.date.utc"
+     private const val PROP_BUILD_VERSION = "ro.modversion"
+     private const val PROP_AURORA_RELEASE = "ro.aurora.release"
++    private const val PROP_AURORA_CHANNEL = "ro.aurora.channel"
++    private const val PROP_AURORA_RELEASETYPE = "ro.aurora.releasetype"
+     private const val PROP_AURORA_DEVICE = "ro.aurora.device"
+     private const val PROP_DEVICE = "ro.evolution.device"
+     private const val PROP_NEXT_DEVICE = "ro.updater.next_device"
+@@ -49,6 +51,18 @@ object DeviceInfoUtils : SettingsLibDeviceInfoUtils() {
+         .ifBlank { SystemProperties.get("ro.uwu.device", "") }
+         .ifBlank { Build.DEVICE }
+ 
++    @JvmStatic
++    val defaultUpdateChannel: String = run {
++        val raw = SystemProperties.get(PROP_AURORA_CHANNEL, "")
++            .ifBlank { SystemProperties.get(PROP_AURORA_RELEASETYPE, "") }
++            .trim()
++            .lowercase()
++        when (raw) {
++            "dev", "development", "nightly", "beta", "alpha", "canary" -> "dev"
++            else -> "stable"
++        }
++    }
++
+     @JvmStatic
+     val isABDevice: Boolean = SystemProperties.getBoolean(PROP_AB_DEVICE, false)
+ 
+diff --git a/app/src/main/java/org/evolution/updater/preferences/PreferencesScreen.kt b/app/src/main/java/org/evolution/updater/preferences/PreferencesScreen.kt
+index 95e675a..3185f08 100644
+--- a/app/src/main/java/org/evolution/updater/preferences/PreferencesScreen.kt
++++ b/app/src/main/java/org/evolution/updater/preferences/PreferencesScreen.kt
+@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
+ import org.evolution.updater.R
+ import org.evolution.updater.UpdaterApplication
+ import org.evolution.updater.data.CheckInterval
++import org.evolution.updater.data.UpdateChannel
+ import org.evolution.updater.data.UserPreferencesRepository
+ import org.evolution.updater.deviceinfo.DeviceInfoUtils
+ import org.evolution.updater.util.BatteryMonitor
+@@ -40,12 +41,13 @@ fun PreferencesScreen() {
+     val isABDevice = remember { DeviceInfoUtils.isABDevice }
+     val showRecoveryUpdate = remember { installRecoveryScriptExists() }
+     RegularScaffold(title = stringResource(R.string.display_name)) {
+-        PreferencesContent(repository, batteryMonitor, isABDevice, showRecoveryUpdate)
++        PreferencesContent(application, repository, batteryMonitor, isABDevice, showRecoveryUpdate)
+     }
+ }
+ 
+ @Composable
+ private fun PreferencesContent(
++    application: UpdaterApplication,
+     repository: UserPreferencesRepository,
+     batteryMonitor: BatteryMonitor,
+     isABDevice: Boolean,
+@@ -63,6 +65,7 @@ private fun PreferencesContent(
+         true
+     )
+     val periodicCheckEnabled by repository.periodicCheckEnabledFlow.collectAsStateWithLifecycle(true)
++    val updateChannel by repository.updateChannelFlow.collectAsStateWithLifecycle(UpdateChannel.default)
+     val showLogo by repository.showLogoFlow.collectAsStateWithLifecycle(true)
+     val showUpdaterIcon by repository.showUpdaterIconFlow.collectAsStateWithLifecycle(false)
+     var recoveryUpdateEnabled by remember { mutableStateOf(repository.getRecoveryUpdateEnabled()) }
+@@ -81,8 +84,36 @@ private fun PreferencesContent(
+             override val intValue = checkInterval.ordinal
+         }
+     }
++    val selectedUpdateChannel = remember(updateChannel) {
++        object : IntState {
++            override val intValue = updateChannel.ordinal
++        }
++    }
+ 
+     Category(title = stringResource(R.string.pref_category_background_sync)) {
++        ListPreference(object : ListPreferenceModel {
++            override val title = stringResource(R.string.menu_update_channel)
++            override val options = listOf(
++                ListPreferenceOption(
++                    id = UpdateChannel.STABLE.ordinal,
++                    text = stringResource(R.string.update_channel_stable),
++                ),
++                ListPreferenceOption(
++                    id = UpdateChannel.DEV.ordinal,
++                    text = stringResource(R.string.update_channel_dev),
++                ),
++            )
++            override val selectedId = selectedUpdateChannel
++            override val onIdSelected: (Int) -> Unit = { id ->
++                val channel = UpdateChannel.entries.getOrElse(id) { UpdateChannel.default }
++                coroutineScope.launch {
++                    repository.setUpdateChannel(channel)
++                    application.changelogRepository.clearCache()
++                    runCatching { application.updatesRepository.fetchUpdates() }
++                }
++            }
++        })
++
+         SwitchPreference(object : SwitchPreferenceModel {
+             override val title = stringResource(R.string.menu_auto_updates_check)
+             override val summary = { autoUpdatesCheckSummary }
+diff --git a/app/src/main/java/org/evolution/updater/ui/SystemUpdateScreen.kt b/app/src/main/java/org/evolution/updater/ui/SystemUpdateScreen.kt
+index 36aec21..b1c9b65 100644
+--- a/app/src/main/java/org/evolution/updater/ui/SystemUpdateScreen.kt
++++ b/app/src/main/java/org/evolution/updater/ui/SystemUpdateScreen.kt
+@@ -3,45 +3,53 @@
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
+-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
++@file:OptIn(ExperimentalMaterial3Api::class)
+ 
+ package org.evolution.updater.ui
+ 
+ import android.content.Intent
+ import android.text.format.DateFormat
+ import android.text.format.DateUtils
++import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+-import androidx.compose.foundation.layout.ColumnScope
++import androidx.compose.foundation.layout.PaddingValues
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+-import androidx.compose.foundation.layout.navigationBarsPadding
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+-import androidx.compose.foundation.layout.statusBarsPadding
++import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.layout.widthIn
+ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.automirrored.filled.ArrowBack
++import androidx.compose.material.icons.filled.Check
+ import androidx.compose.material.icons.filled.MoreVert
++import androidx.compose.material.icons.filled.Refresh
+ import androidx.compose.material.icons.outlined.Info
+ import androidx.compose.material3.Button
++import androidx.compose.material3.Card
++import androidx.compose.material3.CardDefaults
+ import androidx.compose.material3.DropdownMenu
+ import androidx.compose.material3.DropdownMenuItem
+-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+-import androidx.compose.material3.FilledTonalIconButton
++import androidx.compose.material3.ExperimentalMaterial3Api
++import androidx.compose.material3.FilterChip
++import androidx.compose.material3.HorizontalDivider
+ import androidx.compose.material3.Icon
+-import androidx.compose.material3.IconButtonDefaults
+-import androidx.compose.material3.LinearWavyProgressIndicator
++import androidx.compose.material3.IconButton
++import androidx.compose.material3.LinearProgressIndicator
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Scaffold
++import androidx.compose.material3.Surface
+ import androidx.compose.material3.Text
+ import androidx.compose.material3.TextButton
++import androidx.compose.material3.TopAppBar
++import androidx.compose.material3.TopAppBarDefaults
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+@@ -49,17 +57,20 @@ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.input.nestedscroll.nestedScroll
+ import androidx.compose.ui.platform.LocalConfiguration
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.res.stringResource
+-import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
+ import androidx.core.net.toUri
+-import com.android.settingslib.spa.debug.UiModePreviews
+-import com.android.settingslib.spa.framework.theme.SettingsTheme
+ import org.evolution.updater.R
+ import org.evolution.updater.data.ChangelogState
+ import org.evolution.updater.data.SupportInfo
++import org.evolution.updater.data.UpdateChannel
+ import org.evolution.updater.deviceinfo.DeviceInfoUtils
+ import org.evolution.updater.updates.action.UpdateAction
+ import org.evolution.updater.updates.action.UpdateActionType
+@@ -68,10 +79,9 @@ import org.evolution.updater.updates.state.UpdateItemState
+ import org.evolution.updater.util.StringUtil
+ import java.util.Date
+ 
+-private val ContentMaxWidth = 560.dp
+-private val HorizontalPadding = 24.dp
+-private val IconSize = 48.dp
+-private val ButtonHeight = 56.dp
++private val ContentMaxWidth = 600.dp
++private val HorizontalPadding = 20.dp
++private val CardCornerRadius = 16.dp
+ 
+ @Composable
+ fun SystemUpdateScreen(
+@@ -91,66 +101,30 @@ fun SystemUpdateScreen(
+     supportInfo: SupportInfo = SupportInfo(),
+     showLogo: Boolean = true,
+     showUpdaterIcon: Boolean = false,
++    currentChannel: UpdateChannel = UpdateChannel.default,
++    onChannelSelected: (UpdateChannel) -> Unit = {},
+     changelogState: ChangelogState = ChangelogState.Idle,
+     onUpdateAction: (UpdateAction) -> Unit = {},
+ ) {
+-    // The bottom bar only offers a check while no update is displayed.
+-    val showCheckButton = !isBusy && updateItem == null
++    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+ 
+     Scaffold(
+-        modifier = modifier.fillMaxSize(),
+-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
++        modifier = modifier
++            .fillMaxSize()
++            .nestedScroll(scrollBehavior.nestedScrollConnection),
++        containerColor = MaterialTheme.colorScheme.background,
+         topBar = {
+-            SystemUpdateTopBar(
++            InfinityTopBar(
++                scrollBehavior = scrollBehavior,
++                canCheckForUpdates = canCheckForUpdates && !isBusy,
+                 onBackClick = onBackClick,
+-                showCheckAction = !showCheckButton,
+-                canCheckForUpdates = canCheckForUpdates,
+                 onCheckClick = onCheckClick,
+                 onLocalUpdateClick = onLocalUpdateClick,
+                 onPreferencesClick = onPreferencesClick,
+-                showUpdaterIcon = showUpdaterIcon,
+-                showLogo = showLogo,
+                 supportInfo = supportInfo,
+-                updateOverflowActions = updateItem?.actions?.overflow ?: emptyList(),
+-                onUpdateAction = onUpdateAction,
+             )
+         },
+-        bottomBar = {
+-            if (showCheckButton) {
+-                CheckForUpdateButton(
+-                    enabled = canCheckForUpdates,
+-                    onClick = onCheckClick,
+-                )
+-            } else if (!isBusy && updateItem != null) {
+-                UpdateActionButtons(
+-                    item = updateItem,
+-                    onAction = onUpdateAction,
+-                )
+-            }
+-        },
+     ) { paddingValues ->
+-        if (isBusy) {
+-            Column(
+-                modifier = Modifier
+-                    .fillMaxSize()
+-                    .padding(paddingValues),
+-                horizontalAlignment = Alignment.CenterHorizontally,
+-            ) {
+-                Column(modifier = Modifier.widthIn(max = ContentMaxWidth)) {
+-                    ScreenHeader(headline)
+-                }
+-                Box(
+-                    modifier = Modifier
+-                        .weight(1f)
+-                        .fillMaxWidth(),
+-                    contentAlignment = Alignment.Center,
+-                ) {
+-                    UpdateCheckAnimation()
+-                }
+-            }
+-            return@Scaffold
+-        }
+-
+         Column(
+             modifier = Modifier
+                 .fillMaxSize()
+@@ -158,144 +132,253 @@ fun SystemUpdateScreen(
+                 .verticalScroll(rememberScrollState()),
+             horizontalAlignment = Alignment.CenterHorizontally,
+         ) {
+-            Column(modifier = Modifier.widthIn(max = ContentMaxWidth)) {
+-                if (showDeviceInfo && showLogo && showUpdaterIcon) {
+-                    EvolutionLogoGlow(
+-                        contentDescription = stringResource(R.string.brand_name),
+-                        modifier = Modifier
+-                            .fillMaxWidth()
+-                            .padding(start = HorizontalPadding, end = HorizontalPadding),
+-                    )
++            Column(
++                modifier = Modifier
++                    .widthIn(max = ContentMaxWidth)
++                    .fillMaxWidth()
++                    .padding(horizontal = HorizontalPadding),
++            ) {
++                InfinityHeaderSection(
++                    showLogo = showLogo,
++                    showUpdaterIcon = showUpdaterIcon,
++                    maintainer = supportInfo.maintainer,
++                    lastCheckedTimestamp = lastCheckedTimestamp,
++                    currentChannel = currentChannel,
++                    canSwitchChannel = !isBusy,
++                    onChannelSelected = onChannelSelected,
++                )
++
++                Spacer(modifier = Modifier.height(20.dp))
++
++                when {
++                    isBusy -> {
++                        BusyStatusCard(
++                            headline = headline,
++                        )
++                    }
++
++                    updateItem != null -> {
++                        InfinityUpdateCard(
++                            item = updateItem,
++                            onAction = onUpdateAction,
++                        )
++
++                        if (changelogState != ChangelogState.Idle) {
++                            Spacer(modifier = Modifier.height(16.dp))
++                            InfinityChangelogCard(changelogState = changelogState)
++                        }
++                    }
++
++                    else -> {
++                        EmptyUpToDateCard(
++                            headline = headline,
++                            supportingText = supportingText,
++                            supportingTextIsError = supportingTextIsError,
++                            canCheckForUpdates = canCheckForUpdates,
++                            onCheckClick = onCheckClick,
++                        )
++                    }
+                 }
+ 
+-                ScreenHeader(headline)
++                Spacer(modifier = Modifier.height(28.dp))
++            }
++        }
++    }
++}
+ 
+-                supportingText?.let {
+-                    Text(
+-                        text = it,
+-                        style = MaterialTheme.typography.bodyLarge,
+-                        color = if (supportingTextIsError) {
+-                            MaterialTheme.colorScheme.error
+-                        } else {
+-                            MaterialTheme.colorScheme.onSurfaceVariant
+-                        },
+-                        modifier = Modifier.padding(
+-                            start = HorizontalPadding,
+-                            top = 32.dp,
+-                            end = HorizontalPadding,
+-                        ),
+-                    )
+-                }
++@Composable
++private fun InfinityTopBar(
++    scrollBehavior: androidx.compose.material3.TopAppBarScrollBehavior,
++    canCheckForUpdates: Boolean,
++    onBackClick: () -> Unit,
++    onCheckClick: () -> Unit,
++    onLocalUpdateClick: () -> Unit,
++    onPreferencesClick: () -> Unit,
++    supportInfo: SupportInfo,
++) {
++    val context = LocalContext.current
++    var menuExpanded by remember { mutableStateOf(false) }
+ 
+-                if (showDeviceInfo) {
+-                    DeviceInfoText(
+-                        maintainer = supportInfo.maintainer,
+-                        modifier = Modifier.padding(
+-                            start = HorizontalPadding,
+-                            top = 32.dp,
+-                            end = HorizontalPadding,
+-                        ),
++    TopAppBar(
++        title = {
++            Text(
++                text = stringResource(R.string.display_name),
++                maxLines = 1,
++                overflow = TextOverflow.Ellipsis,
++            )
++        },
++        navigationIcon = {
++            IconButton(onClick = onBackClick) {
++                Icon(
++                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
++                    contentDescription = stringResource(R.string.action_back),
++                )
++            }
++        },
++        actions = {
++            IconButton(
++                onClick = onCheckClick,
++                enabled = canCheckForUpdates,
++            ) {
++                Icon(
++                    imageVector = Icons.Default.Refresh,
++                    contentDescription = stringResource(R.string.check_for_update),
++                )
++            }
++            Box {
++                IconButton(onClick = { menuExpanded = true }) {
++                    Icon(
++                        imageVector = Icons.Default.MoreVert,
++                        contentDescription = stringResource(R.string.menu_preferences),
+                     )
+                 }
+-
+-                if (lastCheckedTimestamp > 0) {
+-                    LastCheckedText(
+-                        timestampMillis = lastCheckedTimestamp,
+-                        modifier = Modifier.padding(
+-                            start = HorizontalPadding,
+-                            top = 24.dp,
+-                            end = HorizontalPadding,
+-                        ),
++                DropdownMenu(
++                    expanded = menuExpanded,
++                    onDismissRequest = { menuExpanded = false },
++                ) {
++                    DropdownMenuItem(
++                        text = { Text(stringResource(R.string.local_update_import)) },
++                        onClick = {
++                            menuExpanded = false
++                            onLocalUpdateClick()
++                        },
+                     )
+-                }
+-
+-                updateItem?.let { item ->
+-                    UpdateDetails(
+-                        item = item,
+-                        changelogState = changelogState,
+-                        modifier = Modifier.padding(horizontal = HorizontalPadding),
++                    DropdownMenuItem(
++                        text = { Text(stringResource(R.string.menu_preferences)) },
++                        onClick = {
++                            menuExpanded = false
++                            onPreferencesClick()
++                        },
+                     )
+-                    Spacer(modifier = Modifier.height(24.dp))
++                    supportInfo.forum?.takeIf { it.isNotBlank() }?.let { forumUrl ->
++                        DropdownMenuItem(
++                            text = { Text(stringResource(R.string.support_forum)) },
++                            onClick = {
++                                menuExpanded = false
++                                context.startActivity(Intent(Intent.ACTION_VIEW, forumUrl.toUri()))
++                            },
++                        )
++                    }
++                    supportInfo.paypal?.takeIf { it.isNotBlank() }?.let { donateUrl ->
++                        DropdownMenuItem(
++                            text = { Text(stringResource(R.string.support_donate)) },
++                            onClick = {
++                                menuExpanded = false
++                                context.startActivity(Intent(Intent.ACTION_VIEW, donateUrl.toUri()))
++                            },
++                        )
++                    }
+                 }
+             }
+-        }
+-    }
++        },
++        scrollBehavior = scrollBehavior,
++        colors = TopAppBarDefaults.topAppBarColors(
++            containerColor = MaterialTheme.colorScheme.background,
++            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
++        ),
++    )
+ }
+ 
+ @Composable
+-private fun UpdateDetails(
+-    item: UpdateItemState,
+-    changelogState: ChangelogState,
+-    modifier: Modifier = Modifier,
++private fun InfinityHeaderSection(
++    showLogo: Boolean,
++    showUpdaterIcon: Boolean,
++    maintainer: String?,
++    lastCheckedTimestamp: Long,
++    currentChannel: UpdateChannel,
++    canSwitchChannel: Boolean,
++    onChannelSelected: (UpdateChannel) -> Unit,
+ ) {
+-    Column(modifier = modifier) {
+-        item.progress?.let { progress ->
+-            UpdateProgress(progress)
+-        }
+-
+-        Text(
+-            text = "${item.buildVersion} - ${item.buildDate}",
+-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+-            color = MaterialTheme.colorScheme.onSurface,
+-            modifier = Modifier.padding(top = 32.dp),
+-        )
++    val context = LocalContext.current
++    val configuration = LocalConfiguration.current
++    val locale = remember(context, configuration.locales) { StringUtil.getCurrentLocale(context) }
++    val securityPatch = remember(locale) {
++        runCatching {
++            StringUtil.formatSecurityPatchFullDate(context, DeviceInfoUtils.buildSecurityPatch)
++        }.getOrDefault(DeviceInfoUtils.buildSecurityPatch)
++    }
++    val buildDate = remember(DeviceInfoUtils.buildDateTimestamp) {
++        val ts = DeviceInfoUtils.buildDateTimestamp
++        if (ts > 0L) StringUtil.formatBuildDate(context, ts) else ""
++    }
+ 
+-        when (changelogState) {
+-            ChangelogState.Idle -> Unit
+-            ChangelogState.Loading -> Text(
+-                text = stringResource(R.string.changelog_loading),
+-                style = MaterialTheme.typography.bodyMedium,
+-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+-                modifier = Modifier.padding(top = 12.dp),
++    Column(
++        modifier = Modifier
++            .fillMaxWidth()
++            .padding(top = 8.dp),
++    ) {
++        if (showLogo && !showUpdaterIcon) {
++            EvolutionLogoGlow(
++                contentDescription = stringResource(R.string.brand_name),
++                modifier = Modifier
++                    .fillMaxWidth(0.72f)
++                    .padding(bottom = 8.dp),
+             )
+-            ChangelogState.Error -> Text(
+-                text = stringResource(R.string.changelog_failed),
+-                style = MaterialTheme.typography.bodyMedium,
+-                color = MaterialTheme.colorScheme.error,
+-                modifier = Modifier.padding(top = 12.dp),
++        } else {
++            Text(
++                text = "${stringResource(R.string.brand_name)}\n${DeviceInfoUtils.androidVersion}",
++                fontSize = 44.sp,
++                lineHeight = 48.sp,
++                fontWeight = FontWeight.Bold,
++                color = MaterialTheme.colorScheme.onSurface,
+             )
+-            is ChangelogState.Loaded -> if (changelogState.markdown.isEmpty()) {
+-                Text(
+-                    text = stringResource(R.string.changelog_empty),
+-                    style = MaterialTheme.typography.bodyMedium,
+-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+-                    modifier = Modifier.padding(top = 12.dp),
+-                )
+-            } else {
+-                MarkdownText(
+-                    markdown = changelogState.markdown,
+-                    modifier = Modifier.padding(top = 12.dp),
+-                )
+-            }
++            Spacer(modifier = Modifier.height(10.dp))
+         }
+ 
+-        val showsInstallInfo = item.progress == null &&
+-                item.actions.primary.type in setOf(
+-            UpdateActionType.START_DOWNLOAD,
+-            UpdateActionType.START_INSTALL,
++        HeaderMetadataLine(DeviceInfoUtils.buildVersion)
++        if (buildDate.isNotEmpty()) {
++            HeaderMetadataLine(buildDate)
++        }
++        HeaderMetadataLine(
++            stringResource(R.string.header_android_version_full, DeviceInfoUtils.androidVersion) +
++                " · " + securityPatch,
+         )
+-        if (showsInstallInfo) {
+-            if (item.fileSize.isNotEmpty()) {
+-                Text(
+-                    text = stringResource(R.string.list_update_size, item.fileSize),
+-                    style = MaterialTheme.typography.bodyMedium,
+-                    color = MaterialTheme.colorScheme.onSurface,
+-                    modifier = Modifier.padding(top = 16.dp),
++        maintainer?.takeIf { it.isNotBlank() }?.let {
++            HeaderMetadataLine(stringResource(R.string.maintainer_name, it))
++        }
++        if (lastCheckedTimestamp > 0L) {
++            val dateText = remember(lastCheckedTimestamp) {
++                val date = DateUtils.formatDateTime(
++                    context,
++                    lastCheckedTimestamp,
++                    DateUtils.FORMAT_SHOW_DATE or
++                        DateUtils.FORMAT_ABBREV_MONTH or
++                        DateUtils.FORMAT_NO_YEAR,
+                 )
++                val time = DateFormat.getTimeFormat(context).format(Date(lastCheckedTimestamp))
++                context.getString(R.string.header_last_updates_check, date, time)
+             }
++            HeaderMetadataLine(dateText)
++        }
+ 
+-            Row(modifier = Modifier.padding(top = 24.dp)) {
+-                Icon(
+-                    imageVector = Icons.Outlined.Info,
+-                    contentDescription = null,
+-                    modifier = Modifier.size(16.dp),
+-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+-                )
+-                Text(
+-                    text = stringResource(R.string.metered_warning_footnote),
+-                    style = MaterialTheme.typography.bodySmall,
+-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+-                    modifier = Modifier.padding(start = 8.dp),
++        Spacer(modifier = Modifier.height(12.dp))
++
++        Row(
++            horizontalArrangement = Arrangement.spacedBy(8.dp),
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            UpdateChannel.entries.forEach { channel ->
++                val selected = channel == currentChannel
++                val labelRes = when (channel) {
++                    UpdateChannel.STABLE -> R.string.update_channel_stable
++                    UpdateChannel.DEV -> R.string.update_channel_dev
++                }
++                FilterChip(
++                    selected = selected,
++                    onClick = { if (!selected) onChannelSelected(channel) },
++                    enabled = canSwitchChannel,
++                    label = { Text(stringResource(labelRes)) },
++                    leadingIcon = if (selected) {
++                        {
++                            Icon(
++                                imageVector = Icons.Default.Check,
++                                contentDescription = null,
++                                modifier = Modifier.size(16.dp),
++                            )
++                        }
++                    } else {
++                        null
++                    },
+                 )
+             }
+         }
+@@ -303,359 +386,353 @@ private fun UpdateDetails(
+ }
+ 
+ @Composable
+-private fun ColumnScope.UpdateProgress(progress: ProgressState) {
+-    when (progress) {
+-        is ProgressState.Determinate -> {
+-            LinearWavyProgressIndicator(
+-                progress = { progress.percent / 100f },
+-                modifier = Modifier
+-                    .fillMaxWidth()
+-                    .padding(top = 32.dp),
+-            )
+-            val caption = listOf(progress.downloadedSize, progress.eta)
+-                .filter { it.isNotEmpty() }
+-                .joinToString(" • ")
+-            if (caption.isNotEmpty()) {
+-                Text(
+-                    text = caption,
+-                    style = MaterialTheme.typography.labelMedium,
+-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+-                    modifier = Modifier
+-                        .align(Alignment.CenterHorizontally)
+-                        .padding(top = 12.dp),
+-                )
+-            }
+-        }
+-
+-        ProgressState.Indeterminate -> {
+-            LinearWavyProgressIndicator(
+-                modifier = Modifier
+-                    .fillMaxWidth()
+-                    .padding(top = 32.dp),
+-            )
+-            Text(
+-                text = stringResource(R.string.downloading_installing_caption),
+-                style = MaterialTheme.typography.labelMedium,
+-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+-                modifier = Modifier
+-                    .align(Alignment.CenterHorizontally)
+-                    .padding(top = 12.dp),
+-            )
+-        }
+-    }
++private fun HeaderMetadataLine(text: String) {
++    Text(
++        text = text,
++        style = MaterialTheme.typography.bodySmall,
++        color = MaterialTheme.colorScheme.onSurfaceVariant,
++        modifier = Modifier.padding(top = 2.dp),
++    )
+ }
+ 
+ @Composable
+-private fun UpdateActionButtons(
+-    item: UpdateItemState,
+-    onAction: (UpdateAction) -> Unit,
+-) {
+-    val context = LocalContext.current
+-    val primary = item.actions.primary
+-    val primaryLabel = when (primary.type) {
+-        UpdateActionType.START_DOWNLOAD -> stringResource(R.string.action_download_install)
+-        else -> primary.type.title(context)
+-    }
+-
+-    Column(
+-        modifier = Modifier
+-            .fillMaxWidth()
+-            .navigationBarsPadding()
+-            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp, top = 8.dp),
+-        horizontalAlignment = Alignment.CenterHorizontally,
++private fun BusyStatusCard(headline: String) {
++    Card(
++        modifier = Modifier.fillMaxWidth(),
++        shape = RoundedCornerShape(CardCornerRadius),
++        colors = CardDefaults.cardColors(
++            containerColor = MaterialTheme.colorScheme.surfaceContainer,
++        ),
+     ) {
+-        item.actions.secondary?.let { secondary ->
+-            TextButton(
+-                onClick = { onAction(secondary) },
+-                enabled = secondary.enabled,
+-            ) {
+-                Text(secondary.type.title(context))
+-            }
+-            Spacer(modifier = Modifier.height(4.dp))
+-        }
+-
+-        Button(
+-            onClick = { onAction(primary) },
+-            enabled = primary.enabled,
++        Column(
+             modifier = Modifier
+-                .widthIn(max = ContentMaxWidth)
+                 .fillMaxWidth()
+-                .height(ButtonHeight),
+-            shape = RoundedCornerShape(ButtonHeight / 2),
++                .padding(20.dp),
+         ) {
+             Text(
+-                text = primaryLabel,
++                text = headline,
+                 style = MaterialTheme.typography.titleMedium,
++                fontWeight = FontWeight.SemiBold,
++                color = MaterialTheme.colorScheme.onSurface,
++            )
++            Spacer(modifier = Modifier.height(14.dp))
++            LinearProgressIndicator(
++                modifier = Modifier.fillMaxWidth(),
+             )
+         }
+     }
+ }
+ 
+ @Composable
+-private fun ScreenHeader(headline: String) {
+-    Text(
+-        text = headline,
+-        style = MaterialTheme.typography.displaySmall,
+-        fontFamily = DisplaySmallEmphasizedFontFamily,
+-        color = MaterialTheme.colorScheme.onSurface,
+-        modifier = Modifier.padding(
+-            start = HorizontalPadding,
+-            top = 20.dp,
+-            end = HorizontalPadding,
+-        ),
+-    )
+-}
+-
+-@Composable
+-private fun SystemUpdateTopBar(
+-    onBackClick: () -> Unit,
+-    showCheckAction: Boolean,
++private fun EmptyUpToDateCard(
++    headline: String,
++    supportingText: String?,
++    supportingTextIsError: Boolean,
+     canCheckForUpdates: Boolean,
+     onCheckClick: () -> Unit,
+-    onLocalUpdateClick: () -> Unit,
+-    onPreferencesClick: () -> Unit,
+-    showUpdaterIcon: Boolean,
+-    showLogo: Boolean,
+-    supportInfo: SupportInfo = SupportInfo(),
+-    updateOverflowActions: List<UpdateAction> = emptyList(),
+-    onUpdateAction: (UpdateAction) -> Unit = {},
+ ) {
+-    val context = LocalContext.current
+-    var menuExpanded by remember { mutableStateOf(false) }
+-
+-    Box(
+-        modifier = Modifier
+-            .fillMaxWidth()
+-            .statusBarsPadding()
+-            .padding(horizontal = HorizontalPadding, vertical = 8.dp),
++    Card(
++        modifier = Modifier.fillMaxWidth(),
++        shape = RoundedCornerShape(CardCornerRadius),
++        colors = CardDefaults.cardColors(
++            containerColor = MaterialTheme.colorScheme.surfaceContainer,
++        ),
+     ) {
+-        FilledTonalIconButton(
+-            onClick = onBackClick,
+-            modifier = Modifier.align(Alignment.CenterStart),
+-            colors = IconButtonDefaults.filledTonalIconButtonColors(
+-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+-            ),
++        Column(
++            modifier = Modifier
++                .fillMaxWidth()
++                .padding(horizontal = 24.dp, vertical = 32.dp),
++            horizontalAlignment = Alignment.CenterHorizontally,
+         ) {
+-            Icon(
+-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+-                contentDescription = stringResource(R.string.action_back),
+-            )
+-        }
++            Surface(
++                shape = RoundedCornerShape(20.dp),
++                color = MaterialTheme.colorScheme.primaryContainer,
++                modifier = Modifier.size(56.dp),
++            ) {
++                Box(contentAlignment = Alignment.Center) {
++                    Icon(
++                        imageVector = SystemUpdateIcon,
++                        contentDescription = null,
++                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
++                        modifier = Modifier.size(28.dp),
++                    )
++                }
++            }
+ 
+-        if (showUpdaterIcon) {
+-            Icon(
+-                imageVector = SystemUpdateIcon,
+-                contentDescription = null,
+-                modifier = Modifier
+-                    .align(Alignment.Center)
+-                    .size(IconSize),
+-                tint = MaterialTheme.colorScheme.primary,
+-            )
+-        } else if (showLogo) {
+-            EvolutionLogoGlow(
+-                contentDescription = stringResource(R.string.brand_name),
+-                modifier = Modifier
+-                    .align(Alignment.Center)
+-                    .height(IconSize),
++            Spacer(modifier = Modifier.height(16.dp))
++
++            Text(
++                text = headline,
++                style = MaterialTheme.typography.titleLarge,
++                fontWeight = FontWeight.SemiBold,
++                color = MaterialTheme.colorScheme.onSurface,
++                textAlign = TextAlign.Center,
+             )
+-        }
+ 
+-        Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+-            FilledTonalIconButton(
+-                onClick = { menuExpanded = true },
+-                colors = IconButtonDefaults.filledTonalIconButtonColors(
+-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+-                ),
+-            ) {
+-                Icon(
+-                    imageVector = Icons.Filled.MoreVert,
+-                    contentDescription = stringResource(R.string.menu_more_options),
++            supportingText?.let { text ->
++                Spacer(modifier = Modifier.height(8.dp))
++                Text(
++                    text = text,
++                    style = MaterialTheme.typography.bodyMedium,
++                    color = if (supportingTextIsError) {
++                        MaterialTheme.colorScheme.error
++                    } else {
++                        MaterialTheme.colorScheme.onSurfaceVariant
++                    },
++                    textAlign = TextAlign.Center,
+                 )
+             }
+-            DropdownMenu(
+-                expanded = menuExpanded,
+-                onDismissRequest = { menuExpanded = false },
++
++            Spacer(modifier = Modifier.height(20.dp))
++
++            Button(
++                onClick = onCheckClick,
++                enabled = canCheckForUpdates,
++                shape = RoundedCornerShape(24.dp),
++                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+             ) {
+-                if (showCheckAction) {
+-                    DropdownMenuItem(
+-                        text = { Text(stringResource(R.string.check_for_update)) },
+-                        enabled = canCheckForUpdates,
+-                        onClick = {
+-                            menuExpanded = false
+-                            onCheckClick()
+-                        },
+-                    )
+-                }
+-                DropdownMenuItem(
+-                    text = { Text(stringResource(R.string.local_update_import)) },
+-                    onClick = {
+-                        menuExpanded = false
+-                        onLocalUpdateClick()
+-                    },
+-                )
+-                DropdownMenuItem(
+-                    text = { Text(stringResource(R.string.menu_preferences)) },
+-                    onClick = {
+-                        menuExpanded = false
+-                        onPreferencesClick()
+-                    },
+-                )
+-                DropdownMenuItem(
+-                    text = { Text(stringResource(R.string.report_issues)) },
+-                    onClick = {
+-                        menuExpanded = false
+-                        val url = context.getString(R.string.report_issue_url)
+-                        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+-                    },
+-                )
+-                listOf(
+-                    R.string.support_forum to supportInfo.forum,
+-                    R.string.support_firmware to supportInfo.firmware,
+-                    R.string.support_donate to supportInfo.paypal,
+-                ).forEach { (titleRes, url) ->
+-                    if (url == null) return@forEach
+-                    DropdownMenuItem(
+-                        text = { Text(stringResource(titleRes)) },
+-                        onClick = {
+-                            menuExpanded = false
+-                            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+-                        },
+-                    )
+-                }
+-                updateOverflowActions.forEach { action ->
+-                    DropdownMenuItem(
+-                        text = { Text(action.type.title(context)) },
+-                        enabled = action.enabled,
+-                        onClick = {
+-                            menuExpanded = false
+-                            onUpdateAction(action)
+-                        },
+-                    )
+-                }
++                Text(stringResource(R.string.check_for_update))
+             }
+         }
+     }
+ }
+ 
+ @Composable
+-private fun CheckForUpdateButton(
+-    enabled: Boolean,
+-    onClick: () -> Unit,
++private fun InfinityUpdateCard(
++    item: UpdateItemState,
++    onAction: (UpdateAction) -> Unit,
+ ) {
+-    Box(
+-        modifier = Modifier
+-            .fillMaxWidth()
+-            .navigationBarsPadding()
+-            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp, top = 8.dp),
+-        contentAlignment = Alignment.Center,
++    val context = LocalContext.current
++    var overflowExpanded by remember { mutableStateOf(false) }
++    val primary = item.actions.primary
++    val primaryLabel = when (primary.type) {
++        UpdateActionType.START_DOWNLOAD -> stringResource(R.string.action_download_install)
++        else -> primary.type.title(context)
++    }
++
++    Card(
++        modifier = Modifier.fillMaxWidth(),
++        shape = RoundedCornerShape(CardCornerRadius),
++        colors = CardDefaults.cardColors(
++            containerColor = MaterialTheme.colorScheme.surfaceContainer,
++        ),
+     ) {
+-        Button(
+-            onClick = onClick,
+-            enabled = enabled,
++        Column(
+             modifier = Modifier
+-                .widthIn(max = ContentMaxWidth)
+                 .fillMaxWidth()
+-                .height(ButtonHeight),
+-            shape = RoundedCornerShape(ButtonHeight / 2),
++                .padding(16.dp),
+         ) {
+-            Text(
+-                text = stringResource(R.string.check_for_update),
+-                style = MaterialTheme.typography.titleMedium,
+-            )
+-        }
+-    }
+-}
++            Row(
++                modifier = Modifier.fillMaxWidth(),
++                verticalAlignment = Alignment.CenterVertically,
++            ) {
++                Column(modifier = Modifier.weight(1f)) {
++                    Text(
++                        text = item.buildVersion,
++                        style = MaterialTheme.typography.titleMedium,
++                        fontWeight = FontWeight.Bold,
++                        color = MaterialTheme.colorScheme.onSurface,
++                    )
++                    Spacer(modifier = Modifier.height(4.dp))
++                    Text(
++                        text = item.buildDate,
++                        style = MaterialTheme.typography.bodyMedium,
++                        color = MaterialTheme.colorScheme.onSurfaceVariant,
++                    )
++                }
+ 
+-@Composable
+-private fun DeviceInfoText(
+-    maintainer: String?,
+-    modifier: Modifier = Modifier,
+-) {
+-    val context = LocalContext.current
+-    val configuration = LocalConfiguration.current
+-    val locale = remember(context, configuration.locales) { StringUtil.getCurrentLocale(context) }
+-    val securityPatch = remember(locale) {
+-        runCatching {
+-            StringUtil.formatSecurityPatchFullDate(context, DeviceInfoUtils.buildSecurityPatch)
+-        }.getOrDefault(DeviceInfoUtils.buildSecurityPatch)
+-    }
++                if (item.actions.overflow.isNotEmpty()) {
++                    Box {
++                        IconButton(onClick = { overflowExpanded = true }) {
++                            Icon(
++                                imageVector = Icons.Default.MoreVert,
++                                contentDescription = null,
++                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
++                            )
++                        }
++                        DropdownMenu(
++                            expanded = overflowExpanded,
++                            onDismissRequest = { overflowExpanded = false },
++                        ) {
++                            item.actions.overflow.forEach { action ->
++                                DropdownMenuItem(
++                                    text = { Text(action.type.title(context)) },
++                                    enabled = action.enabled,
++                                    onClick = {
++                                        overflowExpanded = false
++                                        onAction(action)
++                                    },
++                                )
++                            }
++                        }
++                    }
++                }
+ 
+-    Column(modifier = modifier) {
+-        InfoLine(stringResource(R.string.header_android_version_full, DeviceInfoUtils.androidVersion))
+-        InfoLine(stringResource(R.string.header_security_update_full, securityPatch))
+-        maintainer?.let { InfoLine(stringResource(R.string.maintainer_name, it)) }
+-    }
+-}
++                Spacer(modifier = Modifier.width(4.dp))
+ 
+-@Composable
+-private fun LastCheckedText(
+-    timestampMillis: Long,
+-    modifier: Modifier = Modifier,
+-) {
+-    val context = LocalContext.current
+-    val dateText = remember(timestampMillis) {
+-        val date = DateUtils.formatDateTime(
+-            context,
+-            timestampMillis,
+-            DateUtils.FORMAT_SHOW_DATE or
+-                    DateUtils.FORMAT_ABBREV_MONTH or
+-                    DateUtils.FORMAT_NO_YEAR,
+-        )
+-        val time = DateFormat.getTimeFormat(context).format(Date(timestampMillis))
+-        "$date ($time)"
+-    }
++                TextButton(
++                    onClick = { onAction(primary) },
++                    enabled = primary.enabled,
++                ) {
++                    Text(
++                        text = primaryLabel,
++                        fontWeight = FontWeight.SemiBold,
++                    )
++                }
++            }
+ 
+-    Column(modifier = modifier) {
+-        InfoLine(stringResource(R.string.header_last_check))
+-        InfoLine(dateText)
++            item.progress?.let { progress ->
++                Spacer(modifier = Modifier.height(14.dp))
++                InfinityProgressBlock(progress)
++            } ?: run {
++                if (item.fileSize.isNotEmpty()) {
++                    Spacer(modifier = Modifier.height(8.dp))
++                    Text(
++                        text = stringResource(R.string.list_update_size, item.fileSize),
++                        style = MaterialTheme.typography.bodySmall,
++                        color = MaterialTheme.colorScheme.onSurfaceVariant,
++                    )
++                }
++                if (primary.type in setOf(UpdateActionType.START_DOWNLOAD, UpdateActionType.START_INSTALL)) {
++                    Spacer(modifier = Modifier.height(10.dp))
++                    Row(verticalAlignment = Alignment.CenterVertically) {
++                        Icon(
++                            imageVector = Icons.Outlined.Info,
++                            contentDescription = null,
++                            modifier = Modifier.size(14.dp),
++                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
++                        )
++                        Spacer(modifier = Modifier.width(6.dp))
++                        Text(
++                            text = stringResource(R.string.metered_warning_footnote),
++                            style = MaterialTheme.typography.bodySmall,
++                            color = MaterialTheme.colorScheme.onSurfaceVariant,
++                        )
++                    }
++                }
++            }
++
++            item.actions.secondary?.let { secondary ->
++                Spacer(modifier = Modifier.height(8.dp))
++                Row(
++                    modifier = Modifier.fillMaxWidth(),
++                    horizontalArrangement = Arrangement.End,
++                ) {
++                    TextButton(
++                        onClick = { onAction(secondary) },
++                        enabled = secondary.enabled,
++                    ) {
++                        Text(secondary.type.title(context))
++                    }
++                }
++            }
++        }
+     }
+ }
+ 
+ @Composable
+-private fun InfoLine(text: String) {
+-    Text(
+-        text = text,
+-        style = MaterialTheme.typography.bodyLarge,
+-        color = MaterialTheme.colorScheme.onSurface,
+-    )
+-}
++private fun InfinityProgressBlock(progress: ProgressState) {
++    when (progress) {
++        is ProgressState.Determinate -> {
++            Row(
++                modifier = Modifier.fillMaxWidth(),
++                verticalAlignment = Alignment.CenterVertically,
++            ) {
++                LinearProgressIndicator(
++                    progress = { (progress.percent / 100f).coerceIn(0f, 1f) },
++                    modifier = Modifier.weight(1f),
++                )
++                Spacer(modifier = Modifier.width(12.dp))
++                Text(
++                    text = "${progress.percent}%",
++                    style = MaterialTheme.typography.labelMedium,
++                    color = MaterialTheme.colorScheme.primary,
++                )
++            }
++            val caption = listOf(progress.downloadedSize, progress.eta)
++                .filter { it.isNotEmpty() }
++                .joinToString(" • ")
++            if (caption.isNotEmpty()) {
++                Spacer(modifier = Modifier.height(6.dp))
++                Text(
++                    text = caption,
++                    style = MaterialTheme.typography.bodySmall,
++                    color = MaterialTheme.colorScheme.onSurfaceVariant,
++                )
++            }
++        }
+ 
+-@UiModePreviews
+-@Composable
+-private fun SystemUpdateScreenUpToDatePreview() {
+-    SettingsTheme {
+-        SystemUpdateScreen(
+-            headline = "Your system is up to date",
+-            supportingText = null,
+-            isBusy = false,
+-            canCheckForUpdates = true,
+-            showDeviceInfo = false,
+-            lastCheckedTimestamp = 1_754_000_000_000L,
+-            onBackClick = {},
+-            onCheckClick = {},
+-            onLocalUpdateClick = {},
+-            onPreferencesClick = {},
+-        )
++        ProgressState.Indeterminate -> {
++            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
++            Spacer(modifier = Modifier.height(6.dp))
++            Text(
++                text = stringResource(R.string.downloading_installing_caption),
++                style = MaterialTheme.typography.bodySmall,
++                color = MaterialTheme.colorScheme.onSurfaceVariant,
++            )
++        }
+     }
+ }
+ 
+-@UiModePreviews
+ @Composable
+-private fun SystemUpdateScreenCheckingPreview() {
+-    SettingsTheme {
+-        SystemUpdateScreen(
+-            headline = "Checking for update…",
+-            supportingText = null,
+-            isBusy = true,
+-            canCheckForUpdates = false,
+-            showDeviceInfo = false,
+-            lastCheckedTimestamp = 0L,
+-            onBackClick = {},
+-            onCheckClick = {},
+-            onLocalUpdateClick = {},
+-            onPreferencesClick = {},
+-        )
++private fun InfinityChangelogCard(changelogState: ChangelogState) {
++    Card(
++        modifier = Modifier.fillMaxWidth(),
++        shape = RoundedCornerShape(CardCornerRadius),
++        colors = CardDefaults.cardColors(
++            containerColor = MaterialTheme.colorScheme.surfaceContainer,
++        ),
++    ) {
++        Column(
++            modifier = Modifier
++                .fillMaxWidth()
++                .padding(16.dp),
++        ) {
++            Text(
++                text = stringResource(R.string.show_changelog),
++                style = MaterialTheme.typography.titleMedium,
++                fontWeight = FontWeight.SemiBold,
++                color = MaterialTheme.colorScheme.onSurface,
++            )
++            HorizontalDivider(
++                modifier = Modifier.padding(vertical = 10.dp),
++                color = MaterialTheme.colorScheme.outlineVariant,
++            )
++            when (changelogState) {
++                ChangelogState.Idle -> Unit
++                ChangelogState.Loading -> {
++                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
++                    Spacer(modifier = Modifier.height(8.dp))
++                    Text(
++                        text = stringResource(R.string.changelog_loading),
++                        style = MaterialTheme.typography.bodyMedium,
++                        color = MaterialTheme.colorScheme.onSurfaceVariant,
++                    )
++                }
++
++                ChangelogState.Error -> {
++                    Text(
++                        text = stringResource(R.string.changelog_failed),
++                        style = MaterialTheme.typography.bodyMedium,
++                        color = MaterialTheme.colorScheme.error,
++                    )
++                }
++
++                is ChangelogState.Loaded -> {
++                    if (changelogState.markdown.isBlank()) {
++                        Text(
++                            text = stringResource(R.string.changelog_empty),
++                            style = MaterialTheme.typography.bodyMedium,
++                            color = MaterialTheme.colorScheme.onSurfaceVariant,
++                        )
++                    } else {
++                        MarkdownText(
++                            markdown = changelogState.markdown,
++                            modifier = Modifier.fillMaxWidth(),
++                        )
++                    }
++                }
++            }
++        }
+     }
+ }
+diff --git a/app/src/main/res/values-zh-rCN/strings.xml b/app/src/main/res/values-zh-rCN/strings.xml
+index b6d8291..9bdf90a 100644
+--- a/app/src/main/res/values-zh-rCN/strings.xml
++++ b/app/src/main/res/values-zh-rCN/strings.xml
+@@ -132,4 +132,7 @@
+     <string name="local_update_import_success_message">构建日期：<xliff:g id="build_date" example="Apr 27">%1$s</xliff:g>\n\n点击已导入的更新以查看可用操作。</string>
+     <string name="local_update_import_failure">导入本地更新失败</string>
+     <string name="local_update_name">本地更新</string>
++    <string name="menu_update_channel">更新通道</string>
++    <string name="update_channel_stable">稳定版</string>
++    <string name="update_channel_dev">开发版</string>
+ </resources>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 9f0c156..2248d6f 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -22,7 +22,7 @@
+         Optional placeholders replaced at runtime:
+           {device} - Device name
+     -->
+-    <string name="updater_server_url" translatable="false">http://103.11.76.29/AuroraAOSP/ota/{device}.json</string>
++    <string name="updater_server_url" translatable="false">http://103.11.76.29/AuroraAOSP/ota/{device}/{channel}/ota.json</string>
+ 
+     <string name="verification_failed_notification">Verification failed</string>
+     <string name="verifying_download_notification">Verifying update</string>
+@@ -76,6 +76,7 @@
+     <string name="action_download_install">Download and install</string>
+     <string name="downloading_installing_caption">Downloading and installing update</string>
+     <string name="metered_warning_footnote">Downloading updates over a mobile network or metered Wi-Fi may cause additional charges.</string>
++    <string name="show_changelog">Changelog</string>
+     <string name="changelog_loading">Loading recent changes…</string>
+     <string name="changelog_failed">Recent changes are temporarily unavailable.</string>
+     <string name="changelog_empty">No changelog was provided for this build.</string>
+@@ -104,6 +105,9 @@
+     <string name="time_unit_day">Day</string>
+     <string name="time_unit_week">Week</string>
+     <string name="time_unit_month">Month</string>
++    <string name="menu_update_channel">Update channel</string>
++    <string name="update_channel_stable">Stable</string>
++    <string name="update_channel_dev">Development</string>
+ 
+     <!-- Download and installation -->
+     <string name="pref_category_download_install">Download and installation</string>
+@@ -113,7 +117,7 @@
+     <string name="menu_stream_updates_summary">Install updates while downloading. Disable to save update packages for export.</string>
+     <string name="menu_delete_update">Delete</string>
+     <string name="menu_export_update">Export update</string>
+-    <string name="menu_changelog_url" translatable="false">http://103.11.76.29/AuroraAOSP/ota/changelogs/<xliff:g id="device_name">%1$s</xliff:g>.md</string>
++    <string name="menu_changelog_url" translatable="false">http://103.11.76.29/AuroraAOSP/ota/{device}/{channel}/changelog.md</string>
+     <string name="menu_view_downloads">View on <xliff:g id="brand_name" example="LineageOS">%1$s</xliff:g> Downloads</string>
+     <string name="menu_metered_network_warning">Metered network warning</string>
+     <string name="menu_metered_network_warning_summary">Warn before downloading over mobile data</string>

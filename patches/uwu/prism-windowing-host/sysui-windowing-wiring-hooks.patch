@@ -1,0 +1,32 @@
+diff --git a/packages/SystemUI/Android.bp b/packages/SystemUI/Android.bp
+index 4d2d5e5c1..591d12842 100644
+--- a/packages/SystemUI/Android.bp
++++ b/packages/SystemUI/Android.bp
+@@ -480,6 +480,7 @@ android_library {
+         "src/**/*.kt",
+         "src/**/*.java",
+         "src/**/I*.aidl",
++        "src/com/aurora/prism/windowing/*.aidl",
+         "compose/features/src/**/*.kt",
+         "compose/facade/enabled/src/**/*.kt",
+     ] + select(product_variable("debuggable"), {
+diff --git a/packages/SystemUI/src/com/android/systemui/dagger/ReferenceSystemUIModule.java b/packages/SystemUI/src/com/android/systemui/dagger/ReferenceSystemUIModule.java
+index c026be548..835aaa005 100644
+--- a/packages/SystemUI/src/com/android/systemui/dagger/ReferenceSystemUIModule.java
++++ b/packages/SystemUI/src/com/android/systemui/dagger/ReferenceSystemUIModule.java
+@@ -64,6 +64,7 @@ import com.android.systemui.navigationbar.gestural.GestureModule;
+ import com.android.systemui.plugins.qs.QSFactory;
+ import com.android.systemui.power.dagger.PowerModule;
+ import com.android.systemui.prism.PrismGestureModule;
++import com.android.systemui.prism.windowing.PrismWindowingModule;
+ import com.android.systemui.qs.QSFragmentStartableModule;
+ import com.android.systemui.qs.dagger.QSModule;
+ import com.android.systemui.qs.tileimpl.QSFactoryImpl;
+@@ -165,6 +166,7 @@ import javax.inject.Provider;
+         NoOpActivityRecognitionModule.class,
+         PowerModule.class,
+         PrismGestureModule.class,
++        PrismWindowingModule.class,
+         QSFragmentStartableModule.class,
+         QSModule.class,
+         RearDisplayModule.class,

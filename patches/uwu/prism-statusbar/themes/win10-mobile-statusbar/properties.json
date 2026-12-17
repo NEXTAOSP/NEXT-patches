@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "properties": [
+    {
+      "key": "statusbar.surface.mode",
+      "label": "状态栏背景模式",
+      "type": "enum",
+      "options": [
+        "solid",
+        "transparent"
+      ],
+      "default": "solid"
+    },
+    {
+      "key": "statusbar.battery.percentMode",
+      "label": "电量百分比显示",
+      "type": "enum",
+      "options": [
+        "hidden",
+        "start"
+      ],
+      "default": "hidden"
+    },
+    {
+      "key": "statusbar.signal.barCount",
+      "label": "信号格数",
+      "type": "int",
+      "min": 4,
+      "max": 5,
+      "step": 1,
+      "default": 5
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "preset": "coloros_cascade_spring",
+  "pressScale": 0.94,
+  "pressTiltDeg": 0.0,
+  "springStiffness": 420.0,
+  "springDamping": 0.78,
+  "cascadeMotion": true
+}

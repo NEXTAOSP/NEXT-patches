@@ -1,0 +1,51 @@
+// Drop-in contract for local vendor/auroraos/prism-engine (aurora_prism_runtime)
+// Mirrors SystemUI's PrismSystemTheme.QsPanel & NotificationShade schema 1:1.
+package org.auroraos.prism.contracts
+
+data class PrismQsRenderEngineSpec(
+    val mode: String = "stock",
+    val regionGlassShader: String? = null,
+    val cardSurfaceShader: String? = null,
+    val edgeSweepShader: String? = null,
+    val blurRadiusDp: Float = 26f,
+    val refractionHeightDp: Float = 22f,
+    val refractionAmountDp: Float = 44f,
+    val chromaticAberration: Boolean = true,
+    val depthEffect: Boolean = true,
+    val directionalLight: Float = 0.42f,
+    val saturation: Float = 1.24f,
+    val tintAlpha: Float = 0.22f,
+    val tintColor: String? = null,
+    val useRealSceneGlass: Boolean = true,
+)
+
+data class PrismQsLockscreenCompatSpec(
+    val disableGlassOnAod: Boolean = true,
+    val disableGlassOnKeyguard: Boolean = false,
+    val preserveKeyguardClock: Boolean = true,
+    val preserveUdfpsLayer: Boolean = true,
+    val zeroBlurOnDoze: Boolean = true,
+)
+
+data class PrismQsPanelSpec(
+    val enabled: Boolean = true,
+    val layoutMode: String = "stock", // "stock" | "win10_metro" | "coloros_liquid_glass"
+    val qqsColumns: Int = 4,
+    val renderEngine: PrismQsRenderEngineSpec = PrismQsRenderEngineSpec(),
+    val lockscreenCompat: PrismQsLockscreenCompatSpec = PrismQsLockscreenCompatSpec(),
+)
+
+data class PrismNotificationShadeSpec(
+    val enabled: Boolean = true,
+    val style: String = "stock", // "stock" | "metro_flat" | "coloros_glass"
+    val cornerRadiusDp: Float? = null,
+    val borderWidthDp: Float = 0f,
+    val borderColor: String? = null,
+    val accentStripeWidthDp: Float = 0f,
+    val accentColor: String? = null,
+    val cardAlphaScale: Float = 0.36f,
+    val useRealSceneGlass: Boolean = false,
+    val regionGlassShader: String? = null,
+    val disableGlassOnAod: Boolean = true,
+    val disableGlassOnKeyguard: Boolean = false,
+)

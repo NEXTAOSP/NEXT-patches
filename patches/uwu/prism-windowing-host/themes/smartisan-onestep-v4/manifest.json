@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "id": "com.aurora.prism.theme.smartisan.onestep4",
+  "name": "Smartisan OneStep 4.0 (Clean-Room)",
+  "author": "AuroraAOSP / Prism Engine",
+  "license": "Apache-2.0",
+  "description": "Clean-room Smartisan OneStep 4.0 multi-window workspace powered by Prism Windowing Host-Guest Runtime (windowing.host.v1) and OS-native WMShell TaskView embedding.",
+  "surfaces": {
+    "windowing.host.v1": {
+      "enabled": true,
+      "protocol_version": 1,
+      "guest_package": "com.aurora.prism.guest.onestep",
+      "guest_service": "com.aurora.prism.guest.onestep.OneStepGuestService",
+      "guest_process": ":prism_windowing_guest",
+      "capabilities": [
+        "wmshell_taskview_slots",
+        "smart_slot_allocation",
+        "animated_main_side_swap",
+        "embedded_home_launcher",
+        "media_session_widget",
+        "navigation_turn_by_turn_widget",
+        "voice_recorder_capsule",
+        "cross_app_clipboard_share",
+        "corner_gesture_trigger",
+        "wallpaper_blur_sync"
+      ],
+      "defaults": {
+        "side_slot_count": 4,
+        "top_bar_height_dp": 72,
+        "main_width_fraction": 0.78,
+        "corner_trigger_left": true,
+        "corner_trigger_right": true,
+        "corner_trigger_size_dp": 36,
+        "corner_trigger_sensitivity": 1.0,
+        "sync_system_wallpaper": true,
+        "workspace_blur_dp": 24,
+        "workspace_bg_color": "#B8121316"
+      }
+    }
+  }
+}

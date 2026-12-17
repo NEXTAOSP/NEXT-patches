@@ -1,0 +1,1415 @@
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/PrismSplashLayers.java b/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/PrismSplashLayers.java
+index cf52e8acd..42faf15a9 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/PrismSplashLayers.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/PrismSplashLayers.java
+@@ -130,7 +130,7 @@ public final class PrismSplashLayers {
+                             return;
+                         }
+                         synchronized (ENTRIES) {
+-                            pruneLocked(SystemClock.uptimeMillis(), readConfig().lifetimeMs);
++                            pruneLocked(SystemClock.uptimeMillis(), readConfig(appCtx).lifetimeMs);
+                             ENTRIES.put(target, new Entry(stamp, bg, fg));
+                             while (ENTRIES.size() > MAX_ENTRIES) {
+                                 Iterator<String> it = ENTRIES.keySet().iterator();
+diff --git a/packages/SystemUI/src/com/android/systemui/clocks/ClockStyle.kt b/packages/SystemUI/src/com/android/systemui/clocks/ClockStyle.kt
+index 8373bf203..1f68f9c51 100644
+--- a/packages/SystemUI/src/com/android/systemui/clocks/ClockStyle.kt
++++ b/packages/SystemUI/src/com/android/systemui/clocks/ClockStyle.kt
+@@ -206,10 +206,6 @@ class ClockStyle @JvmOverloads constructor(
+         if (currentClockView == null) updateClockView()
+         if (!forHome) {
+             attached.add(this)
+-            // Attach the glass immediately; waiting for the next minute tick made the lock
+-            // clock glass appear only sometimes (and often never after wake).
+-            post { com.android.systemui.prism.PrismGlassSupport.attachToClock(this) }
+-            post { com.android.systemui.prism.PrismClockReturnFlight.start(this) }
+         }
+         if (callbacksRegistered) return
+ 
+@@ -262,7 +258,6 @@ class ClockStyle @JvmOverloads constructor(
+     override fun onDetachedFromWindow() {
+         super.onDetachedFromWindow()
+         attached.remove(this)
+-        com.android.systemui.prism.PrismGlassSupport.detach(this)
+         if (!callbacksRegistered) return
+ 
+         statusBarStateController.removeCallback(statusBarStateListener)
+@@ -375,13 +370,7 @@ class ClockStyle @JvmOverloads constructor(
+         if (dozing) {
+             startBurnInProtection()
+             startAodTick()
+-            // AOD runs on this very view, so the glass layer must be (re)attached here: waiting for
+-            // the next minute tick is what left AOD without any glass layer.
+-            post { com.android.systemui.prism.PrismGlassSupport.attachToClock(this) }
+-            // Screen-off fly-back: start from where the clock was visible before going to sleep.
+-            post { com.android.systemui.prism.PrismClockReturnFlight.start(this) }
+         } else {
+-            com.android.systemui.prism.PrismClockReturnFlight.cancel()
+             stopBurnInProtection()
+             stopAodTick()
+             forceTimeUpdate()
+@@ -464,9 +453,6 @@ class ClockStyle @JvmOverloads constructor(
+         applyClockColors()
+         applyClockScale()
+         forceTimeUpdate()
+-        if (!forHome) {
+-            post { com.android.systemui.prism.PrismGlassSupport.attachToClock(this) }
+-        }
+     }
+ 
+     fun onTimeChanged() {
+@@ -486,9 +472,6 @@ class ClockStyle @JvmOverloads constructor(
+             textClocks[i].refreshTime()
+         }
+         lastUpdateTimeMillis = System.currentTimeMillis()
+-        if (!forHome && isAttachedToWindow) {
+-            post { com.android.systemui.prism.PrismGlassSupport.attachToClock(this) }
+-        }
+     }
+ 
+     private fun updateClockView() {
+@@ -980,10 +963,7 @@ class ClockStyle @JvmOverloads constructor(
+ 
+         @JvmStatic
+         fun showing(): ClockStyle? = attached.firstOrNull {
+-            it.isAttachedToWindow &&
+-                it.clockView != null &&
+-                (it.isShown ||
+-                    com.android.systemui.prism.PrismGlassSupport.isHiddenByGlass(it))
++            it.isAttachedToWindow && it.clockView != null && it.isShown
+         }
+ 
+         private val CLOCK_LAYOUTS = intArrayOf(
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardUnlockAnimationController.kt b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardUnlockAnimationController.kt
+index 51ae608b6..76ea19361 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardUnlockAnimationController.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/KeyguardUnlockAnimationController.kt
+@@ -489,15 +489,6 @@ constructor(
+         ) {
+             if (canPerformInWindowLauncherAnimations()) {
+                 prepareForInWindowLauncherAnimations()
+-            } else {
+-                // Unlocking directly into an app (not Launcher): fly the lockscreen clock smoothly
+-                // into the top-left StatusBar clock position.
+-                com.android.systemui.keyguard.ui.composable.clock.CosFluidClockFace
+-                    .consumeLatestSnapshot()
+-                    ?.let { (rect, timeText, tint) ->
+-                        com.android.systemui.prism.PrismClockReturnFlight
+-                            .startUnlockToStatusBarFlight(context, rect, timeText, tint)
+-                    }
+             }
+         }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/composable/clock/CosFluidClock.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/composable/clock/CosFluidClock.kt
+index ff8a6b050..564608fc1 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/composable/clock/CosFluidClock.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/composable/clock/CosFluidClock.kt
+@@ -1,45 +1,36 @@
+ /*
+  * Copyright (C) 2026 The PenguinOS Project
+- * Copyright (C) 2026 AuroraAOSP
+  * SPDX-License-Identifier: Apache-2.0
+  */
+ 
+ package com.android.systemui.keyguard.ui.composable.clock
+ 
+ import android.app.WallpaperManager
+-import android.content.BroadcastReceiver
+ import android.content.Context
+-import android.content.Intent
+-import android.content.IntentFilter
+ import android.database.ContentObserver
+-import android.graphics.Color
+ import android.graphics.LinearGradient
+ import android.graphics.Paint
+ import android.graphics.Rect
+-import android.graphics.RectF
+ import android.graphics.Shader
+ import android.graphics.Typeface
+ import android.os.Handler
+ import android.os.Looper
+-import android.os.SystemClock
+ import android.provider.Settings
+ import android.text.format.DateFormat
+-import androidx.compose.animation.core.FastOutSlowInEasing
+-import androidx.compose.animation.core.LinearEasing
+-import androidx.compose.animation.core.animate
+-import androidx.compose.animation.core.tween
+ import androidx.compose.foundation.Canvas
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.runtime.Composable
++import androidx.compose.animation.core.LinearEasing
++import androidx.compose.animation.core.animate
++import androidx.compose.animation.core.tween
+ import androidx.compose.runtime.DisposableEffect
+-import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.collectAsState
+-import androidx.compose.runtime.getValue
++import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.mutableFloatStateOf
+-import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateMapOf
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.produceState
+@@ -65,11 +56,7 @@ import com.android.systemui.dagger.SysUISingleton
+ import com.android.systemui.dagger.qualifiers.Application
+ import com.android.systemui.keyguard.data.repository.InWindowLauncherUnlockAnimationRepository
+ import com.android.systemui.prism.LockscreenClockFace
+-import com.android.systemui.prism.PrismClockReturnFlight
+ import com.android.systemui.prism.PrismFluidClockConfig
+-import com.android.systemui.prism.PrismFluidClockParams
+-import com.android.systemui.prism.PrismGlassConfig
+-import com.android.systemui.prism.PrismGlassSupport
+ import com.android.systemui.shared.clocks.ClockRegistry
+ import com.android.systemui.shared.clocks.DEFAULT_CLOCK_ID
+ import com.android.systemui.shared.clocks.FluidDigits
+@@ -78,8 +65,6 @@ import java.text.SimpleDateFormat
+ import java.util.Date
+ import java.util.Locale
+ import javax.inject.Inject
+-import kotlin.math.ceil
+-import kotlin.math.floor
+ import kotlin.math.roundToInt
+ import kotlinx.coroutines.delay
+ 
+@@ -101,16 +86,19 @@ constructor(
+     private val clockRegistry: ClockRegistry,
+     private val launcherState: InWindowLauncherUnlockAnimationRepository,
+ ) : LockscreenClockFace {
+-    private var motionParams by mutableStateOf(PrismFluidClockConfig.params())
++    private var settingOn by mutableStateOf(false)
+     private var defaultFace by mutableStateOf(true)
+     private var customStyle by mutableStateOf(0)
+     private var handedOff by mutableStateOf(false)
+-
++    // Each nested scene owns its placeholder. Old/new scenes can coexist during a switch.
+     private data class ClockRegion(val large: Boolean, val bounds: ComposeRect)
+     private val regions = mutableStateMapOf<Any, ClockRegion>()
+     private var screenOffset = Offset.Zero
+     private var lastDigits: Rect? = null
+     private var lastHeight = 0
++    // The launcher's flight shows a few frames after the handoff, and tells us once it has drawn
++    // by sending its clock state again. Until then this face keeps drawing the clock where it
++    // left it, so the clock never blinks out. A short timeout covers a launcher that never says.
+     private var stateAtHandoff: SmartspaceState? = null
+     private var lastPose: FluidClockPose? = null
+     private var lastTime = ""
+@@ -121,13 +109,14 @@ constructor(
+     init {
+         val resolver = context.contentResolver
+         val mainHandler = Handler(Looper.getMainLooper())
+-        val readStyle = {
++        val read = {
++            settingOn = PrismFluidClockConfig.params().enabled
+             customStyle = Settings.Secure.getInt(resolver, ClockStyle.CLOCK_STYLE_KEY, 0)
+         }
+-        readStyle()
++        read()
+         val observer =
+             object : ContentObserver(mainHandler) {
+-                override fun onChange(selfChange: Boolean) = readStyle()
++                override fun onChange(selfChange: Boolean) = read()
+             }
+         resolver.registerContentObserver(
+             Settings.Secure.getUriFor(ClockStyle.CLOCK_STYLE_KEY),
+@@ -135,7 +124,7 @@ constructor(
+             observer,
+         )
+         PrismFluidClockConfig.registerListener {
+-            mainHandler.post { motionParams = PrismFluidClockConfig.params() }
++            mainHandler.post { settingOn = PrismFluidClockConfig.params().enabled }
+         }
+         val face = { defaultFace = clockRegistry.currentClockId == DEFAULT_CLOCK_ID }
+         face()
+@@ -147,13 +136,13 @@ constructor(
+     }
+ 
+     override val cosUnlock: Boolean
+-        get() = motionParams.enabled
++        get() = settingOn
+ 
+     override val isEnabled: Boolean
+-        get() = motionParams.enabled && motionParams.useFluidDigits && defaultFace && customStyle == 0
++        get() = cosUnlock && defaultFace && customStyle == 0
+ 
+     override val fadeEnd: Float
+-        get() = motionParams.fadeEnd
++        get() = PrismFluidClockConfig.params().fadeEnd
+ 
+     @Composable
+     override fun Placeholder(large: Boolean, modifier: Modifier) {
+@@ -162,7 +151,7 @@ constructor(
+         DisposableEffect(owner) { onDispose { regions.remove(owner) } }
+         val sized =
+             if (large) modifier
+-            else modifier.fillMaxWidth().height(with(density) { smallHeight(this, motionParams).toDp() })
++            else modifier.fillMaxWidth().height(with(density) { smallHeight(this).toDp() })
+         Box(
+             sized.onPlaced { regions[owner] = ClockRegion(large, it.boundsInWindow()) }
+                 .onUnplaced { regions.remove(owner) }
+@@ -174,90 +163,19 @@ constructor(
+         val context = LocalContext.current
+         val density = LocalDensity.current
+         val view = LocalView.current
+-        val params = motionParams
+-
+-        // Screen-off return-flight state: morphs clock from Home rect or StatusBar back to Lockscreen/AOD.
+-        var returnFromRect by remember { mutableStateOf<Rect?>(null) }
+-        var returnProgress by remember { mutableFloatStateOf(0f) }
+-        var returnFromStatusBar by remember { mutableStateOf(false) }
+-
+         DisposableEffect(Unit) {
+             handedOff = false
+             onDispose {
+                 handedOff = false
+-                if (lastAlpha <= 0.05f) {
+-                    clearLatestSnapshot()
+-                }
+                 lastDigits = null
+                 lastPose = null
+-                if (returnFromStatusBar) {
+-                    PrismClockReturnFlight.setStatusBarClockFlightHidden(false)
+-                }
+-                returnFromRect = null
+-                returnFromStatusBar = false
+-                returnProgress = 0f
+-                PrismGlassSupport.releaseFluidClockGlyphs()
+-            }
+-        }
+-
+-        // Trigger smooth fly-back whenever the Lockscreen/AOD overlay enters:
+-        // - If a fresh Home clock snapshot exists, fly from Home clock -> Lockscreen clock.
+-        // - Otherwise (user was in an app or on workspace page 2+), expand out from the real
+-        //   top-left StatusBar R.id.clock via Blur-Bridge -> Lockscreen clock.
+-        LaunchedEffect(Unit) {
+-            val fallbackHome = launcherState.launcherSmartspaceState.value
+-                ?.takeIf { it.visibleOnScreen && !it.boundsOnScreen.isEmpty }
+-                ?.boundsOnScreen
+-            val origin = PrismClockReturnFlight.consumeReturnOrigin(context, fallbackHome)
+-            returnFromRect = origin.rect
+-            returnFromStatusBar = origin.fromStatusBar
+-            returnProgress = 1f
+-            if (origin.fromStatusBar) {
+-                PrismClockReturnFlight.setStatusBarClockFlightHidden(true)
+-            }
+-            try {
+-                animate(
+-                    initialValue = 1f,
+-                    targetValue = 0f,
+-                    animationSpec = tween(durationMillis = RETURN_FLIGHT_MS, easing = FastOutSlowInEasing),
+-                ) { v, _ ->
+-                    returnProgress = v
+-                }
+-            } finally {
+-                if (origin.fromStatusBar) {
+-                    PrismClockReturnFlight.setStatusBarClockFlightHidden(false)
+-                }
+-                returnFromRect = null
+-                returnFromStatusBar = false
+-                returnProgress = 0f
+             }
+         }
+-
+-        var clockTick by remember { mutableIntStateOf(0) }
+-        DisposableEffect(context) {
+-            val receiver =
+-                object : BroadcastReceiver() {
+-                    override fun onReceive(ctx: Context?, intent: Intent?) {
+-                        clockTick++
+-                    }
+-                }
+-            val filter =
+-                IntentFilter().apply {
+-                    addAction(Intent.ACTION_TIME_TICK)
+-                    addAction(Intent.ACTION_TIME_CHANGED)
+-                    addAction(Intent.ACTION_TIMEZONE_CHANGED)
+-                    addAction(Intent.ACTION_LOCALE_CHANGED)
+-                }
+-            runCatching {
+-                context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+-            }
+-            onDispose { runCatching { context.unregisterReceiver(receiver) } }
+-        }
+         val now by
+-            produceState(System.currentTimeMillis(), clockTick) {
++            produceState(System.currentTimeMillis()) {
+                 while (true) {
+                     value = System.currentTimeMillis()
+-                    delay((60_000L - value % 60_000L).coerceAtLeast(1000L))
++                    delay(60_000 - value % 60_000)
+                 }
+             }
+         val tint = remember { wallpaperTint(context) }
+@@ -265,24 +183,18 @@ constructor(
+         LaunchedEffect(handedOff) {
+             holdAlpha = 1f
+             if (handedOff) {
+-                delay(HANDOFF_TIMEOUT_MS)
++                kotlinx.coroutines.delay(HANDOFF_TIMEOUT_MS)
+                 animate(1f, 0f, animationSpec = tween(HANDOFF_FADE_MS, easing = LinearEasing)) { v, _ ->
+                     holdAlpha = v
+                 }
+             }
+         }
+-        val is24Hour = DateFormat.is24HourFormat(context)
+-        val time = remember(now, is24Hour, clockTick) {
+-            DateFormat.format(if (is24Hour) "HH:mm" else "hh:mm", now).toString()
+-        }
+-        val date = remember(now, clockTick) {
+-            SimpleDateFormat("d MMM EEE", Locale.getDefault()).format(Date(now))
++        val time = remember(now) {
++            DateFormat.format(if (DateFormat.is24HourFormat(context)) "HH:mm" else "hh:mm", now)
++                .toString()
+         }
++        val date = remember(now) { SimpleDateFormat("d MMM EEE", Locale.getDefault()).format(Date(now)) }
+         val digitPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
+-        val sbPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
+-        val maskPaint = remember {
+-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+-        }
+         val datePaint = remember {
+             Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+@@ -291,217 +203,63 @@ constructor(
+         }
+         Canvas(Modifier.fillMaxSize()) {
+             val selected =
+-                regions.values.lastOrNull { it.large && !it.bounds.isEmpty }
+-                    ?: regions.values.lastOrNull { !it.bounds.isEmpty }
+-                    ?: run {
+-                        PrismGlassSupport.releaseFluidClockGlyphs()
+-                        return@Canvas
+-                    }
++                regions.values.lastOrNull { it.large && !it.bounds.isEmpty } ?:
++                    regions.values.lastOrNull { !it.bounds.isEmpty } ?: return@Canvas
+             val large = selected.large
+             val region = selected.bounds
+-            val surfaceLoc = IntArray(2).also { view.getLocationInSurface(it) }
+-            val useGlassGlyphs = params.glassDigits && PrismGlassConfig.lockEnabled()
+-
+             if (handedOff) {
+                 val pose = lastPose ?: return@Canvas
+                 val hold = holdAlpha
+-                if (hold <= 0f || launcherNow !== stateAtHandoff) {
+-                    PrismGlassSupport.releaseFluidClockGlyphs()
+-                    return@Canvas
+-                }
+-                val effAlpha = (lastAlpha * hold).coerceIn(0f, 1f)
+-                val renderedGlass = if (useGlassGlyphs) {
+-                    renderGlyphGlass(view, surfaceLoc, lastTime, pose, effAlpha, maskPaint)
+-                } else {
+-                    PrismGlassSupport.releaseFluidClockGlyphs()
+-                    false
+-                }
+-                if (!renderedGlass) {
+-                    val bottom = pose.top + pose.textSize * FluidDigits.heightEm(pose.height)
+-                    digitPaint.shader =
+-                        LinearGradient(0f, pose.top, 0f, bottom, WHITE, lastTint, Shader.TileMode.CLAMP)
+-                    digitPaint.alpha = (255 * effAlpha).roundToInt()
+-                    drawIntoCanvas {
+-                        FluidDigits.draw(
+-                            it.nativeCanvas,
+-                            lastTime,
+-                            pose.left,
+-                            pose.top,
+-                            pose.textSize,
+-                            pose.height,
+-                            digitPaint,
+-                        )
+-                    }
++                if (hold <= 0f || launcherNow !== stateAtHandoff) return@Canvas
++                val bottom = pose.top + pose.textSize * FluidDigits.heightEm(pose.height)
++                digitPaint.shader =
++                    LinearGradient(0f, pose.top, 0f, bottom, WHITE, lastTint, Shader.TileMode.CLAMP)
++                digitPaint.alpha = (255 * lastAlpha * hold).roundToInt()
++                drawIntoCanvas {
++                    FluidDigits.draw(
++                        it.nativeCanvas,
++                        lastTime,
++                        pose.left,
++                        pose.top,
++                        pose.textSize,
++                        pose.height,
++                        digitPaint,
++                    )
+                 }
+                 return@Canvas
+             }
+-
+             val location = IntArray(2).also { view.getLocationOnScreen(it) }
+             screenOffset = Offset(location[0].toFloat(), location[1].toFloat())
+             val a = alpha().coerceIn(0f, 1f)
+-            // When hidden (e.g. PrimaryBouncer fades lockscreenAlpha to 0f), immediately drop
+-            // liquid glass AND clear handoff/unlock snapshots so bouncer unlock hands off from
+-            // StatusBar (not from a stale hidden lockscreen rect).
+-            if (a <= 0.01f) {
+-                lastDigits = null
+-                lastAlpha = 0f
+-                clearLatestSnapshot()
+-                PrismGlassSupport.releaseFluidClockGlyphs()
+-                return@Canvas
+-            }
++            if (a <= 0f) return@Canvas
+             val p = unlocking().coerceIn(0f, 1f)
+ 
+-            val rest = restPose(region, large, time, density, params)
+-            val home = landing() ?: run {
+-                val sbRect = PrismClockReturnFlight.getStatusBarClockRect(context)
+-                val sbSize = sbRect.width() / FluidDigits.width(time, 1f).coerceAtLeast(0.1f)
+-                val sbHeight = FluidDigits.stretchFor(sbRect.height().toFloat(), sbSize).coerceIn(1f, 1000f)
+-                FluidClockPose(
+-                    sbRect.left - screenOffset.x,
+-                    sbRect.top - screenOffset.y,
+-                    sbSize,
+-                    sbHeight,
+-                )
+-            }
+-            val basePose = rest.lerp(home, params.followHandFactor * p)
+-            val retRect = returnFromRect
+-            val retP = returnProgress
+-
+-            // StatusBar -> Lockscreen return flight with Blur-Bridge + per-character alignment.
+-            if (returnFromStatusBar && retRect != null && retP > 0.001f && p <= 0.01f) {
+-                val sbInfo = PrismClockReturnFlight.getStatusBarClockInfo(context)
+-                val restW = FluidDigits.width(time, basePose.textSize)
+-                val restH = basePose.textSize * FluidDigits.heightEm(basePose.height)
+-                val largeRectF = RectF(
+-                    basePose.left,
+-                    basePose.top,
+-                    basePose.left + restW,
+-                    basePose.top + restH,
+-                )
+-                val sbRectLocal = RectF(
+-                    retRect.left - screenOffset.x,
+-                    retRect.top - screenOffset.y,
+-                    retRect.right - screenOffset.x,
+-                    retRect.bottom - screenOffset.y,
+-                )
+-                val curLeft = largeRectF.left + (sbRectLocal.left - largeRectF.left) * retP
+-                val curTop = largeRectF.top + (sbRectLocal.top - largeRectF.top) * retP
+-                val curW = (largeRectF.width() + (sbRectLocal.width() - largeRectF.width()) * retP)
+-                    .coerceAtLeast(8f)
+-                val curH = (largeRectF.height() + (sbRectLocal.height() - largeRectF.height()) * retP)
+-                    .coerceAtLeast(8f)
+-
+-                lastDigits = Rect(
+-                    (curLeft + screenOffset.x).roundToInt(),
+-                    (curTop + screenOffset.y).roundToInt(),
+-                    (curLeft + curW + screenOffset.x).roundToInt(),
+-                    (curTop + curH + screenOffset.y).roundToInt(),
+-                )
+-                lastHeight = basePose.height.roundToInt().coerceIn(1, 1000)
+-                lastPose = basePose
+-                lastTime = time
+-                lastAlpha = a
+-                lastTint = tint
+-
+-                val dateSize = with(density) { (if (large) 17.sp else 14.sp).toPx() }
+-                datePaint.textSize = dateSize
+-                datePaint.color = WHITE
+-                val dateRetFade = ((1f - retP) / 0.45f).coerceIn(0f, 1f)
+-                datePaint.alpha = (230 * a * dateRetFade).roundToInt()
+-
+-                drawIntoCanvas { canvas ->
+-                    val native = canvas.nativeCanvas
+-                    if (datePaint.alpha > 2) {
+-                        native.drawText(
+-                            date,
+-                            basePose.left + restW / 2f,
+-                            basePose.top - with(density) { 10.dp.toPx() },
+-                            datePaint,
+-                        )
+-                    }
+-                    PrismClockReturnFlight.drawFluidToStatusBarBridge(
+-                        canvas = native,
+-                        time = time,
+-                        largeRect = largeRectF,
+-                        largeStretch = basePose.height,
+-                        sbRect = sbRectLocal,
+-                        sbInfo = sbInfo,
+-                        fluidTint = tint,
+-                        pToStatusBar = retP,
+-                        overallAlpha = a,
+-                        density = density.density,
+-                        fluidPaint = digitPaint,
+-                        sbPaint = sbPaint,
+-                        usePaintBlurMask = true,
+-                        renderGlass = if (useGlassGlyphs) {
+-                            { gLeft, gTop, gSize, gStretch, gAlpha ->
+-                                renderGlyphGlass(
+-                                    view,
+-                                    surfaceLoc,
+-                                    time,
+-                                    FluidClockPose(gLeft, gTop, gSize, gStretch),
+-                                    gAlpha,
+-                                    maskPaint,
+-                                )
+-                            }
+-                        } else {
+-                            null
+-                        },
+-                        hideGlass = { PrismGlassSupport.releaseFluidClockGlyphs() },
+-                    )
+-                }
+-                return@Canvas
+-            }
+-
+-            val pose = if (retRect != null && retP > 0.001f && p <= 0.01f) {
+-                val retSize = retRect.width() / FluidDigits.width(time, 1f).coerceAtLeast(0.1f)
+-                val retHeight = FluidDigits.stretchFor(retRect.height().toFloat(), retSize).coerceIn(1f, 1000f)
+-                val fromHome = FluidClockPose(
+-                    retRect.left - screenOffset.x,
+-                    retRect.top - screenOffset.y,
+-                    retSize,
+-                    retHeight,
+-                )
+-                basePose.lerp(fromHome, retP)
+-            } else {
+-                basePose
+-            }
+-
++            val rest = restPose(region, large, time, digitPaint, density)
++            val home = landing() ?: homePose(size.width, size.height, time, digitPaint, density)
++            val pose = rest.lerp(home, FOLLOW_HAND * p)
+             val h = pose.height.roundToInt().coerceIn(1, 1000)
+             val width = FluidDigits.width(time, pose.textSize)
+             val bottom = pose.top + pose.textSize * FluidDigits.heightEm(pose.height)
+-            val liveDigits =
++            digitPaint.shader =
++                LinearGradient(0f, pose.top, 0f, bottom, WHITE, tint, Shader.TileMode.CLAMP)
++            digitPaint.alpha = (255 * a).roundToInt()
++            lastDigits =
+                 Rect(
+                     (pose.left + screenOffset.x).roundToInt(),
+                     (pose.top + screenOffset.y).roundToInt(),
+                     (pose.left + width + screenOffset.x).roundToInt(),
+                     (bottom + screenOffset.y).roundToInt(),
+                 )
+-            lastDigits = liveDigits
+             lastHeight = h
+             lastPose = pose
+             lastTime = time
+             lastAlpha = a
+             lastTint = tint
+-            if (a > 0.05f) {
+-                recordLatestSnapshot(Rect(liveDigits), time, tint, pose.height)
+-            } else {
+-                clearLatestSnapshot()
+-            }
+ 
+             val dateSize = with(density) { (if (large) 17.sp else 14.sp).toPx() }
+             datePaint.textSize = dateSize
+             datePaint.color = WHITE
+-            val dateRetFade = (1f - retP).coerceIn(0f, 1f)
+-            datePaint.alpha = (230 * a * dateRetFade * (1f - (p * 4f).coerceAtMost(1f))).roundToInt()
+-
+-            val renderedGlass = if (useGlassGlyphs) {
+-                renderGlyphGlass(view, surfaceLoc, time, pose, a, maskPaint)
+-            } else {
+-                PrismGlassSupport.releaseFluidClockGlyphs()
+-                false
+-            }
+-
++            datePaint.alpha = (230 * a * (1f - (p * 4f).coerceAtMost(1f))).roundToInt()
+             drawIntoCanvas { canvas ->
+                 val native = canvas.nativeCanvas
+                 native.drawText(
+@@ -510,42 +268,13 @@ constructor(
+                     pose.top - with(density) { 10.dp.toPx() },
+                     datePaint,
+                 )
+-                if (!renderedGlass) {
+-                    digitPaint.shader =
+-                        LinearGradient(0f, pose.top, 0f, bottom, WHITE, tint, Shader.TileMode.CLAMP)
+-                    digitPaint.alpha = (255 * a).roundToInt()
+-                    FluidDigits.draw(native, time, pose.left, pose.top, pose.textSize, pose.height, digitPaint)
+-                }
++                FluidDigits.draw(native, time, pose.left, pose.top, pose.textSize, pose.height, digitPaint)
+             }
+         }
+     }
+ 
+-    private fun renderGlyphGlass(
+-        hostView: android.view.View,
+-        surfaceLoc: IntArray,
+-        time: String,
+-        pose: FluidClockPose,
+-        alpha: Float,
+-        maskPaint: Paint,
+-    ): Boolean {
+-        val width = FluidDigits.width(time, pose.textSize)
+-        val height = pose.textSize * FluidDigits.heightEm(pose.height)
+-        val pad = (pose.textSize * 0.14f).coerceAtLeast(12f)
+-        val left = floor(pose.left + surfaceLoc[0] - pad).toInt().coerceAtLeast(0)
+-        val top = floor(pose.top + surfaceLoc[1] - pad).toInt().coerceAtLeast(0)
+-        val right = ceil(pose.left + width + surfaceLoc[0] + pad).toInt()
+-        val bottom = ceil(pose.top + height + surfaceLoc[1] + pad).toInt()
+-        if (right <= left || bottom <= top) return false
+-        val rect = Rect(left, top, right, bottom)
+-        val localLeft = pose.left + surfaceLoc[0] - left
+-        val localTop = pose.top + surfaceLoc[1] - top
+-        return PrismGlassSupport.renderFluidClockGlyphs(hostView, rect, alpha) { canvas ->
+-            FluidDigits.draw(canvas, time, localLeft, localTop, pose.textSize, pose.height, maskPaint)
+-        }
+-    }
+-
+     override fun handoff(): LockscreenClockFace.Handoff? {
+-        if (!isEnabled || handedOff || lastAlpha <= 0.05f) return null
++        if (!isEnabled || handedOff) return null
+         val digits = lastDigits ?: return null
+         return LockscreenClockFace.Handoff(Rect(digits), lastHeight)
+     }
+@@ -556,21 +285,20 @@ constructor(
+     }
+ 
+     override fun onHandoffFinished() {
++        // The overlay can stay composed across unlock -> sleep -> AOD. Its draw suppression
++        // must end with the handoff, rather than waiting for DisposableEffect to run again.
+         handedOff = false
+     }
+ 
+-    private fun smallHeight(density: Density, params: PrismFluidClockParams): Float =
+-        with(density) {
+-            14.sp.toPx() + 10.dp.toPx() +
+-                SMALL_SIZE.toPx() * FluidDigits.heightEm(params.smallStretch) + 12.dp.toPx()
+-        }
++    private fun smallHeight(density: Density): Float =
++        with(density) { 14.sp.toPx() + 10.dp.toPx() + SMALL_SIZE.toPx() * FluidDigits.heightEm(SMALL_HEIGHT) + 12.dp.toPx() }
+ 
+     private fun restPose(
+         region: ComposeRect,
+         large: Boolean,
+         time: String,
++        paint: Paint,
+         density: Density,
+-        params: PrismFluidClockParams,
+     ): FluidClockPose =
+         with(density) {
+             val dateRow = (if (large) 17.sp else 14.sp).toPx() + 10.dp.toPx()
+@@ -578,12 +306,11 @@ constructor(
+                 val size = minOf(LARGE_SIZE.toPx(), region.width * 0.84f / FluidDigits.width(time, 1f))
+                 val inset = LARGE_INSET.toPx()
+                 val room = region.height - inset - dateRow - 24.dp.toPx()
+-                val height = ((room / size - 0.742f) / 0.003456f)
+-                    .coerceIn(params.smallStretch, params.largeStretch)
+-                FluidClockPose(centred(region, time, size), region.top + inset + dateRow, size, height)
++                val height = ((room / size - 0.742f) / 0.003456f).coerceIn(SMALL_HEIGHT, LARGE_HEIGHT)
++                FluidClockPose(centred(region, time, size, height, paint), region.top + inset + dateRow, size, height)
+             } else {
+                 val size = SMALL_SIZE.toPx()
+-                FluidClockPose(centred(region, time, size), region.top + dateRow, size, params.smallStretch)
++                FluidClockPose(centred(region, time, size, SMALL_HEIGHT, paint), region.top + dateRow, size, SMALL_HEIGHT)
+             }
+         }
+ 
+@@ -597,29 +324,25 @@ constructor(
+         return FluidClockPose(digits.left - screenOffset.x, digits.top - screenOffset.y, size, fontHeight)
+     }
+ 
+-    private fun homePose(
+-        width: Float,
+-        height: Float,
+-        time: String,
+-        density: Density,
+-        params: PrismFluidClockParams,
+-    ) =
++    private fun homePose(width: Float, height: Float, time: String, paint: Paint, density: Density) =
+         with(density) {
+             val size = HOME_SIZE.toPx()
+             val region = ComposeRect(0f, 0f, width, height)
+-            FluidClockPose(centred(region, time, size), height * 0.57f, size, params.homeStretch)
++            FluidClockPose(centred(region, time, size, HOME_HEIGHT, paint), height * 0.57f, size, HOME_HEIGHT)
+         }
+ 
+-    private fun centred(region: ComposeRect, time: String, size: Float): Float =
+-        region.left + (region.width - FluidDigits.width(time, size)) / 2f
++    private fun centred(region: ComposeRect, time: String, size: Float, height: Float, paint: Paint): Float {
++        return region.left + (region.width - FluidDigits.width(time, size)) / 2f
++    }
+ 
+     private fun wallpaperTint(context: Context): Int {
+         val manager = WallpaperManager.getInstance(context)
+         val colors =
+             runCatching {
+-                manager.getWallpaperColors(WallpaperManager.FLAG_LOCK)
+-                    ?: manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+-            }.getOrNull() ?: return LAVENDER
++                    manager.getWallpaperColors(WallpaperManager.FLAG_LOCK)
++                        ?: manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
++                }
++                .getOrNull() ?: return LAVENDER
+         val hsl = FloatArray(3)
+         ColorUtils.colorToHSL(colors.primaryColor.toArgb(), hsl)
+         hsl[1] = hsl[1].coerceAtMost(0.6f)
+@@ -627,53 +350,18 @@ constructor(
+         return ColorUtils.HSLToColor(hsl)
+     }
+ 
+-    companion object {
+-        @Volatile
+-        private var latestSnapshot: Triple<Rect, String, Int>? = null
+-        @Volatile
+-        private var latestSnapshotStretch: Float = 0f
+-        @Volatile
+-        private var latestSnapshotTimeMs: Long = 0L
+-
+-        private fun recordLatestSnapshot(rect: Rect, time: String, tint: Int, stretch: Float) {
+-            latestSnapshot = Triple(rect, time, tint)
+-            latestSnapshotStretch = stretch
+-            latestSnapshotTimeMs = SystemClock.uptimeMillis()
+-        }
+-
+-        fun clearLatestSnapshot() {
+-            latestSnapshot = null
+-            latestSnapshotStretch = 0f
+-            latestSnapshotTimeMs = 0L
+-        }
+-
+-        fun consumeLatestSnapshot(): Triple<Rect, String, Int>? {
+-            val snap = latestSnapshot ?: return null
+-            val age = SystemClock.uptimeMillis() - latestSnapshotTimeMs
+-            latestSnapshot = null
+-            latestSnapshotTimeMs = 0L
+-            if (age > LATEST_SNAPSHOT_MAX_AGE_MS) {
+-                latestSnapshotStretch = 0f
+-                return null
+-            }
+-            return snap
+-        }
+-
+-        fun consumeLatestStretch(): Float {
+-            val s = latestSnapshotStretch
+-            latestSnapshotStretch = 0f
+-            return s
+-        }
+-
+-        private val LARGE_SIZE = 104.dp
+-        private val SMALL_SIZE = 68.dp
+-        private val HOME_SIZE = 84.dp
+-        private val LARGE_INSET = 18.dp
+-        private const val WHITE = -1
+-        private const val LAVENDER = 0xFFD9CCFF.toInt()
+-        private const val HANDOFF_TIMEOUT_MS = 180L
+-        private const val HANDOFF_FADE_MS = 100
+-        private const val RETURN_FLIGHT_MS = 360
+-        private const val LATEST_SNAPSHOT_MAX_AGE_MS = 1500L
++    private companion object {
++        val LARGE_SIZE = 108.dp
++        val LARGE_INSET = 64.dp
++        val SMALL_SIZE = 40.dp
++        val HOME_SIZE = 96.dp
++        const val LARGE_HEIGHT = 680f
++        const val SMALL_HEIGHT = 50f
++        const val HOME_HEIGHT = 330f
++        const val FOLLOW_HAND = 0.5f
++        const val HANDOFF_TIMEOUT_MS = 150L
++        const val HANDOFF_FADE_MS = 50
++        const val WHITE = 0xFFFFFFFF.toInt()
++        const val LAVENDER = 0xFFD9CCFF.toInt()
+     }
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/preview/HomeClockRenderer.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/preview/HomeClockRenderer.kt
+index 855ca9dbd..ccb712beb 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/preview/HomeClockRenderer.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/preview/HomeClockRenderer.kt
+@@ -172,10 +172,11 @@ constructor(
+                         }
+                     face.largeClock.events.onTimeTick()
+                     clock = face
+-                    // Do not inherit transient lockscreen largeClock view dimensions (which may be
+-                    // shrunk/padded by notifications or AOD); let FitFrame measure cleanly and crop.
++                    val lockscreen = clockInteractor.currentClock.value?.largeClock?.view
++                    val size =
++                        lockscreen?.takeIf { it.width > 0 }?.let { it.width to it.height }
+                     (face.largeClock.view.parent as? ViewGroup)?.removeView(face.largeClock.view)
+-                    frame.show(face.largeClock.view, null) { face.largeClock.view }
++                    frame.show(face.largeClock.view, size) { face.largeClock.view }
+                 }
+             }
+             sendState()
+@@ -302,47 +303,12 @@ constructor(
+             val clock = content() ?: return null
+             if (clock.width <= 0 || clock.height <= 0) return null
+             return runCatching {
+-                    val raw = Bitmap.createBitmap(clock.width, clock.height, Bitmap.Config.ARGB_8888).also {
++                    Bitmap.createBitmap(clock.width, clock.height, Bitmap.Config.ARGB_8888).also {
+                         clock.draw(Canvas(it))
+                     }
+-                    trimTransparentBounds(raw, padPx = 4)
+                 }
+                 .getOrNull()
+         }
+-
+-        private fun trimTransparentBounds(src: Bitmap, padPx: Int): Bitmap {
+-            val w = src.width
+-            val h = src.height
+-            if (w <= 2 || h <= 2) return src
+-            val pixels = IntArray(w * h)
+-            src.getPixels(pixels, 0, w, 0, 0, w, h)
+-            var minX = w
+-            var minY = h
+-            var maxX = -1
+-            var maxY = -1
+-            for (y in 0 until h) {
+-                val row = y * w
+-                for (x in 0 until w) {
+-                    if ((pixels[row + x] ushr 24) > 8) {
+-                        if (x < minX) minX = x
+-                        if (x > maxX) maxX = x
+-                        if (y < minY) minY = y
+-                        if (y > maxY) maxY = y
+-                    }
+-                }
+-            }
+-            if (maxX < minX || maxY < minY) return src
+-            val l = (minX - padPx).coerceAtLeast(0)
+-            val t = (minY - padPx).coerceAtLeast(0)
+-            val r = (maxX + 1 + padPx).coerceAtMost(w)
+-            val b = (maxY + 1 + padPx).coerceAtMost(h)
+-            val cw = r - l
+-            val ch = b - t
+-            if (cw <= 0 || ch <= 0 || (l == 0 && t == 0 && cw == w && ch == h)) return src
+-            val cropped = Bitmap.createBitmap(src, l, t, cw, ch)
+-            src.recycle()
+-            return cropped
+-        }
+     }
+ 
+     companion object {
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/InWindowLauncherUnlockAnimationManager.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/InWindowLauncherUnlockAnimationManager.kt
+index 9676c387b..d8aa727d6 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/InWindowLauncherUnlockAnimationManager.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/InWindowLauncherUnlockAnimationManager.kt
+@@ -31,8 +31,6 @@ import com.android.systemui.keyguard.shared.model.ClockSize
+ import com.android.systemui.keyguard.ui.binder.InWindowLauncherAnimationViewBinder
+ import com.android.systemui.keyguard.ui.viewmodel.InWindowLauncherAnimationViewModel
+ import com.android.systemui.prism.LockscreenClockFace
+-import com.android.systemui.prism.PrismClockReturnFlight
+-import com.android.systemui.prism.PrismGlassSupport
+ import com.android.systemui.shared.system.smartspace.ILauncherUnlockAnimationController
+ import com.android.systemui.shared.system.smartspace.ISysuiUnlockAnimationController
+ import com.android.systemui.shared.system.smartspace.SmartspaceState
+@@ -62,6 +60,7 @@ constructor(
+     private val clockInteractor: KeyguardClockInteractor,
+ ) : ISysuiUnlockAnimationController.Stub() {
+     private val clockFace = clockFace.orElse(null)
++
+     private var handedOffClock: View? = null
+     private var handedOffCustomClock: ClockStyle? = null
+     private var handedOffAlpha = 1f
+@@ -139,29 +138,11 @@ constructor(
+ 
+     private fun prepareLauncher(launcher: ILauncherUnlockAnimationController) {
+         val handoff = handoff()
+-        if (handoff != null) {
+-            PrismClockReturnFlight.broadcastStatusBarClockSnapshot(force = true)
+-            launcher.prepareForUnlock(
+-                true,
+-                handoff.bounds,
+-                handoff.fontHeight,
+-            )
+-            return
+-        }
+-        // Lockscreen clock is not visible (e.g. unlocking from PrimaryBouncer where lockscreen
+-        // clock faded out to alpha = 0f): hand off the real StatusBar R.id.clock rect with
+-        // sentinel fontHeight = -2 so Launcher can fly StatusBar -> Home Clock Widget if present.
+-        if (clockFace?.cosUnlock == true) {
+-            PrismClockReturnFlight.broadcastStatusBarClockSnapshot(force = true)
+-            val sbRect = PrismClockReturnFlight.getStatusBarClockRect(lockscreenSmartspace?.context)
+-            launcher.prepareForUnlock(
+-                true,
+-                sbRect,
+-                PrismClockReturnFlight.FONT_HEIGHT_FROM_STATUS_BAR,
+-            )
+-            return
+-        }
+-        launcher.prepareForUnlock(false, Rect(), 0)
++        launcher.prepareForUnlock(
++            handoff != null,
++            handoff?.bounds ?: Rect(),
++            handoff?.fontHeight ?: 0,
++        )
+     }
+ 
+     private fun handoff(): LockscreenClockFace.Handoff? {
+@@ -176,8 +157,7 @@ constructor(
+     }
+ 
+     private fun handoff(view: View, fontHeight: Int): LockscreenClockFace.Handoff? {
+-        if (!isVisiblyAttached(view) || view.width == 0 || view.height == 0) return null
+-        if (effectiveAlpha(view) <= 0.05f) return null
++        if (!view.isAttachedToWindow || !view.isShown || view.width == 0) return null
+         val origin = IntArray(2).also { view.getLocationOnScreen(it) }
+         var scaleX = 1f
+         var scaleY = 1f
+@@ -197,37 +177,11 @@ constructor(
+         return LockscreenClockFace.Handoff(bounds, fontHeight)
+     }
+ 
+-    private fun effectiveAlpha(view: View): Float {
+-        var alpha = 1f
+-        var v: View? = view
+-        while (v != null) {
+-            alpha *= v.alpha
+-            if (alpha <= 0.05f) return alpha
+-            v = v.parent as? View
+-        }
+-        return alpha
+-    }
+-
+-    private fun isVisiblyAttached(view: View): Boolean {
+-        if (!view.isAttachedToWindow) return false
+-        if (view.visibility != View.VISIBLE && !PrismGlassSupport.isHiddenByGlass(view)) {
+-            return false
+-        }
+-        var p = view.parent
+-        while (p is View) {
+-            if (p.visibility != View.VISIBLE && !PrismGlassSupport.isHiddenByGlass(p)) return false
+-            p = p.parent
+-        }
+-        return true
+-    }
+-
+-    private fun handOffClock() {
++    private fun handOff() {
+         val face = clockFace ?: return
+-        if (!face.cosUnlock) return
+         ClockStyle.showing()?.let { customClock ->
+             customClock.clockView?.let {
+-                hideHandedOff(it)
+-                PrismGlassSupport.hideClockGlassForHandoff()
++                hide(it)
+                 handedOffCustomClock = customClock
+                 return
+             }
+@@ -241,21 +195,18 @@ constructor(
+             (if (clockInteractor.clockSize.value == ClockSize.LARGE) clock.largeClock
+                 else clock.smallClock)
+                 .view
+-        hideHandedOff(view)
++        hide(view)
+     }
+ 
+-    private fun hideHandedOff(view: View) {
+-        if (handedOffClock != null && handedOffClock !== view) {
+-            handedOffClock?.alpha = handedOffAlpha
+-            handedOffClock = null
+-        }
++    private fun hide(view: View) {
+         if (handedOffClock == null) handedOffAlpha = view.alpha
+         view.alpha = 0f
+         handedOffClock = view
+     }
+ 
+-    private fun restoreHandedOffClock() {
++    private fun restoreClock() {
+         handedOffClock?.alpha = handedOffAlpha
++        // Opacity/doze state may have changed while the launcher owned the clock.
+         handedOffCustomClock?.restoreAfterHandoff()
+         handedOffClock = null
+         handedOffCustomClock = null
+@@ -299,19 +250,17 @@ constructor(
+         startDelay: Long = UNLOCK_START_DELAY,
+     ) {
+         if (unlocked && interactor.startedUnlockAnimation.value) return
+-        val hasLockClockHandoff = unlocked && handoff() != null
+-        val canStatusBarHandoff = unlocked && !hasLockClockHandoff && clockFace?.cosUnlock == true
+-        val needsClockPrepare = hasLockClockHandoff || canStatusBarHandoff
++        val handoff = handoff() != null
+         val alreadyPrepared = preparedForUnlock
+-        if (!preparedForUnlock && needsClockPrepare) {
++        if (!preparedForUnlock && handoff) {
+             prepareForUnlock()
+         }
+         if (preparedForUnlock) {
+             try {
+                 launcherAnimationController?.let { launcher ->
+-                    if (needsClockPrepare) {
++                    if (handoff) {
+                         if (alreadyPrepared) prepareLauncher(launcher)
+-                        if (hasLockClockHandoff) handOffClock()
++                        handOff()
+                     }
+                     launcher.playUnlockAnimation(unlocked, duration, startDelay)
+                     interactor.setStartedUnlockAnimation(true)
+@@ -333,8 +282,8 @@ constructor(
+      * play the animation next time we unlock.
+      */
+     fun clearStartedUnlockAnimation() {
++        restoreClock()
+         interactor.setStartedUnlockAnimation(false)
+-        restoreHandedOffClock()
+     }
+ 
+     /**
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismClockReturnFlight.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismClockReturnFlight.kt
+index 2e8b63473..c022fef61 100644
+--- a/packages/SystemUI/src/com/android/systemui/prism/PrismClockReturnFlight.kt
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismClockReturnFlight.kt
+@@ -654,12 +654,9 @@ object PrismClockReturnFlight {
+         val resolvedStretch = if (fromStretch > 0f) {
+             fromStretch
+         } else {
+-            CosFluidClockFace.consumeLatestStretch().takeIf { it > 0f }
+-                ?: run {
+-                    val unitW = FluidDigits.width(timeText, 1f).coerceAtLeast(0.1f)
+-                    val estSize = fromRect.width() / unitW
+-                    FluidDigits.stretchFor(fromRect.height().toFloat(), estSize).coerceIn(50f, 1000f)
+-                }
++            val unitW = FluidDigits.width(timeText, 1f).coerceAtLeast(0.1f)
++            val estSize = fromRect.width() / unitW
++            FluidDigits.stretchFor(fromRect.height().toFloat(), estSize).coerceIn(50f, 1000f)
+         }
+         mainHandler.post {
+             cleanupUnlockOverlay()
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismParametricBattery.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismParametricBattery.kt
+index 273003b95..fa9726d4d 100644
+--- a/packages/SystemUI/src/com/android/systemui/prism/PrismParametricBattery.kt
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismParametricBattery.kt
+@@ -53,7 +53,7 @@ fun PrismParametricBattery(
+             color = activeFillColor,
+             fontSize = spec.percentTextSizeSp.sp,
+             fontWeight = percentWeight,
+-            fontFeatureSettings = "tnum",
++            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+             modifier = modifier,
+         )
+         return
+@@ -70,7 +70,7 @@ fun PrismParametricBattery(
+                 color = foreground,
+                 fontSize = spec.percentTextSizeSp.sp,
+                 fontWeight = percentWeight,
+-                fontFeatureSettings = "tnum",
++                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+             )
+         }
+ 
+@@ -99,7 +99,7 @@ fun PrismParametricBattery(
+                 color = foreground,
+                 fontSize = spec.percentTextSizeSp.sp,
+                 fontWeight = percentWeight,
+-                fontFeatureSettings = "tnum",
++                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+             )
+         }
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismStatusBarDrawables.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismStatusBarDrawables.kt
+index a0fa8f545..27d99edd6 100644
+--- a/packages/SystemUI/src/com/android/systemui/prism/PrismStatusBarDrawables.kt
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismStatusBarDrawables.kt
+@@ -160,7 +160,7 @@ class PrismParametricSignalDrawable(
+         val barW = dp(1.4f); val cx = bounds.right - barW
+         fillPaint.color = activeTint
+         canvas.drawRect(cx - barW / 2f, bounds.bottom - h * 0.55f, cx + barW / 2f, bounds.bottom - dp(2.4f), fillPaint)
+-        canvas.drawRect(cx - barW / 2f, bounds.bottom - dp(1.4f), cx + barW / 2f, bounds.bottom, fillPaint)
++        canvas.drawRect(cx - barW / 2f, bounds.bottom - dp(1.4f), cx + barW / 2f, bounds.bottom.toFloat(), fillPaint)
+     }
+ 
+     override fun setAlpha(alpha: Int) { fillPaint.alpha = alpha; strokePaint.alpha = alpha }
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismSystemTheme.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismSystemTheme.kt
+index f318df581..bc1740188 100644
+--- a/packages/SystemUI/src/com/android/systemui/prism/PrismSystemTheme.kt
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismSystemTheme.kt
+@@ -277,6 +277,115 @@ object PrismSystemTheme {
+         val positionYFraction: Float = 0.42f,
+     )
+ 
++    data class StatusBarSurface(
++        val heightDp: Int = 0,
++        val paddingStartDp: Int = 0,
++        val paddingEndDp: Int = 0,
++        val paddingTopDp: Int = 0,
++        val paddingBottomDp: Int = 0,
++        val mode: String = "transparent",
++        val backgroundDark: Int? = null,
++        val gradientEndDark: Int? = null,
++        val backgroundLight: Int? = null,
++        val gradientEndLight: Int? = null,
++        val bottomBorderWidthDp: Float = 0f,
++        val bottomBorderColorDark: Int? = null,
++        val bottomBorderColorLight: Int? = null,
++    )
++
++    data class StatusBarLayout(
++        val startSlots: List<String> = emptyList(),
++        val centerSlots: List<String> = emptyList(),
++        val endSlots: List<String> = emptyList(),
++        val itemSpacingDp: Float = 4f,
++        val iconSizeDp: Float = 14f,
++        val cutoutPolicy: String = "shift_start",
++    )
++
++    data class StatusBarClock(
++        val enabled: Boolean = true,
++        val textSizeSp: Float = 13f,
++        val fontWeight: Int = 500,
++        val letterSpacingEm: Float = 0f,
++        val tabularNums: Boolean = true,
++        val casing: String = "none",
++        val chipCornerRadiusDp: Float = 0f,
++        val chipBackgroundColor: Int? = null,
++        val chipBorderWidthDp: Float = 0f,
++        val chipBorderColor: Int? = null,
++        val chipHorizontalPaddingDp: Float = 4f,
++    )
++
++    data class StatusBarBattery(
++        val style: String = "native",
++        val widthDp: Float = 22f,
++        val heightDp: Float = 11f,
++        val cornerRadiusDp: Float = 2f,
++        val strokeWidthDp: Float = 1.2f,
++        val fillInsetDp: Float = 1.4f,
++        val capPosition: String = "end",
++        val capWidthDp: Float = 1.6f,
++        val capHeightFraction: Float = 0.44f,
++        val capCornerRadiusDp: Float = 0.8f,
++        val fillStyle: String = "solid",
++        val segmentCount: Int = 5,
++        val segmentGapDp: Float = 1.0f,
++        val percentMode: String = "hidden",
++        val percentTextSizeSp: Float = 11f,
++        val percentFontWeight: Int = 500,
++        val showPercentSign: Boolean = true,
++        val chargingGlyph: String = "bolt_inside",
++        val lowThreshold: Int = 15,
++        val lowColor: Int? = null,
++        val chargingColor: Int? = null,
++        val powerSaveColor: Int? = null,
++    )
++
++    data class StatusBarSignal(
++        val style: String = "native",
++        val barCount: Int = 4,
++        val barWidthDp: Float = 2.2f,
++        val barGapDp: Float = 1.4f,
++        val heightDp: Float = 11.5f,
++        val cornerRadiusDp: Float = 0.8f,
++        val minHeightFraction: Float = 0.25f,
++        val inactiveStyle: String = "dimmed",
++        val inactiveAlpha: Float = 0.3f,
++    )
++
++    data class StatusBarWifi(
++        val style: String = "native",
++        val arcCount: Int = 3,
++        val sizeDp: Float = 13f,
++        val strokeWidthDp: Float = 1.4f,
++        val cornerCap: String = "round",
++        val inactiveAlpha: Float = 0.3f,
++    )
++
++    data class StatusBarCarrier(
++        val enabled: Boolean = false,
++        val textSizeSp: Float = 11.5f,
++        val fontWeight: Int = 400,
++        val maxWidthDp: Int = 72,
++        val customText: String? = null,
++    )
++
++    data class StatusBarNetworkTraffic(
++        val enabled: Boolean = false,
++    )
++
++    data class StatusBarSpec(
++        val enabled: Boolean = false,
++        val surface: StatusBarSurface = StatusBarSurface(),
++        val layout: StatusBarLayout = StatusBarLayout(),
++        val clock: StatusBarClock = StatusBarClock(),
++        val battery: StatusBarBattery = StatusBarBattery(),
++        val signal: StatusBarSignal = StatusBarSignal(),
++        val wifi: StatusBarWifi = StatusBarWifi(),
++        val carrier: StatusBarCarrier = StatusBarCarrier(),
++        val networkTraffic: StatusBarNetworkTraffic = StatusBarNetworkTraffic(),
++    )
++
+     /** Upper bound on how often the hot paths re-stat `generation.txt`. */
+     private const val GENERATION_POLL_MS = 500L
+     private const val MAX_SHADER_BYTES = 32 * 1024L
+@@ -302,6 +411,7 @@ object PrismSystemTheme {
+     private var cachedAodGraphic: AodGraphic? = null
+     private var cachedQsPanel: QsPanel? = null
+     private var cachedNotificationShade: NotificationShade? = null
++    private var cachedStatusBar: StatusBarSpec? = null
+ 
+     /** True when a Prism snapshot is staged and no safety fallback is armed. */
+     fun isActive(): Boolean = !safeModeFlag.exists() && generationFile.isFile
+@@ -469,6 +579,12 @@ object PrismSystemTheme {
+         return cachedNotificationShade
+     }
+ 
++    @Synchronized
++    fun statusBar(): StatusBarSpec? {
++        refreshIfNeeded()
++        return cachedStatusBar
++    }
++
+     /**
+      * Reads a theme-embedded AGSL shader source file from the active staged snapshot
+      * (`/data/system/prism/active/shaders/<name>` or `<path>`), enforcing strict sandbox
+@@ -524,6 +640,7 @@ object PrismSystemTheme {
+         cachedAodGraphic = readAodGraphic()
+         cachedQsPanel = readQsPanel()
+         cachedNotificationShade = readNotificationShade()
++        cachedStatusBar = readStatusBar()
+     }
+ 
+     /** The bridge stores pack-relative paths; the staged file keeps only the basename. */
+@@ -990,4 +1107,153 @@ object PrismSystemTheme {
+             disableGlassOnKeyguard = root.optBoolean("disableGlassOnKeyguard", false),
+         )
+     }
++
++    private fun readStringList(obj: JSONObject, key: String): List<String> {
++        val arr = obj.optJSONArray(key) ?: return emptyList()
++        val out = ArrayList<String>(arr.length())
++        for (i in 0 until arr.length()) {
++            val s = arr.optString(i, "").trim()
++            if (s.isNotEmpty()) out.add(s)
++        }
++        return out
++    }
++
++    private fun optColor(obj: JSONObject, key: String): Int? =
++        parseHexColor(if (obj.isNull(key)) null else obj.optString(key, null))
++
++    private fun readStatusBar(): StatusBarSpec? {
++        if (!isActive()) return null
++        val root =
++            readJson(File(ACTIVE, "system"), "statusbar.json")
++                ?: readJson(File(ACTIVE, "statusbar"), "config.json")
++                ?: readJson(File(ACTIVE), "statusbar.json")
++                ?: return null
++        val enabled = root.optBoolean("enabled", true)
++        if (!enabled) return null
++
++        val surface = root.optJSONObject("surface")?.let { s ->
++            StatusBarSurface(
++                heightDp = s.optInt("heightDp", 0).coerceIn(0, 56),
++                paddingStartDp = s.optInt("paddingStartDp", 0).coerceIn(0, 48),
++                paddingEndDp = s.optInt("paddingEndDp", 0).coerceIn(0, 48),
++                paddingTopDp = s.optInt("paddingTopDp", 0).coerceIn(0, 24),
++                paddingBottomDp = s.optInt("paddingBottomDp", 0).coerceIn(0, 24),
++                mode = s.optString("mode", "transparent").trim().lowercase(),
++                backgroundDark = optColor(s, "backgroundDark"),
++                gradientEndDark = optColor(s, "gradientEndDark"),
++                backgroundLight = optColor(s, "backgroundLight"),
++                gradientEndLight = optColor(s, "gradientEndLight"),
++                bottomBorderWidthDp = s.optDouble("bottomBorderWidthDp", 0.0).toFloat().coerceIn(0f, 4f),
++                bottomBorderColorDark = optColor(s, "bottomBorderColorDark"),
++                bottomBorderColorLight = optColor(s, "bottomBorderColorLight"),
++            )
++        } ?: StatusBarSurface()
++
++        val layout = root.optJSONObject("layout")?.let { l ->
++            StatusBarLayout(
++                startSlots = readStringList(l, "startSlots"),
++                centerSlots = readStringList(l, "centerSlots"),
++                endSlots = readStringList(l, "endSlots"),
++                itemSpacingDp = l.optDouble("itemSpacingDp", 4.0).toFloat().coerceIn(0f, 24f),
++                iconSizeDp = l.optDouble("iconSizeDp", 14.0).toFloat().coerceIn(8f, 24f),
++                cutoutPolicy = l.optString("cutoutPolicy", "shift_start").trim().lowercase(),
++            )
++        } ?: StatusBarLayout()
++
++        val clock = root.optJSONObject("clock")?.let { c ->
++            StatusBarClock(
++                enabled = c.optBoolean("enabled", true),
++                textSizeSp = c.optDouble("textSizeSp", 13.0).toFloat().coerceIn(8f, 22f),
++                fontWeight = c.optInt("fontWeight", 500).coerceIn(100, 900),
++                letterSpacingEm = c.optDouble("letterSpacingEm", 0.0).toFloat().coerceIn(-0.1f, 0.3f),
++                tabularNums = c.optBoolean("tabularNums", true),
++                casing = c.optString("casing", "none").trim().lowercase(),
++                chipCornerRadiusDp = c.optDouble("chipCornerRadiusDp", 0.0).toFloat().coerceIn(0f, 20f),
++                chipBackgroundColor = optColor(c, "chipBackgroundColor"),
++                chipBorderWidthDp = c.optDouble("chipBorderWidthDp", 0.0).toFloat().coerceIn(0f, 4f),
++                chipBorderColor = optColor(c, "chipBorderColor"),
++                chipHorizontalPaddingDp = c.optDouble("chipHorizontalPaddingDp", 4.0).toFloat().coerceIn(0f, 16f),
++            )
++        } ?: StatusBarClock()
++
++        val battery = root.optJSONObject("battery")?.let { b ->
++            StatusBarBattery(
++                style = b.optString("style", "native").trim().lowercase(),
++                widthDp = b.optDouble("widthDp", 22.0).toFloat().coerceIn(8f, 40f),
++                heightDp = b.optDouble("heightDp", 11.0).toFloat().coerceIn(6f, 24f),
++                cornerRadiusDp = b.optDouble("cornerRadiusDp", 2.0).toFloat().coerceIn(0f, 12f),
++                strokeWidthDp = b.optDouble("strokeWidthDp", 1.2).toFloat().coerceIn(0.5f, 4f),
++                fillInsetDp = b.optDouble("fillInsetDp", 1.4).toFloat().coerceIn(0f, 4f),
++                capPosition = b.optString("capPosition", "end").trim().lowercase(),
++                capWidthDp = b.optDouble("capWidthDp", 1.6).toFloat().coerceIn(0f, 6f),
++                capHeightFraction = b.optDouble("capHeightFraction", 0.44).toFloat().coerceIn(0.2f, 0.9f),
++                capCornerRadiusDp = b.optDouble("capCornerRadiusDp", 0.8).toFloat().coerceIn(0f, 4f),
++                fillStyle = b.optString("fillStyle", "solid").trim().lowercase(),
++                segmentCount = b.optInt("segmentCount", 5).coerceIn(2, 10),
++                segmentGapDp = b.optDouble("segmentGapDp", 1.0).toFloat().coerceIn(0.2f, 4f),
++                percentMode = b.optString("percentMode", "hidden").trim().lowercase(),
++                percentTextSizeSp = b.optDouble("percentTextSizeSp", 11.0).toFloat().coerceIn(7f, 18f),
++                percentFontWeight = b.optInt("percentFontWeight", 500).coerceIn(300, 800),
++                showPercentSign = b.optBoolean("showPercentSign", true),
++                chargingGlyph = b.optString("chargingGlyph", "bolt_inside").trim().lowercase(),
++                lowThreshold = b.optInt("lowThreshold", 15).coerceIn(5, 30),
++                lowColor = optColor(b, "lowColor"),
++                chargingColor = optColor(b, "chargingColor"),
++                powerSaveColor = optColor(b, "powerSaveColor"),
++            )
++        } ?: StatusBarBattery()
++
++        val signal = root.optJSONObject("signal")?.let { sig ->
++            StatusBarSignal(
++                style = sig.optString("style", "native").trim().lowercase(),
++                barCount = sig.optInt("barCount", 4).coerceIn(3, 6),
++                barWidthDp = sig.optDouble("barWidthDp", 2.2).toFloat().coerceIn(1f, 6f),
++                barGapDp = sig.optDouble("barGapDp", 1.4).toFloat().coerceIn(0.4f, 6f),
++                heightDp = sig.optDouble("heightDp", 11.5).toFloat().coerceIn(6f, 20f),
++                cornerRadiusDp = sig.optDouble("cornerRadiusDp", 0.8).toFloat().coerceIn(0f, 6f),
++                minHeightFraction = sig.optDouble("minHeightFraction", 0.25).toFloat().coerceIn(0.15f, 0.55f),
++                inactiveStyle = sig.optString("inactiveStyle", "dimmed").trim().lowercase(),
++                inactiveAlpha = sig.optDouble("inactiveAlpha", 0.3).toFloat().coerceIn(0f, 1f),
++            )
++        } ?: StatusBarSignal()
++
++        val wifi = root.optJSONObject("wifi")?.let { w ->
++            StatusBarWifi(
++                style = w.optString("style", "native").trim().lowercase(),
++                arcCount = w.optInt("arcCount", 3).coerceIn(3, 5),
++                sizeDp = w.optDouble("sizeDp", 13.0).toFloat().coerceIn(8f, 20f),
++                strokeWidthDp = w.optDouble("strokeWidthDp", 1.4).toFloat().coerceIn(0.6f, 3.5f),
++                cornerCap = w.optString("cornerCap", "round").trim().lowercase(),
++                inactiveAlpha = w.optDouble("inactiveAlpha", 0.3).toFloat().coerceIn(0f, 1f),
++            )
++        } ?: StatusBarWifi()
++
++        val carrier = root.optJSONObject("carrier")?.let { c ->
++            StatusBarCarrier(
++                enabled = c.optBoolean("enabled", false),
++                textSizeSp = c.optDouble("textSizeSp", 11.5).toFloat().coerceIn(8f, 18f),
++                fontWeight = c.optInt("fontWeight", 400).coerceIn(100, 900),
++                maxWidthDp = c.optInt("maxWidthDp", 72).coerceIn(24, 180),
++                customText = c.optString("customText", "").ifBlank { null },
++            )
++        } ?: StatusBarCarrier()
++
++        val networkTraffic = root.optJSONObject("networkTraffic")?.let { n ->
++            StatusBarNetworkTraffic(
++                enabled = n.optBoolean("enabled", false),
++            )
++        } ?: StatusBarNetworkTraffic()
++
++        return StatusBarSpec(
++            enabled = true,
++            surface = surface,
++            layout = layout,
++            clock = clock,
++            battery = battery,
++            signal = signal,
++            wifi = wifi,
++            carrier = carrier,
++            networkTraffic = networkTraffic,
++        )
++    }
+ }

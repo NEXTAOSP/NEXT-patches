@@ -83,7 +83,7 @@ class SystemThemeObserver(
     val snapshot: StateFlow<PackSnapshot> = mutableSnapshot.asStateFlow()
 
     private val subscription = runCatching {
-        PackSubscription(session) { refresh() }
+        PackSubscription(session, emitInitial = false) { refresh() }
     }.getOrNull()
 
     private val receiver = object : BroadcastReceiver() {
@@ -97,7 +97,7 @@ class SystemThemeObserver(
 
     init {
         val filter = IntentFilter(PrismSystemConfig.ACTION_THEME_CHANGED)
-        context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
     }
 
     fun refresh() {

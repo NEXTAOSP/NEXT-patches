@@ -1,0 +1,91 @@
+# Skyward recovery starts the phone's key services itself. The recovery
+# domain may execute the vendor binaries, but without a domain transition
+# execve is denied, so KeyMint never comes up and userdata stays closed.
+recovery_only(`
+  allow recovery {
+    tee_exec
+    vendor_ssgtzd_exec
+    vendor_hal_keymint_qti_exec
+    vendor_hal_gatekeeper_qti_exec
+    vendor_qti_init_shell_exec
+    vendor_shell_exec
+  }:file { read getattr execute execute_no_trans map open };
+
+  # Domain transition needs the new domain's entrypoint on its exec type.
+  allow tee tee_exec:file { read getattr execute map open entrypoint };
+  allow vendor_ssgtzd vendor_ssgtzd_exec:file { read getattr execute map open entrypoint };
+  allow vendor_hal_keymint_qti vendor_hal_keymint_qti_exec:file { read getattr execute map open entrypoint };
+  allow vendor_hal_gatekeeper_qti vendor_hal_gatekeeper_qti_exec:file { read getattr execute map open entrypoint };
+  allow vendor_qti_init_shell vendor_qti_init_shell_exec:file { read getattr execute map open entrypoint };
+
+  # If exec stays in recovery (no transition), qseecomd still has to open TEE nodes
+  # and set the listener property or it exits before KeyMint can start.
+  allow recovery tee_device:chr_file { ioctl read write getattr lock append map open };
+  allow recovery ion_device:chr_file { ioctl read write getattr lock append map open };
+  allow recovery dmabuf_system_heap_device:chr_file { ioctl read getattr lock map open };
+  allow recovery dmabuf_system_secure_heap_device:chr_file { ioctl read getattr lock map open };
+  allow recovery vendor_qsee_ipc_irq_spss_device:chr_file { ioctl read write getattr lock append map open };
+  allow recovery vendor_dmabuf_qseecom_heap_device:chr_file { ioctl read write getattr lock map open };
+  allow recovery vendor_dmabuf_qseecom_ta_heap_device:chr_file { ioctl read write getattr lock map open };
+  get_prop(recovery, vendor_tee_listener_prop)
+  set_prop(recovery, vendor_tee_listener_prop)
+  get_prop(recovery, vendor_qseecomd_hibernate_prop)
+  set_prop(recovery, vendor_qseecomd_hibernate_prop)
+
+  # qseecomd's init socket is created by Skyward under /dev/socket.
+  allow recovery socket_device:dir { ioctl read write getattr lock open search add_name remove_name };
+  allow recovery socket_device:sock_file { ioctl read write create getattr setattr lock append unlink rename open };
+  allow tee recovery:fd use;
+  allow tee recovery:unix_stream_socket { read write getattr getopt setopt shutdown };
+
+  allow recovery vendor_hal_keymint_qti:process { transition siginh rlimitinh };
+  type_transition recovery vendor_hal_keymint_qti_exec:process vendor_hal_keymint_qti;
+  allow vendor_hal_keymint_qti recovery:process sigchld;
+  allow recovery hal_keymint_service:service_manager find;
+  binder_call(recovery, vendor_hal_keymint_qti)
+
+  allow recovery vendor_hal_gatekeeper_qti:process { transition siginh rlimitinh };
+  type_transition recovery vendor_hal_gatekeeper_qti_exec:process vendor_hal_gatekeeper_qti;
+  allow vendor_hal_gatekeeper_qti recovery:process sigchld;
+  allow recovery hal_gatekeeper_service:service_manager find;
+  binder_call(recovery, vendor_hal_gatekeeper_qti)
+
+  allow recovery tee:process { transition siginh rlimitinh };
+  type_transition recovery tee_exec:process tee;
+  allow tee recovery:process sigchld;
+
+  allow recovery vendor_ssgtzd:process { transition siginh rlimitinh };
+  type_transition recovery vendor_ssgtzd_exec:process vendor_ssgtzd;
+  allow vendor_ssgtzd recovery:process sigchld;
+
+  # /system/etc/vintf/manifest is rootfs and already mode 755. chmod still
+  # needs setattr, and bring-up stops if that call is denied.
+  allow recovery rootfs:dir setattr;
+
+  # After the key services are described, servicemanager has to read them again.
+  set_prop(recovery, ctl_default_prop)
+  set_prop(recovery, ctl_restart_prop)
+  set_prop(recovery, ctl_start_prop)
+  set_prop(recovery, ctl_stop_prop)
+  get_prop(recovery, init_service_status_private_prop)
+  get_prop(recovery, init_svc_debug_prop)
+
+  # /proc/<pid>/exe of servicemanager is not readable; cmdline is, once the
+  # process dir can be searched. SIGKILL is the fallback if ctl.restart leaves
+  # the old process running.
+  allow recovery servicemanager:dir { search getattr };
+  allow recovery servicemanager:file { read open getattr };
+  allow recovery servicemanager:lnk_file { read getattr };
+  allow recovery servicemanager:process { sigkill signull signal getattr };
+  allow recovery servicemanager:fd use;
+  allow servicemanager recovery:fd use;
+
+  # Naming the SoC runs /vendor/bin/init.qti.qcv.sh before the key services.
+  allow recovery vendor_qti_init_shell:process { transition siginh rlimitinh };
+  type_transition recovery vendor_qti_init_shell_exec:process vendor_qti_init_shell;
+  allow vendor_qti_init_shell recovery:process sigchld;
+
+  allow recovery metadata_file:dir { read open search getattr ioctl };
+  allow recovery vold_metadata_file:dir { read open search getattr ioctl write add_name remove_name };
+  allow recovery vold_metadata_file:file { read write create open getattr ioctl append unlink };
+')
