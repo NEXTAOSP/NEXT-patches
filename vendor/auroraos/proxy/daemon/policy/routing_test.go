@@ -261,3 +261,30 @@ func TestSharedUIDDeduplication(t *testing.T) {
 		t.Fatal("conflicting actions for duplicate UID should be rejected")
 	}
 }
+
+func TestFakeIPTrafficAlwaysReachesCore(t *testing.T) {
+	raw := `{"version":1,"mode":"default-direct","rules":[{"uid":10002,"action":"direct"}]}`
+	plan := decodePlan(t, raw, testRoutingOptions())
+	for _, family := range plan.Families {
+		has := strings.Contains(family.Mangle, "-d 198.18.0.0/15 -p tcp -j MARK --set-xmark "+proxyMark)
+		if family.Family == 4 && !has {
+			t.Fatal("IPv4 fake-ip range must be marked for the core")
+		}
+		if family.Family == 6 && has {
+			t.Fatal("IPv6 plan must not carry the IPv4 fake-ip rule")
+		}
+		if family.Family == 4 {
+			// Must be evaluated before per-app direct exclusions and after the core/exempt returns.
+			if strings.Index(family.Mangle, "198.18.0.0/15") > strings.Index(family.Mangle, "--uid-owner 10002 -j RETURN") {
+				t.Fatal("fake-ip mark must precede per-app direct return")
+			}
+		}
+	}
+	opts := testRoutingOptions()
+	opts.DNSPort = -1
+	for _, family := range decodePlan(t, raw, opts).Families {
+		if strings.Contains(family.Mangle, "198.18.0.0/15") || family.Nat != "" {
+			t.Fatal("core DNS disabled: no fake-ip mark and no DNS redirect expected")
+		}
+	}
+}

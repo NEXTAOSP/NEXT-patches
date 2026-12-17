@@ -24,9 +24,9 @@ const (
 // FlClashOverride captures FlClash-compatible runtime settings and profile overrides
 // applied deterministically on top of an imported Clash YAML or subscription.
 type FlClashOverride struct {
-	Mode            string         `json:"mode,omitempty"`              // rule | global | direct
+	Mode            string         `json:"mode,omitempty"` // rule | global | direct
 	IPv6            *bool          `json:"ipv6,omitempty"`
-	LogLevel        string         `json:"log_level,omitempty"`         // silent | error | warning | info | debug
+	LogLevel        string         `json:"log_level,omitempty"` // silent | error | warning | info | debug
 	UnifiedDelay    *bool          `json:"unified_delay,omitempty"`
 	TCPConcurrent   *bool          `json:"tcp_concurrent,omitempty"`
 	FindProcessMode string         `json:"find_process_mode,omitempty"` // off | strict | always
@@ -99,14 +99,14 @@ func compileProfile(raw []byte, subscription bool, ov *FlClashOverride) ([]byte,
 	}
 
 	profile := map[string]any{
-		"allow-lan":         false,
-		"mode":              "rule",
-		"log-level":         "info",
-		"ipv6":              true,
-		"unified-delay":     true,
-		"tcp-concurrent":    true,
-		"find-process-mode": "strict",
-		"geodata-mode":      false,
+		"allow-lan":           false,
+		"mode":                "rule",
+		"log-level":           "info",
+		"ipv6":                true,
+		"unified-delay":       true,
+		"tcp-concurrent":      true,
+		"find-process-mode":   "strict",
+		"geodata-mode":        false,
 		"keep-alive-idle":     15,
 		"keep-alive-interval": 15,
 		"profile": map[string]any{
@@ -144,6 +144,7 @@ func compileProfile(raw []byte, subscription bool, ov *FlClashOverride) ([]byte,
 
 	// Ensure default DNS & Sniffer are sensible for transparent proxy if not explicitly set.
 	ensureDefaultDNS(profile)
+	ensureConnectivityFakeIPFilter(profile)
 	ensureDefaultSniffer(profile)
 
 	// Enforce loopback DNS listen address and satisfy Mihomo's respect-rules constraint.
@@ -444,8 +445,55 @@ func ensureDefaultDNS(profile map[string]any) {
 		"default-nameserver": []string{"223.5.5.5", "119.29.29.29", "8.8.8.8"},
 		"nameserver":         []string{"https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"},
 		"fallback":           []string{"https://1.1.1.1/dns-query", "https://dns.google/dns-query"},
-		"fake-ip-filter":     []string{"*.lan", "*.local", "+.ntp.org", "+.pool.ntp.org", "time.*.com"},
+		"fake-ip-filter":     append([]string{"*.lan", "*.local", "+.ntp.org", "+.pool.ntp.org", "time.*.com"}, connectivityFakeIPFilter...),
 	}
+}
+
+// connectivityFakeIPFilter keeps Android's captive-portal / connectivity probes on real IPs,
+// otherwise NetworkMonitor validates against a fake address and shows a Wi-Fi "!" badge.
+var connectivityFakeIPFilter = []string{
+	"connectivitycheck.gstatic.com",
+	"connectivitycheck.android.com",
+	"clients3.google.com",
+	"www.google.com",
+	"+.msftconnecttest.com",
+	"+.msftncsi.com",
+	"captive.apple.com",
+	"connect.rom.miui.com",
+	"wifi.vivo.com.cn",
+	"localhost.ptlogin2.qq.com",
+}
+
+// ensureConnectivityFakeIPFilter appends the probe domains to a user supplied fake-ip DNS block.
+func ensureConnectivityFakeIPFilter(profile map[string]any) {
+	dns, ok := profile["dns"].(map[string]any)
+	if !ok || len(dns) == 0 {
+		return
+	}
+	if mode, _ := dns["enhanced-mode"].(string); mode != "fake-ip" {
+		return
+	}
+	var existing []any
+	switch cur := dns["fake-ip-filter"].(type) {
+	case []any:
+		existing = cur
+	case []string:
+		for _, s := range cur {
+			existing = append(existing, s)
+		}
+	}
+	have := map[string]bool{}
+	for _, e := range existing {
+		if s, ok := e.(string); ok {
+			have[s] = true
+		}
+	}
+	for _, d := range connectivityFakeIPFilter {
+		if !have[d] {
+			existing = append(existing, d)
+		}
+	}
+	dns["fake-ip-filter"] = existing
 }
 
 func ensureDefaultSniffer(profile map[string]any) {

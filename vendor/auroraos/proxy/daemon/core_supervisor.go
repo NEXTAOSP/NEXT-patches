@@ -435,8 +435,9 @@ func (s *coreSupervisor) Start(ctx context.Context, compiledYAML []byte) (int, e
 		}
 	}()
 
-	// Wait until core UDS controller socket is ready (up to 8s).
-	deadline := time.Now().Add(8 * time.Second)
+	// Wait until core UDS controller socket is ready. Remote providers/geodata can take a
+	// while on first start, so allow up to 25s.
+	deadline := time.Now().Add(25 * time.Second)
 	for time.Now().Before(deadline) {
 		select {
 		case err := <-exitCh:

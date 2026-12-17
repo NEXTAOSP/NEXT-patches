@@ -76,9 +76,9 @@ type statusResponse struct {
 }
 
 type stealthInfo struct {
-	UsesVpnService bool `json:"uses_vpn_service"`
-	CreatesTunIf   bool `json:"creates_tun_interface"`
-	SetsHttpProxy  bool `json:"sets_global_http_proxy"`
+	UsesVpnService bool   `json:"uses_vpn_service"`
+	CreatesTunIf   bool   `json:"creates_tun_interface"`
+	SetsHttpProxy  bool   `json:"sets_global_http_proxy"`
 	TProxyFwmark   string `json:"tproxy_fwmark"`
 }
 
@@ -96,6 +96,7 @@ type daemonServer struct {
 	lastError     string
 	routeCancel   context.CancelFunc
 	routeDone     chan error
+	dnsPort       int // 0 = default, -1 = core DNS disabled (no redirect)
 
 	coreTransport *http.Transport
 	coreProxy     *httputil.ReverseProxy
@@ -108,6 +109,8 @@ func newDaemonServer(stateDir, coreBin string, coreUID, coreGID int) *daemonServ
 		core:     sup,
 		state:    stateStopped,
 	}
+	// Without this callback a crashed core leaves TPROXY rules attached and the phone offline.
+	sup.onExit = d.handleCoreUnexpectedExit
 	target, _ := url.Parse("http://aurora-core.local")
 	rp := httputil.NewSingleHostReverseProxy(target)
 	transport := &http.Transport{
@@ -219,6 +222,11 @@ func (d *daemonServer) handleStart(w http.ResponseWriter, r *http.Request) {
 	d.lifecycleMu.Lock()
 	defer d.lifecycleMu.Unlock()
 
+	dnsPort := 0
+	if !dnsEnabledInProfile(compiled) {
+		dnsPort = -1
+	}
+
 	d.mu.Lock()
 	if d.state == stateStarting || d.state == stateStopping {
 		d.mu.Unlock()
@@ -252,6 +260,7 @@ func (d *daemonServer) handleStart(w http.ResponseWriter, r *http.Request) {
 			ExemptUIDs:      req.ExemptUIDs,
 			ApplicationUIDs: req.ApplicationUIDs,
 			Bypass:          bypassPrefixes,
+			DNSPort:         dnsPort,
 			CoreAlive:       d.core.Alive,
 		}
 		routeCtx, routeCancel := context.WithCancel(context.Background())
@@ -288,11 +297,16 @@ func (d *daemonServer) handleStart(w http.ResponseWriter, r *http.Request) {
 			d.routingActive = false
 			d.routeTable = 0
 			d.rulePriority = 0
-			if err != nil && !errors.Is(err, context.Canceled) {
+			failed := err != nil && !errors.Is(err, context.Canceled)
+			if failed {
 				d.lastError = err.Error()
 				d.state = stateError
 			}
 			d.mu.Unlock()
+			if failed {
+				// Routing is gone; do not leave an orphan core running.
+				_ = d.core.Stop()
+			}
 			routeDone <- err
 			close(routeDone)
 		}()
@@ -322,6 +336,7 @@ func (d *daemonServer) handleStart(w http.ResponseWriter, r *http.Request) {
 	}
 
 	d.mu.Lock()
+	d.dnsPort = dnsPort
 	d.state = stateRunning
 	d.profileID = req.ProfileID
 	d.lastError = ""
@@ -331,6 +346,8 @@ func (d *daemonServer) handleStart(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *daemonServer) handleStop(w http.ResponseWriter, r *http.Request) {
+	d.lifecycleMu.Lock()
+	defer d.lifecycleMu.Unlock()
 	if err := d.stopInternal(r.Context()); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
@@ -412,6 +429,8 @@ func (d *daemonServer) handleReload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}
+	d.lifecycleMu.Lock()
+	defer d.lifecycleMu.Unlock()
 	compiled, err := d.core.CompileProfile(r.Context(), []byte(req.ProfileYAML), req.Subscription, req.Overrides, true)
 	if err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error()})
@@ -457,6 +476,7 @@ func (d *daemonServer) handleRefreshRouting(w http.ResponseWriter, r *http.Reque
 	running := d.state == stateRunning && coreAlive && pid > 0
 	cancel := d.routeCancel
 	done := d.routeDone
+	dnsPort := d.dnsPort
 	d.mu.Unlock()
 	if !running {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "proxy is not running"})
@@ -478,6 +498,7 @@ func (d *daemonServer) handleRefreshRouting(w http.ResponseWriter, r *http.Reque
 		ExemptUIDs:      req.ExemptUIDs,
 		ApplicationUIDs: req.ApplicationUIDs,
 		Bypass:          bypassPrefixes,
+		DNSPort:         dnsPort,
 		CoreAlive:       d.core.Alive,
 	}
 	routeCtx, routeCancel := context.WithCancel(context.Background())
@@ -581,6 +602,8 @@ func (d *daemonServer) handleCompile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *daemonServer) handleRecover(w http.ResponseWriter, r *http.Request) {
+	d.lifecycleMu.Lock()
+	defer d.lifecycleMu.Unlock()
 	d.mu.Lock()
 	st := d.state
 	d.mu.Unlock()
@@ -691,4 +714,28 @@ func bytesTrimSpace(raw []byte) []byte {
 
 func checkNoLocalError(err error) bool {
 	return err == nil || errors.Is(err, os.ErrNotExist)
+}
+
+// dnsEnabledInProfile reports whether the compiled Mihomo profile runs its DNS server.
+// When the profile disables it, the daemon must not redirect port 53 to it, or every
+// lookup on the phone is black-holed.
+func dnsEnabledInProfile(compiled []byte) bool {
+	inDNS := false
+	for _, line := range strings.Split(string(compiled), "\n") {
+		trimmed := strings.TrimRight(line, " \t\r")
+		if trimmed == "" || strings.HasPrefix(strings.TrimSpace(trimmed), "#") {
+			continue
+		}
+		if !strings.HasPrefix(trimmed, " ") && !strings.HasPrefix(trimmed, "\t") {
+			inDNS = trimmed == "dns:"
+			continue
+		}
+		if inDNS {
+			switch strings.TrimSpace(trimmed) {
+			case "enable: false", "enable: \"false\"", "enable: 'false'":
+				return false
+			}
+		}
+	}
+	return true
 }

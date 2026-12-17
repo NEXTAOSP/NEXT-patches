@@ -160,6 +160,12 @@ func buildRoutingPlan(raw []byte, options routingOptions) ([]byte, error) {
 		// orphan packets where xt_owner has no socket) so they stay on the TPROXY path.
 		fmt.Fprintf(&mangle, "-A %s -p tcp -m connmark --mark %s -j CONNMARK --restore-mark --nfmask %s --ctmask %s\n", outputChain, proxyMark, proxyMarkMask, proxyMarkMask)
 		fmt.Fprintf(&mangle, "-A %s -p tcp -m mark --mark %s -j RETURN\n", outputChain, proxyMark)
+		// Fake-IP addresses only mean something to the core. Any process that resolved one
+		// through the redirected DNS (direct apps, system services) must reach the core so the
+		// real destination is restored, otherwise the packets leave on the wire and black-hole.
+		if dnsPort > 0 && family == 4 {
+			addFakeIPMark(&mangle)
+		}
 		// Per-app exclusions are terminal, including block (handled in filter).
 		for _, entry := range selected.Rules {
 			switch entry.Action {
@@ -265,6 +271,15 @@ func buildRoutingPlan(raw []byte, options routingOptions) ([]byte, error) {
 		})
 	}
 	return json.Marshal(plan)
+}
+
+// fakeIPRange matches the 198.18.0.0/15 benchmark block that Mihomo hands out in fake-ip mode.
+const fakeIPRange = "198.18.0.0/15"
+
+func addFakeIPMark(output *strings.Builder) {
+	for _, protocol := range []string{"tcp", "udp"} {
+		fmt.Fprintf(output, "-A %s -d %s -p %s -j MARK --set-xmark %s\n", outputChain, fakeIPRange, protocol, proxyMark)
+	}
 }
 
 func addUIDMark(output *strings.Builder, uid int) {
