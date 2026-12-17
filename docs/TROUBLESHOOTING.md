@@ -2459,3 +2459,27 @@ Gramophone 本体）；且其 debug 构建存在上游自认的崩溃 bug。
   4. 模块策略 `vendor/auroraos/proxy/sepolicy/private/aurora_proxy_daemon.te` 增加 `typeattribute aurora_proxy_daemon bpfdomain;`、`allow ... bpfloader:bpf prog_run;`、`fs_bpf`/`fs_bpf_netd_shared` 的 dir search 与 file read，并移除此前只做静默的 `dontaudit`。
   5. 上述平台改动以补丁形式保存在 `patches/` 并由脚本重放；`source/system/sepolicy` 的改动会随 OTA 一起编入 plat policy（system 分区）。
 - **教训**：Android 的 mangle 表并非“空表”，netd 的 xt_bpf 带宽规则会让任何整表读改写都需要 `bpf:prog_run`；任何要在 Android 上操持 iptables 的系统守护进程都必须按 `netutils_wrapper` 的模式申请 pinned BPF 访问，或改走 netutils wrapper。仅看 `ip route`/`iptables -L` 通过不能说明写路径可用。
+
+## 2026-12-17 — 跨 ROM 脏刷 VoltageOS 17 后全机无法联网（`POLICY_REJECT_ALL` + 运行时 `INTERNET` 权限）
+
+- **症状**：从 AuroraAOSP（uwuAOSP 17）不清除 data 刷入 VoltageOS 6.4（Android 17）后，`adb shell ping` 正常，但所有第三方应用和大量系统应用均无法联网。
+- **证据**：
+  1. `dumpsys netpolicy` 显示 70 个联网 UID（含 `1002`、`1027` 等）被写入 `policy=262144 (REJECT_ALL)`：原因在于 `NetworkPolicyManagerService.migrateToPolicyRejectAll()` 在 `lineageVersion < 2` 且 `uids_allowed_on_restricted_networks` 为空时将全机应用拉黑。
+  2. `dumpsys package com.tencent.mm` 显示 `android.permission.INTERNET: granted=false, flags=[USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]`（无 `USER_SET`），`dumpsys connectivity trafficcontroller` 显示第三方 UID 为 `PERMISSION_NONE`：原因在于 VoltageOS 将 `INTERNET` 改为特殊运行时权限，仅对新装应用与系统应用自动授权，跨 ROM 升级上来的旧第三方应用无运行时授权记录。
+- **处理**：
+  1. `NetworkPolicyManagerService.java`：空 `uids_allowed_on_restricted_networks` 时跳过批量拉黑（保留已有防火墙配置），并升 `lineageVersion` 至 `3` 对已中招设备做高置信度自愈。
+  2. `AppIdPermissionPolicy.kt`：对请求 `Manifest.permission.INTERNET` 且无 `USER_SET` / `USER_FIXED` 的应用自动补授 `RUNTIME_GRANTED`。
+- **验证**：增量编入 `system.img` + `vbmeta_system.img` 经 `fastbootd` 刷入，开机后第三方应用 `INTERNET` 自动恢复 `granted=true`，联网正常。
+
+## 2026-12-17 — `cerro` AOD 常亮低功耗态按电源键唤醒黑屏
+
+- **症状**：息屏进入 AOD 常亮几秒进入低功耗态后，按电源键唤醒物理屏幕黑屏，再按一次锁屏；未进入 AOD 低功耗态时唤醒正常。
+- **证据**：黑屏时 `dumpsys display` 显示 `mState=ON`、`mScreenBrightness=0.29`、`mWakefulness=Awake`，`SurfaceFlinger` 显示 `powerMode=On` 且 `screencap` 为 100% 正常锁屏画面；通过 `adb shell settings put system screen_brightness` 修改亮度后屏幕立刻点亮。核查 `LocalDisplayAdapter.java` 发现 `DOZE → ON` 路径先在 `DOZE` 态下发背光再切 `STATE_ON`，导致维信诺 RM692H0 面板退出 LP 时丢失背光。
+- **处理**：修改 `LocalDisplayAdapter.java`，在 `Display.isDozeState(oldState) && state == Display.STATE_ON` 时先执行 `setDisplayState(STATE_ON)` 再补发 `setDisplayBrightness()`。
+- **验证**：刷入 `system` + `vbmeta_system` 后真机复测 AOD 低功耗态按电源键唤醒，稳定正常亮屏。
+
+## 2026-12-17 — 跨 ROM 脏刷后酷安等应用网络极慢（WebView provider 掉空）
+
+- **症状**：联网恢复后 `ping` 延迟正常（14–29 ms），但酷安刷新极慢/卡顿。
+- **证据**：`logcat -s WebViewFactory` 显示酷安每次 HTTP 请求在 `WebViewCookieJar.loadForRequest` 抛出 `MissingWebViewPackageException: No WebView installed` 并循环重试；`dumpsys webviewupdate` 显示原系统遗留的 `com.google.android.webview`（v145）因 `Version code too low` 被判无效，而系统内置的 `com.android.webview`（v159）虽有效却未被选中（`Current WebView package is null`）。
+- **处理**：真机临时用 `cmd webviewupdate set-webview-implementation com.android.webview` 立即恢复；同时在 `WebViewUpdateServiceImpl2.java` 的 `findPreferredWebViewPackage()` 中增加自动回退至首个有效且全用户启用 provider 的逻辑，并经 `mka services -j8` 编译验证通过。

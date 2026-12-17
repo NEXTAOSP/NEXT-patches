@@ -4,10 +4,10 @@ AuroraAOSP 的开发以日常体验、整体一致性、稳定性和长期可维
 
 ## 项目身份与品牌边界
 
-- 本项目品牌与正式名称为 **AuroraAOSP**（属性/产品/内部新代码前缀为 `aurora`）；`source/` 的上游 AOSP 同步基线为 **uwuAOSP 17.0.184**（仅作为上游源码与清单基线）。
-- 所有用户可见文案、构建 Banner、OTA 产物命名（如 `aurora_cerro-ota.zip`）、ROM 系统属性（`ro.aurora.*`、`ro.modversion`）及新增自有模块必须统一使用 **AuroraAOSP / aurora**，禁止向对外品牌、属性或构建输出泄露 `uwuAOSP`、`EvolutionX`、`Plasma` 或 `ArtistOS`。
-- 仅在引用上游仓库路径（如 `source/vendor/uwu*`）、上游清单或为保持脏刷与跨模块兼容而保留的内部包名/Settings Key 契约时使用 `uwu`；**严禁**修改设备真实硬件品牌/型号/出厂指纹属性（如 `nubia`、`cerro`、`NX721J`）与 Play Integrity / Keybox / Google Photos 等伪装（Spoof）配置。
-- 修改任何 ROM 属性时，必须同步检查并更新 `vendor/uwu-versions/version.mk`、`vendor/uwu/sepolicy/private/property_contexts` 与所有运行时读取方，确保无 SELinux 拒绝、无空读、无构建断裂。
+- 本项目正在从 **AuroraAOSP** 切换至 **NEXTAOSP**（GitHub 组织 `https://github.com/NEXTAOSP`，补丁与文档仓 `NEXTAOSP/NEXT-patches`）；当前源码基线已切换为 **VoltageOS 6.4 / Android 17**（`source-voltageos/`，使用 `NEXTAOSP/git-repo` + `NEXTAOSP/manifest` `17` 分支浅克隆/部分克隆同步）；此前 uwuAOSP 17.0.184 源码树的最终改动已归档至 `archive/uwu-final-snapshot-20261217/`。
+- 所有用户可见文案、构建 Banner、OTA 产物命名、ROM 系统属性及新增自有模块在完成品牌切换后统一使用 **NEXTAOSP**（过渡期旧模块保留既有包名/Settings Key 契约以保证脏刷兼容），禁止向对外品牌、属性或构建输出泄露无关第三方 ROM 标识。
+- 仅在引用上游仓库路径或为保持脏刷与跨模块兼容而保留的内部包名/Settings Key 契约时保留既有前缀；**严禁**修改设备真实硬件品牌/型号/出厂指纹属性（如 `nubia`、`cerro`、`NX721J`）与 Play Integrity / Keybox / Google Photos 等伪装（Spoof）配置。
+- 修改任何 ROM 属性时，必须同步检查并更新对应 `version.mk`、`sepolicy/private/property_contexts` 与所有运行时读取方，确保无 SELinux 拒绝、无空读、无构建断裂。
 
 ## 开发原则
 
@@ -35,7 +35,6 @@ AuroraAOSP 的开发以日常体验、整体一致性、稳定性和长期可维
 - 刷写与热推前核对目标设备、产物兼容性，并查阅设备说明和 [排障记录](docs/TROUBLESHOOTING.md)。禁止热推 Settings.apk；崩溃循环时及时留存日志并按设备流程停止循环、降温，不用跨版本旧包试错。
 - 分区更新与刷入目前一律走 **fastbootd**（`fastboot flash`，`is-userspace: yes`；从 bootloader 进入用 `fastboot reboot fastboot`），**禁止使用 recovery sideload**。
 - 自己能完成的刷写、验证与状态恢复由 agent 直接执行，不要把操作推给用户手动完成；只有物理按键、授权确认等 agent 无法完成的动作才交给用户。
-- **【临时·刷完即删】** 设备当前运行的是半残废的 VoltageOS（底层启动链为 2026-10 的 voltage 镜像，仅能进 fastbootd）。在做任何后续工作前，必须先用 fastbootd **完整刷入最新编译的 AuroraAOSP**（system / system_ext / product / vendor / odm / *_dlkm 等成对刷入，勿单刷 system_ext），确认能正常开机后再继续；该条在完整刷入并验收后删除。
 - 文档随改动更新：独立能力记录目的、来源、接入方式与验收；小修复更新原文档，避免重复材料。
 - 将重要事故和可复用的排障结论记入排障文档，区分证据、推测和遗留问题。
 - 交付时说明改动、验证结果与未完成项；未验证的内容不宣称完成。
