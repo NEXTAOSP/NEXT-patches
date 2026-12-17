@@ -1,0 +1,587 @@
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index ef05b4eca..eed7129d2 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -112,6 +112,7 @@ import android.widget.Editor;
+ 
+ import com.android.internal.annotations.GuardedBy;
+ import com.android.internal.gmscompat.GmcPrivSettingsHooks;
++import com.android.internal.util.HideDeveloperStatusUtils;
+ import com.android.internal.util.Preconditions;
+ 
+ import java.io.IOException;
+@@ -4905,6 +4906,9 @@ public final class Settings {
+         @UnsupportedAppUsage
+         public static int getIntForUser(ContentResolver cr, String name, int def,
+                 @CanBeCURRENT @UserIdInt int userId) {
++            if (HideDeveloperStatusUtils.shouldHideDevStatus(cr, cr.getPackageName(), name)) {
++                return 0;
++            }
+             String v = getStringForUser(cr, name, userId);
+             return parseIntSettingWithDefault(v, def);
+         }
+@@ -4937,6 +4941,9 @@ public final class Settings {
+         public static int getIntForUser(ContentResolver cr, String name,
+                 @CanBeCURRENT @UserIdInt int userId)
+                 throws SettingNotFoundException {
++            if (HideDeveloperStatusUtils.shouldHideDevStatus(cr, cr.getPackageName(), name)) {
++                return 0;
++            }
+             String v = getStringForUser(cr, name, userId);
+             return parseIntSetting(v, name);
+         }
+@@ -8873,6 +8880,9 @@ public final class Settings {
+         @UnsupportedAppUsage
+         public static int getIntForUser(ContentResolver cr, String name, int def,
+                 @CanBeCURRENT @UserIdInt int userId) {
++            if (HideDeveloperStatusUtils.shouldHideDevStatus(cr, cr.getPackageName(), name)) {
++                return 0;
++            }
+             String v = getStringForUser(cr, name, userId);
+             return parseIntSettingWithDefault(v, def);
+         }
+@@ -8904,6 +8914,9 @@ public final class Settings {
+         public static int getIntForUser(ContentResolver cr, String name,
+                 @CanBeCURRENT @UserIdInt int userId)
+                 throws SettingNotFoundException {
++            if (HideDeveloperStatusUtils.shouldHideDevStatus(cr, cr.getPackageName(), name)) {
++                return 0;
++            }
+             String v = getStringForUser(cr, name, userId);
+             return parseIntSetting(v, name);
+         }
+@@ -15798,6 +15811,19 @@ public final class Settings {
+          * @hide
+          */
+         public static final String SPOOF_TRICKYSTORE_PATCH = "spoof_trickystore_patch";
++
++        /**
++         * Comma-separated list of package names for which developer / ADB settings are hidden.
++         * @hide
++         */
++        @Readable
++        public static final String HIDE_DEVELOPER_STATUS = "hide_developer_status";
++
++        /**
++         * Per-package Bionic environment hide bitmask list ("pkg1=31,pkg2=63").
++         * @hide
++         */
++        public static final String NEXT_ENV_HIDE_APP_MASKS = "next_env_hide_app_masks";
+     }
+ 
+     /**
+@@ -21555,6 +21581,10 @@ public final class Settings {
+                 }
+             }
+ 
++            if (HideDeveloperStatusUtils.shouldHideDevStatus(cr, cr.getPackageName(), name)) {
++                return 0;
++            }
++
+             String v = getString(cr, name);
+             return parseIntSettingWithDefault(v, def);
+         }
+@@ -21579,6 +21609,9 @@ public final class Settings {
+          */
+         public static int getInt(ContentResolver cr, String name)
+                 throws SettingNotFoundException {
++            if (HideDeveloperStatusUtils.shouldHideDevStatus(cr, cr.getPackageName(), name)) {
++                return 0;
++            }
+             String v = getString(cr, name);
+             return parseIntSetting(v, name);
+         }
+diff --git a/core/java/com/android/internal/os/Zygote.java b/core/java/com/android/internal/os/Zygote.java
+index 9c9c3902a..ea2b93a83 100644
+--- a/core/java/com/android/internal/os/Zygote.java
++++ b/core/java/com/android/internal/os/Zygote.java
+@@ -930,7 +930,44 @@ public final class Zygote {
+ 
+     private static native void nativeBoostUsapPriority();
+ 
++    private static final String ENV_HIDE_MASK_PREFIX = "next-env-hide-mask=";
++
++    private static native void nativeSetEnvHideMask(int mask);
++
++    private static void applyEnvHideMaskFromArgs(ZygoteArguments args) {
++        if (args == null || args.mRemainingArgs == null || args.mRemainingArgs.length == 0) {
++            return;
++        }
++        int mask = 0;
++        int matchIdx = -1;
++        for (int i = 0; i < args.mRemainingArgs.length; i++) {
++            final String arg = args.mRemainingArgs[i];
++            if (arg != null && arg.startsWith(ENV_HIDE_MASK_PREFIX)) {
++                matchIdx = i;
++                try {
++                    mask = Integer.parseInt(arg.substring(ENV_HIDE_MASK_PREFIX.length()));
++                } catch (NumberFormatException ignored) {
++                    mask = 0;
++                }
++                break;
++            }
++        }
++        if (matchIdx >= 0) {
++            final String[] filtered = new String[args.mRemainingArgs.length - 1];
++            for (int i = 0, j = 0; i < args.mRemainingArgs.length; i++) {
++                if (i != matchIdx) {
++                    filtered[j++] = args.mRemainingArgs[i];
++                }
++            }
++            args.mRemainingArgs = filtered;
++            if (mask != 0) {
++                nativeSetEnvHideMask(mask);
++            }
++        }
++    }
++
+     static void setAppProcessName(ZygoteArguments args, String loggingTag) {
++        applyEnvHideMaskFromArgs(args);
+         if (args.mNiceName != null) {
+             Process.setArgV0(args.mNiceName);
+         } else if (args.mPackageName != null) {
+diff --git a/core/jni/com_android_internal_os_Zygote.cpp b/core/jni/com_android_internal_os_Zygote.cpp
+index f78a2b0d5..4e4407034 100644
+--- a/core/jni/com_android_internal_os_Zygote.cpp
++++ b/core/jni/com_android_internal_os_Zygote.cpp
+@@ -35,6 +35,7 @@
+ #include <cutils/multiuser.h>
+ #include <cutils/sockets.h>
+ #include <dirent.h>
++#include <dlfcn.h>
+ #include <fcntl.h>
+ #include <grp.h>
+ #include <inttypes.h>
+@@ -3135,6 +3136,18 @@ static void com_android_internal_os_Zygote_nativeAllowFilesOpenedByPreload(JNIEn
+     gPreloadFdsExtracted = true;
+ }
+ 
++static void com_android_internal_os_Zygote_nativeSetEnvHideMask(
++        JNIEnv* /* env */, jclass /* clazz */, jint mask) {
++    if (mask == 0) {
++        return;
++    }
++    using SetMaskFn = void (*)(uint32_t);
++    auto fn = reinterpret_cast<SetMaskFn>(dlsym(RTLD_DEFAULT, "custom_rom_hide_set_mask"));
++    if (fn != nullptr) {
++        fn(static_cast<uint32_t>(mask));
++    }
++}
++
+ static const JNINativeMethod gMethods[] = {
+         {"nativeForkAndSpecialize",
+          "(II[II[[IILjava/lang/String;Ljava/lang/String;[I[IZLjava/lang/String;Ljava/lang/"
+@@ -3187,6 +3200,8 @@ static const JNINativeMethod gMethods[] = {
+          (void*)com_android_internal_os_Zygote_nativeMarkOpenedFilesBeforePreload},
+         {"nativeAllowFilesOpenedByPreload", "()V",
+          (void*)com_android_internal_os_Zygote_nativeAllowFilesOpenedByPreload},
++        {"nativeSetEnvHideMask", "(I)V",
++         (void*)com_android_internal_os_Zygote_nativeSetEnvHideMask},
+ };
+ 
+ int register_com_android_internal_os_Zygote(JNIEnv* env) {
+diff --git a/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java b/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java
+index 36d478874..8224e2688 100644
+--- a/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java
++++ b/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java
+@@ -565,6 +565,8 @@ public class SecureSettingsValidators {
+         VALIDATORS.put(Secure.FEATURE_TOUCH_HOVERING, BOOLEAN_VALIDATOR);
+         VALIDATORS.put(Secure.SWAP_CAPACITIVE_KEYS, BOOLEAN_VALIDATOR);
+         VALIDATORS.put(Secure.HIDE_APPLIST, ANY_STRING_VALIDATOR);
++        VALIDATORS.put(Secure.HIDE_DEVELOPER_STATUS, ANY_STRING_VALIDATOR);
++        VALIDATORS.put(Secure.NEXT_ENV_HIDE_APP_MASKS, ANY_STRING_VALIDATOR);
+         VALIDATORS.put(Secure.TRACKER_SHIELD_ENABLED, BOOLEAN_VALIDATOR);
+         VALIDATORS.put(Secure.TRACKER_SHIELD_DEFAULT_PROFILE,
+                 new DiscreteValueValidator(new String[] {"0", "1", "2", "3"}));
+diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
+index de1f8f478..246579953 100644
+--- a/services/core/java/com/android/server/am/ProcessList.java
++++ b/services/core/java/com/android/server/am/ProcessList.java
+@@ -2707,6 +2707,19 @@ public final class ProcessList extends ProcessListInternal
+                         new String[]{PROC_START_SEQ_IDENT + app.getStartSeq()});
+             } else {
+                 regularZygote = true;
++                final com.android.server.envhide.EnvHideInternal envHide =
++                        LocalServices.getService(
++                                com.android.server.envhide.EnvHideInternal.class);
++                final int envHideMask = envHide != null
++                        ? envHide.resolveHideMaskForStart(
++                                uid, userId, app.info.packageName, app.isolated,
++                                app.isSdkSandbox)
++                        : 0;
++                final String[] extraArgs = envHideMask != 0
++                        ? new String[]{
++                                PROC_START_SEQ_IDENT + app.getStartSeq(),
++                                "next-env-hide-mask=" + envHideMask}
++                        : new String[]{PROC_START_SEQ_IDENT + app.getStartSeq()};
+                 startResult = Process.start(entryPoint,
+                         app.processName, uid, uid, gids, runtimeFlags, mountExternal,
+                         app.info.targetSdkVersion, seInfo, requiredAbi, instructionSet,
+@@ -2715,7 +2728,7 @@ public final class ProcessList extends ProcessListInternal
+                         useDeliQueue, pkgDataInfoMap,
+                         allowlistedAppDataInfoMap, bindMountAppsData, bindMountAppStorageDirs,
+                         bindOverrideSysprops, app.getStartSeq(),
+-                        new String[]{PROC_START_SEQ_IDENT + app.getStartSeq()});
++                        extraArgs);
+                 // By now the process group should have been created by zygote.
+                 app.mProcessGroupCreated = true;
+             }
+diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
+index 8e4b04405..2ced8eb5b 100644
+--- a/services/java/com/android/server/SystemServer.java
++++ b/services/java/com/android/server/SystemServer.java
+@@ -1472,6 +1472,10 @@ public final class SystemServer implements Dumpable {
+         mSystemServiceManager.startService(AxSpoofManagerService.class);
+         t.traceEnd();
+ 
++        t.traceBegin("StartEnvHidePolicyService");
++        mSystemServiceManager.startService(com.android.server.envhide.EnvHidePolicyService.class);
++        t.traceEnd();
++
+         // Manages Resources packages
+         t.traceBegin("StartResourcesManagerService");
+         ResourcesManagerService resourcesService = new ResourcesManagerService(mSystemContext);
+diff --git a/core/java/com/android/internal/util/HideDeveloperStatusUtils.java b/core/java/com/android/internal/util/HideDeveloperStatusUtils.java
+new file mode 100644
+index 000000000..bc147d62e
+--- /dev/null
++++ b/core/java/com/android/internal/util/HideDeveloperStatusUtils.java
+@@ -0,0 +1,122 @@
++/*
++ * Copyright (C) 2023-2025 Paranoid Android
++ * Copyright (C) 2025 Neoteric OS
++ * Copyright (C) 2026 NEXTAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.internal.util;
++
++import android.content.ContentResolver;
++import android.content.Context;
++import android.provider.Settings;
++
++import java.util.Arrays;
++import java.util.HashSet;
++import java.util.Set;
++
++/**
++ * Per-app hide for developer / ADB Settings reads.
++ *
++ * @hide
++ */
++public class HideDeveloperStatusUtils {
++    private static final Set<String> SETTINGS_TO_HIDE =
++            new HashSet<>(
++                    Arrays.asList(
++                            Settings.Global.ADB_ENABLED,
++                            Settings.Global.ADB_WIFI_ENABLED,
++                            Settings.Global.DEVELOPMENT_SETTINGS_ENABLED));
++
++    enum Action {
++        ADD,
++        REMOVE,
++        SET
++    }
++
++    public static boolean shouldHideDevStatus(
++            ContentResolver cr, String packageName, String name) {
++        if (cr == null || packageName == null || name == null) {
++            return false;
++        }
++        if (!SETTINGS_TO_HIDE.contains(name)) {
++            return false;
++        }
++        Set<String> apps = getApps(cr);
++        return !apps.isEmpty() && apps.contains(packageName);
++    }
++
++    public static Set<String> getApps(Context context) {
++        if (context == null) {
++            return new HashSet<>();
++        }
++        return getApps(context.getContentResolver());
++    }
++
++    public static Set<String> getApps(ContentResolver cr) {
++        if (cr == null) {
++            return new HashSet<>();
++        }
++        String apps = Settings.Secure.getString(cr, Settings.Secure.HIDE_DEVELOPER_STATUS);
++        if (apps != null && !apps.isEmpty() && !apps.equals(",")) {
++            return new HashSet<>(Arrays.asList(apps.split(",")));
++        }
++        return new HashSet<>();
++    }
++
++    private static void putAppsForUser(
++            Context context, String packageName, int userId, Action action) {
++        if (context == null || userId < 0) {
++            return;
++        }
++        final Set<String> apps = getApps(context);
++        switch (action) {
++            case ADD:
++                apps.add(packageName);
++                break;
++            case REMOVE:
++                apps.remove(packageName);
++                break;
++            case SET:
++                break;
++        }
++        Settings.Secure.putStringForUser(
++                context.getContentResolver(),
++                Settings.Secure.HIDE_DEVELOPER_STATUS,
++                String.join(",", apps),
++                userId);
++    }
++
++    public void addApp(Context context, String packageName, int userId) {
++        if (context == null || packageName == null || userId < 0) {
++            return;
++        }
++        putAppsForUser(context, packageName, userId, Action.ADD);
++    }
++
++    public void removeApp(Context context, String packageName, int userId) {
++        if (context == null || packageName == null || userId < 0) {
++            return;
++        }
++        putAppsForUser(context, packageName, userId, Action.REMOVE);
++    }
++
++    public void setApps(Context context, int userId) {
++        if (context == null || userId < 0) {
++            return;
++        }
++        putAppsForUser(context, null, userId, Action.SET);
++    }
++}
++
+diff --git a/services/core/java/com/android/server/envhide/EnvHideInternal.java b/services/core/java/com/android/server/envhide/EnvHideInternal.java
+new file mode 100644
+index 000000000..ab8c40740
+--- /dev/null
++++ b/services/core/java/com/android/server/envhide/EnvHideInternal.java
+@@ -0,0 +1,34 @@
++/*
++ * Copyright (C) 2026 NEXTAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.envhide;
++
++/**
++ * Local service interface for resolving per-app bionic env-hide bitmasks during Zygote fork.
++ */
++public interface EnvHideInternal {
++    int MASK_CMDLINE       = 1 << 0;
++    int MASK_SELINUX_VINTF = 1 << 1;
++    int MASK_RRO_MAPS      = 1 << 2;
++    int MASK_PATHS         = 1 << 3;
++    int MASK_PROPS         = 1 << 4;
++    int MASK_MOUNTS_STATFS = 1 << 5;
++    int MASK_ALL           = MASK_CMDLINE | MASK_SELINUX_VINTF | MASK_RRO_MAPS
++                             | MASK_PATHS | MASK_PROPS | MASK_MOUNTS_STATFS;
++
++    int resolveHideMaskForStart(int uid, int userId, String packageName,
++            boolean isolated, boolean sdkSandbox);
++}
+diff --git a/services/core/java/com/android/server/envhide/EnvHidePolicyService.java b/services/core/java/com/android/server/envhide/EnvHidePolicyService.java
+new file mode 100644
+index 000000000..bd3018638
+--- /dev/null
++++ b/services/core/java/com/android/server/envhide/EnvHidePolicyService.java
+@@ -0,0 +1,170 @@
++/*
++ * Copyright (C) 2026 NEXTAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.envhide;
++
++import android.app.ActivityManager;
++import android.content.ContentResolver;
++import android.content.Context;
++import android.database.ContentObserver;
++import android.net.Uri;
++import android.os.Process;
++import android.os.UserHandle;
++import android.provider.Settings;
++import android.text.TextUtils;
++import android.util.Slog;
++
++import com.android.internal.os.BackgroundThread;
++import com.android.server.SystemService;
++
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.Map;
++import java.util.Set;
++import java.util.concurrent.ConcurrentHashMap;
++
++/**
++ * Manages per-app bionic custom_rom_hide bitmasks stored in
++ * {@link Settings.Secure#NEXT_ENV_HIDE_APP_MASKS} (format: {@code pkg1=31,pkg2=63}).
++ * Default mask is 0 (zero-hook pass-through).
++ */
++public final class EnvHidePolicyService extends SystemService {
++    private static final String TAG = "EnvHidePolicyService";
++
++    private final ContentResolver mResolver;
++    private final ConcurrentHashMap<Integer, Map<String, Integer>> mUserMasks =
++            new ConcurrentHashMap<>();
++    private final EnvHideInternal mLocalService = new LocalService();
++
++    public EnvHidePolicyService(Context context) {
++        super(context);
++        mResolver = context.getContentResolver();
++    }
++
++    @Override
++    public void onStart() {
++        publishLocalService(EnvHideInternal.class, mLocalService);
++    }
++
++    @Override
++    public void onBootPhase(int phase) {
++        if (phase == PHASE_SYSTEM_SERVICES_READY) {
++            reloadUser(UserHandle.USER_SYSTEM, false /* forceStopChanged */);
++            final Uri uri = Settings.Secure.getUriFor(Settings.Secure.NEXT_ENV_HIDE_APP_MASKS);
++            mResolver.registerContentObserver(uri, false,
++                    new ContentObserver(BackgroundThread.getHandler()) {
++                        @Override
++                        public void onChange(boolean selfChange, Uri changedUri, int userId) {
++                            final int targetUser =
++                                    userId == UserHandle.USER_ALL ? UserHandle.USER_SYSTEM : userId;
++                            reloadUser(targetUser, true /* forceStopChanged */);
++                        }
++                    }, UserHandle.USER_ALL);
++        }
++    }
++
++    @Override
++    public void onUserUnlocking(TargetUser user) {
++        reloadUser(user.getUserIdentifier(), false /* forceStopChanged */);
++    }
++
++    private void reloadUser(int userId, boolean forceStopChanged) {
++        final String raw = Settings.Secure.getStringForUser(
++                mResolver, Settings.Secure.NEXT_ENV_HIDE_APP_MASKS, userId);
++        final Map<String, Integer> parsed = parseMasks(raw);
++        final Map<String, Integer> prev = mUserMasks.put(userId, parsed);
++
++        if (!forceStopChanged) {
++            return;
++        }
++        final Set<String> changed = new HashSet<>();
++        if (prev != null) {
++            for (Map.Entry<String, Integer> e : prev.entrySet()) {
++                final Integer now = parsed.get(e.getKey());
++                if (now == null || !now.equals(e.getValue())) {
++                    changed.add(e.getKey());
++                }
++            }
++        }
++        for (Map.Entry<String, Integer> e : parsed.entrySet()) {
++            final Integer old = prev != null ? prev.get(e.getKey()) : null;
++            if (old == null || !old.equals(e.getValue())) {
++                changed.add(e.getKey());
++            }
++        }
++        if (changed.isEmpty()) {
++            return;
++        }
++        final ActivityManager am = getContext().getSystemService(ActivityManager.class);
++        if (am == null) {
++            return;
++        }
++        for (String pkg : changed) {
++            try {
++                am.forceStopPackageAsUser(pkg, userId);
++            } catch (Exception e) {
++                Slog.w(TAG, "Failed to force-stop " + pkg + " for user " + userId, e);
++            }
++        }
++    }
++
++    private static Map<String, Integer> parseMasks(String raw) {
++        final Map<String, Integer> map = new HashMap<>();
++        if (TextUtils.isEmpty(raw)) {
++            return map;
++        }
++        for (String token : raw.split(",")) {
++            final int eq = token.indexOf('=');
++            if (eq <= 0 || eq >= token.length() - 1) {
++                continue;
++            }
++            final String pkg = token.substring(0, eq).trim();
++            final String val = token.substring(eq + 1).trim();
++            if (pkg.isEmpty()) {
++                continue;
++            }
++            try {
++                final int mask = Integer.parseInt(val) & EnvHideInternal.MASK_ALL;
++                if (mask != 0) {
++                    map.put(pkg, mask);
++                }
++            } catch (NumberFormatException ignored) {
++                // Skip malformed entry.
++            }
++        }
++        return map;
++    }
++
++    private final class LocalService implements EnvHideInternal {
++        @Override
++        public int resolveHideMaskForStart(int uid, int userId, String packageName,
++                boolean isolated, boolean sdkSandbox) {
++            if (isolated || sdkSandbox || TextUtils.isEmpty(packageName)) {
++                return 0;
++            }
++            final int appId = UserHandle.getAppId(uid);
++            if (appId < Process.FIRST_APPLICATION_UID) {
++                return 0;
++            }
++            final Map<String, Integer> map = mUserMasks.get(userId);
++            if (map == null || map.isEmpty()) {
++                return 0;
++            }
++            final Integer mask = map.get(packageName);
++            return mask != null ? mask : 0;
++        }
++    }
++}

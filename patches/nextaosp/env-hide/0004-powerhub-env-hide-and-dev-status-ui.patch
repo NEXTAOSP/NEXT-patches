@@ -1,0 +1,628 @@
+diff --git a/res/layout/fragment_spoofing.xml b/res/layout/fragment_spoofing.xml
+index f953411..7499113 100644
+--- a/res/layout/fragment_spoofing.xml
++++ b/res/layout/fragment_spoofing.xml
+@@ -39,6 +39,14 @@
+             android:layout_height="match_parent"
+             android:layout_weight="1"
+             android:text="@string/spoof_tab_hidden" />
++
++        <TextView
++            android:id="@+id/spoof_segment_env_hide"
++            style="@style/Widget.Powerhub.Spoof.Segment"
++            android:layout_width="0dp"
++            android:layout_height="match_parent"
++            android:layout_weight="1"
++            android:text="@string/spoof_tab_env_hide" />
+     </LinearLayout>
+ 
+     <FrameLayout
+diff --git a/res/values-zh/powerhub_strings.xml b/res/values-zh/powerhub_strings.xml
+index 9e8a176..94b824a 100644
+--- a/res/values-zh/powerhub_strings.xml
++++ b/res/values-zh/powerhub_strings.xml
+@@ -122,6 +122,24 @@
+     <string name="spoofing_title">组件伪装</string>
+     <string name="spoofing_summary">通过伪装组件来绕过应用限制</string>
+     <string name="spoof_screen_title">伪装</string>
++    <string name="spoof_tab_env_hide">环境隐藏</string>
++    <string name="spoof_env_hide_title">环境隐藏</string>
++    <string name="spoof_env_hide_summary">默认全部关闭（零 Hook 透传，兼容支付宝与游戏）。仅对有需要的应用按需开启 Bionic 隐藏或隐藏开发者/ADB 状态。</string>
++    <string name="spoof_env_hide_status_default">默认 · 零 Hook 透传</string>
++    <string name="spoof_env_hide_status_active">环境隐藏 %1$d 个 · 隐藏开发者 %2$d 个</string>
++    <string name="spoof_env_hide_bionic_section">Bionic 环境隐藏（按应用）</string>
++    <string name="spoof_env_hide_bionic_empty">未配置应用。默认所有应用零 libc Hook 透传。</string>
++    <string name="spoof_env_hide_bionic_action_summary">选择应用后点击列表项可单独配置 6 项隐藏开关</string>
++    <string name="spoof_env_hide_bit_cmdline">Cmdline（/proc/cmdline 启动状态过滤）</string>
++    <string name="spoof_env_hide_bit_selinux_vintf">SELinux 与 VINTF 关键字过滤</string>
++    <string name="spoof_env_hide_bit_rro_maps">Maps 与 RRO 叠加层过滤</string>
++    <string name="spoof_env_hide_bit_paths">路径与目录项隐藏（addon.d / TWRP / ROM 产物）</string>
++    <string name="spoof_env_hide_bit_props">系统属性拦截（libc prop 覆盖）</string>
++    <string name="spoof_env_hide_bit_mounts_statfs">Mounts / statfs / dm 伪装（游戏高风险，默认不勾）</string>
++    <string name="spoof_env_hide_preset_safe">安全预设</string>
++    <string name="spoof_hide_dev_section">隐藏开发者与 ADB 状态（按应用）</string>
++    <string name="spoof_hide_dev_empty">未选择应用。开发者选项与 ADB 状态保持可见。</string>
++    <string name="spoof_hide_dev_action_summary">对所选应用隐藏 ADB 与开发者选项开启状态</string>
+     <string name="spoof_screen_summary">Play 完整性，应用单独伪装，隔离应用和隐藏应用</string>
+     <string name="spoof_dashboard_pif_summary">管理当前 Play Integrity Fix 配置。</string>
+     <string name="spoof_dashboard_trickystore_summary">管理 TrickyStore keybox 及目标应用。</string>
+diff --git a/res/values/powerhub_strings.xml b/res/values/powerhub_strings.xml
+index 81f87cf..7c60cdc 100644
+--- a/res/values/powerhub_strings.xml
++++ b/res/values/powerhub_strings.xml
+@@ -147,6 +147,24 @@
+     <string name="spoofing_title">Component spoofing</string>
+     <string name="spoofing_summary">Bypass app restrictions by spoofing components</string>
+     <string name="spoof_screen_title">Spoofing</string>
++    <string name="spoof_tab_env_hide">Env Hide</string>
++    <string name="spoof_env_hide_title">Environment hiding</string>
++    <string name="spoof_env_hide_summary">Off by default (zero-hook pass-through). Enable per-app bionic hiding or hide developer/ADB status only for apps that need it.</string>
++    <string name="spoof_env_hide_status_default">Default · Zero-hook pass-through</string>
++    <string name="spoof_env_hide_status_active">%1$d env-hide · %2$d hide-dev</string>
++    <string name="spoof_env_hide_bionic_section">Bionic ROM hiding (per-app)</string>
++    <string name="spoof_env_hide_bionic_empty">No apps configured. All apps run with zero libc hooks by default.</string>
++    <string name="spoof_env_hide_bionic_action_summary">Select apps and tap an app to customize its 6 hiding switches</string>
++    <string name="spoof_env_hide_bit_cmdline">Cmdline (/proc/cmdline boot state)</string>
++    <string name="spoof_env_hide_bit_selinux_vintf">SELinux &amp; VINTF keywords</string>
++    <string name="spoof_env_hide_bit_rro_maps">Maps &amp; RRO overlays (/proc/self/maps)</string>
++    <string name="spoof_env_hide_bit_paths">Paths &amp; dirent (addon.d / TWRP / ROM artifacts)</string>
++    <string name="spoof_env_hide_bit_props">Properties (libc prop spoofing)</string>
++    <string name="spoof_env_hide_bit_mounts_statfs">Mounts &amp; statfs / dm spoof (high risk for games)</string>
++    <string name="spoof_env_hide_preset_safe">Safe preset</string>
++    <string name="spoof_hide_dev_section">Hide developer &amp; ADB status (per-app)</string>
++    <string name="spoof_hide_dev_empty">No apps selected. Developer/ADB settings remain visible.</string>
++    <string name="spoof_hide_dev_action_summary">Make ADB &amp; developer options appear off for selected apps</string>
+     <string name="spoof_screen_summary">Play Integrity, per-app spoofing, isolation, and hidden apps</string>
+     <string name="spoof_dashboard_pif_summary">Manage the active Play Integrity Fix configuration.</string>
+     <string name="spoof_dashboard_trickystore_summary">Manage the TrickyStore keybox and target apps.</string>
+diff --git a/src/com/power/hub/fragments/Spoofing.java b/src/com/power/hub/fragments/Spoofing.java
+index 126cadb..4e408a9 100644
+--- a/src/com/power/hub/fragments/Spoofing.java
++++ b/src/com/power/hub/fragments/Spoofing.java
+@@ -37,6 +37,7 @@ public class Spoofing extends Fragment {
+     private static final int PAGE_INTEGRITY = 0;
+     private static final int PAGE_PER_APP = 1;
+     private static final int PAGE_HIDDEN = 2;
++    private static final int PAGE_ENV_HIDE = 3;
+ 
+     private int mSegment = PAGE_INTEGRITY;
+     private TextView[] mSegmentViews;
+@@ -60,7 +61,8 @@ public class Spoofing extends Fragment {
+         mSegmentViews = new TextView[] {
+                 view.findViewById(R.id.spoof_segment_integrity),
+                 view.findViewById(R.id.spoof_segment_per_app),
+-                view.findViewById(R.id.spoof_segment_hidden)
++                view.findViewById(R.id.spoof_segment_hidden),
++                view.findViewById(R.id.spoof_segment_env_hide)
+         };
+         for (int i = 0; i < mSegmentViews.length; i++) {
+             final int index = i;
+@@ -101,6 +103,9 @@ public class Spoofing extends Fragment {
+             case PAGE_HIDDEN:
+                 page = new HideAppListSettings();
+                 break;
++            case PAGE_ENV_HIDE:
++                page = new EnvHideFragment();
++                break;
+             case PAGE_INTEGRITY:
+             default:
+                 page = new IntegritySpoofFragment();
+diff --git a/res/layout/fragment_spoof_env_hide.xml b/res/layout/fragment_spoof_env_hide.xml
+new file mode 100644
+index 0000000..e722e75
+--- /dev/null
++++ b/res/layout/fragment_spoof_env_hide.xml
+@@ -0,0 +1,142 @@
++<?xml version="1.0" encoding="utf-8"?>
++<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent"
++    android:layout_height="match_parent"
++    android:clipToPadding="false"
++    android:fillViewport="true"
++    android:overScrollMode="never"
++    android:theme="@style/Theme.Powerhub.Spoof">
++
++    <LinearLayout
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:orientation="vertical"
++        android:paddingStart="16dp"
++        android:paddingTop="12dp"
++        android:paddingEnd="16dp"
++        android:paddingBottom="32dp">
++
++        <!-- Hero Card -->
++        <LinearLayout
++            style="@style/Widget.Powerhub.Spoof.Card"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content">
++
++            <LinearLayout
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:orientation="horizontal">
++
++                <ImageView
++                    style="@style/Widget.Powerhub.Spoof.HeroIcon"
++                    android:layout_width="@dimen/spoof_hero_icon_size"
++                    android:layout_height="@dimen/spoof_hero_icon_size"
++                    android:contentDescription="@null"
++                    android:src="@drawable/ic_powerhub_spoofing_expressive" />
++
++                <LinearLayout
++                    android:layout_width="0dp"
++                    android:layout_height="wrap_content"
++                    android:layout_marginStart="14dp"
++                    android:layout_weight="1"
++                    android:orientation="vertical">
++
++                    <TextView
++                        style="@style/Widget.Powerhub.Spoof.CardTitle"
++                        android:layout_width="match_parent"
++                        android:layout_height="wrap_content"
++                        android:text="@string/spoof_env_hide_title" />
++
++                    <TextView
++                        android:id="@+id/env_hide_hero_summary"
++                        style="@style/Widget.Powerhub.Spoof.RowSummary"
++                        android:layout_width="match_parent"
++                        android:layout_height="wrap_content"
++                        android:layout_marginTop="4dp"
++                        android:text="@string/spoof_env_hide_summary" />
++
++                    <TextView
++                        android:id="@+id/env_hide_status_pill"
++                        style="@style/Widget.Powerhub.Spoof.StatusPill"
++                        android:layout_width="wrap_content"
++                        android:layout_height="wrap_content"
++                        android:layout_marginTop="10dp" />
++                </LinearLayout>
++            </LinearLayout>
++        </LinearLayout>
++
++        <!-- Per-app Bionic Env Hide Card -->
++        <LinearLayout
++            style="@style/Widget.Powerhub.Spoof.Card"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="12dp">
++
++            <TextView
++                style="@style/Widget.Powerhub.Spoof.Section"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:text="@string/spoof_env_hide_bionic_section" />
++
++            <LinearLayout
++                android:id="@+id/env_hide_apps_container"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="2dp"
++                android:orientation="vertical" />
++
++            <TextView
++                android:id="@+id/env_hide_apps_empty"
++                style="@style/Widget.Powerhub.Spoof.RowSummary"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="10dp"
++                android:text="@string/spoof_env_hide_bionic_empty"
++                android:visibility="gone" />
++
++            <include
++                android:id="@+id/row_add_env_hide"
++                layout="@layout/row_spoof_action"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="6dp" />
++        </LinearLayout>
++
++        <!-- Per-app Hide Developer Status Card -->
++        <LinearLayout
++            style="@style/Widget.Powerhub.Spoof.Card"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="12dp">
++
++            <TextView
++                style="@style/Widget.Powerhub.Spoof.Section"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:text="@string/spoof_hide_dev_section" />
++
++            <LinearLayout
++                android:id="@+id/hide_dev_apps_container"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="2dp"
++                android:orientation="vertical" />
++
++            <TextView
++                android:id="@+id/hide_dev_apps_empty"
++                style="@style/Widget.Powerhub.Spoof.RowSummary"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="10dp"
++                android:text="@string/spoof_hide_dev_empty"
++                android:visibility="gone" />
++
++            <include
++                android:id="@+id/row_add_hide_dev"
++                layout="@layout/row_spoof_action"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="6dp" />
++        </LinearLayout>
++    </LinearLayout>
++</androidx.core.widget.NestedScrollView>
+diff --git a/src/com/power/hub/fragments/EnvHideFragment.kt b/src/com/power/hub/fragments/EnvHideFragment.kt
+new file mode 100644
+index 0000000..1953ad1
+--- /dev/null
++++ b/src/com/power/hub/fragments/EnvHideFragment.kt
+@@ -0,0 +1,365 @@
++/*
++ * Copyright (C) 2026 NEXTAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.power.hub.fragments
++
++import android.app.ActivityManager
++import android.app.AlertDialog
++import android.os.Bundle
++import android.os.UserManager
++import android.provider.Settings
++import android.view.LayoutInflater
++import android.view.View
++import android.view.ViewGroup
++import android.widget.ImageView
++import android.widget.LinearLayout
++import android.widget.TextView
++import androidx.annotation.NonNull
++import androidx.annotation.Nullable
++import androidx.fragment.app.Fragment
++import com.android.internal.util.HideDeveloperStatusUtils
++import com.android.settings.R
++
++class EnvHideFragment : Fragment() {
++
++    private lateinit var activityManager: ActivityManager
++    private lateinit var userInfos: List<android.content.pm.UserInfo>
++    private val hideDevUtils = HideDeveloperStatusUtils()
++
++    private lateinit var statusPill: TextView
++    private lateinit var envHideContainer: LinearLayout
++    private lateinit var envHideEmpty: TextView
++    private lateinit var addEnvHideRow: View
++    private lateinit var hideDevContainer: LinearLayout
++    private lateinit var hideDevEmpty: TextView
++    private lateinit var addHideDevRow: View
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        activityManager = requireContext().getSystemService(ActivityManager::class.java)
++            as ActivityManager
++        userInfos = UserManager.get(requireContext()).users
++    }
++
++    override fun onCreateView(
++        inflater: LayoutInflater,
++        container: ViewGroup?,
++        savedInstanceState: Bundle?,
++    ): View = inflater.inflate(R.layout.fragment_spoof_env_hide, container, false)
++
++    override fun onViewCreated(@NonNull view: View, @Nullable savedInstanceState: Bundle?) {
++        super.onViewCreated(view, savedInstanceState)
++        statusPill = view.findViewById(R.id.env_hide_status_pill)
++        envHideContainer = view.findViewById(R.id.env_hide_apps_container)
++        envHideEmpty = view.findViewById(R.id.env_hide_apps_empty)
++        addEnvHideRow = view.findViewById(R.id.row_add_env_hide)
++        hideDevContainer = view.findViewById(R.id.hide_dev_apps_container)
++        hideDevEmpty = view.findViewById(R.id.hide_dev_apps_empty)
++        addHideDevRow = view.findViewById(R.id.row_add_hide_dev)
++
++        addEnvHideRow.setOnClickListener { showEnvHidePicker() }
++        addHideDevRow.setOnClickListener { showHideDevPicker() }
++
++        childFragmentManager.setFragmentResultListener(
++            REQ_PICK_ENV_HIDE,
++            viewLifecycleOwner,
++        ) { _, result ->
++            val selection = result.getStringArrayList(SpoofAppPickerSheet.RESULT_SELECTION)
++            if (selection != null) {
++                applyEnvHideSelection(selection)
++            }
++        }
++
++        childFragmentManager.setFragmentResultListener(
++            REQ_PICK_HIDE_DEV,
++            viewLifecycleOwner,
++        ) { _, result ->
++            val selection = result.getStringArrayList(SpoofAppPickerSheet.RESULT_SELECTION)
++            if (selection != null) {
++                applyHideDevSelection(selection)
++            }
++        }
++
++        refresh()
++    }
++
++    override fun onResume() {
++        super.onResume()
++        refresh()
++    }
++
++    private fun loadEnvHideMasks(): LinkedHashMap<String, Int> {
++        val map = LinkedHashMap<String, Int>()
++        val raw = Settings.Secure.getString(
++            requireContext().contentResolver,
++            Settings.Secure.NEXT_ENV_HIDE_APP_MASKS,
++        ) ?: return map
++        for (token in raw.split(",")) {
++            val eq = token.indexOf('=')
++            if (eq <= 0 || eq >= token.length - 1) continue
++            val pkg = token.substring(0, eq).trim()
++            val mask = token.substring(eq + 1).trim().toIntOrNull()?.and(MASK_ALL) ?: 0
++            if (pkg.isNotEmpty() && mask != 0) {
++                map[pkg] = mask
++            }
++        }
++        return map
++    }
++
++    private fun saveEnvHideMasks(map: Map<String, Int>) {
++        val serialized = map.entries
++            .filter { it.key.isNotBlank() && (it.value and MASK_ALL) != 0 }
++            .joinToString(",") { "${it.key}=${it.value and MASK_ALL}" }
++        for (info in userInfos) {
++            Settings.Secure.putStringForUser(
++                requireContext().contentResolver,
++                Settings.Secure.NEXT_ENV_HIDE_APP_MASKS,
++                serialized,
++                info.id,
++            )
++        }
++    }
++
++    private fun getHideDevPackages(): List<String> {
++        return HideDeveloperStatusUtils.getApps(requireContext())
++            .filter { it.isNotBlank() }
++            .sorted()
++    }
++
++    private fun refresh() {
++        if (!isAdded) return
++        val masks = loadEnvHideMasks()
++        val hideDevApps = getHideDevPackages()
++        val totalConfigured = masks.size + hideDevApps.size
++
++        SpoofUi.bindStatusPill(
++            statusPill,
++            if (totalConfigured == 0) {
++                getString(R.string.spoof_env_hide_status_default)
++            } else {
++                getString(R.string.spoof_env_hide_status_active, masks.size, hideDevApps.size)
++            },
++            if (totalConfigured == 0) SpoofUi.TONE_MUTED else SpoofUi.TONE_ACCENT,
++        )
++
++        SpoofUi.bindActionRow(
++            addEnvHideRow,
++            R.drawable.ic_powerhub_spoofing_expressive,
++            getString(R.string.spoof_choose_apps),
++            getString(R.string.spoof_env_hide_bionic_action_summary),
++        )
++        SpoofUi.bindActionRow(
++            addHideDevRow,
++            R.drawable.ic_blacklist,
++            getString(R.string.spoof_choose_apps),
++            getString(R.string.spoof_hide_dev_action_summary),
++        )
++
++        envHideContainer.removeAllViews()
++        envHideEmpty.visibility = if (masks.isEmpty()) View.VISIBLE else View.GONE
++        for ((pkg, mask) in masks) {
++            val row = LayoutInflater.from(envHideContainer.context)
++                .inflate(R.layout.row_spoof_choice, envHideContainer, false)
++            val icon = row.findViewById<ImageView>(R.id.row_icon)
++            val title = row.findViewById<TextView>(R.id.row_title)
++            val summary = row.findViewById<TextView>(R.id.row_summary)
++            val delete = row.findViewById<ImageView>(R.id.row_delete)
++            val chevron = row.findViewById<ImageView>(R.id.row_chevron)
++
++            icon.setImageDrawable(SpoofUi.loadAppIcon(requireContext(), pkg))
++            icon.imageTintList = null
++            icon.visibility = View.VISIBLE
++            title.text = SpoofUi.appLabel(requireContext(), pkg)
++            summary.text = formatMaskSummary(mask)
++            chevron.visibility = View.VISIBLE
++            delete.visibility = View.VISIBLE
++            row.setOnClickListener { showBitmaskDialog(pkg, mask) }
++            delete.setOnClickListener {
++                val updated = loadEnvHideMasks()
++                updated.remove(pkg)
++                saveEnvHideMasks(updated)
++                refresh()
++            }
++            envHideContainer.addView(row)
++        }
++
++        hideDevContainer.removeAllViews()
++        hideDevEmpty.visibility = if (hideDevApps.isEmpty()) View.VISIBLE else View.GONE
++        for (pkg in hideDevApps) {
++            val row = LayoutInflater.from(hideDevContainer.context)
++                .inflate(R.layout.row_spoof_choice, hideDevContainer, false)
++            val icon = row.findViewById<ImageView>(R.id.row_icon)
++            val title = row.findViewById<TextView>(R.id.row_title)
++            val summary = row.findViewById<TextView>(R.id.row_summary)
++            val delete = row.findViewById<ImageView>(R.id.row_delete)
++            row.findViewById<ImageView>(R.id.row_chevron).visibility = View.GONE
++
++            icon.setImageDrawable(SpoofUi.loadAppIcon(requireContext(), pkg))
++            icon.imageTintList = null
++            icon.visibility = View.VISIBLE
++            title.text = SpoofUi.appLabel(requireContext(), pkg)
++            summary.text = pkg
++            delete.visibility = View.VISIBLE
++            delete.setOnClickListener {
++                setHideDev(pkg, false)
++                refresh()
++            }
++            hideDevContainer.addView(row)
++        }
++    }
++
++    private fun formatMaskSummary(mask: Int): String {
++        val parts = ArrayList<String>()
++        if ((mask and MASK_CMDLINE) != 0) parts.add("cmdline")
++        if ((mask and MASK_SELINUX_VINTF) != 0) parts.add("sepolicy/vintf")
++        if ((mask and MASK_RRO_MAPS) != 0) parts.add("maps")
++        if ((mask and MASK_PATHS) != 0) parts.add("paths")
++        if ((mask and MASK_PROPS) != 0) parts.add("props")
++        if ((mask and MASK_MOUNTS_STATFS) != 0) parts.add("mounts/statfs")
++        return parts.joinToString(" · ")
++    }
++
++    private fun showBitmaskDialog(pkg: String, currentMask: Int) {
++        val labels = arrayOf(
++            getString(R.string.spoof_env_hide_bit_cmdline),
++            getString(R.string.spoof_env_hide_bit_selinux_vintf),
++            getString(R.string.spoof_env_hide_bit_rro_maps),
++            getString(R.string.spoof_env_hide_bit_paths),
++            getString(R.string.spoof_env_hide_bit_props),
++            getString(R.string.spoof_env_hide_bit_mounts_statfs),
++        )
++        val bits = intArrayOf(
++            MASK_CMDLINE,
++            MASK_SELINUX_VINTF,
++            MASK_RRO_MAPS,
++            MASK_PATHS,
++            MASK_PROPS,
++            MASK_MOUNTS_STATFS,
++        )
++        val checked = BooleanArray(bits.size) { i -> (currentMask and bits[i]) != 0 }
++
++        AlertDialog.Builder(requireContext())
++            .setTitle(SpoofUi.appLabel(requireContext(), pkg))
++            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
++                checked[which] = isChecked
++            }
++            .setPositiveButton(android.R.string.ok) { _, _ ->
++                var newMask = 0
++                for (i in bits.indices) {
++                    if (checked[i]) newMask = newMask or bits[i]
++                }
++                val updated = loadEnvHideMasks()
++                if (newMask == 0) {
++                    updated.remove(pkg)
++                } else {
++                    updated[pkg] = newMask
++                }
++                saveEnvHideMasks(updated)
++                refresh()
++            }
++            .setNeutralButton(R.string.spoof_env_hide_preset_safe) { _, _ ->
++                val updated = loadEnvHideMasks()
++                updated[pkg] = MASK_SAFE_PRESET
++                saveEnvHideMasks(updated)
++                refresh()
++            }
++            .setNegativeButton(android.R.string.cancel, null)
++            .show()
++    }
++
++    private fun showEnvHidePicker() {
++        val current = ArrayList(loadEnvHideMasks().keys)
++        SpoofAppPickerSheet.newInstance(
++            REQ_PICK_ENV_HIDE,
++            getString(R.string.spoof_env_hide_bionic_section),
++            SpoofAppAdapter.MODE_MULTI,
++            current,
++            ArrayList(listOf(requireContext().packageName)),
++            false,
++            true,
++            false,
++        ).show(childFragmentManager, "env_hide_picker")
++    }
++
++    private fun applyEnvHideSelection(selection: List<String>) {
++        val selected = selection.toSet()
++        val updated = loadEnvHideMasks()
++        updated.keys.retainAll(selected)
++        for (pkg in selected) {
++            if (!updated.containsKey(pkg)) {
++                updated[pkg] = MASK_SAFE_PRESET
++            }
++        }
++        saveEnvHideMasks(updated)
++        refresh()
++    }
++
++    private fun showHideDevPicker() {
++        val current = ArrayList(getHideDevPackages())
++        SpoofAppPickerSheet.newInstance(
++            REQ_PICK_HIDE_DEV,
++            getString(R.string.spoof_hide_dev_section),
++            SpoofAppAdapter.MODE_MULTI,
++            current,
++            ArrayList(listOf(requireContext().packageName)),
++            false,
++            true,
++            false,
++        ).show(childFragmentManager, "hide_dev_picker")
++    }
++
++    private fun applyHideDevSelection(selection: List<String>) {
++        val selected = selection.toSet()
++        val current = getHideDevPackages()
++        for (pkg in selected) {
++            if (!current.contains(pkg)) setHideDev(pkg, true)
++        }
++        for (pkg in current) {
++            if (!selected.contains(pkg)) setHideDev(pkg, false)
++        }
++        refresh()
++    }
++
++    private fun setHideDev(pkg: String, hidden: Boolean) {
++        if (pkg.isBlank()) return
++        for (info in userInfos) {
++            if (hidden) {
++                hideDevUtils.addApp(requireContext(), pkg, info.id)
++            } else {
++                hideDevUtils.removeApp(requireContext(), pkg, info.id)
++            }
++        }
++        try {
++            activityManager.forceStopPackage(pkg)
++        } catch (_: Exception) {
++        }
++    }
++
++    companion object {
++        private const val REQ_PICK_ENV_HIDE = "spoof:env_hide_pick"
++        private const val REQ_PICK_HIDE_DEV = "spoof:hide_dev_pick"
++
++        const val MASK_CMDLINE = 1 shl 0
++        const val MASK_SELINUX_VINTF = 1 shl 1
++        const val MASK_RRO_MAPS = 1 shl 2
++        const val MASK_PATHS = 1 shl 3
++        const val MASK_PROPS = 1 shl 4
++        const val MASK_MOUNTS_STATFS = 1 shl 5
++        const val MASK_SAFE_PRESET =
++            MASK_CMDLINE or MASK_SELINUX_VINTF or MASK_RRO_MAPS or MASK_PATHS or MASK_PROPS
++        const val MASK_ALL = MASK_SAFE_PRESET or MASK_MOUNTS_STATFS
++    }
++}
