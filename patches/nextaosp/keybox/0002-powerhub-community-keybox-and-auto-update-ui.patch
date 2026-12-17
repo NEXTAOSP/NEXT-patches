@@ -1,0 +1,909 @@
+diff --git a/res/layout/fragment_spoof_integrity.xml b/res/layout/fragment_spoof_integrity.xml
+index e0872ac..82e082b 100644
+--- a/res/layout/fragment_spoof_integrity.xml
++++ b/res/layout/fragment_spoof_integrity.xml
+@@ -260,12 +260,29 @@
+                 android:layout_width="match_parent"
+                 android:layout_height="wrap_content" />
+ 
++            <com.google.android.material.button.MaterialButton
++                android:id="@+id/btn_keybox_fetch"
++                style="@style/Widget.Powerhub.Spoof.PrimaryButton"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="14dp"
++                android:text="@string/spoof_keybox_fetch_community" />
++
++            <ProgressBar
++                android:id="@+id/keybox_fetch_progress"
++                style="?android:attr/progressBarStyleHorizontal"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="6dp"
++                android:indeterminate="true"
++                android:visibility="gone" />
++
+             <com.google.android.material.button.MaterialButton
+                 android:id="@+id/btn_keybox_import"
+                 style="@style/Widget.Powerhub.Spoof.SecondaryButton"
+                 android:layout_width="match_parent"
+                 android:layout_height="wrap_content"
+-                android:layout_marginTop="14dp"
++                android:layout_marginTop="8dp"
+                 android:text="@string/keybox_import_title" />
+ 
+             <com.google.android.material.button.MaterialButton
+@@ -276,6 +293,39 @@
+                 android:layout_marginTop="4dp"
+                 android:text="@string/keybox_delete_pref_title" />
+ 
++            <include
++                android:id="@+id/row_keybox_auto_update"
++                layout="@layout/row_spoof_switch"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="8dp" />
++
++            <include
++                android:id="@+id/row_keybox_interval"
++                layout="@layout/row_spoof_action"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content" />
++
++            <include
++                android:id="@+id/row_keybox_source"
++                layout="@layout/row_spoof_action"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content" />
++
++            <include
++                android:id="@+id/row_keybox_custom_url"
++                layout="@layout/row_spoof_action"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content" />
++
++            <TextView
++                android:id="@+id/keybox_auto_sync_status"
++                style="@style/Widget.Powerhub.Spoof.RowSummary"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="4dp"
++                android:visibility="gone" />
++
+             <include
+                 android:id="@+id/row_patch"
+                 layout="@layout/row_spoof_action"
+diff --git a/res/values-zh/powerhub_strings.xml b/res/values-zh/powerhub_strings.xml
+index 94b824a..66078b3 100644
+--- a/res/values-zh/powerhub_strings.xml
++++ b/res/values-zh/powerhub_strings.xml
+@@ -314,6 +314,39 @@
+     <string name="spoof_keybox_checking">检查中…</string>
+     <string name="spoof_keybox_checked">Keybox 状态已检查</string>
+     <string name="spoof_keybox_view_details">证书详情</string>
++    <string name="spoof_keybox_fetch_community">获取社区 Keybox</string>
++    <string name="spoof_keybox_fetching">正在拉取并校验社区 Keybox…</string>
++    <string name="spoof_keybox_fetch_success">社区 Keybox 已更新（来源：%1$s）</string>
++    <string name="spoof_keybox_fetch_failed">社区 Keybox 获取失败：%1$s</string>
++    <string name="spoof_keybox_auto_update_title">定时检测吊销并自动更新</string>
++    <string name="spoof_keybox_auto_update_summary">按设定周期查询 Google 吊销列表；若当前 Keybox 失效或被吊销则自动切换社区源更新。</string>
++    <string name="spoof_keybox_interval_title">定时检测间隔</string>
++    <string name="spoof_keybox_interval_6h">每 6 小时</string>
++    <string name="spoof_keybox_interval_12h">每 12 小时</string>
++    <string name="spoof_keybox_interval_24h">每 24 小时</string>
++    <string name="spoof_keybox_interval_72h">每 3 天</string>
++    <string name="spoof_keybox_interval_168h">每 7 天</string>
++    <string name="spoof_keybox_source_title">社区 Keybox 来源</string>
++    <string name="spoof_keybox_source_auto">自动故障转移（推荐）</string>
++    <string name="spoof_keybox_source_auto_detail">按 Yurikey → Evoker → KOWX712 → 自定义 URL 顺序尝试，自动跳过已吊销密钥</string>
++    <string name="spoof_keybox_source_yurikey">Yurikey（GitHub）</string>
++    <string name="spoof_keybox_source_yurikey_detail">Yurii0307/yurikey 社区 Base64 密钥源</string>
++    <string name="spoof_keybox_source_evoker">Evoker 镜像源</string>
++    <string name="spoof_keybox_source_evoker_detail">evoker.qzz.io 直连 HTTPS 镜像</string>
++    <string name="spoof_keybox_source_kow">KOWX712（Tricky-Addon）</string>
++    <string name="spoof_keybox_source_kow_detail">Tricky-Addon-Update-Target-List 上游源</string>
++    <string name="spoof_keybox_source_custom">自定义 URL</string>
++    <string name="spoof_keybox_source_custom_detail">从自定义 HTTPS 地址拉取明文 XML、Base64 或 Hex+Base64</string>
++    <string name="spoof_keybox_custom_url_title">自定义 Keybox URL</string>
++    <string name="spoof_keybox_custom_url_unset">未设置（可选作备用源或自定义源）</string>
++    <string name="spoof_keybox_custom_url_hint">https://example.com/keybox.xml</string>
++    <string name="spoof_keybox_custom_url_invalid">地址必须以 https:// 开头</string>
++    <string name="spoof_keybox_custom_url_saved">自定义 Keybox URL 已保存</string>
++    <string name="spoof_keybox_sync_valid">自动检测：当前 Keybox 有效 · %1$s</string>
++    <string name="spoof_keybox_sync_updated">已从 %1$s 自动更新 · %2$s</string>
++    <string name="spoof_keybox_sync_offline">自动检测已顺延（当前离线）</string>
++    <string name="spoof_keybox_sync_revoked_none">当前 Keybox 已吊销，暂无未吊销社区替代源 · %1$s</string>
++    <string name="spoof_keybox_sync_error">上次自动检测失败（%1$s）· %2$s</string>
+     <string name="target_mode_distribution">自动 %1$d · Leaf hack %2$d · Cert gen %3$d · 跳过 %4$d</string>
+     <string name="trickystore_restart_title">重启伪装目标应用</string>
+     <string name="trickystore_restart_summary">重启 GMS 和 Play 商店以使更改生效</string>
+diff --git a/res/values/powerhub_strings.xml b/res/values/powerhub_strings.xml
+index 7c60cdc..ae43b88 100644
+--- a/res/values/powerhub_strings.xml
++++ b/res/values/powerhub_strings.xml
+@@ -340,6 +340,39 @@
+     <string name="spoof_keybox_checking">Checking…</string>
+     <string name="spoof_keybox_checked">Keybox status checked</string>
+     <string name="spoof_keybox_view_details">Certificate details</string>
++    <string name="spoof_keybox_fetch_community">Fetch community keybox</string>
++    <string name="spoof_keybox_fetching">Fetching community keybox…</string>
++    <string name="spoof_keybox_fetch_success">Community keybox updated (%1$s)</string>
++    <string name="spoof_keybox_fetch_failed">Community fetch failed: %1$s</string>
++    <string name="spoof_keybox_auto_update_title">Auto-check &amp; auto-update keybox</string>
++    <string name="spoof_keybox_auto_update_summary">Periodically check Google revocation status and fetch a fresh community keybox if revoked or expired.</string>
++    <string name="spoof_keybox_interval_title">Check interval</string>
++    <string name="spoof_keybox_interval_6h">Every 6 hours</string>
++    <string name="spoof_keybox_interval_12h">Every 12 hours</string>
++    <string name="spoof_keybox_interval_24h">Every 24 hours</string>
++    <string name="spoof_keybox_interval_72h">Every 3 days</string>
++    <string name="spoof_keybox_interval_168h">Every 7 days</string>
++    <string name="spoof_keybox_source_title">Community keybox source</string>
++    <string name="spoof_keybox_source_auto">Auto failover (Recommended)</string>
++    <string name="spoof_keybox_source_auto_detail">Tries Yurikey → Evoker → KOWX712 → Custom URL, skipping revoked keys</string>
++    <string name="spoof_keybox_source_yurikey">Yurikey (GitHub)</string>
++    <string name="spoof_keybox_source_yurikey_detail">Yurii0307/yurikey community Base64 keybox</string>
++    <string name="spoof_keybox_source_evoker">Evoker Mirror</string>
++    <string name="spoof_keybox_source_evoker_detail">evoker.qzz.io direct HTTPS mirror</string>
++    <string name="spoof_keybox_source_kow">KOWX712 (Tricky-Addon)</string>
++    <string name="spoof_keybox_source_kow_detail">Tricky-Addon-Update-Target-List upstream source</string>
++    <string name="spoof_keybox_source_custom">Custom URL</string>
++    <string name="spoof_keybox_source_custom_detail">Fetch raw XML, Base64, or Hex+Base64 from your own HTTPS endpoint</string>
++    <string name="spoof_keybox_custom_url_title">Custom keybox URL</string>
++    <string name="spoof_keybox_custom_url_unset">Not set (optional fallback or custom source)</string>
++    <string name="spoof_keybox_custom_url_hint">https://example.com/keybox.xml</string>
++    <string name="spoof_keybox_custom_url_invalid">URL must start with https://</string>
++    <string name="spoof_keybox_custom_url_saved">Custom keybox URL saved</string>
++    <string name="spoof_keybox_sync_valid">Auto-check: keybox valid · %1$s</string>
++    <string name="spoof_keybox_sync_updated">Auto-updated from %1$s · %2$s</string>
++    <string name="spoof_keybox_sync_offline">Auto-check deferred (offline)</string>
++    <string name="spoof_keybox_sync_revoked_none">Keybox revoked, no unrevoked community replacement yet · %1$s</string>
++    <string name="spoof_keybox_sync_error">Last auto-check failed (%1$s) · %2$s</string>
+     <string name="target_mode_distribution">Auto %1$d · Leaf hack %2$d · Cert gen %3$d · Skip %4$d</string>
+     <string name="trickystore_restart_title">Restart spoof targets</string>
+     <string name="trickystore_restart_summary">Restart GMS and Play Store so changes take effect</string>
+diff --git a/src/com/power/hub/fragments/IntegritySpoofFragment.java b/src/com/power/hub/fragments/IntegritySpoofFragment.java
+index 099c1f3..e08ef7b 100644
+--- a/src/com/power/hub/fragments/IntegritySpoofFragment.java
++++ b/src/com/power/hub/fragments/IntegritySpoofFragment.java
+@@ -27,6 +27,9 @@ import android.util.Log;
+ import android.view.LayoutInflater;
+ import android.view.View;
+ import android.view.ViewGroup;
++import android.app.AlertDialog;
++import android.text.InputType;
++import android.widget.EditText;
+ import android.widget.ProgressBar;
+ import android.widget.TextView;
+ import android.widget.Toast;
+@@ -70,6 +73,8 @@ public class IntegritySpoofFragment extends Fragment {
+     private static final String REQ_VERBOSE = "spoof_integrity_verbose";
+     private static final String REQ_PIF_PRESETS = "spoof_integrity_pif_presets";
+     private static final String REQ_TARGETS_DEFAULTS = "spoof_integrity_targets_defaults";
++    private static final String REQ_KEYBOX_INTERVAL = "spoof_integrity_keybox_interval";
++    private static final String REQ_KEYBOX_SOURCE = "spoof_integrity_keybox_source";
+     private static final String SOURCE_CANARY = "canary";
+     private static final String SOURCE_RETAIL = "retail";
+     private static final String SOURCE_VOLTAGE = "voltage";
+@@ -103,9 +108,18 @@ public class IntegritySpoofFragment extends Fragment {
+     private TextView mKeyboxRevocationWarning;
+     private View mRowKeyboxCheck;
+     private View mRowKeyboxDetails;
++    private MaterialButton mKeyboxFetchButton;
++    private ProgressBar mKeyboxFetchProgress;
+     private MaterialButton mKeyboxDelete;
++    private View mRowKeyboxAutoUpdate;
++    private View mRowKeyboxInterval;
++    private View mRowKeyboxSource;
++    private View mRowKeyboxCustomUrl;
++    private TextView mKeyboxAutoSyncStatus;
+     private KeyboxRevocationChecker mRevocationChecker;
++    private KeyboxCommunityFetcher mKeyboxFetcher;
+     private boolean mChecking;
++    private boolean mFetchingKeybox;
+ 
+     private TextView mTargetStatus;
+     private TextView mTargetDistribution;
+@@ -178,6 +192,7 @@ public class IntegritySpoofFragment extends Fragment {
+         mPifRepository = new PifRepository();
+         mKeyboxManager = new KeyboxManager(requireContext());
+         mRevocationChecker = new KeyboxRevocationChecker(requireContext());
++        mKeyboxFetcher = new KeyboxCommunityFetcher(requireContext());
+     }
+ 
+     @Nullable
+@@ -213,7 +228,14 @@ public class IntegritySpoofFragment extends Fragment {
+         mKeyboxRevocationWarning = view.findViewById(R.id.keybox_revocation_warning);
+         mRowKeyboxCheck = view.findViewById(R.id.row_keybox_check);
+         mRowKeyboxDetails = view.findViewById(R.id.row_keybox_details);
++        mKeyboxFetchButton = view.findViewById(R.id.btn_keybox_fetch);
++        mKeyboxFetchProgress = view.findViewById(R.id.keybox_fetch_progress);
+         mKeyboxDelete = view.findViewById(R.id.btn_keybox_delete);
++        mRowKeyboxAutoUpdate = view.findViewById(R.id.row_keybox_auto_update);
++        mRowKeyboxInterval = view.findViewById(R.id.row_keybox_interval);
++        mRowKeyboxSource = view.findViewById(R.id.row_keybox_source);
++        mRowKeyboxCustomUrl = view.findViewById(R.id.row_keybox_custom_url);
++        mKeyboxAutoSyncStatus = view.findViewById(R.id.keybox_auto_sync_status);
+ 
+         mTargetStatus = view.findViewById(R.id.target_status);
+         mTargetDistribution = view.findViewById(R.id.target_distribution);
+@@ -222,8 +244,12 @@ public class IntegritySpoofFragment extends Fragment {
+         view.findViewById(R.id.btn_import).setOnClickListener(v -> openPifFilePicker());
+         view.findViewById(R.id.btn_view_props).setOnClickListener(v -> showProperties());
+         view.findViewById(R.id.btn_delete_profile).setOnClickListener(v -> confirmDeleteProfile());
++        mKeyboxFetchButton.setOnClickListener(v -> fetchCommunityKeybox());
+         view.findViewById(R.id.btn_keybox_import).setOnClickListener(v -> openKeyboxFilePicker());
+         mKeyboxDelete.setOnClickListener(v -> confirmDeleteKeybox());
++        mRowKeyboxInterval.setOnClickListener(v -> showKeyboxIntervalPicker());
++        mRowKeyboxSource.setOnClickListener(v -> showKeyboxSourcePicker());
++        mRowKeyboxCustomUrl.setOnClickListener(v -> showKeyboxCustomUrlDialog());
+         mRowKeyboxCheck.setOnClickListener(v -> runRevocationCheck(true));
+         mRowKeyboxDetails.setOnClickListener(v -> showKeyboxDetails());
+         view.findViewById(R.id.row_patch).setOnClickListener(v -> openPatchEditor());
+@@ -371,6 +397,30 @@ public class IntegritySpoofFragment extends Fragment {
+                     refreshToggles();
+                 });
+ 
++        manager.setFragmentResultListener(REQ_KEYBOX_INTERVAL, getViewLifecycleOwner(),
++                (key, bundle) -> {
++                    String hoursStr = bundle.getString(SpoofChoiceSheet.RESULT_ID);
++                    if (hoursStr == null) {
++                        return;
++                    }
++                    try {
++                        mKeyboxFetcher.setCheckIntervalHours(Integer.parseInt(hoursStr));
++                    } catch (NumberFormatException e) {
++                        return;
++                    }
++                    refreshKeyboxAutoUpdate();
++                });
++
++        manager.setFragmentResultListener(REQ_KEYBOX_SOURCE, getViewLifecycleOwner(),
++                (key, bundle) -> {
++                    String sourceId = bundle.getString(SpoofChoiceSheet.RESULT_ID);
++                    if (sourceId == null) {
++                        return;
++                    }
++                    mKeyboxFetcher.setSource(sourceId);
++                    refreshKeyboxAutoUpdate();
++                });
++
+         manager.setFragmentResultListener(REQ_PIF_PRESETS, getViewLifecycleOwner(),
+                 (key, bundle) -> {
+                     if (bundle.getBoolean(SpoofChoiceSheet.RESULT_ACTION, false)) {
+@@ -445,6 +495,7 @@ public class IntegritySpoofFragment extends Fragment {
+         refreshProfile();
+         refreshToggles();
+         refreshKeybox();
++        refreshKeyboxAutoUpdate();
+         refreshTargets();
+         refreshPatchRow();
+         maybeAutoCheckRevocation();
+@@ -805,6 +856,216 @@ public class IntegritySpoofFragment extends Fragment {
+         runRevocationCheck(false);
+     }
+ 
++    private void refreshKeyboxAutoUpdate() {
++        boolean enabled = mKeyboxFetcher.isAutoUpdateEnabled();
++        mKeyboxFetchButton.setEnabled(!mFetchingKeybox);
++        mKeyboxFetchButton.setText(mFetchingKeybox
++                ? R.string.spoof_keybox_fetching : R.string.spoof_keybox_fetch_community);
++        mKeyboxFetchProgress.setVisibility(mFetchingKeybox ? View.VISIBLE : View.GONE);
++
++        SpoofUi.bindSwitchRow(
++                mRowKeyboxAutoUpdate,
++                getString(R.string.spoof_keybox_auto_update_title),
++                getString(R.string.spoof_keybox_auto_update_summary),
++                enabled,
++                true);
++        MaterialSwitch sw = mRowKeyboxAutoUpdate.findViewById(R.id.row_switch);
++        if (sw != null) {
++            sw.setOnCheckedChangeListener(null);
++            sw.setChecked(enabled);
++            sw.setOnCheckedChangeListener((btn, isChecked) -> {
++                mKeyboxFetcher.setAutoUpdateEnabled(isChecked);
++                refreshKeyboxAutoUpdate();
++            });
++            mRowKeyboxAutoUpdate.setOnClickListener(v -> sw.toggle());
++        }
++
++        SpoofUi.bindActionRow(
++                mRowKeyboxInterval, 0,
++                getString(R.string.spoof_keybox_interval_title),
++                intervalLabel(mKeyboxFetcher.getCheckIntervalHours()));
++        mRowKeyboxInterval.setAlpha(enabled ? 1f : 0.55f);
++
++        SpoofUi.bindActionRow(
++                mRowKeyboxSource, 0,
++                getString(R.string.spoof_keybox_source_title),
++                sourceLabel(mKeyboxFetcher.getSource()));
++
++        String customUrl = mKeyboxFetcher.getCustomUrl();
++        SpoofUi.bindActionRow(
++                mRowKeyboxCustomUrl, 0,
++                getString(R.string.spoof_keybox_custom_url_title),
++                customUrl.isEmpty()
++                        ? getString(R.string.spoof_keybox_custom_url_unset)
++                        : customUrl);
++
++        String syncStatus = mKeyboxFetcher.getLastSyncStatus();
++        long syncTime = mKeyboxFetcher.getLastSyncTime();
++        String timeStr = syncTime > 0 ? SpoofUi.formatDate(new Date(syncTime)) : "-";
++        if (syncStatus.isEmpty()) {
++            mKeyboxAutoSyncStatus.setVisibility(View.GONE);
++        } else {
++            String msg;
++            if ("valid".equals(syncStatus)) {
++                msg = getString(R.string.spoof_keybox_sync_valid, timeStr);
++            } else if (syncStatus.startsWith("updated:")) {
++                String src = syncStatus.substring("updated:".length());
++                msg = getString(R.string.spoof_keybox_sync_updated, sourceLabel(src), timeStr);
++            } else if ("offline".equals(syncStatus)) {
++                msg = getString(R.string.spoof_keybox_sync_offline);
++            } else if ("revoked_no_replacement".equals(syncStatus)) {
++                msg = getString(R.string.spoof_keybox_sync_revoked_none, timeStr);
++            } else {
++                msg = getString(R.string.spoof_keybox_sync_error, syncStatus, timeStr);
++            }
++            mKeyboxAutoSyncStatus.setText(msg);
++            mKeyboxAutoSyncStatus.setVisibility(View.VISIBLE);
++        }
++    }
++
++    private String intervalLabel(int hours) {
++        if (hours <= 6) {
++            return getString(R.string.spoof_keybox_interval_6h);
++        } else if (hours <= 12) {
++            return getString(R.string.spoof_keybox_interval_12h);
++        } else if (hours <= 24) {
++            return getString(R.string.spoof_keybox_interval_24h);
++        } else if (hours <= 72) {
++            return getString(R.string.spoof_keybox_interval_72h);
++        } else {
++            return getString(R.string.spoof_keybox_interval_168h);
++        }
++    }
++
++    private String sourceLabel(String source) {
++        if (KeyboxCommunityFetcher.SOURCE_YURIKEY.equals(source)) {
++            return getString(R.string.spoof_keybox_source_yurikey);
++        } else if (KeyboxCommunityFetcher.SOURCE_EVOKER.equals(source)) {
++            return getString(R.string.spoof_keybox_source_evoker);
++        } else if (KeyboxCommunityFetcher.SOURCE_KOW.equals(source)) {
++            return getString(R.string.spoof_keybox_source_kow);
++        } else if (KeyboxCommunityFetcher.SOURCE_CUSTOM.equals(source)) {
++            return getString(R.string.spoof_keybox_source_custom);
++        }
++        return getString(R.string.spoof_keybox_source_auto);
++    }
++
++    private void showKeyboxIntervalPicker() {
++        ArrayList<SpoofChoiceSheet.Item> items = new ArrayList<>();
++        items.add(new SpoofChoiceSheet.Item("6", getString(R.string.spoof_keybox_interval_6h), null));
++        items.add(new SpoofChoiceSheet.Item("12", getString(R.string.spoof_keybox_interval_12h), null));
++        items.add(new SpoofChoiceSheet.Item("24", getString(R.string.spoof_keybox_interval_24h), null));
++        items.add(new SpoofChoiceSheet.Item("72", getString(R.string.spoof_keybox_interval_72h), null));
++        items.add(new SpoofChoiceSheet.Item("168", getString(R.string.spoof_keybox_interval_168h), null));
++        SpoofChoiceSheet.newInstance(
++                REQ_KEYBOX_INTERVAL,
++                getString(R.string.spoof_keybox_interval_title),
++                null, items, null)
++                .show(getChildFragmentManager(), "keybox_interval");
++    }
++
++    private void showKeyboxSourcePicker() {
++        ArrayList<SpoofChoiceSheet.Item> items = new ArrayList<>();
++        items.add(new SpoofChoiceSheet.Item(
++                KeyboxCommunityFetcher.SOURCE_AUTO,
++                getString(R.string.spoof_keybox_source_auto),
++                getString(R.string.spoof_keybox_source_auto_detail)));
++        items.add(new SpoofChoiceSheet.Item(
++                KeyboxCommunityFetcher.SOURCE_YURIKEY,
++                getString(R.string.spoof_keybox_source_yurikey),
++                getString(R.string.spoof_keybox_source_yurikey_detail)));
++        items.add(new SpoofChoiceSheet.Item(
++                KeyboxCommunityFetcher.SOURCE_EVOKER,
++                getString(R.string.spoof_keybox_source_evoker),
++                getString(R.string.spoof_keybox_source_evoker_detail)));
++        items.add(new SpoofChoiceSheet.Item(
++                KeyboxCommunityFetcher.SOURCE_KOW,
++                getString(R.string.spoof_keybox_source_kow),
++                getString(R.string.spoof_keybox_source_kow_detail)));
++        items.add(new SpoofChoiceSheet.Item(
++                KeyboxCommunityFetcher.SOURCE_CUSTOM,
++                getString(R.string.spoof_keybox_source_custom),
++                getString(R.string.spoof_keybox_source_custom_detail)));
++        SpoofChoiceSheet.newInstance(
++                REQ_KEYBOX_SOURCE,
++                getString(R.string.spoof_keybox_source_title),
++                null, items, null)
++                .show(getChildFragmentManager(), "keybox_source");
++    }
++
++    private void showKeyboxCustomUrlDialog() {
++        final EditText input = new EditText(requireContext());
++        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
++        input.setHint(R.string.spoof_keybox_custom_url_hint);
++        input.setText(mKeyboxFetcher.getCustomUrl());
++        input.setSingleLine(true);
++        int pad = (int) (20 * getResources().getDisplayMetrics().density);
++        input.setPadding(pad, pad / 2, pad, pad / 2);
++
++        new AlertDialog.Builder(requireContext())
++                .setTitle(R.string.spoof_keybox_custom_url_title)
++                .setView(input)
++                .setPositiveButton(android.R.string.ok, (d, w) -> {
++                    String val = input.getText() == null ? "" : input.getText().toString().trim();
++                    if (!val.isEmpty() && !KeyboxCommunityFetcher.isValidHttpsUrl(val)) {
++                        Toast.makeText(requireContext(),
++                                R.string.spoof_keybox_custom_url_invalid, Toast.LENGTH_SHORT).show();
++                        return;
++                    }
++                    mKeyboxFetcher.setCustomUrl(val);
++                    refreshKeyboxAutoUpdate();
++                    Toast.makeText(requireContext(),
++                            R.string.spoof_keybox_custom_url_saved, Toast.LENGTH_SHORT).show();
++                })
++                .setNegativeButton(android.R.string.cancel, null)
++                .show();
++    }
++
++    private void fetchCommunityKeybox() {
++        if (mFetchingKeybox) {
++            return;
++        }
++        mFetchingKeybox = true;
++        refreshKeyboxAutoUpdate();
++        new Thread(() -> {
++            KeyboxCommunityFetcher.FetchResult res = mKeyboxFetcher.fetch(mKeyboxManager);
++            if (res.success && res.xmlBytes != null) {
++                try {
++                    mKeyboxManager.saveKeybox(res.xmlBytes);
++                    mRevocationChecker.check(res.xmlBytes);
++                    mKeyboxFetcher.recordSyncResult("updated:" + res.sourceId);
++                } catch (Exception e) {
++                    Log.e(TAG, "Failed saving fetched community keybox", e);
++                    res = null;
++                }
++            }
++            final KeyboxCommunityFetcher.FetchResult finalRes = res;
++            Activity activity = getActivity();
++            if (activity == null) {
++                return;
++            }
++            activity.runOnUiThread(() -> {
++                mFetchingKeybox = false;
++                if (!isAdded() || getView() == null) {
++                    return;
++                }
++                refreshUi();
++                if (finalRes != null && finalRes.success) {
++                    Toast.makeText(requireContext(),
++                            getString(R.string.spoof_keybox_fetch_success,
++                                    sourceLabel(finalRes.sourceId)),
++                            Toast.LENGTH_SHORT).show();
++                } else {
++                    String err = (finalRes != null && finalRes.error != null)
++                            ? finalRes.error : "save error";
++                    Toast.makeText(requireContext(),
++                            getString(R.string.spoof_keybox_fetch_failed, err),
++                            Toast.LENGTH_LONG).show();
++                }
++            });
++        }, "SpoofKeyboxCommunityFetch").start();
++    }
++
+     private void runRevocationCheck(boolean manual) {
+         if (mChecking) {
+             return;
+diff --git a/src/com/power/hub/fragments/KeyboxCommunityFetcher.java b/src/com/power/hub/fragments/KeyboxCommunityFetcher.java
+new file mode 100644
+index 0000000..fd69b25
+--- /dev/null
++++ b/src/com/power/hub/fragments/KeyboxCommunityFetcher.java
+@@ -0,0 +1,406 @@
++/*
++ * Copyright (C) 2026 NEXTAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package com.power.hub.fragments;
++
++import android.content.Context;
++import android.provider.Settings;
++import android.text.TextUtils;
++import android.util.Base64;
++import android.util.Log;
++
++import org.json.JSONObject;
++
++import java.io.ByteArrayOutputStream;
++import java.io.InputStream;
++import java.net.HttpURLConnection;
++import java.net.URL;
++import java.nio.charset.StandardCharsets;
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.Iterator;
++import java.util.List;
++import java.util.Locale;
++import java.util.Map;
++import java.util.Set;
++
++/**
++ * Fetches community keyboxes with multi-source failover, format auto-detection
++ * (raw XML / Base64 / Hex+Base64), and Google CRL pre-validation before saving.
++ */
++public final class KeyboxCommunityFetcher {
++
++    private static final String TAG = "KeyboxCommunityFetcher";
++
++    public static final String KEY_AUTO_UPDATE = "spoof_keybox_auto_update_enabled";
++    public static final String KEY_CHECK_INTERVAL_HOURS = "spoof_keybox_check_interval_hours";
++    public static final String KEY_SOURCE = "spoof_keybox_source";
++    public static final String KEY_CUSTOM_URL = "spoof_keybox_custom_url";
++    public static final String KEY_LAST_SYNC_STATUS = "spoof_keybox_last_sync_status";
++    public static final String KEY_LAST_SYNC_TIME = "spoof_keybox_last_sync_time";
++
++    public static final String SOURCE_AUTO = "auto";
++    public static final String SOURCE_YURIKEY = "yurikey";
++    public static final String SOURCE_EVOKER = "evoker";
++    public static final String SOURCE_KOW = "kow";
++    public static final String SOURCE_CUSTOM = "custom";
++
++    private static final String URL_YURIKEY =
++            "https://raw.githubusercontent.com/Yurii0307/yurikey/main/key";
++    private static final String URL_EVOKER =
++            "https://evoker.qzz.io/key";
++    private static final String URL_KOW =
++            "https://raw.githubusercontent.com/KOWX712/Tricky-Addon-Update-Target-List/keybox/.extra";
++    private static final String GOOGLE_STATUS_URL =
++            "https://android.googleapis.com/attestation/status?encrypted=0";
++
++    private static final int TIMEOUT_MS = 15_000;
++    private static final int MAX_KEYBOX_BYTES = 512 * 1024;
++    private static final int MAX_STATUS_BYTES = 2 * 1024 * 1024;
++
++    public static final class FetchResult {
++        public final boolean success;
++        public final String sourceId;
++        public final byte[] xmlBytes;
++        public final String error;
++
++        private FetchResult(boolean success, String sourceId, byte[] xmlBytes, String error) {
++            this.success = success;
++            this.sourceId = sourceId;
++            this.xmlBytes = xmlBytes;
++            this.error = error;
++        }
++
++        static FetchResult ok(String sourceId, byte[] xmlBytes) {
++            return new FetchResult(true, sourceId, xmlBytes, null);
++        }
++
++        static FetchResult fail(String error) {
++            return new FetchResult(false, null, null, error);
++        }
++    }
++
++    private static final class SourceEntry {
++        final String id;
++        final String url;
++        final boolean hexWrapped;
++
++        SourceEntry(String id, String url, boolean hexWrapped) {
++            this.id = id;
++            this.url = url;
++            this.hexWrapped = hexWrapped;
++        }
++    }
++
++    private final Context mContext;
++
++    public KeyboxCommunityFetcher(Context context) {
++        mContext = context.getApplicationContext();
++    }
++
++    public boolean isAutoUpdateEnabled() {
++        return Settings.Secure.getInt(mContext.getContentResolver(), KEY_AUTO_UPDATE, 0) == 1;
++    }
++
++    public void setAutoUpdateEnabled(boolean enabled) {
++        Settings.Secure.putInt(mContext.getContentResolver(), KEY_AUTO_UPDATE, enabled ? 1 : 0);
++    }
++
++    public int getCheckIntervalHours() {
++        int val = Settings.Secure.getInt(
++                mContext.getContentResolver(), KEY_CHECK_INTERVAL_HOURS, 24);
++        return val <= 0 ? 24 : val;
++    }
++
++    public void setCheckIntervalHours(int hours) {
++        Settings.Secure.putInt(mContext.getContentResolver(), KEY_CHECK_INTERVAL_HOURS, hours);
++    }
++
++    public String getSource() {
++        String src = Settings.Secure.getString(mContext.getContentResolver(), KEY_SOURCE);
++        return TextUtils.isEmpty(src) ? SOURCE_AUTO : src.trim().toLowerCase(Locale.ROOT);
++    }
++
++    public void setSource(String source) {
++        Settings.Secure.putString(mContext.getContentResolver(), KEY_SOURCE, source);
++    }
++
++    public String getCustomUrl() {
++        String url = Settings.Secure.getString(mContext.getContentResolver(), KEY_CUSTOM_URL);
++        return url == null ? "" : url.trim();
++    }
++
++    public void setCustomUrl(String url) {
++        Settings.Secure.putString(mContext.getContentResolver(), KEY_CUSTOM_URL,
++                url == null ? "" : url.trim());
++    }
++
++    public String getLastSyncStatus() {
++        String s = Settings.Secure.getString(mContext.getContentResolver(), KEY_LAST_SYNC_STATUS);
++        return s == null ? "" : s.trim();
++    }
++
++    public long getLastSyncTime() {
++        String raw = Settings.Secure.getString(mContext.getContentResolver(), KEY_LAST_SYNC_TIME);
++        if (TextUtils.isEmpty(raw)) {
++            return 0L;
++        }
++        try {
++            return Long.parseLong(raw.trim());
++        } catch (NumberFormatException e) {
++            return 0L;
++        }
++    }
++
++    public void recordSyncResult(String status) {
++        Settings.Secure.putString(mContext.getContentResolver(), KEY_LAST_SYNC_STATUS, status);
++        Settings.Secure.putString(mContext.getContentResolver(), KEY_LAST_SYNC_TIME,
++                Long.toString(System.currentTimeMillis()));
++    }
++
++    /**
++     * Fetches a valid, unexpired, and unrevoked keybox from the configured community source(s).
++     * Must be invoked on a background thread.
++     */
++    public FetchResult fetch(KeyboxManager keyboxManager) {
++        String mode = getSource();
++        String customUrl = getCustomUrl();
++        List<SourceEntry> plan = buildPlan(mode, customUrl);
++        if (plan.isEmpty()) {
++            return FetchResult.fail("No valid HTTPS source configured");
++        }
++
++        Map<String, String> revokedMap = fetchRevocationMapQuietly();
++        String lastError = "All community sources failed";
++
++        for (SourceEntry entry : plan) {
++            try {
++                byte[] raw = httpGet(entry.url, MAX_KEYBOX_BYTES);
++                byte[] xml = decodePayload(raw, entry.hexWrapped);
++                if (xml == null) {
++                    lastError = entry.id + ": invalid keybox payload";
++                    continue;
++                }
++                byte[] normalized = keyboxManager.normalizeKeybox(xml);
++                KeyboxManager.KeyboxInfo info = keyboxManager.validateKeybox(normalized);
++                if (!info.valid) {
++                    lastError = entry.id + ": " + (info.error != null ? info.error : "invalid XML");
++                    continue;
++                }
++                if (info.expired) {
++                    lastError = entry.id + ": certificate expired";
++                    continue;
++                }
++                if (isAnyLeafRevoked(info, revokedMap)) {
++                    lastError = entry.id + ": certificate revoked";
++                    continue;
++                }
++                return FetchResult.ok(entry.id, normalized);
++            } catch (Exception e) {
++                Log.w(TAG, "Fetch failed for source " + entry.id + ": " + e.getMessage());
++                lastError = entry.id + ": " + e.getMessage();
++            }
++        }
++        return FetchResult.fail(lastError);
++    }
++
++    private static List<SourceEntry> buildPlan(String mode, String customUrl) {
++        List<SourceEntry> list = new ArrayList<>();
++        if (SOURCE_YURIKEY.equals(mode)) {
++            list.add(new SourceEntry(SOURCE_YURIKEY, URL_YURIKEY, false));
++        } else if (SOURCE_EVOKER.equals(mode)) {
++            list.add(new SourceEntry(SOURCE_EVOKER, URL_EVOKER, false));
++        } else if (SOURCE_KOW.equals(mode)) {
++            list.add(new SourceEntry(SOURCE_KOW, URL_KOW, true));
++        } else if (SOURCE_CUSTOM.equals(mode)) {
++            if (isValidHttpsUrl(customUrl)) {
++                list.add(new SourceEntry(SOURCE_CUSTOM, customUrl, false));
++            }
++        } else {
++            list.add(new SourceEntry(SOURCE_YURIKEY, URL_YURIKEY, false));
++            list.add(new SourceEntry(SOURCE_EVOKER, URL_EVOKER, false));
++            list.add(new SourceEntry(SOURCE_KOW, URL_KOW, true));
++            if (isValidHttpsUrl(customUrl)) {
++                list.add(new SourceEntry(SOURCE_CUSTOM, customUrl, false));
++            }
++        }
++        return list;
++    }
++
++    public static boolean isValidHttpsUrl(String url) {
++        return !TextUtils.isEmpty(url) && url.startsWith("https://") && url.length() > 10;
++    }
++
++    private static byte[] httpGet(String urlStr, int maxBytes) throws Exception {
++        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
++        conn.setConnectTimeout(TIMEOUT_MS);
++        conn.setReadTimeout(TIMEOUT_MS);
++        conn.setInstanceFollowRedirects(true);
++        conn.setRequestProperty("User-Agent", "NEXTAOSP-Powerhub/1.0");
++        try {
++            int code = conn.getResponseCode();
++            if (code != HttpURLConnection.HTTP_OK) {
++                throw new IllegalStateException("HTTP " + code);
++            }
++            try (InputStream in = conn.getInputStream();
++                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
++                byte[] buf = new byte[8192];
++                int n;
++                int total = 0;
++                while ((n = in.read(buf)) != -1) {
++                    total += n;
++                    if (total > maxBytes) {
++                        throw new IllegalStateException("Payload too large");
++                    }
++                    out.write(buf, 0, n);
++                }
++                return out.toByteArray();
++            }
++        } finally {
++            conn.disconnect();
++        }
++    }
++
++    private static Map<String, String> fetchRevocationMapQuietly() {
++        try {
++            byte[] raw = httpGet(GOOGLE_STATUS_URL, MAX_STATUS_BYTES);
++            JSONObject root = new JSONObject(new String(raw, StandardCharsets.UTF_8));
++            JSONObject entries = root.optJSONObject("entries");
++            if (entries == null) {
++                return Collections.emptyMap();
++            }
++            Map<String, String> map = new HashMap<>(entries.length());
++            Iterator<String> keys = entries.keys();
++            while (keys.hasNext()) {
++                String k = keys.next();
++                JSONObject obj = entries.optJSONObject(k);
++                if (obj != null) {
++                    String st = obj.optString("status", "");
++                    if (!st.isEmpty()) {
++                        map.put(k.trim().toLowerCase(Locale.ROOT), st.toUpperCase(Locale.ROOT));
++                    }
++                }
++            }
++            return map;
++        } catch (Exception e) {
++            Log.w(TAG, "Could not pre-fetch Google revocation list: " + e.getMessage());
++            return Collections.emptyMap();
++        }
++    }
++
++    private static boolean isAnyLeafRevoked(
++            KeyboxManager.KeyboxInfo info, Map<String, String> revokedMap) {
++        if (revokedMap.isEmpty() || info.leaves == null || info.leaves.isEmpty()) {
++            return false;
++        }
++        for (KeyboxManager.KeyboxCertificate leaf : info.leaves) {
++            if (leaf.serialHex == null) {
++                continue;
++            }
++            Set<String> candidates = new HashSet<>();
++            String hex = leaf.serialHex.trim().toLowerCase(Locale.ROOT);
++            candidates.add(hex);
++            String stripped = hex.replaceFirst("^0+", "");
++            candidates.add(stripped.isEmpty() ? "0" : stripped);
++            for (String key : candidates) {
++                String st = revokedMap.get(key);
++                if ("REVOKED".equals(st) || "SUSPENDED".equals(st)) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    private static byte[] decodePayload(byte[] raw, boolean preferHex) {
++        if (raw == null || raw.length == 0) {
++            return null;
++        }
++        String text = new String(raw, StandardCharsets.UTF_8).trim();
++        if (text.isEmpty()) {
++            return null;
++        }
++        if (looksLikeKeyboxXml(text)) {
++            return text.getBytes(StandardCharsets.UTF_8);
++        }
++        if (preferHex || isPureHex(text)) {
++            byte[] hexDecoded = decodeHex(text);
++            if (hexDecoded != null) {
++                String hexText = new String(hexDecoded, StandardCharsets.UTF_8).trim();
++                if (looksLikeKeyboxXml(hexText)) {
++                    return hexText.getBytes(StandardCharsets.UTF_8);
++                }
++                byte[] b64 = tryBase64ToXml(hexText);
++                if (b64 != null) {
++                    return b64;
++                }
++            }
++        }
++        return tryBase64ToXml(text);
++    }
++
++    private static byte[] tryBase64ToXml(String text) {
++        try {
++            byte[] decoded = Base64.decode(text, Base64.DEFAULT);
++            String xml = new String(decoded, StandardCharsets.UTF_8).trim();
++            if (looksLikeKeyboxXml(xml)) {
++                return xml.getBytes(StandardCharsets.UTF_8);
++            }
++        } catch (IllegalArgumentException ignored) {
++        }
++        return null;
++    }
++
++    private static boolean looksLikeKeyboxXml(String text) {
++        return text.contains("<AndroidAttestation") && text.contains("<Certificate");
++    }
++
++    private static boolean isPureHex(String text) {
++        String compact = text.replaceAll("\\s+", "");
++        if (compact.length() < 32 || (compact.length() & 1) != 0) {
++            return false;
++        }
++        for (int i = 0; i < compact.length(); i++) {
++            char c = compact.charAt(i);
++            boolean hex = (c >= '0' && c <= '9')
++                    || (c >= 'a' && c <= 'f')
++                    || (c >= 'A' && c <= 'F');
++            if (!hex) {
++                return false;
++            }
++        }
++        return true;
++    }
++
++    private static byte[] decodeHex(String text) {
++        String compact = text.replaceAll("\\s+", "");
++        if ((compact.length() & 1) != 0) {
++            return null;
++        }
++        int len = compact.length() / 2;
++        byte[] out = new byte[len];
++        for (int i = 0; i < len; i++) {
++            int hi = Character.digit(compact.charAt(i * 2), 16);
++            int lo = Character.digit(compact.charAt(i * 2 + 1), 16);
++            if (hi < 0 || lo < 0) {
++                return null;
++            }
++            out[i] = (byte) ((hi << 4) | lo);
++        }
++        return out;
++    }
++}
