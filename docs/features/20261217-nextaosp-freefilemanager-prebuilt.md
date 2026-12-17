@@ -48,6 +48,12 @@ PRODUCT_PACKAGES += \
 
 ### 2.3 拉取/同步原版 APK 二进制
 
-`NEXTAOSP/prebuilts_freefilemanager`（`17` 分支）已配置：
-- `.github/workflows/sync-upstream.yml`：自动从 `cubewhy/FreeFileManager` Releases 拉取原版 `app-release.apk` 并提交为 `FreeFileManager.apk`。
-- `update.sh`：本地也可运行 `bash prebuilts/freefilemanager/update.sh` 同步最新版本并记录 `VERSION` / `SHA256SUMS`。
+在本地进入 `prebuilts/freefilemanager` 目录执行：
+
+```bash
+bash update.sh          # 拉取最新官方 Release
+# 或指定版本：
+bash update.sh v1.8.3
+```
+
+脚本会自动下载原版 `app-release.apk` 并保存为 `FreeFileManager.apk`，同时生成 `VERSION` 与 `SHA256SUMS`，提交推送至 `NEXTAOSP/prebuilts_freefilemanager` 的 `17` 分支即可。
