@@ -29,18 +29,92 @@ fetch_verified() {
   fi
 }
 
-echo "[1/5] Applying system/security native keystore2 certificate post-processor patches..."
+echo "[1/6] Applying system/security native keystore2 certificate post-processor patches..."
 git -C "$AOSP_ROOT/system/security" apply \
   "$PATCH_DIR/0003a-system-security-keystore2-postprocessor-fallback.patch" \
   "$PATCH_DIR/0003b-system-security-keystore2-keep-keymint-error.patch" \
   "$PATCH_DIR/0003c-system-security-keystore2-rkp-timing-sidechannel.patch" \
   "$PATCH_DIR/0003d-system-security-keystore2-broken-tee-sw-fallback.patch"
 
-echo "[2/5] Applying device/voltage/sepolicy TrickyStore CertProcessor rules..."
+echo "[2/6] Allowing keystore2 visibility on external/rust/crates/openssl:libopenssl..."
+python3 - "$AOSP_ROOT/external/rust/crates/openssl/Android.bp" << 'PYEOF'
+import pathlib, re, sys
+
+bp_path = pathlib.Path(sys.argv[1])
+if not bp_path.is_file():
+    raise SystemExit(f"Missing {bp_path}")
+
+content = bp_path.read_text(encoding="utf-8")
+if (
+    '"//system/security/keystore2"' in content
+    or '"//system/security/keystore2:__subpackages__"' in content
+    or '"//visibility:public"' in content
+):
+    print("  libopenssl visibility already allows //system/security/keystore2")
+    raise SystemExit(0)
+
+def find_libopenssl_block(text: str):
+    for m in re.finditer(r'\brust_library\s*\{', text):
+        start = m.start()
+        depth = 0
+        i = m.end() - 1
+        while i < len(text):
+            ch = text[i]
+            if ch == '{':
+                depth += 1
+            elif ch == '}':
+                depth -= 1
+                if depth == 0:
+                    block = text[start:i + 1]
+                    if re.search(r'\bname\s*:\s*"libopenssl"', block):
+                        return start, i + 1, block
+                    break
+            i += 1
+    return None
+
+updated = None
+blk = find_libopenssl_block(content)
+if blk is not None:
+    s, e, block = blk
+    if re.search(r'\bvisibility\s*:\s*\[', block):
+        new_block = re.sub(
+            r'(\bvisibility\s*:\s*\[\s*)',
+            r'\1"//system/security/keystore2",\n        ',
+            block,
+            count=1,
+        )
+        updated = content[:s] + new_block + content[e:]
+
+if updated is None and re.search(r'\bdefault_visibility\s*:\s*\[', content):
+    updated = re.sub(
+        r'(\bdefault_visibility\s*:\s*\[\s*)',
+        r'\1"//system/security/keystore2",\n        ',
+        content,
+        count=1,
+    )
+
+if updated is None and blk is not None:
+    s, e, block = blk
+    new_block = re.sub(
+        r'(\bname\s*:\s*"libopenssl"\s*,)',
+        r'\1\n    visibility: ["//system/security/keystore2"],',
+        block,
+        count=1,
+    )
+    updated = content[:s] + new_block + content[e:]
+
+if updated is None:
+    raise SystemExit(f"Could not locate libopenssl visibility block in {bp_path}")
+
+bp_path.write_text(updated, encoding="utf-8")
+print(f"  Updated {bp_path} to grant visibility to //system/security/keystore2")
+PYEOF
+
+echo "[3/6] Applying device/voltage/sepolicy TrickyStore CertProcessor rules..."
 git -C "$AOSP_ROOT/device/voltage/sepolicy" apply \
   "$PATCH_DIR/0004-sepolicy-trickystore-cert-processor.patch"
 
-echo "[3/5] Syncing pinned Evolution-X/crDroid TrickyStore & Duck RKP Java sources (${EVO_FWB_COMMIT:0:10})..."
+echo "[4/6] Syncing pinned Evolution-X/crDroid TrickyStore & Duck RKP Java sources (${EVO_FWB_COMMIT:0:10})..."
 fetch_verified "core/java/android/security/trickystore/AttestationUtils.java"     "e50c8505e14590d93848270b6d89106755da0504484e4df5ab61c8cbfc6db6b4"
 fetch_verified "core/java/android/security/trickystore/CertProcessorService.java" "acd7d2a553523c235b27dbe538eaf525dfcbebed8c085c8a890a8c3d4ef35141"
 fetch_verified "core/java/android/security/trickystore/CertificateGenerator.java" "404d439f1dffd71ed9a042ebaee5ef0bd8fc68e019f3124ed1a2c40480ec50f7"
@@ -55,12 +129,12 @@ fetch_verified "services/core/java/com/android/server/security/rkp/DuckRkpManage
 fetch_verified "services/core/java/com/android/server/security/rkp/DuckRkpRevocation.java"   "11586e59b622060bba64c5ca7221da1941092a131f7ecd74798a514881aefaa5"
 fetch_verified "services/core/java/com/android/server/security/rkp/DuckRkpV1.java"           "15b4f5f878fe6063aa062aaa97c313e83325da0cb02e73aa4341f040324e360d"
 
-echo "[4/5] Applying frameworks/base community auto-update + CertProcessor & Duck RKP wiring..."
+echo "[5/6] Applying frameworks/base community auto-update + CertProcessor & Duck RKP wiring..."
 git -C "$AOSP_ROOT/frameworks/base" apply \
   "$PATCH_DIR/0001-frameworks-base-keybox-auto-update-service.patch" \
   "$PATCH_DIR/0005-frameworks-base-certprocessor-and-duck-rkp-wiring.patch"
 
-echo "[5/5] Applying Powerhub community keybox + Duck RKP UI patches..."
+echo "[6/6] Applying Powerhub community keybox + Duck RKP UI patches..."
 git -C "$AOSP_ROOT/packages/apps/Powerhub" apply \
   "$PATCH_DIR/0002-powerhub-community-keybox-and-auto-update-ui.patch" \
   "$PATCH_DIR/0006-powerhub-duck-rkp-local-keybox-ui.patch"
