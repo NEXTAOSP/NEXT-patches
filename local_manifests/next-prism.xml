@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <remote name="nextaosp" fetch="https://github.com/NEXTAOSP" />
+
+  <project path="vendor/auroraos/prism-engine"
+           name="platform_vendor_auroraos_prism-engine"
+           remote="nextaosp"
+           revision="aurora-17.0" />
+  <project path="vendor/auroraos/prism-studio"
+           name="platform_vendor_auroraos_prism-studio"
+           remote="nextaosp"
+           revision="aurora-17.0" />
+  <project path="docs/prism"
+           name="prism-docs"
+           remote="nextaosp"
+           revision="main" />
+</manifest>
