@@ -1,0 +1,64 @@
+diff --git a/res/values/voltage_strings.xml b/res/values/voltage_strings.xml
+index 5555555..6666666 100644
+--- a/res/values/voltage_strings.xml
++++ b/res/values/voltage_strings.xml
+@@ -190,7 +190,7 @@ When the screen is off, the torch can be enabled with one of the following key c
+     <string name="cleartext_network_policy_summary">Blocks all non-TLS network traffic. Requires Private DNS configuration. Note: Without explicit exemptions, apps that use cleartext traffic may not work</string>
+ 
+     <!-- App data usage Datura Firewall link -->
+-    <string name="data_usage_app_datura_firewall">Datura Firewall</string>
+-    <string name="data_usage_app_datura_firewall_summary">Firewall settings have been moved to the new Firewall app. Tap to open.</string>
++    <string name="data_usage_app_datura_firewall">Firewall &amp; Proxy</string>
++    <string name="data_usage_app_datura_firewall_summary">Manage network firewall and proxy rules in Aurora Proxy.</string>
+ 
+ </resources>
+diff --git a/src/com/android/settings/datausage/AppDataUsage.java b/src/com/android/settings/datausage/AppDataUsage.java
+index 7777777..8888888 100644
+--- a/src/com/android/settings/datausage/AppDataUsage.java
++++ b/src/com/android/settings/datausage/AppDataUsage.java
+@@ -74,6 +74,8 @@ public class AppDataUsage extends DataUsageBaseFragment implements OnPreferenceC
+     static final String ARG_NETWORK_CYCLES = "network_cycles";
+     static final String ARG_SELECTED_CYCLE = "selected_cycle";
+ 
++    private static final String AURORA_PROXY_PACKAGE_NAME = "org.auroraaosp.proxy";
++    private static final String AURORA_PROXY_ACTION_FIREWALL = "org.auroraaosp.proxy.ACTION_FIREWALL";
+     private static final String DATURA_PACKAGE_NAME = "org.calyxos.datura";
+     private static final String DATURA_MAIN_ACTIVITY = DATURA_PACKAGE_NAME + ".main.MainActivity";
+ 
+@@ -145,10 +147,20 @@ public class AppDataUsage extends DataUsageBaseFragment implements OnPreferenceC
+ 
+         mParentUserHandle = getUserOrProfileParent(mContext,
+                 UserHandle.getUserHandleForUid(mAppItem.key));
+-        mDaturaFirewallIntent = new Intent(Intent.ACTION_MAIN)
+-                .setPackage(DATURA_PACKAGE_NAME)
+-                .setClassName(DATURA_PACKAGE_NAME, DATURA_MAIN_ACTIVITY)
++        final Intent auroraFirewallIntent = new Intent(AURORA_PROXY_ACTION_FIREWALL)
++                .setPackage(AURORA_PROXY_PACKAGE_NAME)
+                 .putExtra(Intent.EXTRA_UID, mAppItem.key);
++        if (auroraFirewallIntent.resolveActivity(mPackageManager) != null) {
++            mDaturaFirewallIntent = auroraFirewallIntent;
++        } else {
++            final Intent daturaIntent = new Intent(Intent.ACTION_MAIN)
++                    .setPackage(DATURA_PACKAGE_NAME)
++                    .setClassName(DATURA_PACKAGE_NAME, DATURA_MAIN_ACTIVITY)
++                    .putExtra(Intent.EXTRA_UID, mAppItem.key);
++            mDaturaFirewallIntent = daturaIntent.resolveActivity(mPackageManager) != null
++                    ? daturaIntent : null;
++        }
++        if (mDaturaFirewallIntent == null) {
++            removePreference(KEY_DATURA_FIREWALL);
++        }
+ 
+         final List<Integer> uidList = getAppUidList(mAppItem.uids);
+         initCycle(uidList);
+@@ -243,7 +255,9 @@ public class AppDataUsage extends DataUsageBaseFragment implements OnPreferenceC
+     @Override
+     public boolean onPreferenceTreeClick(Preference preference) {
+         if (preference == mDaturaFirewall) {
+-            getActivity().startActivityAsUser(mDaturaFirewallIntent, mParentUserHandle);
++            if (mDaturaFirewallIntent != null) {
++                getActivity().startActivityAsUser(mDaturaFirewallIntent, mParentUserHandle);
++            }
+             return true;
+         }
+ 
