@@ -1,0 +1,261 @@
+diff --git a/packages/SystemUI/src/com/android/systemui/dagger/SystemUICoreStartableModule.kt b/packages/SystemUI/src/com/android/systemui/dagger/SystemUICoreStartableModule.kt
+--- a/packages/SystemUI/src/com/android/systemui/dagger/SystemUICoreStartableModule.kt	2026-12-21 04:57:34.691894145 +0000
++++ b/packages/SystemUI/src/com/android/systemui/dagger/SystemUICoreStartableModule.kt	2026-12-21 04:56:25.660894072 +0000
+@@ -18,6 +18,7 @@
+ 
+ import com.android.keyguard.KeyguardBiometricLockoutLogger
+ import com.android.systemui.CoreStartable
++import com.android.systemui.lockscreen.PrismGlassStartable
+ import com.android.systemui.LatencyTester
+ import com.android.systemui.SliceBroadcastRelayHandler
+ import com.android.systemui.accessibility.Magnification
+@@ -344,4 +345,11 @@
+     abstract fun bindBatteryInfoNotificationController(
+         impl: BatteryInfoNotificationController
+     ): CoreStartable
++
++    @Binds
++    @IntoMap
++    @ClassKey(PrismGlassStartable::class)
++    abstract fun bindPrismGlassStartable(
++        impl: PrismGlassStartable
++    ): CoreStartable
+ }
+diff --git a/packages/SystemUI/src/com/android/systemui/lockscreen/PrismGlassStartable.kt b/packages/SystemUI/src/com/android/systemui/lockscreen/PrismGlassStartable.kt
+--- /dev/null	2026-12-20 23:27:23.404057543 +0000
++++ b/packages/SystemUI/src/com/android/systemui/lockscreen/PrismGlassStartable.kt	2026-12-21 04:52:13.233893787 +0000
+@@ -0,0 +1,35 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.systemui.lockscreen
++
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import com.android.systemui.CoreStartable
++import com.android.systemui.broadcast.BroadcastDispatcher
++import com.android.systemui.dagger.SysUISingleton
++import com.android.systemui.prism.PrismGlassConfig
++import javax.inject.Inject
++
++/**
++ * Hot-reloads the Prism liquid-glass optics and ColorOS-style fluid clock parameters when
++ * `THEME_CHANGED` is broadcast.
++ */
++@SysUISingleton
++class PrismGlassStartable @Inject constructor(
++    private val broadcastDispatcher: BroadcastDispatcher,
++) : CoreStartable {
++    private val receiver = object : BroadcastReceiver() {
++        override fun onReceive(context: Context?, intent: Intent?) {
++            PrismGlassConfig.reload()
++        }
++    }
++
++    override fun start() {
++        broadcastDispatcher.registerReceiver(receiver, IntentFilter(ACTION_THEME_CHANGED))
++    }
++
++    companion object {
++        private const val ACTION_THEME_CHANGED = "org.prismengine.action.THEME_CHANGED"
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt	2026-12-21 04:50:17.246893658 +0000
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt	2026-12-21 04:51:48.943893763 +0000
+@@ -118,6 +118,8 @@
+ import com.android.systemui.Flags.notificationShadeBlur
+ import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
+ import com.android.systemui.brightness.ui.compose.ContainerColors
++import com.android.systemui.prism.LocalSystemUiGlassAlpha
++import com.android.systemui.prism.LocalSystemUiGlassVisible
+ import com.android.systemui.compose.modifiers.sysUiResTagContainer
+ import com.android.systemui.compose.modifiers.sysuiResTag
+ import com.android.systemui.dagger.qualifiers.Background
+@@ -279,6 +281,12 @@
+     private fun Content(modifier: Modifier = Modifier) {
+         PlatformTheme(isDarkTheme = if (notificationShadeBlur()) isSystemInDarkTheme() else true) {
+             ProvideShortcutHelperIndication(interactionsConfig = interactionsConfig()) {
++                CompositionLocalProvider(
++                    LocalSystemUiGlassVisible provides viewModel.isQsVisibleAndAnyShadeExpanded,
++                    LocalSystemUiGlassAlpha provides {
++                        if (viewModel.isQsVisibleAndAnyShadeExpanded) viewModel.viewAlpha else 0f
++                    },
++                ) {
+                 Box(
+                     modifier =
+                         modifier
+@@ -308,6 +316,7 @@
+                 ) {
+                     CollapsableQuickSettingsSTL()
+                 }
++                }
+             }
+         }
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt
+--- a/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt	2026-12-21 04:50:17.513893656 +0000
++++ b/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/infinitegrid/Tile.kt	2026-12-21 04:51:48.943893763 +0000
+@@ -85,6 +85,8 @@
+ import com.android.systemui.compose.modifiers.sysuiResTag
+ import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
+ import com.android.systemui.lifecycle.rememberViewModel
++import com.android.systemui.prism.prismQsElementGlass
++import com.android.systemui.prism.rememberPrismQsGlassParams
+ import com.android.systemui.qs.flags.QsDetailedView
+ import com.android.systemui.qs.panels.ui.compose.BounceableInfo
+ import com.android.systemui.qs.panels.ui.compose.Tooltip
+@@ -373,12 +375,28 @@
+     modifier: Modifier = Modifier,
+     content: @Composable (Expandable) -> Unit,
+ ) {
++    val glassParams = rememberPrismQsGlassParams()
++    val effectiveColor: () -> Color =
++        if (glassParams != null) {
++            {
++                val base = color()
++                // Keep active accent tiles readable, but let inactive tiles become real
++                // translucent glass instead of an opaque lavender plate.
++                val isAccent = (maxOf(base.red, base.green, base.blue) -
++                    minOf(base.red, base.green, base.blue)) > 0.12f
++                val fill = if (isAccent) 0.34f else 0.16f
++                base.copy(alpha = (base.alpha * fill).coerceIn(0.08f, 0.38f))
++            }
++        } else {
++            color
++        }
+     Expandable(
+         expandable = expandable,
+-        controller = rememberExpandableController(color = color, shape = shape),
++        controller = rememberExpandableController(color = effectiveColor, shape = shape),
+         modifier =
+             modifier
+                 .clip(shape)
++                .prismQsElementGlass(shape)
+                 .motionTestValues { squishiness() exportAs TileMotionTestKeys.Squishness }
+                 .verticalSquish(squishiness),
+         useModifierBasedImplementation = true,
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/NotificationShadeDepthController.kt b/packages/SystemUI/src/com/android/systemui/statusbar/NotificationShadeDepthController.kt
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/NotificationShadeDepthController.kt	2026-12-21 04:50:17.807893658 +0000
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/NotificationShadeDepthController.kt	2026-12-21 04:51:48.943893763 +0000
+@@ -53,7 +53,9 @@
+ import com.android.systemui.dump.DumpManager
+ import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
+ import com.android.systemui.plugins.statusbar.StatusBarStateController
++import com.android.systemui.prism.PrismGlassSupport
+ import com.android.systemui.scene.shared.flag.SceneContainerFlag
++import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
+ import com.android.systemui.shade.ShadeExpansionChangeEvent
+ import com.android.systemui.shade.ShadeExpansionListener
+ import com.android.systemui.shade.data.repository.ShadeDisplaysRepository
+@@ -99,6 +101,7 @@
+     @Application private val applicationScope: CoroutineScope,
+     private val desktopModeRepository: DesktopModeRepository,
+     dumpManager: DumpManager,
++    secureSettingsRepository: SecureSettingsRepository,
+ ) : ShadeExpansionListener, Dumpable {
+     companion object {
+         private const val WAKE_UP_ANIMATION_ENABLED = true
+@@ -163,6 +166,9 @@
+             )
+         }
+ 
++    // Configurable QS/shade panel blur intensity (0..100%, default 25% = 1/4 of stock).
++    private var qsPanelBlurScale: Float = 0.25f
++
+     var qsPanelExpansion = 0f
+         set(value) {
+             if (value.isNaN()) {
+@@ -324,7 +330,24 @@
+         // Brightness slider removes blur
+         shadeRadius *= (1 - brightnessMirrorSpring.ratio)
+ 
+-        var blur = shadeRadius.toInt()
++        // Scale QS/shade background blur by user-configured intensity (default 25% = 1/4 of stock)
++        // WITHOUT distorting `zoomOut` (scaling `shadeRadius` before `blurRadiusToZoomOut` caused
++        // launcher pushback to snap prematurely mid-collapse).
++        var blur = (shadeRadius * qsPanelBlurScale).toInt()
++
++        // Ensure lockscreen clock glass hides ONLY when QS or full shade actually covers keyguard
++        // (note: on KEYGUARD, `shadeExpansion` is 1.0f by design, so NEVER check `shadeExpansion`
++        // while in KEYGUARD!). Pass `isDozing` separately so AOD seamlessly restores the plain clock.
++        val state = statusBarStateController.state
++        val shadeCovered =
++            state == StatusBarState.SHADE ||
++                state == StatusBarState.SHADE_LOCKED ||
++                qsPanelExpansion > 0.02f
++        PrismGlassSupport.setLockscreenVisibility(
++            shadeCovered = shadeCovered,
++            isDozing = statusBarStateController.isDozing,
++            dozeAmount = statusBarStateController.dozeAmount,
++        )
+ 
+         // If the blur comes from waking up, we don't want to zoom out the background
+         val zoomOut =
+@@ -557,6 +580,15 @@
+             }
+         }
+         initBlurListeners()
++        applicationScope.launch {
++            secureSettingsRepository.intSetting("qs_panel_blur_intensity", 25).collect { pct ->
++                val next = pct.coerceIn(0, 100) / 100f
++                if (qsPanelBlurScale != next) {
++                    qsPanelBlurScale = next
++                    scheduleUpdate()
++                }
++            }
++        }
+     }
+ 
+     private fun initBlurListeners() {
+@@ -885,3 +917,4 @@
+         fun onBlurRadiusChanged(blurRadius: Int) {}
+     }
+ }
++
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java	2026-12-21 04:50:18.053893656 +0000
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/NotificationBackgroundView.java	2026-12-21 04:52:13.234893787 +0000
+@@ -45,6 +45,7 @@
+ import com.android.internal.util.ContrastColorUtil;
+ import com.android.systemui.Dumpable;
+ import com.android.systemui.common.shared.colors.SurfaceEffectColors;
++import com.android.systemui.prism.PrismNotificationGlass;
+ import com.android.systemui.res.R;
+ import com.android.systemui.statusbar.notification.shared.NotificationAddXOnHoverToDismiss;
+ import com.android.systemui.util.Assert;
+@@ -136,10 +137,15 @@
+             }
+ 
+             if (!NotificationAddXOnHoverToDismiss.isEnabled()) {
+-                if (mBackgroundBlurDrawable != null && mBlurVisible) {
+-                    draw(canvas, mBackgroundBlurDrawable);
+-                } else {
+-                    draw(canvas, mBackground);
++                Drawable activeDrawable = (mBackgroundBlurDrawable != null && mBlurVisible)
++                        ? mBackgroundBlurDrawable : mBackground;
++                if (activeDrawable != null) {
++                    if (PrismNotificationGlass.isEnabled() && activeDrawable == mBackground) {
++                        activeDrawable.setAlpha(Math.round(mDrawableAlpha * PrismNotificationGlass.cardAlphaScale()));
++                    }
++                    draw(canvas, activeDrawable);
++                    PrismNotificationGlass.drawCardOverlay(
++                            this, canvas, activeDrawable.getBounds(), mCornerRadii);
+                 }
+                 canvas.restore();
+                 return;
+@@ -157,9 +163,14 @@
+             if (mBackgroundBlurDrawable != null && mBlurVisible) {
+                 mBackgroundBlurDrawable.setBounds(backgroundBounds);
+                 mBackgroundBlurDrawable.draw(canvas);
++                PrismNotificationGlass.drawCardOverlay(this, canvas, backgroundBounds, mCornerRadii);
+             } else if (mBackground != null) {
++                if (PrismNotificationGlass.isEnabled()) {
++                    mBackground.setAlpha(Math.round(mDrawableAlpha * PrismNotificationGlass.cardAlphaScale()));
++                }
+                 mBackground.setBounds(backgroundBounds);
+                 mBackground.draw(canvas);
++                PrismNotificationGlass.drawCardOverlay(this, canvas, backgroundBounds, mCornerRadii);
+             }
+ 
+             canvas.restore();

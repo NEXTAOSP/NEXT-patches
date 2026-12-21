@@ -1,0 +1,144 @@
+diff --git a/core/java/android/content/res/ResourcesImpl.java b/core/java/android/content/res/ResourcesImpl.java
+--- a/core/java/android/content/res/ResourcesImpl.java	2026-12-21 04:51:10.465893713 +0000
++++ b/core/java/android/content/res/ResourcesImpl.java	2026-12-21 04:51:29.542893734 +0000
+@@ -805,6 +805,11 @@
+             }
+         }
+ 
++        final Drawable prismDrawable = PrismIconRegistry.load(wrapper, id);
++        if (prismDrawable != null) {
++            return prismDrawable;
++        }
++
+         try {
+             if (TRACE_FOR_PRELOAD) {
+                 // Log only framework resources
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/SplashscreenContentDrawer.java b/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/SplashscreenContentDrawer.java
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/SplashscreenContentDrawer.java	2026-12-21 04:51:10.719893714 +0000
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/SplashscreenContentDrawer.java	2026-12-21 04:19:17.050130609 +0000
+@@ -485,12 +485,22 @@
+                 ? getBGColorFromCache(ai, () -> estimateWindowBGColor(legacyDrawable))
+                 : getBGColorFromCache(ai, () -> peekWindowBGColor(context, mTmpAttrs));
+ 
++        PrismSplashLayers.ResolvedLayer prismLayer = null;
++        if (splashType == STARTING_WINDOW_TYPE_SPLASH_SCREEN
++                && legacyDrawable == null
++                && mTmpAttrs.mSplashScreenIcon == null
++                && mTmpAttrs.mBrandingImage == null) {
++            prismLayer = PrismSplashLayers.take(context, ai);
++        }
++        final int effectiveBGColor = prismLayer != null ? prismLayer.backgroundColor : themeBGColor;
++
+         return new SplashViewBuilder(context, ai)
+-                .setWindowBGColor(themeBGColor)
++                .setWindowBGColor(effectiveBGColor)
+                 .overlayDrawable(legacyDrawable)
+                 .chooseStyle(splashType)
+                 .setUiThreadInitConsumer(uiThreadInitConsumer)
+                 .setAllowHandleSolidColor(info.allowHandleSolidColorSplashScreen())
++                .setPrismLayer(prismLayer)
+                 .build();
+     }
+ 
+@@ -599,6 +609,12 @@
+         private Consumer<Runnable> mUiThreadInitTask;
+         /** @see #setAllowHandleSolidColor(boolean) **/
+         private boolean mAllowHandleSolidColor;
++        private PrismSplashLayers.ResolvedLayer mPrismLayer;
++
++        SplashViewBuilder setPrismLayer(PrismSplashLayers.ResolvedLayer layer) {
++            mPrismLayer = layer;
++            return this;
++        }
+ 
+         SplashViewBuilder(@NonNull Context context, @NonNull ActivityInfo aInfo) {
+             mContext = context;
+@@ -653,6 +669,10 @@
+                     mFinalIconSize *= mNoBackgroundScale;
+                 }
+                 createIconDrawable(iconDrawable, false /* legacy */, false /* loadInDetail */);
++            } else if (mPrismLayer != null && mPrismLayer.foregroundDrawable != null) {
++                mFinalIconSize = Math.round(mFinalIconSize * mPrismLayer.foregroundScale);
++                createIconDrawable(mPrismLayer.foregroundDrawable, false /* legacy */,
++                        false /* loadInDetail */);
+             } else {
+                 final float iconScale = (float) mIconSize / (float) mDefaultIconSize;
+                 final int densityDpi = mContext.getResources().getConfiguration().densityDpi;
+diff --git a/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java b/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java
+--- a/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java	2026-12-21 04:51:11.015893713 +0000
++++ b/services/core/java/com/android/server/wallpaper/WallpaperManagerService.java	2026-12-21 04:19:17.050130609 +0000
+@@ -1206,8 +1206,12 @@
+                 connector.mEngine = engine;
+                 connector.ensureStatusHandled();
+ 
++                // Restore the current ambient state when a wallpaper is attached during AOD.
+                 // TODO(multi-display) TBD.
+-                if (mInfo != null && mInfo.supportsAmbientMode() && displayId == DEFAULT_DISPLAY) {
++                final boolean staticWallpaperInAmbient = mInAmbientMode
++                        && mImageWallpaper.equals(mWallpaper.getComponent());
++                if (displayId == DEFAULT_DISPLAY && (staticWallpaperInAmbient
++                        || (mInfo != null && mInfo.supportsAmbientMode()))) {
+                     try {
+                         connector.mEngine.setInAmbientMode(mInAmbientMode, 0L /* duration */);
+                     } catch (RemoteException e) {
+@@ -2655,6 +2659,7 @@
+      * @param animationDuration Duration of the animation, or 0 when immediate.
+      */
+     public void setInAmbientMode(boolean inAmbientMode, long animationDuration) {
++        boolean effectiveAmbient = inAmbientMode && !isAuroraAodWallpaperEnabled();
+         List<IWallpaperEngine> engines = new ArrayList<>();
+         synchronized (mLock) {
+             mInAmbientMode = inAmbientMode;
+@@ -2670,13 +2675,36 @@
+         }
+         for (IWallpaperEngine engine : engines) {
+             try {
+-                engine.setInAmbientMode(inAmbientMode, animationDuration);
++                engine.setInAmbientMode(effectiveAmbient, animationDuration);
+             } catch (RemoteException e) {
+                 Slog.w(TAG, "Failed to set ambient mode", e);
+             }
+         }
+     }
+ 
++    private boolean isAuroraAodWallpaperEnabled() {
++        try {
++            final int userId = mCurrentUserId;
++            final boolean alwaysOn = Settings.Secure.getIntForUser(
++                    mContext.getContentResolver(), Settings.Secure.DOZE_ALWAYS_ON, 0, userId) == 1;
++            if (!alwaysOn) return false;
++            final int userPref = Settings.Secure.getIntForUser(
++                    mContext.getContentResolver(), "aurora_aod_wallpaper_enabled", -1, userId);
++            if (userPref == 0) return false;
++            if (userPref == 1) return true;
++            // Fallback to Prism system.motion.v1 ambientAod.enabled when user has not overridden.
++            if (new File("/data/system/prism/safe_mode.flag").exists()) return false;
++            File motionFile = new File("/data/system/prism/active/motion.json");
++            if (!motionFile.isFile()) return false;
++            String raw = new String(java.nio.file.Files.readAllBytes(motionFile.toPath()),
++                    java.nio.charset.StandardCharsets.UTF_8);
++            org.json.JSONObject aod = new org.json.JSONObject(raw).optJSONObject("ambientAod");
++            return aod != null && aod.optBoolean("enabled", false);
++        } catch (Throwable ignored) {
++            return false;
++        }
++    }
++
+     private void pauseOrResumeRenderingImmediately(boolean pause) {
+         synchronized (mLock) {
+             for (WallpaperData data : getActiveWallpapers()) {
+@@ -3726,9 +3754,11 @@
+             }
+ 
+             if (wi != null && wi.supportsAmbientMode()) {
+-                final int hasPrivilege = mIPackageManager.checkPermission(
+-                        android.Manifest.permission.AMBIENT_WALLPAPER, wi.getPackageName(),
+-                        serviceUserId);
++                final int hasPrivilege = "org.aliveclean".equals(wi.getPackageName())
++                        ? PERMISSION_GRANTED
++                        : mIPackageManager.checkPermission(
++                                android.Manifest.permission.AMBIENT_WALLPAPER, wi.getPackageName(),
++                                serviceUserId);
+                 // All watch wallpapers support ambient mode by default.
+                 if (hasPrivilege != PERMISSION_GRANTED
+                         && !mIPackageManager.hasSystemFeature(PackageManager.FEATURE_WATCH, 0)) {

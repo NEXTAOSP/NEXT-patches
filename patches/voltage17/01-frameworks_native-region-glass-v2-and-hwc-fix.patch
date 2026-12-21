@@ -1,0 +1,494 @@
+diff --git a/libs/renderengine/skia/SkiaRenderEngine.cpp b/libs/renderengine/skia/SkiaRenderEngine.cpp
+--- a/libs/renderengine/skia/SkiaRenderEngine.cpp	2026-12-21 04:50:55.529893698 +0000
++++ b/libs/renderengine/skia/SkiaRenderEngine.cpp	2026-12-21 04:48:40.763893551 +0000
+@@ -18,6 +18,8 @@
+ 
+ #include "SkiaRenderEngine.h"
+ 
++#include <algorithm>
++#include <cstring>
+ #include <string_view>
+ 
+ #include <SkBlendMode.h>
+@@ -254,10 +256,34 @@
+     return {SkRRect::MakeRect(bounds), clip};
+ }
+ 
++static constexpr float kPrismRegionGlassMagic = 170184.0f;
++// v1 (112B) = legacy SystemUI without inner tint / HyperLight palette.
++// v2 (160B) = Aurora Region Glass optics; only v2 executes the region shader, v1
++// degrades to the stock per-region blur so a mismatched SystemUI can never paint a
++// full-window shader over the QS layer.
++static constexpr size_t kPrismRegionGlassUniformBytesV1 = 112;
++static constexpr size_t kPrismRegionGlassUniformBytesV2 = 160;
++static constexpr size_t kPrismRegionGlassUniformFloatsV2 =
++        kPrismRegionGlassUniformBytesV2 / sizeof(float);
++
++static inline bool isRegionGlassPostProcess(const android::renderengine::LayerSettings& layer) {
++    if (layer.postProcessTarget != LayerSettings::SampleTarget::Behind ||
++        layer.postProcessEffect == nullptr || !layer.postProcessUniforms ||
++        layer.postProcessUniforms->size() < kPrismRegionGlassUniformBytesV1) {
++        return false;
++    }
++    float magic = 0.0f;
++    std::memcpy(&magic, layer.postProcessUniforms->data(), sizeof(float));
++    return magic == kPrismRegionGlassMagic;
++}
++
+ static inline bool layerSamplesBehind(const android::renderengine::LayerSettings& layer,
+                                       bool colorTransformModifiesAlpha) {
++    const bool wantsBehindPostProcess =
++            layer.postProcessTarget == LayerSettings::SampleTarget::Behind &&
++            (!isRegionGlassPostProcess(layer) || !layer.blurRegions.empty());
+     if (layer.backgroundBlurRadius > 0 || layer.blurRegions.size() ||
+-        layer.postProcessTarget == LayerSettings::SampleTarget::Behind) {
++        wantsBehindPostProcess) {
+         // return false if the content is opaque and would therefore occlude the blur
+         const bool opaqueContent = !layer.source.buffer.buffer || layer.source.buffer.isOpaque;
+         const bool opaqueAlpha = layer.alpha == 1.0f && !colorTransformModifiesAlpha;
+@@ -1060,7 +1086,8 @@
+             }
+             hasBlur = true;
+             if (layer.postProcessEffect &&
+-                layer.postProcessTarget == LayerSettings::SampleTarget::Behind) {
++                layer.postProcessTarget == LayerSettings::SampleTarget::Behind &&
++                (!isRegionGlassPostProcess(layer) || !layer.blurRegions.empty())) {
+                 requiresCompositionLayer = true;
+             }
+             if (layer.backgroundBlurRadius > 0 &&
+@@ -1129,7 +1156,10 @@
+             // even if the blurred image does not cover the screen (for example, during
+             // a rotation animation, or if blur regions are used), the entire screen is
+             // initialized.
+-            if (layer.blurRegions.size() || FlagManager::getInstance().restore_blur_step()) {
++            if (layer.blurRegions.size() ||
++                (layer.postProcessEffect &&
++                 layer.postProcessTarget == LayerSettings::SampleTarget::Behind) ||
++                FlagManager::getInstance().restore_blur_step()) {
+                 SkPaint paint;
+                 paint.setBlendMode(SkBlendMode::kSrc);
+                 if (CC_UNLIKELY(mCapture->isCaptureRunning())) {
+@@ -1170,6 +1200,7 @@
+         const auto [bounds, roundRectClip] =
+                 getBoundsAndClip(layer.geometry.boundaries, layer.geometry.roundedCornersCrop,
+                                  layer.geometry.roundedCornersRadii);
++        bool consumedBufferInPostProcess = false;
+         if (mBlurFilter && layerSamplesBehind(layer, ctModifiesAlpha)) {
+             // rect to be blurred in the coordinate space of blurInput
+             SkRect blurRect = canvas->getTotalMatrix().mapRect(bounds.rect());
+@@ -1198,6 +1229,12 @@
+ 
+             // TODO(b/182216890): Filter out empty layers earlier
+             if (blurRect.width() > 0 && blurRect.height() > 0) {
++                const bool regionGlassMode = isRegionGlassPostProcess(layer);
++                const bool hasBehindPostProcess =
++                        layer.postProcessTarget ==
++                                renderengine::LayerSettings::SampleTarget::Behind &&
++                        layer.postProcessEffect != nullptr && !regionGlassMode;
++
+                 // if multiple layers have blur, then we need to take a snapshot now because
+                 // only the lowest layer will have blurImage populated earlier
+                 if (!blurInput) {
+@@ -1212,7 +1249,8 @@
+                             requiresCrossFadeWithBlurInput = true;
+                         }
+                     }
+-                    if (requiresCrossFadeWithBlurInput) {
++                    if (requiresCrossFadeWithBlurInput || hasBehindPostProcess ||
++                        (regionGlassMode && !layer.blurRegions.empty())) {
+                         // If we require cross fading with the blur input, we need to make sure we
+                         // make a copy of the surface to the image since we will be writing to the
+                         // surface while sampling the blurInput.
+@@ -1255,9 +1293,11 @@
+                         }
+                     }
+ 
+-                    mBlurFilter->drawBlurRegion(canvas, bounds, layer.backgroundBlurRadius,
+-                                                layer.backgroundBlurScale, 1.0f, blurRect,
+-                                                temporaryBlurredImage, blurInput);
++                    if (!hasBehindPostProcess) {
++                        mBlurFilter->drawBlurRegion(canvas, bounds, layer.backgroundBlurRadius,
++                                                    layer.backgroundBlurScale, 1.0f, blurRect,
++                                                    temporaryBlurredImage, blurInput);
++                    }
+                 }
+ 
+                 if (layer.blurRegions.size()) {
+@@ -1279,9 +1319,48 @@
+                     }
+ 
+                     const auto drawRegion =
+-                            [this, canvas, &blurRect,
+-                             &blurInput](const sk_sp<SkImage>& temporaryBlurredImage,
+-                                         const BlurRegion& region) {
++                            [this, canvas, &blurRect, &blurInput, &layer,
++                             regionGlassMode](const sk_sp<SkImage>& temporaryBlurredImage,
++                                              const BlurRegion& region) {
++                                if (regionGlassMode && region.right > region.left &&
++                                    region.bottom > region.top && region.alpha > 0.0f) {
++                                    // Pure blur: a glass plate must never cross-fade back to
++                                    // the sharp backdrop, otherwise the frost is diluted.
++                                    sk_sp<SkShader> inputShader = mBlurFilter->createBlurShader(
++                                            canvas, region.blurRadius, 1.0f, blurRect,
++                                            temporaryBlurredImage, blurInput,
++                                            /*crossFade=*/false);
++                                    if (inputShader) {
++                                        const size_t uniformBytes =
++                                                layer.postProcessUniforms->size();
++                                        float u[kPrismRegionGlassUniformFloatsV2] = {};
++                                        std::memcpy(u, layer.postProcessUniforms->data(),
++                                                    std::min(uniformBytes, sizeof(u)));
++                                        u[0] = static_cast<float>(region.left);
++                                        u[1] = static_cast<float>(region.top);
++                                        u[2] = static_cast<float>(region.right - region.left);
++                                        u[3] = static_cast<float>(region.bottom - region.top);
++                                        u[4] = region.cornerRadiusTLX;
++                                        u[5] = region.alpha;
++                                        u[6] = static_cast<float>(region.blurRadius);
++                                        // u[7] keeps styleMode (0 = Kyant0, 1 = HyperLight)
++                                        if (uniformBytes >= kPrismRegionGlassUniformBytesV2) {
++                                            sk_sp<SkData> regionUniforms =
++                                                    SkData::MakeWithCopy(u, sizeof(u));
++                                            sk_sp<SkShader> glassShader =
++                                                    layer.postProcessEffect->makeShader(
++                                                            regionUniforms, &inputShader, 1);
++                                            if (glassShader) {
++                                                SkPaint paint;
++                                                paint.setAntiAlias(true);
++                                                paint.setShader(std::move(glassShader));
++                                                paint.setAlphaf(region.alpha);
++                                                canvas->drawRRect(getBlurRRect(region), paint);
++                                                return;
++                                            }
++                                        }
++                                    }
++                                }
+                                 mBlurFilter->drawBlurRegion(canvas, getBlurRRect(region),
+                                                             region.blurRadius, 1.0f, region.alpha,
+                                                             blurRect, temporaryBlurredImage,
+@@ -1314,33 +1393,95 @@
+                     }
+                 }
+ 
+-                if (layer.postProcessTarget == renderengine::LayerSettings::SampleTarget::Behind &&
+-                    layer.postProcessEffect) {
++                if (hasBehindPostProcess) {
+                     const auto drawInverse =
+                             canvas->getTotalMatrix().invert().value_or(SkMatrix::I());
+-                    auto inputShader =
+-                            blurInput->makeShader(SkSamplingOptions(SkFilterMode::kLinear),
+-                                                  drawInverse);
++                    sk_sp<SkShader> inputShader;
++                    if (layer.backgroundBlurRadius > 0 && temporaryBlurredImage != nullptr) {
++                        inputShader = mBlurFilter->createBlurShader(
++                                canvas, layer.backgroundBlurRadius, layer.backgroundBlurScale,
++                                blurRect, temporaryBlurredImage, blurInput);
++                    } else {
++                        inputShader = blurInput->makeShader(
++                                SkSamplingOptions(SkFilterMode::kLinear), drawInverse);
++                    }
+                     if (inputShader) {
+                         sk_sp<SkData> uniforms = nullptr;
+                         if (layer.postProcessUniforms) {
+                             uniforms = SkData::MakeWithCopy(layer.postProcessUniforms->data(),
+                                                             layer.postProcessUniforms->size());
+                         }
+-                        auto shader =
+-                                layer.postProcessEffect->makeShader(uniforms, &inputShader, 1);
++                        sk_sp<SkShader> shader;
++                        bool maskedGlyphMode = false;
++                        if (layer.postProcessEffect->children().size() >= 2 &&
++                            layer.source.buffer.buffer != nullptr) {
++                            // A 2-child SAMPLE_BEHIND shader consumes the layer's buffer as an SDF
++                            // or alpha mask (never as a visible color image). Mark consumed even on
++                            // failure so raw SDF normal maps can never leak onto the screen.
++                            consumedBufferInPostProcess = true;
++                            validateInputBufferUsage(layer.source.buffer.buffer->getBuffer());
++                            const auto& item = layer.source.buffer;
++                            auto maskTextureRef =
++                                    getOrCreateBackendTexture(item.buffer->getBuffer(), false);
++                            if (item.fence != nullptr) {
++                                waitFence(context, item.fence->get());
++                            }
++                            const auto maskAlphaType = item.usePremultipliedAlpha
++                                    ? kPremul_SkAlphaType
++                                    : kUnpremul_SkAlphaType;
++                            sk_sp<SkImage> maskImage = maskTextureRef->makeImage(
++                                    layer.sourceDataspace, maskAlphaType, ColorSpaceOptions::None);
++                            if (maskImage) {
++                                auto maskTexMatrix = getSkM44(item.textureTransform).asM33();
++                                maskTexMatrix.preScale(1.0f / bounds.width(),
++                                                       1.0f / bounds.height());
++                                maskTexMatrix.postScale(maskImage->width(), maskImage->height());
++                                SkMatrix maskMatrix;
++                                if (!maskTexMatrix.invert(&maskMatrix)) {
++                                    maskMatrix = maskTexMatrix;
++                                }
++                                maskMatrix.postTranslate(bounds.rect().fLeft, bounds.rect().fTop);
++                                auto maskShader = maskImage->makeShader(
++                                        SkTileMode::kClamp, SkTileMode::kClamp,
++                                        SkSamplingOptions(
++                                                {SkFilterMode::kLinear, SkMipmapMode::kNone}),
++                                        &maskMatrix);
++                                if (maskShader) {
++                                    sk_sp<SkShader> children[2] = {inputShader, maskShader};
++                                    shader = layer.postProcessEffect->makeShader(uniforms, children,
++                                                                                 2);
++                                    maskedGlyphMode = shader != nullptr;
++                                    if (!shader) {
++                                        ALOGW("2-child SAMPLE_BEHIND makeShader failed: "
++                                              "uniforms=%zu expected=%zu",
++                                              uniforms ? uniforms->size() : 0,
++                                              layer.postProcessEffect->uniformSize());
++                                    }
++                                }
++                            }
++                        } else if (layer.postProcessEffect->children().size() >= 2) {
++                            // Never pass 1 child to a 2-child shader.
++                            consumedBufferInPostProcess = true;
++                        } else {
++                            shader = layer.postProcessEffect->makeShader(uniforms, &inputShader, 1);
++                        }
+                         if (shader) {
+                             SkPaint paint;
+                             paint.setShader(shader);
+                             paint.setAlphaf(layer.alpha);
+-                            // We need to overwrite the background with the distorted version
+-                            paint.setBlendMode(SkBlendMode::kSrc);
++                            // Masked glyph glass blends over the untouched backdrop (zero plate);
++                            // unmasked glass plates replace their region directly.
++                            paint.setBlendMode(maskedGlyphMode ? SkBlendMode::kSrcOver
++                                                               : SkBlendMode::kSrc);
+                             if (!bounds.isRect()) {
+                                 paint.setAntiAlias(true);
+                                 canvas->drawRRect(bounds, paint);
+                             } else {
+                                 canvas->drawRect(bounds.rect(), paint);
+                             }
++                            if (maskedGlyphMode) {
++                                consumedBufferInPostProcess = true;
++                            }
+                         }
+                     }
+                 }
+@@ -1470,7 +1611,7 @@
+                 useFakeOutputDataspaceForRuntimeEffect;
+ 
+         // quick abort from drawing the remaining portion of the layer
+-        if (layer.skipContentDraw ||
++        if (layer.skipContentDraw || consumedBufferInPostProcess ||
+             (layer.alpha == 0 && !requiresLinearEffect && !layer.disableBlending &&
+              (!displayColorTransform || displayColorTransform->isAlphaUnchanged()))) {
+             continue;
+diff --git a/libs/renderengine/skia/filters/BlurFilter.cpp b/libs/renderengine/skia/filters/BlurFilter.cpp
+--- a/libs/renderengine/skia/filters/BlurFilter.cpp	2026-12-21 04:50:55.601893695 +0000
++++ b/libs/renderengine/skia/filters/BlurFilter.cpp	2026-12-21 04:49:13.883893579 +0000
+@@ -137,16 +137,10 @@
+     return mMaxCrossFadeRadius;
+ }
+ 
+-void BlurFilter::drawBlurRegion(SkCanvas* canvas, const SkRRect& effectRegion,
+-                                const uint32_t blurRadius, const float zoomScale,
+-                                const float blurAlpha,
+-                                const SkRect& blurRect, sk_sp<SkImage> blurredImage,
+-                                sk_sp<SkImage> input) {
+-    SFTRACE_CALL();
+-
+-    SkPaint paint;
+-    paint.setAlphaf(blurAlpha);
+-
++sk_sp<SkShader> BlurFilter::createBlurShader(SkCanvas* canvas, const uint32_t blurRadius,
++                                             const float zoomScale, const SkRect& blurRect,
++                                             sk_sp<SkImage> blurredImage, sk_sp<SkImage> input,
++                                             bool crossFade) {
+     auto blurMatrix = getShaderTransform(canvas, blurRect, mInverseInputScale, zoomScale);
+ 
+     SkSamplingOptions linearSampling(SkFilterMode::kLinear, SkMipmapMode::kNone);
+@@ -157,11 +151,12 @@
+     const float saturation = 1.0f + (mVibrancySaturation - 1.0f) * vibrancyRamp;
+     const float grain = mVibrancyGrain * vibrancyRamp;
+ 
+-    if (blurRadius < mMaxCrossFadeRadius || saturation != 1.0f || grain != 0.0f) {
++    const bool doCrossFade = crossFade && blurRadius < mMaxCrossFadeRadius;
++    if (doCrossFade || saturation != 1.0f || grain != 0.0f) {
+         SkRuntimeShaderBuilder blurBuilder(mMixEffect);
+         blurBuilder.child("blurredInput") = blurShader;
+ 
+-        if (blurRadius < mMaxCrossFadeRadius) {
++        if (doCrossFade) {
+             LOG_THREAD_STATE_AND_CRASH_IF(!input);
+ 
+             SkMatrix inputMatrix;
+@@ -188,10 +183,22 @@
+         blurBuilder.uniform("in_grain") = grain;
+         blurBuilder.uniform("in_linear") = isLinearColorSpace(*blurredImage) ? 1.0f : 0.0f;
+ 
+-        paint.setShader(blurBuilder.makeShader());
+-    } else {
+-        paint.setShader(blurShader);
++        return blurBuilder.makeShader();
+     }
++    return blurShader;
++}
++
++void BlurFilter::drawBlurRegion(SkCanvas* canvas, const SkRRect& effectRegion,
++                                const uint32_t blurRadius, const float zoomScale,
++                                const float blurAlpha,
++                                const SkRect& blurRect, sk_sp<SkImage> blurredImage,
++                                sk_sp<SkImage> input) {
++    SFTRACE_CALL();
++
++    SkPaint paint;
++    paint.setAlphaf(blurAlpha);
++    paint.setShader(createBlurShader(canvas, blurRadius, zoomScale, blurRect,
++                                     std::move(blurredImage), std::move(input)));
+ 
+     if (effectRegion.isRect()) {
+         if (blurAlpha == 1.0f) {
+diff --git a/libs/renderengine/skia/filters/BlurFilter.h b/libs/renderengine/skia/filters/BlurFilter.h
+--- a/libs/renderengine/skia/filters/BlurFilter.h	2026-12-21 04:50:55.698893697 +0000
++++ b/libs/renderengine/skia/filters/BlurFilter.h	2026-12-21 04:48:40.764893551 +0000
+@@ -66,6 +66,11 @@
+                                 const float blurAlpha, const SkRect& blurRect,
+                                 sk_sp<SkImage> blurredImage, sk_sp<SkImage> input);
+ 
++    sk_sp<SkShader> createBlurShader(SkCanvas* canvas, const uint32_t blurRadius,
++                                     const float zoomScale, const SkRect& blurRect,
++                                     sk_sp<SkImage> blurredImage, sk_sp<SkImage> input,
++                                     bool crossFade = true);
++
+     float getMaxCrossFadeRadius() const;
+ 
+     virtual void preallocateBuffers(SkiaGpuContext* context, ui::Size size) {}
+diff --git a/services/surfaceflinger/FrontEnd/LayerSnapshot.cpp b/services/surfaceflinger/FrontEnd/LayerSnapshot.cpp
+--- a/services/surfaceflinger/FrontEnd/LayerSnapshot.cpp	2026-12-21 04:50:55.771893695 +0000
++++ b/services/surfaceflinger/FrontEnd/LayerSnapshot.cpp	2026-12-21 04:49:40.053893608 +0000
+@@ -16,6 +16,7 @@
+ 
+ #define ATRACE_TAG ATRACE_TAG_GRAPHICS
+ 
++#include <cstring>
+ #include <PowerAdvisor/Workload.h>
+ #include <aidl/android/hardware/graphics/composer3/Composition.h>
+ #include <gui/LayerState.h>
+@@ -572,17 +573,6 @@
+ 
+     if (forceUpdate ||
+         requested.what &
+-                (layer_state_t::eBufferChanged | layer_state_t::eDataspaceChanged |
+-                 layer_state_t::eApiChanged | layer_state_t::eShadowRadiusChanged |
+-                 layer_state_t::eBlurRegionsChanged | layer_state_t::eStretchChanged |
+-                 layer_state_t::eEdgeExtensionChanged | layer_state_t::eBorderSettingsChanged)) {
+-        forceClientComposition = shadowSettings.length > 0 || stretchEffect.hasEffect() ||
+-                edgeExtensionEffect.hasEffect() || borderSettings.strokeWidth > 0 ||
+-                !boxShadowSettings.boxShadows.empty() || hasSmpte2094_50;
+-    }
+-
+-    if (forceUpdate ||
+-        requested.what &
+                 (layer_state_t::eColorChanged | layer_state_t::eShadowRadiusChanged |
+                  layer_state_t::eBlurRegionsChanged | layer_state_t::eBackgroundBlurRadiusChanged |
+                  layer_state_t::eCornerRadiusChanged | layer_state_t::eAlphaChanged |
+@@ -618,19 +608,27 @@
+         postProcessTarget = requested.postProcessTarget;
+         if (shaderRegistry && postProcessShader) {
+             postProcessEffect = shaderRegistry->getShader(postProcessShader);
+-            if (postProcessEffect) {
+-                forceClientComposition = true;
+-            }
+         } else {
+             postProcessEffect = nullptr;
+         }
+-        isTextureSamplingBehind =
+-                postProcessEffect && postProcessTarget == layer_state_t::SampleTarget::Behind;
+     }
+ 
+-    if (renderCommandBuffer != nullptr) {
+-        forceClientComposition = true;
+-    }
++    auto isRegionGlassWithEmptyBlur = [&]() -> bool {
++        if (!blurRegions.empty() || !postProcessUniforms || postProcessUniforms->size() < sizeof(float)) {
++            return false;
++        }
++        float magic = 0.0f;
++        std::memcpy(&magic, postProcessUniforms->data(), sizeof(float));
++        return magic == 170184.0f;
++    };
++    const bool activePostProcess = postProcessEffect != nullptr && !isRegionGlassWithEmptyBlur();
++    isTextureSamplingBehind =
++            activePostProcess && postProcessTarget == layer_state_t::SampleTarget::Behind;
++
++    forceClientComposition = shadowSettings.length > 0 || stretchEffect.hasEffect() ||
++            edgeExtensionEffect.hasEffect() || borderSettings.strokeWidth > 0 ||
++            !boxShadowSettings.boxShadows.empty() || hasSmpte2094_50 ||
++            activePostProcess || renderCommandBuffer != nullptr;
+ }
+ 
+ char LayerSnapshot::classifyCompositionForDebug(
+diff --git a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
+--- a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp	2026-12-21 04:50:55.839893697 +0000
++++ b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp	2026-12-21 04:49:40.054893608 +0000
+@@ -15,6 +15,7 @@
+  */
+ 
+ // #define LOG_NDEBUG 0
++#include <cstring>
+ #include "FrontEnd/LayerCreationArgs.h"
+ #define ATRACE_TAG ATRACE_TAG_GRAPHICS
+ #include "FrontEnd/LayerSnapshot.h"
+@@ -884,6 +885,7 @@
+     if (forceUpdate || snapshot.clientChanges & layer_state_t::ePostProcessChanged) {
+         snapshot.postProcessShader = requested.postProcessShader;
+         snapshot.postProcessUniforms = requested.postProcessUniforms;
++        snapshot.postProcessTarget = requested.postProcessTarget;
+         if (args.shaderRegistry && snapshot.postProcessShader) {
+             snapshot.postProcessEffect = args.shaderRegistry->getShader(snapshot.postProcessShader);
+         } else {
+@@ -1110,11 +1112,25 @@
+     }
+ 
+     // computed snapshot properties
++    auto isRegionGlassWithEmptyBlur = [&]() -> bool {
++        if (!snapshot.blurRegions.empty() || !snapshot.postProcessUniforms ||
++            snapshot.postProcessUniforms->size() < sizeof(float)) {
++            return false;
++        }
++        float magic = 0.0f;
++        std::memcpy(&magic, snapshot.postProcessUniforms->data(), sizeof(float));
++        return magic == 170184.0f;
++    };
++    const bool activePostProcess =
++            snapshot.postProcessEffect != nullptr && !isRegionGlassWithEmptyBlur();
++    snapshot.isTextureSamplingBehind = activePostProcess &&
++            snapshot.postProcessTarget == layer_state_t::SampleTarget::Behind;
+     snapshot.forceClientComposition = snapshot.shadowSettings.length > 0 ||
+             snapshot.stretchEffect.hasEffect() || snapshot.edgeExtensionEffect.hasEffect() ||
+             snapshot.borderSettings.strokeWidth > 0 ||
+             !snapshot.boxShadowSettings.boxShadows.empty() ||
+-            snapshot.renderCommandBuffer != nullptr || hasSmpte2094_50;
++            snapshot.renderCommandBuffer != nullptr || activePostProcess ||
++            hasSmpte2094_50;
+ 
+     snapshot.contentOpaque = snapshot.isContentOpaque();
+     snapshot.isOpaque = snapshot.contentOpaque &&
+diff --git a/services/surfaceflinger/LayerFE.cpp b/services/surfaceflinger/LayerFE.cpp
+--- a/services/surfaceflinger/LayerFE.cpp	2026-12-21 04:50:55.919893695 +0000
++++ b/services/surfaceflinger/LayerFE.cpp	2026-12-21 04:48:40.764893551 +0000
+@@ -114,10 +114,13 @@
+ 
+     layerSettings->borderSettings = mSnapshot->borderSettings;
+     layerSettings->boxShadowSettings = mSnapshot->boxShadowSettings;
+-    layerSettings->postProcessEffect = mSnapshot->postProcessEffect;
+-    layerSettings->postProcessUniforms = mSnapshot->postProcessUniforms;
+-    layerSettings->postProcessTarget =
+-            static_cast<renderengine::LayerSettings::SampleTarget>(mSnapshot->postProcessTarget);
++    if (!mSnapshot->isTextureSamplingBehind ||
++        targetSettings.blurSetting == ClientCompositionTargetSettings::BlurSetting::Enabled) {
++        layerSettings->postProcessEffect = mSnapshot->postProcessEffect;
++        layerSettings->postProcessUniforms = mSnapshot->postProcessUniforms;
++        layerSettings->postProcessTarget =
++                static_cast<renderengine::LayerSettings::SampleTarget>(mSnapshot->postProcessTarget);
++    }
+ 
+     return layerSettings;
+ }
