@@ -1,20 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Stage NEXTAOSP QS Compose modules (RisingOS MixedGrid widgets + Prism bridge)
-# and apply modular patches from patches/nextaosp/qs/ onto a VoltageOS 17 tree.
+# Unified NEXTAOSP QS pipeline:
+#   1. Runs scripts/port-mist-rising-qs.py (MistOS 17 Compose QS + RisingOS MixedGrid + Prism bridge)
+#   2. Applies any exported/custom .patch files under patches/nextaosp/qs/01..05
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 PATCH_BASE="$REPO_ROOT/patches/nextaosp/qs"
 
 AOSP_ROOT=""
+REFS_DIR="$REPO_ROOT/refs/nextaosp-qs"
 MODE="dry-run"
+EXPORT_FLAG=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --root)
             AOSP_ROOT="$2"
+            shift 2
+            ;;
+        --refs)
+            REFS_DIR="$2"
             shift 2
             ;;
         --dry-run)
@@ -29,9 +36,13 @@ while [[ $# -gt 0 ]]; do
             MODE="verify"
             shift
             ;;
+        --export-patches)
+            EXPORT_FLAG="--export-patches"
+            shift
+            ;;
         *)
             echo "Unknown option: $1" >&2
-            echo "Usage: $0 --root <aosp_tree> [--dry-run | --apply | --verify]" >&2
+            echo "Usage: $0 --root <aosp_tree> [--refs <dir>] [--export-patches] [--dry-run | --apply | --verify]" >&2
             exit 1
             ;;
     esac
@@ -42,29 +53,19 @@ if [[ -z "$AOSP_ROOT" ]]; then
     exit 1
 fi
 
-SYSUI_COMPOSE_DIR="$AOSP_ROOT/frameworks/base/packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose"
-
-stage_file() {
-    local src="$1"
-    local dst="$2"
-    if [[ "$MODE" == "apply" ]]; then
-        mkdir -p "$(dirname "$dst")"
-        cp -f "$src" "$dst"
-        echo "[staged] $dst"
-    else
-        echo "[plan]   $src -> $dst"
-    fi
-}
-
 echo "=== NEXTAOSP QS Pipeline ($MODE) ==="
 
-# 1. Stage standalone Compose modules (RisingOS MixedGrid widgets + Prism QS bridge)
-stage_file "$PATCH_BASE/03-rising-compose-widgets-mixedgrid/RisingQsWidgetsMixedGrid.kt" \
-           "$SYSUI_COMPOSE_DIR/RisingQsWidgetsMixedGrid.kt"
-stage_file "$PATCH_BASE/04-prism-qs-binding/PrismQsSurfaceBridge.kt" \
-           "$SYSUI_COMPOSE_DIR/PrismQsSurfaceBridge.kt"
+python3 "$SCRIPT_DIR/port-mist-rising-qs.py" \
+    --root "$AOSP_ROOT" \
+    --refs "$REFS_DIR" \
+    $EXPORT_FLAG \
+    "--$MODE"
 
-# 2. Apply any .patch files in stage order
+if [[ "$MODE" == "verify" ]]; then
+    exit 0
+fi
+
+# Apply any .patch files present in stage directories
 for stage in \
     01-mist-ax-qs-core \
     02-mist-media-shaders-blur \
