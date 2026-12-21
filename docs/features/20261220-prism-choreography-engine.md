@@ -1,61 +1,93 @@
-# Prism Choreography：系统级可编程非线性元素变形引擎（2026-12-20）
+# Prism 系统级规则化非线性动效编排引擎（Choreography Engine）
 
-- **目标仓库**：
-  - `NEXTAOSP/platform_vendor_auroraos_prism-engine`（分支 `feat/prism-choreography-phase1`，基于 `aurora-17.0`）
-  - 后续联动：`NEXTAOSP/platform_vendor_aurora-proxy`、`NEXTAOSP/packages_apps_Settings`、`NEXTAOSP/frameworks_base_new`、`NEXTAOSP/packages_apps_Launcher3`、`NEXTAOSP/platform_vendor_auroraos_prism-studio`
-- **设计初衷**：对齐 Aurora Prism「渲染载体与规则完全解耦、所有动效与交互皆可由 `.prism` 规则包编程定制」的原则，先打通自研与系统应用（Compose `PrismHost` + View 跨 Activity + WM Shell 窗口层），在页面切换瞬间自动捕获前后两页元素与布局，按优先级规则包执行**可随时打断、无文字拉伸、支持 `MotionVm` 表达式与沙盒 AGSL 特效**的连贯非线性变形动画。
-
----
-
-## 1. 三层架构总览
-
-```text
-[页面载体层]
-  ├── Compose / PrismHost 应用（Phase 1，已落地）
-  │     ├─ PrismChoreographyHost 自动挂载于 PrismRecipeSurface
-  │     ├─ SemanticNode / LargeTopAppBar / RenderSection 自动上报元素布局快照与点击触发源
-  │     └─ 顶层 PrismChoreographyOverlay + graphicsLayer 逆缩放投影渲染（零重组、零二次布局）
-  ├── View / 跨 Activity 系统应用（Phase 2，AuroraKit & Settings）
-  │     ├─ dispatchTouchEvent 记录触发源 + startActivity 前剪枝采集源页快照
-  │     └─ 目标页 postponeEnterTransition + OnPreDrawListener 采集目标快照并挂载 Overlay
-  └── 窗口与桌面联动（Phase 3，WM Shell ITransitionPlanner + Launcher3）
-        └─ 复用 ActivityPlanner / AnimationPlan 同步桌面图标/文件夹锚点与预测性返回
-
-                    │ 统一输入：SceneSnapshot (from, to, trigger, direction)
-                    ▼
-
-[Prism 编排引擎层（prism-core + prism-runtime）]
-  1. Extractor（特征提取）：过滤视口内元素，提取 bounds / corner / role / sharedKey / title / icon / surfaceColor
-  2. ElementMatcherEngine（确定性规则匹配）：按规则优先级 + 几何距离与尺寸相似度打分，划分 matched / exiting / entering
-  3. Choreographer（非线性物理与投影）：
-       ├─ SpringSolver：解析解闭式阻尼弹簧（欠/临界/过阻尼），打断时无缝继承实时位置与速度
-       ├─ LayoutProjectionMath：容器缩放 + 子内容逆缩放补偿 (1/scaleX, 1/scaleY) + 二次贝塞尔弧线轨迹
-       └─ MotionVm：动态计算未匹配元素的错峰延迟、位移与缩放表达式
-```
+- **日期**：2026-12-20
+- **适用范围**：NEXTAOSP（Android 17）自研应用、系统应用与 Prism 生态
+- **相关仓库**：
+  - `NEXTAOSP/platform_vendor_auroraos_prism-engine`（Phase 1：`feat/prism-choreography-phase1`）
+  - `NEXTAOSP/NEXT-patches`（`AuroraKit`、架构文档、系统补丁）
+  - `NEXTAOSP/packages_apps_Settings`（Phase 2：跨 Activity 桥接）
+  - `NEXTAOSP/frameworks_base_new` & `NEXTAOSP/packages_apps_Launcher3`（Phase 3：WM Shell 窗口与桌面联动）
 
 ---
 
-## 2. `.prism` 规则包契约（`system.choreography.v1`）
+## 1. 设计初衷（对齐 Prism 哲学）
 
-### 2.1 包内路径与作用域
-- **系统全局默认规则**：`system/choreography.json`（需在 `manifest.json` 声明能力 `"system.choreography.v1"`）。
-- **逐应用覆写规则**：`apps/<packageName>/choreography.json`（如 `apps/com.android.settings/choreography.json`），仅覆盖目标应用，无需修改核心文档结构。
-- **兼容性**：未包含 `choreography.json` 的旧版 `.prism` 包自动回退至 `ChoreographyPresets.FluidMorph`；可通过 `PrismPack.withSystemDoc("choreography", obj)` 动态挂载。
+Prism 的核心原则是**“逻辑与表现数据化、安全沙盒、零硬编码、跨应用可热切换”**：
+- 传统系统动画把过渡曲线和共享元素写死在每个页面的代码里，换主题只能换颜色/图标，无法重塑“页面间元素如何变形、如何呼应、如何退让”的动效语言。
+- **Prism Choreography Engine** 将页面过渡拆解为标准的三段式数据驱动管线：
+  1. **Extractor（自动布局与语义捕获）**：在切页触发瞬间与目标页首帧完成布局时，自动收集视口内可见元素的包围盒、圆角、表面色、语义角色、文本、图标和点击触发源（`triggerId`），无需每个业务页手写共享元素动画代码。
+  2. **Matcher（规则驱动配对引擎）**：按 `.prism` 主题包声明的优先级规则（`matchRules`）进行确定性打分与配对，区分“显式共享键 / 点击触发容器→目标主卡 / 标题飞入顶栏 / 同图标连贯 / 未匹配元素围绕触发锚点上下错峰退场与进场”。
+  3. **Choreographer（可打断非线性物理投影）**：使用解析解阻尼弹簧（`SpringSolver`）+ **Layout Projection 逆缩放补偿**（容器形变时按 `(1/scaleX, 1/scaleY)` 补偿子内容，彻底杜绝文字与图标拉伸变形）+ 二次贝塞尔弧线轨迹 + 可选沙盒 AGSL 过渡着色器。
 
-### 2.2 完整字段示例
+---
+
+## 2. 三层统一与分期落地路线
+
+| 阶段 | 涉及仓库 | 覆盖载体 | 核心交付物 | 状态 |
+|---|---|---|---|---|
+| **Phase 1** | `platform_vendor_auroraos_prism-engine` | Compose / `PrismHost` 自研应用（`AuroraProxy`、`PrismStudio`、Settings Prism 域页等） | `prism-core` 编排引擎 + 物理求解器 + 自动挂载进 `PrismRecipeSurface`/`SemanticRenderer`/`PrismProgressiveCard`；`prism-runtime` `system/choreography.json` & `apps/<pkg>/choreography.json` 契约、`MotionVm` 表达式集成与单测 | **已完成** |
+| **Phase 2** | `NEXT-patches` (`AuroraKit`), `packages_apps_Settings` | View / 跨 Activity 系统应用（Settings 二级页、SubSettings、AuroraKit 套件） | `PrismActivityTransitionBridge`（点击源捕获 + `startActivity` 剪枝快照 + 目标页 `postponeEnterTransition` / `OnPreDraw` 抓树 + 顶层 Overlay 播放） | 规划中 |
+| **Phase 3** | `frameworks_base_new`, `packages_apps_Launcher3`, `platform_vendor_auroraos_prism-studio` | 桌面 ↔ 应用窗口级过渡 & 可视化编辑器 | 基于 Android 17 WM Shell `ITransitionPlanner` 的 `PrismWindowTransitionPlanner`；Launcher3 图标/文件夹锚点同步与预测性返回；Prism Studio 动效规则与弹簧实时调试面板 | 规划中 |
+
+---
+
+## 3. Phase 1 实现架构详解
+
+### 3.1 `prism-core`（`org.prismengine.core.choreography`）
+
+- **`ChoreographyModels.kt`**：
+  - 定义 `ElementSnapshot`、`SceneSnapshot`、`SpringTuning(dampingRatio, responseSec)`、`ChoreographyRule`、`UnmatchedMotionSpec`、`ChoreographyBudget`。
+  - 内置 4 套开箱即用预设（`ChoreographyPresets`）：
+    - `fluid_morph`：均衡柔和的弧线变形与逆缩放保护（默认）；
+    - `crisp_projection`：高阻尼干脆利落的快速投影；
+    - `liquid_breath`：轻回弹、较宽错峰的液态呼吸感；
+    - `off`：零开销关闭编排。
+- **`LayoutProjectionMath.kt`**：
+  - `SpringSolver`：二阶阻尼谐振子精确闭式解析解（覆盖欠阻尼 / 临界阻尼 / 过阻尼），在 60/90/120/144Hz 或掉帧场景下绝对数值稳定；中途打断时直接把实时 `(position, velocity)` 移交给新目标弹簧。
+  - `LayoutProjectionMath`：以 `TransformOrigin.Center` 计算目标布局到当前动态框的 `(translationX, translationY, scaleX, scaleY)` 与子内容精确逆缩放 `(inverseScaleX, inverseScaleY)`；并提供端点自动归零的二次贝塞尔弧线偏移 `arcOffset`（`Linear / ArcUp / ArcDown / ArcAuto`）。
+- **`ElementMatcherEngine.kt`**：
+  - 按 `rule.priority` 降序遍历，对满足单元素谓词和跨页关系约束的候选对按几何连贯性（共享键、触发源、同角色/图标/标题、视口归一化距离与面积比）打分并贪心无重叠匹配。
+  - 对未匹配的离开元素以触发源中心 `triggerCenter` 为锚点切分上下区，分别执行 `exitAboveTrigger` / `exitBelowTrigger`；对未匹配的新页元素按距主锚点距离排序生成 `enterUnmatched` 错峰进场计划。
+- **`PrismChoreographer.kt`**：
+  - `PrismChoreographyHost` + `Modifier.prismChoreographyElement` + `Modifier.prismChoreographyChild` + 顶层无裁剪 `PrismChoreographyOverlay`。
+  - **性能与零重组保障**：`frameTick` 仅在 `graphicsLayer {}` 与 `Canvas {}` 绘制阶段读取，动画全程不触发 Compose 重组或二次测量布局。
+  - **安全底线**：单页跟踪节点数上限（默认 20，最大 64）、配对数上限（默认 10，最大 32）、目标页布局捕获超时保护（默认 16ms / 最多等待 3 帧 vsync）以及系统 `ANIMATOR_DURATION_SCALE` 自动尊重。
+- **零侵入自动接入**：
+  - `RecipeSurface.kt` 自动在 `PrismRecipeSurface` 中安装 `PrismChoreographyHost`，并在 `StandardShell` / `PanoramaShell` 切页时自动触发过渡（手动拖拽 `HorizontalPager` 已就位时不重复触发）。
+  - `SemanticRenderer.kt` 自动为每个 `SemanticNode` 注册元素元数据、点击时标记触发源，并为 `SemanticLeaf` 自动附加 `prismChoreographyChild` 逆缩放补偿。
+  - `PrismProgressiveCard.kt` 展开/收起改用当前 `ChoreographyRecipe` 的 `hero` / `title` 弹簧。
+  - `Semantics.kt` 为 `NodeLabel` 新增向后兼容的可选 `sharedKey: String? = null`，业务侧如需显式指定跨页一对一变形只需填一个字符串键。
+
+### 3.2 `prism-runtime`（`.prism` 包契约与 `MotionVm` 联动）
+
+- **能力声明**：新增 `system.choreography.v1`（`SystemCapabilities.CHOREOGRAPHY`）。
+- **包内文档路径**：
+  - 全局默认：`system/choreography.json`（要求 manifest 声明 `system.choreography.v1`）；
+  - 逐应用覆写：`apps/<packageName>/choreography.json`（自动覆盖该应用的全局规则，未覆写应用继承全局配置）。
+- **`MotionVm` 新增输入变量**：
+  - `distRank`：元素距锚点的距离排序索引（0, 1, 2…）；
+  - `distNorm`：元素距锚点的视口归一化距离（0..1）；
+  - `navDir`：导航方向（`+1` 前进，`-1` 返回）。
+  - 所有表达式在 `.prism` 包加载/校验阶段即通过 `MotionProgram.compile(...)` 严格编译并做数值范围钳制，确保运行期零崩溃。
+
+---
+
+## 4. `.prism` 规则包示例（`system/choreography.json`）
 
 ```json
 {
   "version": 1,
-  "preset": "custom",
-  "parameters": { "staggerStep": 12 },
+  "preset": "fluid_morph",
+  "parameters": {
+    "stepY": 12.0,
+    "baseDelay": 10.0
+  },
   "budget": {
     "enabled": true,
     "maxTrackedElements": 20,
     "maxMorphPairs": 10,
     "captureTimeoutMs": 16,
-    "enableAgslTransitionFx": true,
-    "respectAnimatorDurationScale": true
+    "enableAgslTransitionFx": true
   },
   "springs": {
     "hero":    { "dampingRatio": 0.86, "responseSec": 0.42 },
@@ -63,98 +95,44 @@
     "cascade": { "dampingRatio": 0.84, "responseSec": 0.44 },
     "dismiss": { "dampingRatio": 0.92, "responseSec": 0.30 }
   },
-  "rules": [
+  "appendRules": [
     {
-      "id": "explicit_shared_key",
-      "priority": 100,
-      "from": { "requireHasSharedKey": true },
-      "to":   { "requireHasSharedKey": true },
+      "id": "custom_badge_flight",
+      "priority": 95,
+      "from": { "roles": ["badge"], "requireHasSharedKey": true },
+      "to":   { "roles": ["badge"], "requireHasSharedKey": true },
       "relation": { "sameSharedKey": true },
       "action": {
-        "mode": "layoutProjection",
+        "mode": "layout_projection",
         "spring": "hero",
-        "path": "arcAuto",
-        "arcCurvature": 0.16,
+        "path": "arc_up",
+        "arcCurvature": 0.20,
         "morphCorner": true,
         "morphSurface": true,
         "scaleContentCompensated": true
-      }
-    },
-    {
-      "id": "trigger_to_hero",
-      "priority": 90,
-      "from": { "roles": ["Card", "Row", "Tile", "Action", "Hero"], "requireTrigger": true },
-      "to":   { "roles": ["Hero", "Container", "Card", "Overlay"] },
-      "action": {
-        "mode": "containerMorph",
-        "spring": "hero",
-        "path": "arcAuto",
-        "shader": "transition_glass_sweep"
       }
     }
   ],
   "enterUnmatched": {
     "spring": "cascade",
-    "translateYExpr": "20 + distRank * staggerStep",
-    "delayMsExpr": "clamp(distRank * 16, 0, 96)",
-    "scaleExpr": "0.96"
-  },
-  "exitAboveTrigger": {
-    "spring": "dismiss",
-    "translateYExpr": "-28 - distRank * 8"
-  },
-  "exitBelowTrigger": {
-    "spring": "dismiss",
-    "translateYExpr": "32 + distRank * 10"
+    "translateXExpr": "24 * navDir",
+    "translateYExpr": "20 + distRank * stepY",
+    "delayMsExpr": "clamp(distNorm * 80 + baseDelay, 0, 110)",
+    "scaleEdge": 0.96
   }
 }
 ```
 
-### 2.3 `MotionVm` 可用输入变量
-- 已有变量：`i`（元素索引）、`n`（元素总数）。
-- 新增编排变量：`distRank`（相对触发/锚点的距离名次 `0, 1, 2...`）、`distNorm`（相对视口对角线的归一化距离 `0..1`）、`direction`（前进 `1` / 返回 `-1`）。
-- 常用函数：`clamp(x, min, max)`、`smoothstep(edge0, edge1, x)`、`min`、`max`、`abs`、`sin`、`cos`、`pow`、`exp`、`cubicBezier`。
-- **AGSL 着色器约束**：`action.shader` 仅填写不含路径和扩展名的着色器名（正则 `[a-z0-9_-]{1,48}`），对应包内 `shaders/<name>.agsl`，在包编译阶段强制校验存在性。
-
-### 2.4 内置预设
-| 预设 ID | 特性 | `hero` `(dampingRatio, responseSec)` |
-|---|---|---|
-| `fluid_morph` | 默认均衡一镜到底，轻弧线 + 逆缩放内容保护 | `(0.86, 0.42)` |
-| `crisp_projection` | 干脆低过冲，高频切换响应更快 | `(0.94, 0.30)` |
-| `liquid_breath` | 欠阻尼柔和弹性，更强错峰与呼吸感 | `(0.78, 0.48)` |
-| `off` | 完全关闭元素编排，零帧开销 | — |
-
 ---
 
-## 3. 分期实施进度与验证
+## 5. 本地验证清单
 
-### Phase 1（已完成 PR）
-- `prism-core`：
-  - `choreography/ChoreographyModels.kt`（模型、规则、预算、内置预设）
-  - `choreography/LayoutProjectionMath.kt`（解析解 `SpringSolver` + 逆缩放投影 + 二次贝塞尔弧线）
-  - `choreography/ElementMatcherEngine.kt`（优先级规则匹配与未匹配分区错峰）
-  - `choreography/PrismChoreographer.kt`（`PrismChoreographyHost`、`Modifier.prismChoreographyElement`、`Modifier.prismChoreographyChild`、`PrismChoreographyOverlay`）
-  - 集成进 `Semantics.kt`、`RecipeSurface.kt`、`SemanticRenderer.kt`、`PrismProgressiveCard.kt`
-- `prism-runtime`：
-  - `MotionVm.kt` 新增 `DistRank`、`DistNorm`、`Direction` 输入符号
-  - 新增 `ChoreographyContract.kt`（`StrictJson` 校验、`MotionVm` 编译、AGSL 资源存在校验、`ThreadLocal<MotionWorkspace>` 复用）
-  - 接入 `PackIo.kt`、`SystemContracts.kt`、`PrismPack.kt`、`ProgrammableArchetype.kt`
-  - 新增 `ChoreographyEngineTest.kt` 单元测试
-
-### Phase 2（待启动）
-- 在 `AuroraKit` 与 `packages_apps_Settings` 落地 `PrismActivityTransitionBridge`，接入六大域主页 → SubSettings / Spa 二级页跨 Activity 元素变形。
-
-### Phase 3（待启动）
-- 基于 `frameworks_base_new` 的 `ITransitionPlanner` / `ActivityPlanner` 实现 `PrismWindowTransitionPlanner`，联动 `Launcher3` 桌面图标/大文件夹锚点与预测性返回。
-- 在 `PrismStudio` 增加编排规则可视化编辑与实时预览面板，支持导出至 `.prism` 包。
-
----
-
-## 4. 本地验证清单
-
-1. 编译 `aurora_prism_core` 与 `aurora_prism_runtime`（Soong）：
+1. **构建库与宿主应用**：
    ```bash
-   m aurora_prism_core aurora_prism_runtime
+   m aurora_prism_core aurora_prism_runtime AuroraProxy
    ```
-2. 运行 `ChoreographyEngineTest` 与 `ComponentMixTest`（覆盖弹簧闭式解收敛、打断速度继承、逆缩放、规则优先级、包往返与异常校验）。
-3. 在 `AuroraProxy` / `PrismStudio` 上验证：快速切换底部/胶囊 Section、连续点击打断、开启系统 `ANIMATOR_DURATION_SCALE = 0` 时自动直切、以及 `apps/<pkg>/choreography.json` 覆写即时生效。
+2. **运行 JVM 单元测试**：验证 `ChoreographyEngineTest` 中弹簧三态收敛与打断速度继承、Layout Projection 逆缩放精度、规则匹配与上下分区、以及 `ChoreographyContract` + `MotionVm` 表达式和缺失 AGSL 着色器拒绝校验。
+3. **真机交互验证（`AuroraProxy` 等 `PrismHost` 应用）**：
+   - 点击底部胶囊或快捷卡片切换 Section：验证顶栏标题、同图标元素及主卡片按弹簧弧线连贯变形，文字无拉伸；
+   - 快速来回点击不同 Tab 打断动画：验证无瞬移、无闪烁、动量连续转向；
+   - 在开发者选项将「动画程序时长缩放」调至 `0x` 与 `2x`：验证 `0x` 立即关闭编排、`2x` 弹簧慢放且正常收敛。
