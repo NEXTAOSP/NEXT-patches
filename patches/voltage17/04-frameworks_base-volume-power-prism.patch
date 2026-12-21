@@ -1,0 +1,851 @@
+diff --git a/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java b/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java
+--- a/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java	2026-12-21 04:50:18.338893657 +0000
++++ b/packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java	2026-12-21 04:55:16.562893994 +0000
+@@ -36,6 +36,10 @@
+ import android.app.Dialog;
+ import android.app.IActivityManager;
+ import android.app.UiModeManager;
++import android.hardware.camera2.CameraCharacteristics;
++import android.hardware.camera2.CameraManager;
++import com.android.systemui.globalactions.compose.AuroraPowerMenuComposeDialog;
++import com.android.systemui.globalactions.compose.AuroraPowerMenuConfig;
+ import android.app.WallpaperManager;
+ import android.app.trust.TrustManager;
+ import android.content.BroadcastReceiver;
+@@ -326,6 +330,9 @@
+     @VisibleForTesting
+     @Nullable
+     ActionsDialogLiteDelegate mDelegate;
++    @Nullable
++    private AuroraPowerMenuComposeDialog mComposeDialog;
++    private boolean mTorchEnabled = false;
+ 
+     private Action mSilentModeAction;
+     private ToggleAction mAirplaneModeOn;
+@@ -512,6 +519,10 @@
+                         mUiEventLogger.log(GlobalActionsEvent.GA_CLOSE_TIMEOUT);
+                         // fallthrough
+                     case MESSAGE_DISMISS:
++                        if (mComposeDialog != null) {
++                            mComposeDialog.dismiss();
++                            mComposeDialog = null;
++                        }
+                         if (mDelegate != null) {
+                             if (SYSTEM_DIALOG_REASON_DREAM.equals(msg.obj)) {
+                                 // Hide instantly.
+@@ -627,6 +638,11 @@
+             @Nullable Expandable expandable, int displayId) {
+         mKeyguardShowing = keyguardShowing;
+         mDeviceProvisioned = isDeviceProvisioned;
++        if (mComposeDialog != null && mComposeDialog.isShowing()) {
++            mComposeDialog.dismiss();
++            mComposeDialog = null;
++            return;
++        }
+         if (mDelegate != null && mDelegate.isShowing()) {
+             // In order to force global actions to hide on the same affordance press, we must
+             // register a call to onGlobalActionsShown() first to prevent the default actions
+@@ -658,7 +674,8 @@
+     ) {
+         mKeyguardShowing = keyguardShowing;
+         mDeviceProvisioned = isDeviceProvisioned;
+-        if (mDelegate == null || !mDelegate.isShowing()) {
++        if ((mComposeDialog == null || !mComposeDialog.isShowing())
++                && (mDelegate == null || !mDelegate.isShowing())) {
+             handleShow(expandable, displayId);
+         }
+     }
+@@ -672,6 +689,10 @@
+     }
+ 
+     private void handleShow(@Nullable Expandable expandable, int displayId) {
++        if (AuroraPowerMenuConfig.useComposeDialog(mContext)) {
++            handleShowCompose(displayId);
++            return;
++        }
+         SystemUIDialog dialog = createDialog(displayId);
+         prepareDialog();
+ 
+@@ -682,6 +703,53 @@
+         rescheduleBurnInTimeout(mGlobalActionDialogTimeout);
+     }
+ 
++    private void handleShowCompose(int displayId) {
++        final Context context = getContextForDisplay(displayId);
++        initDialogItems();
++        refreshSilentMode();
++        mAirplaneModeOn.updateState(mAirplaneState);
++
++        List<Action> allActions = new ArrayList<>();
++        allActions.addAll(mItems);
++        allActions.addAll(mOverflowItems);
++        allActions.addAll(mPowerItems);
++
++        mComposeDialog = new AuroraPowerMenuComposeDialog(
++                context,
++                allActions,
++                shouldShowRestartSubmenu(),
++                action -> {
++                    action.onPress();
++                    return kotlin.Unit.INSTANCE;
++                },
++                action -> {
++                    if (action instanceof LongPressAction) {
++                        return ((LongPressAction) action).onLongPress();
++                    }
++                    return false;
++                },
++                reason -> {
++                    mWindowManagerFuncs.reboot(false, reason);
++                    return kotlin.Unit.INSTANCE;
++                },
++                () -> {
++                    mWindowManagerFuncs.onGlobalActionsHidden();
++                    Process.killProcess(Process.myPid());
++                    return kotlin.Unit.INSTANCE;
++                },
++                () -> {
++                    mComposeDialog = null;
++                    mWindowManagerFuncs.onGlobalActionsHidden();
++                    return kotlin.Unit.INSTANCE;
++                },
++                null
++        );
++        mUserTracker.addCallback(mOnUserSwitched, mBackgroundExecutor);
++        mComposeDialog.show();
++        mWindowManagerFuncs.onGlobalActionsShown();
++        rescheduleBurnInTimeout(mGlobalActionDialogTimeout);
++    }
++
+     private boolean shouldShowAction(Action action) {
+         if (mKeyguardShowing && !action.showDuringKeyguard()) {
+             return false;
+@@ -863,6 +931,9 @@
+                         addIfShouldShowAction(tempActions, new ScreenshotAction());
+                     }
+                     break;
++                case TORCH:
++                    addIfShouldShowAction(tempActions, new TorchAction());
++                    break;
+                 case LOGOUT:
+                     if (mLogoutInteractor.isLogoutEnabled().getValue()) {
+                         addIfShouldShowAction(tempActions, new LogoutAction());
+@@ -1390,6 +1461,45 @@
+ 
+     }
+ 
++    private final class TorchAction extends SinglePressAction {
++        TorchAction() {
++            super(com.android.systemui.res.R.drawable.qs_flashlight_icon_on,
++                    com.android.systemui.res.R.string.aurora_power_menu_torch);
++        }
++
++        @Override
++        public void onPress() {
++            try {
++                CameraManager cm = mContext.getSystemService(CameraManager.class);
++                if (cm == null) return;
++                for (String cameraId : cm.getCameraIdList()) {
++                    CameraCharacteristics chars = cm.getCameraCharacteristics(cameraId);
++                    Boolean hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
++                    Integer facing = chars.get(CameraCharacteristics.LENS_FACING);
++                    if (Boolean.TRUE.equals(hasFlash)
++                            && facing != null
++                            && facing == CameraCharacteristics.LENS_FACING_BACK) {
++                        mTorchEnabled = !mTorchEnabled;
++                        cm.setTorchMode(cameraId, mTorchEnabled);
++                        break;
++                    }
++                }
++            } catch (Exception e) {
++                Log.w(TAG, "Failed to toggle torch from power menu", e);
++            }
++        }
++
++        @Override
++        public boolean showDuringKeyguard() {
++            return true;
++        }
++
++        @Override
++        public boolean showBeforeProvisioning() {
++            return false;
++        }
++    }
++
+     @VisibleForTesting
+     class BugReportAction extends SinglePressAction implements LongPressAction {
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/globalactions/ShutdownUi.java b/packages/SystemUI/src/com/android/systemui/globalactions/ShutdownUi.java
+--- a/packages/SystemUI/src/com/android/systemui/globalactions/ShutdownUi.java	2026-12-21 04:50:18.604893657 +0000
++++ b/packages/SystemUI/src/com/android/systemui/globalactions/ShutdownUi.java	2026-12-21 04:53:57.464893901 +0000
+@@ -160,14 +160,16 @@
+     @VisibleForTesting
+     int getRebootMessage(boolean isReboot, @Nullable String reason,
+             boolean custom) {
+-        if (reason != null &&
+-                reason.equals(PowerManager.REBOOT_RECOVERY) &&
+-                reason.equals(PowerManager.REBOOT_BOOTLOADER) &&
+-                reason.equals(PowerManager.REBOOT_DOWNLOAD) && 
+-                reason.equals(PowerManager.REBOOT_FASTBOOT)) {
++        if (reason != null && (
++                reason.equals(PowerManager.REBOOT_RECOVERY) ||
++                reason.equals(PowerManager.REBOOT_BOOTLOADER) ||
++                reason.equals(PowerManager.REBOOT_DOWNLOAD) ||
++                reason.equals(PowerManager.REBOOT_FASTBOOT))) {
+             isReboot = true;
+         }
+-        if (reason != null && reason.startsWith(PowerManager.REBOOT_RECOVERY_UPDATE)) {
++        if (reason != null && reason.equals(PowerManager.REBOOT_FASTBOOT)) {
++            return com.android.systemui.res.R.string.aurora_power_menu_restart_fastboot_progress;
++        } else if (reason != null && reason.startsWith(PowerManager.REBOOT_RECOVERY_UPDATE)) {
+             return R.string.reboot_to_update_reboot;
+         } else if (isReboot) {
+             return com.android.internal.R.string.reboot_to_reset_message;
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/VolumeDialog.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/VolumeDialog.kt
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/VolumeDialog.kt	2026-12-21 04:50:19.134893658 +0000
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/VolumeDialog.kt	2026-12-21 04:53:57.462893901 +0000
+@@ -35,6 +35,8 @@
+ import com.android.systemui.lifecycle.repeatWhenAttached
+ import com.android.systemui.res.R
+ import com.android.systemui.volume.Events
++import com.android.systemui.volume.StyledVolumePanelLooks
++import com.android.systemui.volume.VolumePanelStyle
+ import com.android.systemui.volume.dialog.dagger.factory.VolumeDialogComponentFactory
+ import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogVisibilityInteractor
+ import dagger.assisted.Assisted
+@@ -48,6 +50,7 @@
+     @Application context: Context,
+     private val componentFactory: VolumeDialogComponentFactory,
+     private val visibilityInteractor: VolumeDialogVisibilityInteractor,
++    private val volumePanelLooks: StyledVolumePanelLooks,
+     @Assisted private val isVolumeDialogVertical: Boolean,
+ ) : ComponentDialog(context, R.style.Theme_SystemUI_Dialog_Volume) {
+ 
+@@ -82,12 +85,18 @@
+         val dialogView = win.decorView
+ 
+         dialogView.layoutDirection =
+-            if (volumePanelOnLeft)
++            if (volumePanelOnLeft && cardLayout == null)
+                 View.LAYOUT_DIRECTION_RTL
+             else
+                 View.LAYOUT_DIRECTION_LTR
+ 
+-        if (isVolumeDialogVertical) {
++        if (cardLayout != null) {
++            win.setLayout(
++                ViewGroup.LayoutParams.WRAP_CONTENT,
++                ViewGroup.LayoutParams.WRAP_CONTENT,
++            )
++            win.setGravity(side or Gravity.CENTER_VERTICAL)
++        } else if (isVolumeDialogVertical) {
+             win.setLayout(
+                 ViewGroup.LayoutParams.WRAP_CONTENT,
+                 ViewGroup.LayoutParams.MATCH_PARENT,
+@@ -102,6 +111,9 @@
+         }
+     }
+ 
++    private val cardLayout: Int? =
++        if (isVolumeDialogVertical) volumePanelLooks.current(context)?.cardLayout else null
++
+     init {
+         with(window!!) {
+             addFlags(
+@@ -125,7 +137,9 @@
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+-        if (isVolumeDialogVertical) {
++        if (cardLayout != null) {
++            setContentView(cardLayout)
++        } else if (isVolumeDialogVertical) {
+             setContentView(R.layout.volume_dialog)
+         } else {
+             setContentView(R.layout.volume_dialog_horizontal)
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/captions/ui/binder/VolumeDialogCaptionsButtonViewBinder.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/captions/ui/binder/VolumeDialogCaptionsButtonViewBinder.kt
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/captions/ui/binder/VolumeDialogCaptionsButtonViewBinder.kt	2026-12-21 04:50:19.366893657 +0000
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/captions/ui/binder/VolumeDialogCaptionsButtonViewBinder.kt	2026-12-21 04:52:37.154893810 +0000
+@@ -28,6 +28,7 @@
+ import com.android.systemui.volume.Events
+ import com.android.systemui.volume.dialog.captions.ui.viewmodel.VolumeDialogCaptionsButtonViewModel
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
++import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
+ import com.android.systemui.volume.dialog.ui.binder.ViewBinder
+ import com.android.systemui.volume.dialog.ui.viewmodel.VolumeDialogViewModel
+ import javax.inject.Inject
+@@ -42,6 +43,7 @@
+ constructor(
+     private val viewModel: VolumeDialogCaptionsButtonViewModel,
+     private val dialogViewModel: VolumeDialogViewModel,
++    private val expansionInteractor: VolumeDialogExpansionInteractor,
+     @Background private val bgHandler: Handler,
+ ) : ViewBinder {
+     override fun CoroutineScope.bind(view: View) {
+@@ -50,6 +52,8 @@
+         }
+ 
+         val captionsButton = view.requireViewById<CaptionsToggleImageButton>(R.id.odi_captions_icon)
++        val look = expansionInteractor.look
++        look?.bindCaptionsButton(captionsButton)
+ 
+         launchTraced("VDCBVB#addTouchableBounds") {
+             dialogViewModel.addTouchableBounds(captionsButton)
+@@ -78,27 +82,31 @@
+                         }
+                     )
+ 
++                    val lookColorRes = look?.captionsIconColor(isEnabled)
+                     setColorFilter(
+                         captionsButton.context.getColor(
+-                            if (isEnabled) {
+-                                com.android.internal.R.color.materialColorOnPrimary
+-                            } else {
+-                                com.android.internal.R.color.materialColorOnSurface
+-                            }
++                            lookColorRes
++                                ?: if (isEnabled) {
++                                    com.android.internal.R.color.materialColorOnPrimary
++                                } else {
++                                    com.android.internal.R.color.materialColorOnSurface
++                                }
+                         )
+                     )
+ 
+-                    val transition = background as TransitionDrawable
+-                    transition.isCrossFadeEnabled = true
+-                    if (index == 0) {
+-                        if (isEnabled) {
+-                            transition.startTransition(0)
+-                        }
+-                    } else {
+-                        if (isEnabled) {
+-                            transition.startTransition(DURATION_MILLIS)
++                    val transition = background as? TransitionDrawable
++                    if (transition != null) {
++                        transition.isCrossFadeEnabled = true
++                        if (index == 0) {
++                            if (isEnabled) {
++                                transition.startTransition(0)
++                            }
+                         } else {
+-                            transition.reverseTransition(DURATION_MILLIS)
++                            if (isEnabled) {
++                                transition.startTransition(DURATION_MILLIS)
++                            } else {
++                                transition.reverseTransition(DURATION_MILLIS)
++                            }
+                         }
+                     }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/domain/interactor/VolumeDialogVisibilityInteractor.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/domain/interactor/VolumeDialogVisibilityInteractor.kt
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/domain/interactor/VolumeDialogVisibilityInteractor.kt	2026-12-21 04:50:19.638893657 +0000
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/domain/interactor/VolumeDialogVisibilityInteractor.kt	2026-12-21 04:52:37.154893810 +0000
+@@ -24,6 +24,7 @@
+ import com.android.systemui.shade.domain.interactor.ShadeInteractor
+ import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
+ import com.android.systemui.volume.Events
++import com.android.systemui.volume.VolumePanelStyle
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogPlugin
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogPluginScope
+ import com.android.systemui.volume.dialog.data.VolumeDialogVisibilityRepository
+@@ -174,13 +175,22 @@
+     }
+ 
+     private suspend fun computeTimeout(): Duration {
++        val customTimeout =
++            secureSettingsRepository.getInt(VolumePanelStyle.SETTING_TIMEOUT_MS, 0)
++        val prismTimeout =
++            com.android.systemui.prism.PrismSystemTheme.volumePanel()?.timeoutMs ?: 0
+         val defaultDialogTimeoutMillis =
+-            secureSettingsRepository
+-                .getInt(
+-                    Settings.Secure.VOLUME_DIALOG_DISMISS_TIMEOUT,
+-                    defaultTimeout.toInt(DurationUnit.MILLISECONDS),
+-                )
+-                .milliseconds
++            when {
++                customTimeout > 0 -> customTimeout.coerceIn(1500, 10_000).milliseconds
++                prismTimeout > 0 -> prismTimeout.coerceIn(1500, 10_000).milliseconds
++                else ->
++                    secureSettingsRepository
++                        .getInt(
++                            Settings.Secure.VOLUME_DIALOG_DISMISS_TIMEOUT,
++                            defaultTimeout.toInt(DurationUnit.MILLISECONDS),
++                        )
++                        .milliseconds
++            }
+         val currentDialogState = stateInteractor.volumeDialogState.first()
+         return when {
+             currentDialogState.isHovering ->
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/ringer/ui/binder/VolumeDialogRingerViewBinder.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/ringer/ui/binder/VolumeDialogRingerViewBinder.kt
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/ringer/ui/binder/VolumeDialogRingerViewBinder.kt	2026-12-21 04:50:19.937893662 +0000
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/ringer/ui/binder/VolumeDialogRingerViewBinder.kt	2026-12-21 04:52:37.154893810 +0000
+@@ -41,6 +41,7 @@
+ import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+ import com.android.systemui.res.R
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
++import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
+ import com.android.systemui.volume.dialog.ringer.ui.util.VolumeDialogRingerDrawerTransitionListener
+ import com.android.systemui.volume.dialog.ringer.ui.util.updateCloseState
+ import com.android.systemui.volume.dialog.ringer.ui.util.updateOpenState
+@@ -73,6 +74,7 @@
+ constructor(
+     private val viewModel: VolumeDialogRingerDrawerViewModel,
+     private val dialogViewModel: VolumeDialogViewModel,
++    private val expansionInteractor: VolumeDialogExpansionInteractor,
+     private val windowRootViewBlurInteractor: WindowRootViewBlurInteractor,
+ ) : ViewBinder {
+ 
+@@ -111,12 +113,40 @@
+         }
+ 
+     override fun CoroutineScope.bind(view: View) {
++        val look = expansionInteractor.look
++        if (look?.cardLayout != null) {
++            return
++        }
+         val volumeDialogBackgroundView = view.requireViewById<View>(R.id.volume_dialog_background)
+         val ringerBackgroundView = view.requireViewById<View>(R.id.ringer_buttons_background)
+         val drawerContainer = view.requireViewById<MotionLayout>(R.id.volume_ringer_drawer)
+ 
+-        val unselectedButtonUiModel = RingerButtonUiModel.getUnselectedButton(view.context)
+-        val selectedButtonUiModel = RingerButtonUiModel.getSelectedButton(view.context)
++        val ringerColors = look?.ringerColors
++        val unselectedButtonUiModel =
++            RingerButtonUiModel.getUnselectedButton(view.context).let { base ->
++                if (ringerColors != null) {
++                    base.copy(
++                        tintColor = view.context.getColor(ringerColors.icon),
++                        backgroundColor = view.context.getColor(ringerColors.background),
++                    )
++                } else {
++                    base
++                }
++            }
++        val selectedButtonUiModel =
++            RingerButtonUiModel.getSelectedButton(view.context).let { base ->
++                if (ringerColors != null) {
++                    base.copy(
++                        tintColor = view.context.getColor(ringerColors.selectedIcon),
++                        backgroundColor = view.context.getColor(ringerColors.selectedBackground),
++                    )
++                } else {
++                    base
++                }
++            }
++        if (ringerColors?.hideCard == true) {
++            ringerBackgroundView.visibility = View.INVISIBLE
++        }
+         val volumeDialogBgSmallRadius =
+             view.context.resources.getDimensionPixelSize(
+                 R.dimen.volume_dialog_background_square_corner_radius
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/settings/domain/VolumeDialogSettingsButtonInteractor.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/settings/domain/VolumeDialogSettingsButtonInteractor.kt
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/settings/domain/VolumeDialogSettingsButtonInteractor.kt	2026-12-21 04:50:20.247893659 +0000
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/settings/domain/VolumeDialogSettingsButtonInteractor.kt	2026-12-21 04:53:57.463893901 +0000
+@@ -18,12 +18,14 @@
+ 
+ import android.app.ActivityManager
+ import com.android.app.tracing.coroutines.flow.flowName
++import com.android.systemui.plugins.ActivityStarter
+ import com.android.systemui.shade.domain.interactor.ShadeInteractor
+ import com.android.systemui.statusbar.policy.DeviceProvisionedController
+ import com.android.systemui.volume.Events
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialog
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
+ import com.android.systemui.volume.dialog.domain.interactor.ExpandedAudioTileDetailsFeatureInteractor
++import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
+ import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogVisibilityInteractor
+ import com.android.systemui.volume.dialog.shared.model.VolumeDialogVisibilityModel
+ import com.android.systemui.volume.panel.domain.interactor.VolumePanelGlobalStateInteractor
+@@ -45,6 +47,8 @@
+     private val visibilityInteractor: VolumeDialogVisibilityInteractor,
+     private val shadeInteractor: ShadeInteractor,
+     private val expandedAudioTileDetailsFeatureInteractor: ExpandedAudioTileDetailsFeatureInteractor,
++    private val expansionInteractor: VolumeDialogExpansionInteractor,
++    private val activityStarter: ActivityStarter,
+ ) {
+ 
+     val isVisible: StateFlow<Boolean> =
+@@ -62,7 +66,10 @@
+     }
+ 
+     fun onButtonClicked() {
+-        if (isExpandedAudioTileDetailsEnabled()) {
++        val customIntent = expansionInteractor.look?.settingsIntent()
++        if (customIntent != null) {
++            activityStarter.startActivity(customIntent, true)
++        } else if (isExpandedAudioTileDetailsEnabled()) {
+             shadeInteractor.expandQuickSettingsShade(QS_SHADE_EXPAND_REASON)
+         } else {
+             volumePanelGlobalStateInteractor.setVisible(true)
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/settings/ui/binder/VolumeDialogSettingsButtonViewBinder.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/settings/ui/binder/VolumeDialogSettingsButtonViewBinder.kt
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/settings/ui/binder/VolumeDialogSettingsButtonViewBinder.kt	2026-12-21 04:50:20.513893659 +0000
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/settings/ui/binder/VolumeDialogSettingsButtonViewBinder.kt	2026-12-21 04:53:57.463893901 +0000
+@@ -22,6 +22,7 @@
+ import com.android.app.tracing.coroutines.launchTraced
+ import com.android.systemui.res.R
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
++import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
+ import com.android.systemui.volume.dialog.settings.ui.viewmodel.VolumeDialogSettingsButtonViewModel
+ import com.android.systemui.volume.dialog.ui.binder.ViewBinder
+ import com.android.systemui.volume.dialog.ui.viewmodel.VolumeDialogViewModel
+@@ -35,16 +36,20 @@
+ constructor(
+     private val viewModel: VolumeDialogSettingsButtonViewModel,
+     private val dialogViewModel: VolumeDialogViewModel,
++    private val expansionInteractor: VolumeDialogExpansionInteractor,
+ ) : ViewBinder {
+ 
+     override fun CoroutineScope.bind(view: View) {
+         val button = view.requireViewById<ImageButton>(R.id.volume_dialog_settings)
++        val customIcon = expansionInteractor.look?.bindSettingsButton(button) == true
+         launchTraced("VDSBVB#addTouchableBounds") { dialogViewModel.addTouchableBounds(button) }
+         viewModel.isVisible
+             .onEach { isVisible -> button.visibility = if (isVisible) View.VISIBLE else View.GONE }
+             .launchInTraced("VDSBVB#isVisible", this)
+ 
+-        viewModel.icon.onEach { button.setImageDrawable(it) }.launchInTraced("VDSBVB#icon", this)
++        if (!customIcon) {
++            viewModel.icon.onEach { button.setImageDrawable(it) }.launchInTraced("VDSBVB#icon", this)
++        }
+ 
+         button.setOnClickListener { viewModel.onButtonClicked() }
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/domain/interactor/VolumeDialogSlidersInteractor.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/domain/interactor/VolumeDialogSlidersInteractor.kt
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/domain/interactor/VolumeDialogSlidersInteractor.kt	2026-12-21 04:50:20.758893659 +0000
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/domain/interactor/VolumeDialogSlidersInteractor.kt	2026-12-21 04:53:57.463893901 +0000
+@@ -22,6 +22,7 @@
+ import com.android.systemui.volume.VolumeDialogControllerImpl
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialog
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
++import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
+ import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogStateInteractor
+ import com.android.systemui.volume.dialog.shared.model.VolumeDialogStateModel
+ import com.android.systemui.volume.dialog.shared.model.VolumeDialogStreamModel
+@@ -31,6 +32,7 @@
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.flow.Flow
+ import kotlinx.coroutines.flow.SharingStarted
++import kotlinx.coroutines.flow.combine
+ import kotlinx.coroutines.flow.filter
+ import kotlinx.coroutines.flow.filterNotNull
+ import kotlinx.coroutines.flow.map
+@@ -45,31 +47,39 @@
+ @Inject
+ constructor(
+     volumeDialogStateInteractor: VolumeDialogStateInteractor,
++    private val expansionInteractor: VolumeDialogExpansionInteractor,
+     private val packageManager: PackageManager,
+     @VolumeDialog private val coroutineScope: CoroutineScope,
+ ) {
+ 
+     private val streamsSorter = StreamsSorter()
+     val sliders: Flow<VolumeDialogSlidersModel> =
+-        volumeDialogStateInteractor.volumeDialogState
+-            .filter { it.streamModels.isNotEmpty() }
+-            .map { stateModel ->
+-                val sliderTypes =
+-                    stateModel.streamModels.values
+-                        .filter { streamModel -> shouldShowSliders(stateModel, streamModel) }
+-                        .sortedWith(streamsSorter)
+-                        .map { model -> model.toType() }
+-                LinkedHashSet(sliderTypes)
+-            }
+-            .runningReduce { sliderTypes, newSliderTypes ->
+-                sliderTypes.apply { addAll(newSliderTypes) }
+-            }
+-            .map { sliderTypes ->
+-                val primarySlider = sliderTypes.firstOrNull()
+-                primarySlider ?: return@map null
++        combine(
++                volumeDialogStateInteractor.volumeDialogState
++                    .filter { it.streamModels.isNotEmpty() }
++                    .map { stateModel ->
++                        val sliderTypes =
++                            stateModel.streamModels.values
++                                .filter { streamModel -> shouldShowSliders(stateModel, streamModel) }
++                                .sortedWith(streamsSorter)
++                                .map { model -> model.toType() }
++                        LinkedHashSet(sliderTypes)
++                    }
++                    .runningReduce { sliderTypes, newSliderTypes ->
++                        sliderTypes.apply { addAll(newSliderTypes) }
++                    },
++                expansionInteractor.isExpanded,
++            ) { sliderTypes, isExpanded ->
++                val primarySlider = sliderTypes.firstOrNull() ?: return@combine null
++                val floating =
++                    if (expansionInteractor.look != null) {
++                        if (isExpanded) sliderTypes.drop(1).reversed() else emptyList()
++                    } else {
++                        sliderTypes.drop(1)
++                    }
+                 VolumeDialogSlidersModel(
+                     slider = primarySlider,
+-                    floatingSliders = sliderTypes.drop(1),
++                    floatingSliders = floating,
+                 )
+             }
+             .stateIn(coroutineScope, SharingStarted.Eagerly, null)
+@@ -93,6 +103,11 @@
+                 return true
+             }
+ 
++            val lookStreams = expansionInteractor.look?.streams
++            if (lookStreams != null && streamModel.stream in lookStreams) {
++                return true
++            }
++
+             return streamModel.stream == DEFAULT_STREAM || streamModel.isDynamic
+         }
+ 
+@@ -121,6 +136,7 @@
+                 { it.stream == AudioManager.STREAM_MUSIC },
+                 { it.stream == AudioManager.STREAM_ACCESSIBILITY },
+                 { it.stream == AudioManager.STREAM_RING },
++                { it.stream == AudioManager.STREAM_ALARM },
+                 { it.stream == AudioManager.STREAM_NOTIFICATION },
+                 { it.stream == AudioManager.STREAM_VOICE_CALL },
+                 { it.stream == AudioManager.STREAM_SYSTEM },
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSliderViewBinder.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSliderViewBinder.kt
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSliderViewBinder.kt	2026-12-21 04:50:21.029893659 +0000
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSliderViewBinder.kt	2026-12-21 04:52:37.155893810 +0000
+@@ -41,7 +41,9 @@
+ import com.android.systemui.haptics.slider.SliderHapticFeedbackFilter
+ import com.android.systemui.haptics.slider.compose.ui.SliderHapticsViewModel
+ import com.android.systemui.res.R
++import com.android.systemui.volume.VolumePanelLook
+ import com.android.systemui.volume.dialog.domain.interactor.ExpandedAudioTileDetailsFeatureInteractor
++import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
+ import com.android.systemui.volume.dialog.sliders.dagger.VolumeDialogSliderScope
+ import com.android.systemui.volume.dialog.sliders.ui.compose.SliderTrack
+ import com.android.systemui.volume.dialog.sliders.ui.viewmodel.VolumeDialogOverscrollViewModel
+@@ -64,6 +66,7 @@
+     private val overscrollViewModel: VolumeDialogOverscrollViewModel,
+     private val hapticsViewModelFactory: SliderHapticsViewModel.Factory,
+     private val expandedAudioTileDetailsFeatureInteractor: ExpandedAudioTileDetailsFeatureInteractor,
++    private val expansionInteractor: VolumeDialogExpansionInteractor,
+ ) {
+     fun bind(view: View) {
+         // Use horizontal volume dialog if the audio tile details view is enabled
+@@ -75,14 +78,26 @@
+                 R.id.volume_dialog_slider_horizontal
+             }
+         val sliderComposeView: ComposeView = view.requireViewById(sliderComposeViewId)
++        val look = if (isVolumeDialogVertical) expansionInteractor.look else null
+         sliderComposeView.setContent {
+             PlatformTheme {
+-                VolumeDialogSlider(
+-                    viewModel = viewModel,
+-                    overscrollViewModel = overscrollViewModel,
+-                    hapticsViewModelFactory = hapticsViewModelFactory,
+-                    isVolumeDialogVertical = isVolumeDialogVertical,
+-                )
++                if (look != null) {
++                    look.Slider(
++                        VolumePanelLook.SliderHost(
++                            viewModel = viewModel,
++                            overscrollViewModel = overscrollViewModel,
++                            hapticsViewModelFactory = hapticsViewModelFactory,
++                            isExpanded = expansionInteractor.isExpanded,
++                        )
++                    )
++                } else {
++                    VolumeDialogSlider(
++                        viewModel = viewModel,
++                        overscrollViewModel = overscrollViewModel,
++                        hapticsViewModelFactory = hapticsViewModelFactory,
++                        isVolumeDialogVertical = isVolumeDialogVertical,
++                    )
++                }
+             }
+         }
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSlidersViewBinder.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSlidersViewBinder.kt
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSlidersViewBinder.kt	2026-12-21 04:50:21.279893659 +0000
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/sliders/ui/VolumeDialogSlidersViewBinder.kt	2026-12-21 04:52:37.155893810 +0000
+@@ -29,7 +29,9 @@
+ import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+ import com.android.systemui.res.R
+ import com.android.systemui.util.children
++import com.android.systemui.volume.VolumePanelLook
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
++import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
+ import com.android.systemui.volume.dialog.sliders.dagger.VolumeDialogSliderComponent
+ import com.android.systemui.volume.dialog.sliders.ui.viewmodel.VolumeDialogSlidersViewModel
+ import com.android.systemui.volume.dialog.ui.binder.ViewBinder
+@@ -45,6 +47,7 @@
+ constructor(
+     private val viewModel: VolumeDialogSlidersViewModel,
+     private val dialogViewModel: VolumeDialogViewModel,
++    private val expansionInteractor: VolumeDialogExpansionInteractor,
+     private val windowRootViewBlurInteractor: WindowRootViewBlurInteractor,
+ ) : ViewBinder {
+ 
+@@ -57,11 +60,33 @@
+         val background: View = view.requireViewById(R.id.volume_dialog_background)
+         val bottomSection: View = view.requireViewById(R.id.volume_dialog_bottom_section_container)
+         val topSection: View = view.requireViewById(R.id.volume_dialog_top_section_container)
++        val look = expansionInteractor.look
+ 
+         launchTraced("VDSVB#addTouchableBounds") {
+             dialogViewModel.addTouchableBounds(mainSliderContainer, floatingSlidersContainer)
+         }
+ 
++        if (look != null) {
++            val host =
++                VolumePanelLook.PanelHost(
++                    mainSliderContainer = mainSliderContainer,
++                    floatingSlidersContainer = floatingSlidersContainer,
++                    isExpanded = expansionInteractor.isExpanded,
++                    toggleExpanded = {
++                        expansionInteractor.toggle()
++                        dialogViewModel.resetDialogTimeout()
++                    },
++                    addTouchableBounds = { target ->
++                        launchTraced("VDSVB#lookTouchable") {
++                            dialogViewModel.addTouchableBounds(target)
++                        }
++                    },
++                    showBlur = viewModel.showBlur,
++                    isBlurSupported = windowRootViewBlurInteractor.isBlurCurrentlySupported,
++                )
++            with(look) { bindPanel(view, host) }
++        }
++
+         viewModel.sliders
+             .onEach { uiModel ->
+                 bindSlider(
+@@ -72,18 +97,20 @@
+ 
+                 val floatingSliderViewBinders = uiModel.floatingSliderComponent
+                 val floatingSliderViewLayoutId =
+-                    if (viewModel.isVolumeDialogVertical) {
+-                        R.layout.volume_dialog_slider_floating
+-                    } else {
+-                        R.layout.volume_dialog_slider_floating_horizontal
+-                    }
++                    look?.floatingSliderLayout
++                        ?: if (viewModel.isVolumeDialogVertical) {
++                            R.layout.volume_dialog_slider_floating
++                        } else {
++                            R.layout.volume_dialog_slider_floating_horizontal
++                        }
+                 floatingSlidersContainer.ensureChildCount(
+                     viewLayoutId = floatingSliderViewLayoutId,
+                     count = floatingSliderViewBinders.size,
+                 )
+                 floatingSliderViewBinders.fastForEachIndexed { index, sliderComponent ->
+                     val sliderContainer = floatingSlidersContainer.getChildAt(index)
+-                    if (viewModel.showBlur) {
++                    look?.onFloatingSliderAdded(sliderContainer)
++                    if (look == null && viewModel.showBlur) {
+                         sliderContainer.updateBackground()
+                     }
+                     bindSlider(sliderComponent, sliderContainer, arrayOf(sliderContainer))
+@@ -91,7 +118,7 @@
+             }
+             .launchInTraced("VDSVB#sliders", this)
+ 
+-        if (viewModel.showBlur) {
++        if (look == null && viewModel.showBlur) {
+             launchTraced("VDSVB#isBlurCurrentlySupported") {
+                 windowRootViewBlurInteractor.isBlurCurrentlySupported.collect { supported ->
+                     for (child in floatingSlidersContainer.children) {
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/ui/binder/VolumeDialogViewBinder.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/ui/binder/VolumeDialogViewBinder.kt
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/ui/binder/VolumeDialogViewBinder.kt	2026-12-21 04:50:21.532893660 +0000
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/ui/binder/VolumeDialogViewBinder.kt	2026-12-21 04:53:57.464893901 +0000
+@@ -41,9 +41,11 @@
+ import com.android.systemui.res.R
+ import com.android.systemui.util.kotlin.awaitCancellationThenDispose
+ import com.android.systemui.util.view.listenToComputeInternalInsets
++import com.android.systemui.volume.VolumePanelStyle
+ import com.android.systemui.volume.dialog.captions.ui.viewmodel.VolumeDialogCaptionsButtonViewModel
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialog
+ import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
++import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
+ import com.android.systemui.volume.dialog.shared.model.VolumeDialogVisibilityModel
+ import com.android.systemui.volume.dialog.thinbar.domain.VolumeDialogThinBarInteractor
+ import com.android.systemui.volume.dialog.ui.utils.JankListenerFactory
+@@ -82,6 +84,7 @@
+     @Application context: Context,
+     private val viewModel: VolumeDialogViewModel,
+     private val captionsButtonViewModel: VolumeDialogCaptionsButtonViewModel,
++    private val expansionInteractor: VolumeDialogExpansionInteractor,
+     private val jankListenerFactory: JankListenerFactory,
+     private val tracer: VolumeTracer,
+     private val thinBarInteractor: VolumeDialogThinBarInteractor,
+@@ -130,7 +133,20 @@
+             )
+             true
+         }
+-        animateVisibility(root, dialog, viewModel.dialogVisibilityModel)
++        val isCard = expansionInteractor.look?.cardLayout != null
++        animateVisibility(root, dialog, viewModel.dialogVisibilityModel, isCard)
++
++        if (isCard) {
++            val side =
++                if (VolumePanelStyle.isPanelOnLeft(root.context)) Gravity.LEFT else Gravity.RIGHT
++            expansionInteractor.isExpanded
++                .onEach { expanded ->
++                    dialog.window?.setGravity(
++                        if (expanded) Gravity.CENTER else side or Gravity.CENTER_VERTICAL
++                    )
++                }
++                .launchInTraced("VDVB#cardGravity", this)
++        }
+ 
+         viewModel.dialogTitle
+             .filter { it.isNotEmpty() }
+@@ -156,6 +172,9 @@
+         launchTraced("VDVB#insets") {
+             root
+                 .onApplyWindowInsets { view, newInsets ->
++                    if (isCard) {
++                        return@onApplyWindowInsets WindowInsets.CONSUMED
++                    }
+                     val insetsValues =
+                         newInsets.getInsets(
+                             WindowInsets.Type.displayCutout() or
+@@ -196,6 +215,7 @@
+         view: View,
+         dialog: Dialog,
+         visibilityModel: Flow<VolumeDialogVisibilityModel>,
++        isCard: Boolean = false,
+     ) {
+         val thinBar: View? = view.findViewById(R.id.volume_dialog_thin_bar)
+         val useThinAnim = thinBar != null && thinBarInteractor.isEnabled.value
+@@ -208,7 +228,7 @@
+             } ?: false
+         }
+ 
+-        view.applyAnimationProgress(FRACTION_HIDE, isLeft(), thinBar, useThinAnim)
++        view.applyAnimationProgress(FRACTION_HIDE, isLeft(), thinBar, useThinAnim, isCard)
+         val animationValueHolder = FloatValueHolder(FRACTION_HIDE)
+         val animation: SpringAnimation =
+             SpringAnimation(animationValueHolder)
+@@ -221,7 +241,7 @@
+                 )
+                 .setMinimumVisibleChange(ANIMATION_MINIMUM_VISIBLE_CHANGE)
+                 .addUpdateListener { _, value, _ ->
+-                    view.applyAnimationProgress(value, isLeft(), thinBar, useThinAnim)
++                    view.applyAnimationProgress(value, isLeft(), thinBar, useThinAnim, isCard)
+                 }
+         var junkListener: DynamicAnimation.OnAnimationUpdateListener? = null
+ 
+@@ -263,7 +283,13 @@
+         isLeft: Boolean,
+         thinBar: View?,
+         useThinAnim: Boolean,
++        isCard: Boolean = false,
+     ) {
++        if (isCard) {
++            alpha = fraction.coerceIn(0f, 1f)
++            translationX = 0f
++            return
++        }
+         if (!useThinAnim) {
+             alpha = ceil(fraction)
+             val startTranslationX = if (isLeft) -width.toFloat() else width.toFloat()
