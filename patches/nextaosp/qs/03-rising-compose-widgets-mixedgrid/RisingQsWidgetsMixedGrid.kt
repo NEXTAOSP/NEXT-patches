@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.android.systemui.qs.panels.ui.compose
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,24 +19,25 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.prismengine.qs.AuroraQsContract
 
 /**
  * Runtime state snapshot fed into RisingOS Compose Widgets hosted inside `AxQsMixedGrid`.
- * Backed by SystemUI controllers (Media, Network, Bluetooth, OmniJaws Weather, ActivityManager).
+ * Backed by SystemUI controllers (Media, Network, Bluetooth, OmniJaws Weather, ActivityManager, Audio, Display).
  */
 data class RisingQsWidgetState(
     val mediaTitle: String = "未在播放",
@@ -54,6 +55,8 @@ data class RisingQsWidgetState(
     val weatherCity: String = "",
     val ramUsedLabel: String = "-- / -- GB",
     val ramUsageFraction: Float = 0f,
+    val brightnessFraction: Float = 0.5f,
+    val volumeFraction: Float = 0.5f,
 )
 
 /** Action callbacks bridged to SystemUI controllers & ActivityStarter. */
@@ -68,6 +71,8 @@ interface RisingQsWidgetActions {
     fun onToggleTorch() {}
     fun onOpenWeather() {}
     fun onTrimMemory() {}
+    fun onBrightnessChange(fraction: Float) {}
+    fun onVolumeChange(fraction: Float) {}
     fun onOpenSettings() {}
     fun onOpenQsStudio() {}
 }
@@ -77,7 +82,7 @@ interface RisingQsWidgetActions {
  * `AxQsMixedGrid` control container.
  *
  * - Participates in `AxQsMixedGrid` span & drag-reorder (`1x1`, `2x1`, `2x2`, `4x1`, `4x2`)
- * - Supports optional `HorizontalPager` multi-page swiping with dot indicator
+ * - Supports optional `HorizontalPager` multi-page swiping with uniform height & dot indicator
  * - Inherits Prism liquid glass / frosted surface, corner radius, rim glow, and MistOS image fill
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -102,8 +107,12 @@ fun RisingQsMixedGridWidgetHost(
 
     if (prismStyle.config.widgetsPagerEnabled && pagedSpecs.size > 1) {
         val pagerState = rememberPagerState(pageCount = { pagedSpecs.size })
+        // Keep pager height consistent across pages to prevent layout jumps during horizontal swipe
+        val uniformHeight = if (pagedSpecs.any { it.rowSpan >= 2 || it.id == "sliders" }) 136.dp else 74.dp
         Column(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .animateContentSize(),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -119,6 +128,7 @@ fun RisingQsMixedGridWidgetHost(
                     actions = actions,
                     activeImageBrush = effectiveFill,
                     onHaptic = triggerHaptic,
+                    overrideHeight = uniformHeight,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -150,12 +160,17 @@ fun RisingQsWidgetCard(
     actions: RisingQsWidgetActions,
     activeImageBrush: Brush? = null,
     onHaptic: () -> Unit = {},
+    overrideHeight: Dp? = null,
     modifier: Modifier = Modifier,
 ) {
-    val cardHeight = if (spec.rowSpan >= 2) 136.dp else 68.dp
+    val defaultHeight = when {
+        spec.rowSpan >= 2 -> 136.dp
+        spec.id == "sliders" -> 112.dp
+        else -> 72.dp
+    }
     Box(
         modifier = modifier
-            .height(cardHeight)
+            .height(overrideHeight ?: defaultHeight)
             .prismQsSurface(
                 style = prismStyle,
                 cornerRadiusDp = prismStyle.config.widgetRadiusDp,
@@ -170,6 +185,7 @@ fun RisingQsWidgetCard(
             "weather" -> WeatherWidgetContent(state, actions, onHaptic)
             "access" -> QuickAccessWidgetContent(state, prismStyle, actions, activeImageBrush, onHaptic)
             "memory" -> MemoryWidgetContent(state, prismStyle, actions, activeImageBrush, onHaptic)
+            "sliders" -> SlidersWidgetContent(state, actions, onHaptic)
             else -> WeatherWidgetContent(state, actions, onHaptic)
         }
     }
@@ -383,6 +399,53 @@ private fun MemoryWidgetContent(
         }
         WidgetPillButton("释放", active = true, prismStyle = prismStyle, activeImageBrush = activeImageBrush) {
             onHaptic(); actions.onTrimMemory()
+        }
+    }
+}
+
+@Composable
+private fun SlidersWidgetContent(
+    state: RisingQsWidgetState,
+    actions: RisingQsWidgetActions,
+    onHaptic: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "☀",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 13.sp,
+            )
+            Slider(
+                value = state.brightnessFraction.coerceIn(0f, 1f),
+                onValueChange = { actions.onBrightnessChange(it) },
+                onValueChangeFinished = onHaptic,
+                modifier = Modifier.weight(1f).height(28.dp),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "♪",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 13.sp,
+            )
+            Slider(
+                value = state.volumeFraction.coerceIn(0f, 1f),
+                onValueChange = { actions.onVolumeChange(it) },
+                onValueChangeFinished = onHaptic,
+                modifier = Modifier.weight(1f).height(28.dp),
+            )
         }
     }
 }

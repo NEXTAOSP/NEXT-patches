@@ -8,6 +8,7 @@ import android.content.Intent
 import android.database.ContentObserver
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -30,11 +31,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -49,7 +52,7 @@ private val OMNIJAWS_WEATHER_URI: Uri =
  * Automatically wires:
  * - Live Prism QS style (`rememberPrismQsStyle`)
  * - MistOS active image fill (`LocalAxQsImageFill.current` + `rememberAxQsImageBrush`)
- * - Live Android/SystemUI controllers (Media, Wi-Fi, Cellular, Bluetooth, Torch, OmniJaws Weather, RAM)
+ * - Live Android/SystemUI controllers (Media, Wi-Fi, Cellular, Bluetooth, Torch, OmniJaws Weather, RAM, Brightness, Volume)
  */
 @Composable
 fun RisingQsMixedGridSection(
@@ -132,6 +135,7 @@ fun rememberRisingQsWidgetBridge(
     val appContext = context.applicationContext
     var state by remember { mutableStateOf(RisingQsWidgetState()) }
     var torchCameraId by remember { mutableStateOf<String?>(null) }
+    val latestTorch by rememberUpdatedState(state.torchActive)
 
     // Observe camera torch state
     DisposableEffect(appContext) {
@@ -184,7 +188,7 @@ fun rememberRisingQsWidgetBridge(
     LaunchedEffect(appContext) {
         while (true) {
             val snapshot = withContext(Dispatchers.IO) {
-                collectSystemSnapshot(appContext, state.torchActive)
+                collectSystemSnapshot(appContext, latestTorch)
             }
             state = snapshot
             delay(2_500L)
@@ -250,7 +254,7 @@ fun rememberRisingQsWidgetBridge(
             override fun onToggleTorch() {
                 val id = torchCameraId ?: return
                 val cm = appContext.getSystemService(CameraManager::class.java) ?: return
-                runCatching { cm.setTorchMode(id, !state.torchActive) }
+                runCatching { cm.setTorchMode(id, !latestTorch) }
             }
 
             override fun onOpenWeather() {
@@ -272,6 +276,29 @@ fun rememberRisingQsWidgetBridge(
                             }
                         }
                     }
+                }
+            }
+
+            override fun onBrightnessChange(fraction: Float) {
+                val clamped = fraction.coerceIn(0f, 1f)
+                state = state.copy(brightnessFraction = clamped)
+                runCatching {
+                    Settings.System.putInt(
+                        appContext.contentResolver,
+                        Settings.System.SCREEN_BRIGHTNESS,
+                        (clamped * 255f).roundToInt().coerceIn(1, 255),
+                    )
+                }
+            }
+
+            override fun onVolumeChange(fraction: Float) {
+                val clamped = fraction.coerceIn(0f, 1f)
+                state = state.copy(volumeFraction = clamped)
+                val am = appContext.getSystemService(AudioManager::class.java) ?: return
+                runCatching {
+                    val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    val target = (clamped * maxVol).roundToInt().coerceIn(0, maxVol)
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
                 }
             }
 
@@ -332,6 +359,21 @@ private fun collectSystemSnapshot(
         "-- / -- GB" to 0f
     }
 
+    val brightnessFrac = runCatching {
+        val raw = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+        (raw / 255f).coerceIn(0f, 1f)
+    }.getOrDefault(0.5f)
+
+    val audio = context.getSystemService(AudioManager::class.java)
+    val volumeFrac = runCatching {
+        if (audio != null) {
+            val maxVol = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            (audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol).coerceIn(0f, 1f)
+        } else {
+            0.5f
+        }
+    }.getOrDefault(0.5f)
+
     return RisingQsWidgetState(
         mediaTitle = mediaTitle,
         mediaArtist = mediaArtist,
@@ -348,6 +390,8 @@ private fun collectSystemSnapshot(
         weatherCity = city,
         ramUsedLabel = ramLabel,
         ramUsageFraction = ramFrac,
+        brightnessFraction = brightnessFrac,
+        volumeFraction = volumeFrac,
     )
 }
 

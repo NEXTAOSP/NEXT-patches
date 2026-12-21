@@ -66,6 +66,8 @@ MIST_STAGE1_FILES = [
 ]
 
 MIST_STAGE2_FILES = [
+    "packages/SystemUI/src/com/android/systemui/qs/composefragment/EdgeSweep.kt",
+    "packages/SystemUI/src/com/android/systemui/qs/composefragment/LightShaders.kt",
     "packages/SystemUI/src/com/android/systemui/qs/panels/shared/model/AxQsImageFill.kt",
     "packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/AxQsImageFill.kt",
     "packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose/AxExtendedBrightness.kt",
@@ -162,7 +164,6 @@ def wire_systemui_android_bp(fwb: Path, apply: bool) -> bool:
     if MARKER_PRISM_BP in text:
         log("OK", "SystemUI Android.bp already links aurora_prism_core")
         return True
-    # Insert aurora_prism_core into SystemUI-core static_libs
     pattern = re.compile(r'(name:\s*"SystemUI-core"[\s\S]*?static_libs:\s*\[)')
     match = pattern.search(text)
     if not match:
@@ -187,7 +188,6 @@ def wire_ax_qs_mixed_grid(fwb: Path, apply: bool) -> bool:
         log("OK", "AxQsMixedGrid.kt already wired with RisingQsMixedGridSection")
         return True
 
-    # Inject RisingQsMixedGridSection() at the top of AxQsMixedGrid composable body
     pattern = re.compile(r'(fun\s+AxQsMixedGrid\s*\([\s\S]*?\)\s*\{)')
     match = pattern.search(text)
     if not match:
@@ -291,6 +291,7 @@ def main() -> int:
     mist_fwb = args.refs / "mist-frameworks_base_qpr2"
     target_fwb = args.root / "frameworks/base"
     sysui_compose = target_fwb / "packages/SystemUI/src/com/android/systemui/qs/panels/ui/compose"
+    sysui_frag = target_fwb / "packages/SystemUI/src/com/android/systemui/qs/composefragment"
     apply_mode = bool(args.apply)
 
     if args.verify:
@@ -301,13 +302,15 @@ def main() -> int:
             sysui_compose / "RisingQsWidgetsMixedGrid.kt",
             sysui_compose / "RisingQsWidgetControllerBridge.kt",
             sysui_compose / "PrismQsSurfaceBridge.kt",
+            sysui_frag / "EdgeSweep.kt",
+            sysui_frag / "LightShaders.kt",
         ]
         missing = [p for p in required if not p.is_file()]
         if missing:
             for p in missing:
                 log("MISSING", str(p))
             return 1
-        log("VERIFY", f"All {len(required)} core QS Compose modules present.")
+        log("VERIFY", f"All {len(required)} core QS Compose & Shader modules present.")
         return 0
 
     log("MODE", "APPLY" if apply_mode else "DRY-RUN")
@@ -315,7 +318,7 @@ def main() -> int:
     if args.export_patches:
         export_host_patches(mist_fwb, patch_base, apply=apply_mode)
 
-    # Stage 1 & 2: Copy MistOS 17 standalone Compose QS, ImageFill, ExtendedBrightness & MediaSeekBars
+    # Stage 1 & 2: Copy MistOS 17 standalone Compose QS, ImageFill, ExtendedBrightness, Shaders & MediaSeekBars
     copied = 0
     for rel in MIST_STAGE1_FILES + MIST_STAGE2_FILES:
         if copy_file(mist_fwb / rel, target_fwb / rel, apply=apply_mode):

@@ -12,7 +12,7 @@ PATCH_BASE="$REPO_ROOT/patches/nextaosp/qs"
 AOSP_ROOT=""
 REFS_DIR="$REPO_ROOT/refs/nextaosp-qs"
 MODE="dry-run"
-EXPORT_FLAG=""
+EXTRA_ARGS=()
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -37,7 +37,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --export-patches)
-            EXPORT_FLAG="--export-patches"
+            EXTRA_ARGS+=("--export-patches")
             shift
             ;;
         *)
@@ -58,7 +58,7 @@ echo "=== NEXTAOSP QS Pipeline ($MODE) ==="
 python3 "$SCRIPT_DIR/port-mist-rising-qs.py" \
     --root "$AOSP_ROOT" \
     --refs "$REFS_DIR" \
-    $EXPORT_FLAG \
+    "${EXTRA_ARGS[@]}" \
     "--$MODE"
 
 if [[ "$MODE" == "verify" ]]; then
