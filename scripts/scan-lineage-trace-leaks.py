@@ -57,10 +57,22 @@ ROM_MARKER_RE = re.compile(
 )
 
 # Extract structured prefixes like "vendor.lineage.", "org.lineageos.", "com.voltageos."
+# Note: use aurora(?:aosp|os) so Qualcomm's stock "org.codeaurora." is never matched.
 PREFIX_TOKEN_RE = re.compile(
-    r"\b((?:vendor|org|com|co|io|android)\.(?:[a-z0-9_]*?(?:lineage|voltage|nextaosp|aurora|crdroid|aospa|omnirom|axion|lunaris|libremobileos)[a-z0-9_]*)\.)",
+    r"\b((?:vendor|org|com|co|io|android)\.(?:[a-z0-9_]*?(?:lineage|voltage|nextaosp|aurora(?:aosp|os)|crdroid|aospa|omnirom|axion|lunaris|libremobileos)[a-z0-9_]*)\.)",
     re.IGNORECASE,
 )
+
+# Property names need a stricter matcher for "voltage" so hardware properties like
+# bluetooth.hardware.power.operating_voltage_mv are not mistaken for VoltageOS.
+PROP_ROM_MARKER_RE = re.compile(
+    r"(?:lineage|nextaosp|auroraaosp|auroraos|crdroid|aospa|omnirom|axion|lunaris|libremobileos|protonaosp|(?:^|\.)voltage(?:os|version)?(?:\.|$))",
+    re.IGNORECASE,
+)
+
+EXCLUDED_PREFIXES = {
+    "org.codeaurora.",
+}
 
 # Detector report lines, e.g.:
 #   /vendor/etc/vintf/manifest/vendor.lineage.health-service.default.xml -> vendor.lineage.health
@@ -262,7 +274,7 @@ def classify_xml_file(file_path: Path, runtime_path: str, content: str) -> str:
 def harvest_tokens(text: str, findings: Dict[str, Set[str]]) -> None:
     for match in PREFIX_TOKEN_RE.finditer(text):
         prefix = match.group(1)
-        if prefix not in BUILTIN_PREFIXES:
+        if prefix not in BUILTIN_PREFIXES and prefix.lower() not in EXCLUDED_PREFIXES:
             findings["artifact_prefixes"].add(prefix)
 
 
@@ -348,7 +360,7 @@ def scan_product_out(product_out: Path, findings: Dict[str, Set[str]]) -> List[s
                 if not pm:
                     continue
                 prop_name = pm.group(1)
-                if not ROM_MARKER_RE.search(prop_name):
+                if not PROP_ROM_MARKER_RE.search(prop_name):
                     continue
                 if prop_name in BUILTIN_EMPTY_PROPS or prop_name.startswith(BUILTIN_PROP_PREFIXES):
                     continue

@@ -1,19 +1,18 @@
 diff --git a/res/values/voltage_strings.xml b/res/values/voltage_strings.xml
-index 5555555..6666666 100644
+index b32a7e1..ce2b233 100644
 --- a/res/values/voltage_strings.xml
 +++ b/res/values/voltage_strings.xml
-@@ -190,7 +190,7 @@ When the screen is off, the torch can be enabled with one of the following key c
-     <string name="cleartext_network_policy_summary">Blocks all non-TLS network traffic. Requires Private DNS configuration. Note: Without explicit exemptions, apps that use cleartext traffic may not work</string>
- 
+@@ -195,6 +195,8 @@ When the screen is off, the torch can be enabled with one of the following key c
      <!-- App data usage Datura Firewall link -->
--    <string name="data_usage_app_datura_firewall">Datura Firewall</string>
--    <string name="data_usage_app_datura_firewall_summary">Firewall settings have been moved to the new Firewall app. Tap to open.</string>
-+    <string name="data_usage_app_datura_firewall">Firewall &amp; Proxy</string>
-+    <string name="data_usage_app_datura_firewall_summary">Manage network firewall and proxy rules in Aurora Proxy.</string>
+     <string name="data_usage_app_datura_firewall">Datura Firewall</string>
+     <string name="data_usage_app_datura_firewall_summary">Firewall settings have been moved to the new Firewall app. Tap to open.</string>
++    <string name="data_usage_app_aurora_firewall">Firewall &amp; Proxy</string>
++    <string name="data_usage_app_aurora_firewall_summary">Manage network firewall and proxy rules in Aurora Proxy.</string>
  
- </resources>
+     <!-- Other Fragment -->
+     <string name="miscellaneous_settings">Miscellaneous</string>
 diff --git a/src/com/android/settings/datausage/AppDataUsage.java b/src/com/android/settings/datausage/AppDataUsage.java
-index 7777777..8888888 100644
+index 5784ee4..78c4dea 100644
 --- a/src/com/android/settings/datausage/AppDataUsage.java
 +++ b/src/com/android/settings/datausage/AppDataUsage.java
 @@ -74,6 +74,8 @@ public class AppDataUsage extends DataUsageBaseFragment implements OnPreferenceC
@@ -25,7 +24,7 @@ index 7777777..8888888 100644
      private static final String DATURA_PACKAGE_NAME = "org.calyxos.datura";
      private static final String DATURA_MAIN_ACTIVITY = DATURA_PACKAGE_NAME + ".main.MainActivity";
  
-@@ -145,10 +147,20 @@ public class AppDataUsage extends DataUsageBaseFragment implements OnPreferenceC
+@@ -145,10 +147,26 @@ public class AppDataUsage extends DataUsageBaseFragment implements OnPreferenceC
  
          mParentUserHandle = getUserOrProfileParent(mContext,
                  UserHandle.getUserHandleForUid(mAppItem.key));
@@ -37,6 +36,10 @@ index 7777777..8888888 100644
                  .putExtra(Intent.EXTRA_UID, mAppItem.key);
 +        if (auroraFirewallIntent.resolveActivity(mPackageManager) != null) {
 +            mDaturaFirewallIntent = auroraFirewallIntent;
++            if (mDaturaFirewall != null) {
++                mDaturaFirewall.setTitle(R.string.data_usage_app_aurora_firewall);
++                mDaturaFirewall.setSummary(R.string.data_usage_app_aurora_firewall_summary);
++            }
 +        } else {
 +            final Intent daturaIntent = new Intent(Intent.ACTION_MAIN)
 +                    .setPackage(DATURA_PACKAGE_NAME)
@@ -51,7 +54,7 @@ index 7777777..8888888 100644
  
          final List<Integer> uidList = getAppUidList(mAppItem.uids);
          initCycle(uidList);
-@@ -243,7 +255,9 @@ public class AppDataUsage extends DataUsageBaseFragment implements OnPreferenceC
+@@ -245,7 +263,9 @@ public class AppDataUsage extends DataUsageBaseFragment implements OnPreferenceC
      @Override
      public boolean onPreferenceTreeClick(Preference preference) {
          if (preference == mDaturaFirewall) {

@@ -6,7 +6,7 @@
 #pragma once
 
 #define CUSTOM_ROM_HIDE_EXTRA_ARTIFACT_PREFIXES \
-    /* none */
+    PE("com.libremobileos."),
 
 #define CUSTOM_ROM_HIDE_EXTRA_KEYWORDS \
     /* none */
@@ -15,13 +15,49 @@
     /* none */
 
 #define CUSTOM_ROM_HIDE_EXTRA_BLOCKED_PATHS \
+    "/product/etc/permissions/EuiccPolicy.xml", \
+    "/product/etc/sysconfig/com.voltageos.etar.allowlist.xml", \
+    "/product/etc/sysconfig/hidden-api-whitelist-org.lineageos.euicc.xml", \
+    "/product/etc/sysconfig/initial-package-stopped-states-org.lineageos.aperture.xml", \
+    "/product/etc/sysconfig/initial-package-stopped-states-org.lineageos.etar.xml", \
+    "/product/etc/sysconfig/initial-package-stopped-states-org.lineageos.glimpse.xml", \
+    "/product/etc/sysconfig/preinstalled-packages-org.lineageos.aperture.xml", \
+    "/product/etc/sysconfig/preinstalled-packages-org.lineageos.etar.xml", \
+    "/product/etc/sysconfig/preinstalled-packages-org.lineageos.glimpse.xml", \
+    "/product/etc/sysconfig/preinstalled-packages-platform-voltage-product.xml", \
+    "/product/etc/sysconfig/voltage-component-overrides.xml", \
+    "/product/etc/vintf/compatibility_matrix.lineage.xml", \
+    "/system/etc/init/voltage-updates.rc", \
+    "/system_ext/etc/permissions/OplusEsimSwitcher.xml", \
+    "/system_ext/etc/permissions/OplusMemc.xml", \
     "/system_ext/etc/permissions/VoltageSetupWizard.xml", \
+    "/system_ext/etc/permissions/privapp-permissions-dolby.xml", \
+    "/system_ext/etc/permissions/privapp_allowlist_com.libremobileos.freeform.xml", \
+    "/system_ext/etc/permissions/privapp_allowlist_com.libremobileos.sidebar.xml", \
+    "/system_ext/etc/permissions/privapp_whitelist_com.voltage.gamespace.xml", \
+    "/system_ext/etc/permissions/privapp_whitelist_com.voltageos.faceunlock.xml", \
+    "/system_ext/etc/sysconfig/hiddenapi-whitelist-com.voltageos.faceunlock.xml", \
+    "/vendor/etc/init/vendor.lineage.health-service.default.rc", \
+    "/vendor/etc/init/vendor.lineage.livedisplay-service.oplus.rc", \
+    "/vendor/etc/init/vendor.lineage.powershare-service.oplus.rc", \
+    "/vendor/etc/init/vendor.lineage.touch-service.oplus.rc", \
     "/vendor/etc/vintf/manifest/vendor.lineage.health-service.default.xml", \
+    "/vendor/etc/vintf/manifest/vendor.lineage.livedisplay-service.oplus-pa.xml", \
     "/vendor/etc/vintf/manifest/vendor.lineage.livedisplay-service.sysfs-se.xml", \
-    "/vendor/etc/vintf/manifest/vendor.lineage.touch-service.nubia_sm8650.xml",
+    "/vendor/etc/vintf/manifest/vendor.lineage.powershare-service.oplus.xml", \
+    "/vendor/etc/vintf/manifest/vendor.lineage.touch-service.nubia_sm8650.xml", \
+    "/vendor/etc/vintf/manifest/vendor.lineage.touch-service.oplus-gm.xml", \
+    "/vendor/etc/vintf/manifest/vendor.lineage.touch-service.oplus-htpr.xml", \
+    "/vendor/etc/vintf/manifest/vendor.lineage.touch-service.oplus-tg.xml",
 
 #define CUSTOM_ROM_HIDE_EXTRA_FILTERED_XML_PATHS \
-    /* none */
+    "/product/etc/permissions/privapp_whitelist_com.android.dialer-ext.xml", \
+    "/product/etc/sysconfig/com.android.deskclock_allowlist.xml", \
+    "/product/etc/sysconfig/com.android.messaging.allowlist.xml", \
+    "/system/etc/permissions/privapp-permissions-appbackup.xml", \
+    "/system_ext/etc/permissions/privapp-permissions-custom.xml", \
+    "/system_ext/etc/permissions/privapp_whitelist_com.android.launcher3-ext.xml", \
+    "/system_ext/etc/sysconfig/preinstalled-packages-platform-dolby.xml",
 
 #define CUSTOM_ROM_HIDE_EXTRA_EMPTY_PROPS \
     /* none */
