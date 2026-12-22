@@ -2,7 +2,9 @@
 <resources>
     <style name="Theme.NextDailyQa" parent="@android:style/Theme.DeviceDefault.DayNight" />
 
-    <style name="Theme.NextDailyQa.Sheet" parent="@android:style/Theme.DeviceDefault.DayNight.NoActionBar">
+    <style name="Theme.NextDailyQa.Sheet" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">false</item>
