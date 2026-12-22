@@ -1,0 +1,129 @@
+diff --git a/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/InstallLaunch.kt b/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/InstallLaunch.kt
+index c7fc0c090..9615afe31 100644
+--- a/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/InstallLaunch.kt
++++ b/packages/PackageInstaller/src/com/android/packageinstaller/v2/ui/InstallLaunch.kt
+@@ -69,7 +69,11 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
+         private const val TAG_DIALOG = "dialog"
+         private const val TAG_INSTALLATION_DIALOG = "installation-dialog"
+         private const val ARGS_SAVED_INTENT = "saved_intent"
++        private const val ARGS_SILENT_INSTALL_ACTIVE = "silent_install_active"
++        private const val ARGS_SILENT_INSTALL_LABEL = "silent_install_label"
++        private const val ARGS_SILENT_INSTALL_NOTIF_ID = "silent_install_notif_id"
+         private const val SILENT_INSTALL_CHANNEL_ID = "silent_install"
++        private const val SILENT_INSTALL_TIMEOUT_MS = 15_000L
+     }
+ 
+     /**
+@@ -83,10 +87,9 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
+     private var appOpsManager: AppOpsManager? = null
+     private lateinit var unknownAppsIntentLauncher: ActivityResultLauncher<Intent>
+     private var silentInstallActive = false
++    private var silentInstallFinished = false
+     private var silentInstallAppLabel: String? = null
+-    private val silentInstallNotifId: Int by lazy {
+-        (System.currentTimeMillis() and 0x7fffffff).toInt().coerceAtLeast(1000)
+-    }
++    private var silentInstallNotifId: Int = 0
+ 
+     @RequiresApi(Build.VERSION_CODES_FULL.BAKLAVA_1)
+     override fun onCreate(savedInstanceState: Bundle?) {
+@@ -117,6 +120,12 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
+         var savedIntent: Intent? = null
+         if (savedInstanceState != null) {
+             savedIntent = savedInstanceState.getParcelable(ARGS_SAVED_INTENT, Intent::class.java)
++            silentInstallActive = savedInstanceState.getBoolean(ARGS_SILENT_INSTALL_ACTIVE, false)
++            silentInstallAppLabel = savedInstanceState.getString(ARGS_SILENT_INSTALL_LABEL)
++            silentInstallNotifId = savedInstanceState.getInt(ARGS_SILENT_INSTALL_NOTIF_ID, 0)
++        }
++        if (silentInstallNotifId < 1000) {
++            silentInstallNotifId = (System.currentTimeMillis() and 0x7fffffff).toInt().coerceAtLeast(1000)
+         }
+         if (!installViewModel!!.isPreprocessed || !intent.filterEquals(savedIntent)) {
+             installViewModel!!.preprocessIntent(intent, info)
+@@ -149,6 +158,10 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
+             }
+ 
+             InstallStage.STAGE_ABORTED -> {
++                if (silentInstallActive && !silentInstallFinished) {
++                    silentInstallFinished = true
++                    cancelSilentInstallNotification()
++                }
+                 val aborted = installStage as InstallAborted
+                 when (aborted.abortReason) {
+                     InstallAborted.ABORT_REASON_DONE,
+@@ -215,6 +228,7 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
+             InstallStage.STAGE_SUCCESS -> {
+                 val success = installStage as InstallSuccess
+                 if (silentInstallActive) {
++                    silentInstallFinished = true
+                     val label = success.appLabel ?: silentInstallAppLabel ?: ""
+                     val openIntent = if (!success.shouldReturnResult) success.resultIntent else null
+                     postSilentInstallNotification(
+@@ -237,6 +251,7 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
+             InstallStage.STAGE_FAILED -> {
+                 val failed = installStage as InstallFailed
+                 if (silentInstallActive) {
++                    silentInstallFinished = true
+                     val label = failed.appLabel ?: silentInstallAppLabel ?: ""
+                     val detail = failed.message?.takeIf { it.isNotBlank() }?.let { "$label ($it)" } ?: label
+                     postSilentInstallNotification(
+@@ -257,10 +272,18 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
+             }
+ 
+             InstallStage.STAGE_VERIFICATION_FAILURE -> {
++                if (silentInstallActive && !silentInstallFinished) {
++                    silentInstallFinished = true
++                    cancelSilentInstallNotification()
++                }
+                 showInstallationDialog()
+             }
+ 
+             else -> {
++                if (silentInstallActive && !silentInstallFinished) {
++                    silentInstallFinished = true
++                    cancelSilentInstallNotification()
++                }
+                 Log.d(LOG_TAG, "Unimplemented stage: " + installStage.stageCode)
+                 showDialogInner(null)
+             }
+@@ -400,6 +423,11 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
+             .setOnlyAlertOnce(true)
+         if (progress) {
+             builder.setProgress(0, 0, true)
++        } else {
++            builder.setProgress(0, 0, false)
++        }
++        if (!ongoing) {
++            builder.setTimeoutAfter(SILENT_INSTALL_TIMEOUT_MS)
+         }
+         if (launchIntent != null && launchIntent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+             val pi = PendingIntent.getActivity(
+@@ -413,6 +441,11 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
+         nm.notify(silentInstallNotifId, builder.build())
+     }
+ 
++    private fun cancelSilentInstallNotification() {
++        val nm = getSystemService(NotificationManager::class.java) ?: return
++        nm.cancel(silentInstallNotifId)
++    }
++
+     private fun getInstallationFragment(): InstallationFragment? {
+         return (fragmentManager!!.findFragmentByTag(TAG_INSTALLATION_DIALOG)
+             ?: return null) as InstallationFragment?
+@@ -535,10 +568,16 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
+ 
+     override fun onSaveInstanceState(outState: Bundle) {
+         outState.putParcelable(ARGS_SAVED_INTENT, intent)
++        outState.putBoolean(ARGS_SILENT_INSTALL_ACTIVE, silentInstallActive)
++        outState.putString(ARGS_SILENT_INSTALL_LABEL, silentInstallAppLabel)
++        outState.putInt(ARGS_SILENT_INSTALL_NOTIF_ID, silentInstallNotifId)
+         super.onSaveInstanceState(outState)
+     }
+ 
+     override fun onDestroy() {
++        if (silentInstallActive && !silentInstallFinished && !isChangingConfigurations) {
++            cancelSilentInstallNotification()
++        }
+         super.onDestroy()
+         while (activeUnknownSourcesListeners.isNotEmpty()) {
+             unregisterAppOpChangeListener(activeUnknownSourcesListeners[0])

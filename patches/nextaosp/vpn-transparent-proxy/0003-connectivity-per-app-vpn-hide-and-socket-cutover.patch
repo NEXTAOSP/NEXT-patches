@@ -347,7 +347,7 @@ index d033daa..840d9a1 100644
 +                        .addTransportType(TRANSPORT_WIFI)
 +                        .addCapability(NET_CAPABILITY_INTERNET)
 +                        .addCapability(NET_CAPABILITY_NOT_VPN)
-+                        .addCapability(NET_CAPABILITY_TRUSTED)
++                        .addCapability(NetworkCapabilities.NET_CAPABILITY_TRUSTED)
 +                        .addCapability(NET_CAPABILITY_NOT_RESTRICTED)
 +                        .addCapability(NET_CAPABILITY_VALIDATED);
 +        if (vpnNc.hasCapability(NET_CAPABILITY_NOT_METERED)) {

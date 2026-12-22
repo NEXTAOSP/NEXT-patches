@@ -1,0 +1,227 @@
+diff --git a/config/version.mk b/config/version.mk
+index f8c694c..c9f0b4d 100644
+--- a/config/version.mk
++++ b/config/version.mk
+@@ -13,93 +13,48 @@
+ # limitations under the License.
+ 
+ ANDROID_VERSION := 17
+-VOLTAGEVERSION := 6.4
++NEXTAOSP_VERSION_NUMBER := 6.4
++VOLTAGEVERSION := $(NEXTAOSP_VERSION_NUMBER)
+ 
+-VOLTAGE_BUILD_TYPE ?= UNOFFICIAL
++VOLTAGE_BUILD_TYPE ?= OFFICIAL
++NEXTAOSP_MAINTAINER ?= Artist_Rong
+ VOLTAGE_GPG_KEY :=
+ VOLTAGE_GPG_UID :=
+ VOLTAGE_BUILD_DATE := $(shell date -u +%Y%m%d)
+-TARGET_PRODUCT_SHORT := $(subst voltage_,,$(VOLTAGE_BUILD))
+-
+-ifeq ($(VOLTAGE_BUILD_TYPE), OFFICIAL)
+-
+-  DEVICES_TEMP_FILE := $(OUT_DIR)/.voltage_devices.$(VOLTAGE_BUILD).list
+-
+-  $(shell mkdir -p $(OUT_DIR); rm -f $(DEVICES_TEMP_FILE); /usr/bin/curl -sLk --connect-timeout 10 https://raw.githubusercontent.com/VoltageOS/vendor_voltage/17/voltage.devices -o $(DEVICES_TEMP_FILE))
+-
+-  ifneq ($(shell test -s $(DEVICES_TEMP_FILE) && echo ok),ok)
+-    $(error Failed to download the official devices list. Please check your network connection.)
+-  endif
+-
+-  DEVICE_ENTRY := $(shell grep "^$(VOLTAGE_BUILD):" $(DEVICES_TEMP_FILE) 2>/dev/null)
+-  
+-  ifneq ($(strip $(DEVICE_ENTRY)),)
+-    REQUIRED_GPG_KEY := $(shell echo $(DEVICE_ENTRY) | cut -d: -f2 | tr -d '[:space:]')
+-    GPG_CACHE_FILE := $(OUT_DIR)/.voltage_gpg_keys.cache
+-
+-    LOCAL_GPG_KEYS := $(shell cat $(GPG_CACHE_FILE) 2>/dev/null | tr -d '[:space:]')
+-
+-    ifeq ($(strip $(LOCAL_GPG_KEYS)),)
+-      DISCOVERED_KEYS := $(shell gpg2 --list-secret-keys --with-colons --fingerprint 2>/dev/null | grep "^fpr" | cut -d: -f10 | tr -d '[:space:]')
+-      ifneq ($(strip $(DISCOVERED_KEYS)),)
+-        LOCAL_GPG_KEYS := $(DISCOVERED_KEYS)
+-        $(shell mkdir -p $(dir $(GPG_CACHE_FILE)) && echo '$(LOCAL_GPG_KEYS)' > $(GPG_CACHE_FILE))
+-      endif
+-    endif
+-
+-    ifeq ($(strip $(LOCAL_GPG_KEYS)),)
+-      $(warning No GPG keys found in local keyring. Building as UNOFFICIAL.)
+-      VOLTAGE_BUILD_TYPE := UNOFFICIAL
+-    else
+-      KEY_FOUND := $(findstring $(REQUIRED_GPG_KEY),$(LOCAL_GPG_KEYS))
+-
+-      ifeq ($(strip $(KEY_FOUND)),)
+-        $(warning GPG key $(REQUIRED_GPG_KEY) not found in local keyring for device $(VOLTAGE_BUILD). Building as UNOFFICIAL.)
+-        VOLTAGE_BUILD_TYPE := UNOFFICIAL
+-      else
+-        $(warning GPG authentication successful for device $(VOLTAGE_BUILD). Building as OFFICIAL.)
+-        VOLTAGE_GPG_KEY := $(REQUIRED_GPG_KEY)
+-        VOLTAGE_GPG_UID := $(shell gpg2 --list-keys --with-colons '$(REQUIRED_GPG_KEY)' 2>/dev/null | awk -F: '/^uid/ {print $$10; exit}' | xxd -p | tr -d '\n')
+-        ifeq ($(strip $(VOLTAGE_GPG_UID)),)
+-            VOLTAGE_GPG_UID := "Could not parse User ID"
+-        endif
+-      endif
+-    endif
+-  else
+-    DEVICE_IN_OLD_FORMAT := $(shell grep "^$(VOLTAGE_BUILD)$$" $(DEVICES_TEMP_FILE) 2>/dev/null)
+-
+-    ifneq ($(strip $(DEVICE_IN_OLD_FORMAT)),)
+-      $(warning Device $(VOLTAGE_BUILD) is in the list but has no GPG key configured. Building as UNOFFICIAL.)
+-      $(warning Maintainer must provide GPG key in format: $(VOLTAGE_BUILD):GPG_FINGERPRINT)
+-      VOLTAGE_BUILD_TYPE := UNOFFICIAL
+-    else
+-      $(warning Device $(VOLTAGE_BUILD) is not in the official devices list. Building as UNOFFICIAL.)
+-      VOLTAGE_BUILD_TYPE := UNOFFICIAL
+-    endif
+-  endif
+-
+-  $(shell rm -f $(DEVICES_TEMP_FILE))
+-
+-endif
+-
+-VOLTAGE_VERSION_STEM := $(VOLTAGEVERSION)-$(VOLTAGE_BUILD)
+-VOLTAGE_VERSION := $(VOLTAGE_VERSION_STEM)-$(VOLTAGE_BUILD_DATE)-$(VOLTAGE_BUILD_TYPE)
+-VOLTAGE_MOD_VERSION :=$(ANDROID_VERSION)-$(VOLTAGEVERSION)
+-VOLTAGE_DISPLAY_VERSION := VoltageOS-$(VOLTAGEVERSION)-$(VOLTAGE_BUILD_TYPE)
+-VOLTAGE_DISPLAY_BUILDTYPE := $(VOLTAGE_BUILD_TYPE)
+-VOLTAGE_FINGERPRINT := VoltageOS/$(VOLTAGE_MOD_VERSION)/$(TARGET_PRODUCT_SHORT)/$(VOLTAGE_BUILD_DATE)
+-VOLTAGE_PLATFORM_RELEASE_OR_CODENAME := 17.0
+-
+-# Voltageos System Version
++TARGET_PRODUCT_SHORT := $(subst nextaosp_,,$(subst voltage_,,$(VOLTAGE_BUILD)))
++
++NEXTAOSP_BUILD_TYPE := $(VOLTAGE_BUILD_TYPE)
++NEXTAOSP_GPG_KEY := $(VOLTAGE_GPG_KEY)
++NEXTAOSP_GPG_UID := $(VOLTAGE_GPG_UID)
++NEXTAOSP_BUILD_DATE := $(VOLTAGE_BUILD_DATE)
++NEXTAOSP_VERSION_STEM := $(NEXTAOSP_VERSION_NUMBER)-$(VOLTAGE_BUILD)
++NEXTAOSP_VERSION := $(NEXTAOSP_VERSION_STEM)-$(NEXTAOSP_BUILD_DATE)-$(NEXTAOSP_BUILD_TYPE)
++NEXTAOSP_MOD_VERSION := $(ANDROID_VERSION)-$(NEXTAOSP_VERSION_NUMBER)
++NEXTAOSP_DISPLAY_VERSION := NEXTAOSP-$(NEXTAOSP_VERSION_NUMBER)-$(NEXTAOSP_BUILD_TYPE)
++NEXTAOSP_DISPLAY_BUILDTYPE := $(NEXTAOSP_BUILD_TYPE)
++NEXTAOSP_FINGERPRINT := NEXTAOSP/$(NEXTAOSP_MOD_VERSION)/$(TARGET_PRODUCT_SHORT)/$(NEXTAOSP_BUILD_DATE)
++NEXTAOSP_PLATFORM_RELEASE_OR_CODENAME := 17.0
++
++# Compatibility aliases for upstream makefiles
++VOLTAGE_VERSION_STEM := $(NEXTAOSP_VERSION_STEM)
++VOLTAGE_VERSION := $(NEXTAOSP_VERSION)
++VOLTAGE_MOD_VERSION := $(NEXTAOSP_MOD_VERSION)
++VOLTAGE_DISPLAY_VERSION := $(NEXTAOSP_DISPLAY_VERSION)
++VOLTAGE_DISPLAY_BUILDTYPE := $(NEXTAOSP_DISPLAY_BUILDTYPE)
++VOLTAGE_FINGERPRINT := $(NEXTAOSP_FINGERPRINT)
++VOLTAGE_PLATFORM_RELEASE_OR_CODENAME := $(NEXTAOSP_PLATFORM_RELEASE_OR_CODENAME)
++
++# NEXTAOSP System Version
+ PRODUCT_SYSTEM_DEFAULT_PROPERTIES += \
+-  ro.voltage.version=$(VOLTAGE_DISPLAY_VERSION) \
+-  ro.voltage.build.status=$(VOLTAGE_BUILD_TYPE) \
+-  ro.voltageversion=$(VOLTAGE_MOD_VERSION) \
+-  ro.voltage.build.date=$(VOLTAGE_BUILD_DATE) \
+-  ro.voltage.buildtype=$(VOLTAGE_BUILD_TYPE) \
+-  ro.voltage.fingerprint=$(VOLTAGE_FINGERPRINT) \
+-  ro.voltage.device=$(VOLTAGE_BUILD) \
+-  ro.voltage.platform_release_or_codename=$(VOLTAGE_PLATFORM_RELEASE_OR_CODENAME) \
+-  org.voltage.version=$(VOLTAGEVERSION) \
+-  ro.voltage.maintainer.gpg_key=$(VOLTAGE_GPG_KEY) \
+-  ro.voltage.maintainer.gpg_uid="$(VOLTAGE_GPG_UID)"
++  ro.nextaosp.version=$(NEXTAOSP_DISPLAY_VERSION) \
++  ro.nextaosp.build.status=$(NEXTAOSP_BUILD_TYPE) \
++  ro.nextaosp.build.date=$(NEXTAOSP_BUILD_DATE) \
++  ro.nextaosp.buildtype=$(NEXTAOSP_BUILD_TYPE) \
++  ro.nextaosp.fingerprint=$(NEXTAOSP_FINGERPRINT) \
++  ro.nextaosp.device=$(VOLTAGE_BUILD) \
++  ro.nextaosp.platform_release_or_codename=$(NEXTAOSP_PLATFORM_RELEASE_OR_CODENAME) \
++  ro.nextaosp.maintainer=$(NEXTAOSP_MAINTAINER) \
++  ro.nextaosp.maintainer.gpg_key=$(NEXTAOSP_GPG_KEY) \
++  ro.nextaosp.maintainer.gpg_uid="$(NEXTAOSP_GPG_UID)" \
++  ro.modversion=$(NEXTAOSP_DISPLAY_VERSION) \
++  org.nextaosp.version=$(NEXTAOSP_VERSION_NUMBER)
+diff --git a/res/values/voltage_strings.xml b/res/values/voltage_strings.xml
+index a31948a1..43491be0 100644
+--- a/res/values/voltage_strings.xml
++++ b/res/values/voltage_strings.xml
+@@ -12,7 +12,7 @@
+     <!-- VoltageOS maintainer -->
+     <string name="voltage_maintainer_title">Build status</string>
+     <string name="maintainer">Maintainer</string>
+-    <string name="voltage_maintainer">Unofficial Maintainer</string>
++    <string name="voltage_maintainer">Artist_Rong</string>
+ 
+     <!-- VoltageOS GPG key -->
+     <string name="voltage_gpg_key_title">Verified GPG Key</string>
+@@ -24,8 +24,8 @@
+     <!-- VoltageOS device -->
+     <string name="about_device_name">Device</string>
+ 
+-    <!-- VoltageOS version -->
+-    <string name="voltage_version">VoltageOS version</string>
++    <!-- NEXTAOSP version -->
++    <string name="voltage_version">NEXTAOSP version</string>
+     <string name="voltage_version_default">Unknown</string>
+ 
+     <!-- Build date -->
+diff --git a/src/com/android/settings/deviceinfo/voltage/VoltageMaintainerPreference.kt b/src/com/android/settings/deviceinfo/voltage/VoltageMaintainerPreference.kt
+index 73465259..b47a70de 100644
+--- a/src/com/android/settings/deviceinfo/voltage/VoltageMaintainerPreference.kt
++++ b/src/com/android/settings/deviceinfo/voltage/VoltageMaintainerPreference.kt
+@@ -67,9 +67,12 @@ class VoltageMaintainerPreference :
+         preference.isIconSpaceReserved = false
+ 
+         val buildStatus = getBuildStatus(context)
++        val maintainer = SystemProperties.get("ro.nextaosp.maintainer").ifEmpty {
++            context.getString(R.string.voltage_maintainer)
++        }
+         val maintainerLine =
+             if (buildStatus != context.getString(R.string.unknown)) {
+-                "$buildStatus by ${context.getString(R.string.voltage_maintainer)}"
++                "$buildStatus by $maintainer"
+             } else {
+                 context.getString(R.string.unknown)
+             }
+@@ -81,25 +84,28 @@ class VoltageMaintainerPreference :
+             return
+         }
+ 
+-        val gpgKey = SystemProperties.get(GPG_KEY_PROPERTY, "")
+-        val gpgUid = SystemProperties.get(GPG_UID_PROPERTY, "")
++        val gpgKey = SystemProperties.get(NEXTAOSP_GPG_KEY_PROPERTY).ifEmpty {
++            SystemProperties.get(GPG_KEY_PROPERTY, "")
++        }
++        val gpgUid = SystemProperties.get(NEXTAOSP_GPG_UID_PROPERTY).ifEmpty {
++            SystemProperties.get(GPG_UID_PROPERTY, "")
++        }
+ 
+         if (!TextUtils.isEmpty(gpgKey) && !TextUtils.isEmpty(gpgUid)) {
+             statusPreference?.setStatusIcon(R.drawable.ic_gpg_verified_anim, animate = true)
+             preference.summary = buildMergedSummary(preference, maintainerLine, gpgKey, gpgUid)
+             preference.isCopyingEnabled = false
+         } else {
+-            statusPreference?.setStatusIcon(R.drawable.ic_gpg_tampered_anim, animate = true)
+-            preference.summary =
+-                SpannableStringBuilder(maintainerLine)
+-                    .append("\n")
+-                    .append(context.getString(R.string.voltage_tampered_build_summary))
++            statusPreference?.setStatusIcon(0, animate = false)
++            preference.summary = maintainerLine
+             preference.isCopyingEnabled = false
+         }
+     }
+ 
+     private fun getBuildStatus(context: Context): String {
+-        val buildStatus = SystemProperties.get(BUILD_STATUS_PROPERTY, "")
++        val buildStatus = SystemProperties.get(NEXTAOSP_BUILD_STATUS_PROPERTY).ifEmpty {
++            SystemProperties.get(BUILD_STATUS_PROPERTY, "")
++        }
+         if (buildStatus.equals("OFFICIAL", ignoreCase = true) ||
+             buildStatus.equals("UNOFFICIAL", ignoreCase = true)) {
+             return buildStatus
+@@ -255,6 +261,9 @@ class VoltageMaintainerPreference :
+     }
+ 
+     companion object {
++        const val NEXTAOSP_BUILD_STATUS_PROPERTY: String = "ro.nextaosp.build.status"
++        const val NEXTAOSP_GPG_KEY_PROPERTY: String = "ro.nextaosp.maintainer.gpg_key"
++        const val NEXTAOSP_GPG_UID_PROPERTY: String = "ro.nextaosp.maintainer.gpg_uid"
+         const val BUILD_STATUS_PROPERTY: String = "ro.voltage.build.status"
+         const val GPG_KEY_PROPERTY: String = "ro.voltage.maintainer.gpg_key"
+         const val GPG_UID_PROPERTY: String = "ro.voltage.maintainer.gpg_uid"
