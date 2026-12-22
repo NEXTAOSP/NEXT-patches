@@ -233,7 +233,7 @@ index 04a59cb90..152c468a4 100644
 +            forceDirectUids.add(mOwnerUID);
 +        }
 +        if (mPackage != null && !isNullOrLegacyVpn(mPackage)) {
-+            final int pkgUid = getAppUid(mPackage, userId);
++            final int pkgUid = getAppUid(mContext, mPackage, userId);
 +            if (pkgUid >= 0) {
 +                forceDirectUids.add(pkgUid);
 +            }
@@ -244,7 +244,7 @@ index 04a59cb90..152c468a4 100644
 +                "org.auroraaosp.zerotier",
 +        };
 +        for (String ztPkg : zerotierPkgs) {
-+            final int ztUid = getAppUid(ztPkg, userId);
++            final int ztUid = getAppUid(mContext, ztPkg, userId);
 +            if (ztUid >= 0) {
 +                forceDirectUids.add(ztUid);
 +            }
