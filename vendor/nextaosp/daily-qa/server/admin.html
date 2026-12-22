@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEXTAOSP 每日一问 · 管理审核</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 820px; margin: 24px auto; padding: 0 16px; background: #0f1115; color: #e8ecf1; }
+  .card { background: #171b22; border: 1px solid #2a313d; border-radius: 14px; padding: 16px; margin: 12px 0; }
+  input, button { padding: 8px 12px; border-radius: 8px; border: 1px solid #394252; background: #101318; color: #e8ecf1; }
+  button { cursor: pointer; background: #2d5bff; border: none; margin-right: 6px; }
+  button.reject { background: #c0392b; }
+  button.sec { background: #2f3848; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+  small { color: #9aa4b2; }
+</style>
+</head>
+<body>
+  <h2>NEXTAOSP 每日一问 · 审核与精选配置</h2>
+  <div class="card">
+    <div class="row">
+      <input id="token" type="password" placeholder="Admin Token" style="flex:1">
+      <button onclick="loadPending()">刷新队列</button>
+    </div>
+  </div>
+  <div class="card">
+    <h3>精选回答下发配置</h3>
+    <div class="row">
+      <label><input id="fEnabled" type="checkbox"> 启用精选展示</label>
+      <label>最大条数 <input id="fMax" type="number" min="0" max="20" style="width:70px"></label>
+      <label>占比% <input id="fRatio" type="number" min="0" max="100" style="width:70px"></label>
+      <button onclick="saveConfig()">保存配置</button>
+    </div>
+  </div>
+  <h3>待审核问题</h3><div id="qs"></div>
+  <h3>待审核回答</h3><div id="as"></div>
+<script>
+const base = location.pathname.replace(/\/admin\/?$/, '');
+const hdr = () => ({'Content-Type':'application/json','X-Admin-Token':document.getElementById('token').value});
+async function loadPending() {
+  const r = await fetch(base + '/api/v1/admin/qa/pending', {headers: hdr()});
+  if (!r.ok) return alert('鉴权失败或请求异常: ' + r.status);
+  const d = await r.json();
+  document.getElementById('fEnabled').checked = !!d.featured_config.enabled;
+  document.getElementById('fMax').value = d.featured_config.max_count;
+  document.getElementById('fRatio').value = d.featured_config.ratio_percent;
+  document.getElementById('qs').innerHTML = (d.questions||[]).map(q =>
+    `<div class="card"><b>${esc(q.author_name)}</b> <small>${esc(q.created_date)}</small><p>${esc(q.content)}</p>
+     <div class="row"><button onclick="reviewQ('${q.id}','approved',true)">通过并设为今日</button>
+     <button class="sec" onclick="reviewQ('${q.id}','approved',false)">仅通过</button>
+     <button class="reject" onclick="rejectQ('${q.id}')">拒绝</button></div></div>`).join('') || '<small>无待审问题</small>';
+  document.getElementById('as').innerHTML = (d.answers||[]).map(a =>
+    `<div class="card"><b>${esc(a.author_name)}</b> <small>${esc(a.question_id)}</small><p>${esc(a.content)}</p>
+     <div class="row"><button onclick="reviewA('${a.id}','approved',true)">通过并精选</button>
+     <button class="sec" onclick="reviewA('${a.id}','approved',false)">仅通过</button>
+     <button class="reject" onclick="rejectA('${a.id}')">拒绝</button></div></div>`).join('') || '<small>无待审回答</small>';
+}
+async function reviewQ(id, decision, setToday, reason='') {
+  await fetch(base + '/api/v1/admin/qa/questions/' + id + '/review', {method:'POST', headers:hdr(), body:JSON.stringify({decision, set_today:setToday, reason})});
+  loadPending();
+}
+function rejectQ(id){ const r = prompt('拒绝原因:'); if (r !== null) reviewQ(id,'rejected',false,r); }
+async function reviewA(id, decision, featured, reason='') {
+  await fetch(base + '/api/v1/admin/qa/answers/' + id + '/review', {method:'POST', headers:hdr(), body:JSON.stringify({decision, featured, rank:featured?1:0, reason})});
+  loadPending();
+}
+function rejectA(id){ const r = prompt('拒绝原因:'); if (r !== null) reviewA(id,'rejected',false,r); }
+async function saveConfig() {
+  const r = await fetch(base + '/api/v1/admin/qa/config/featured', {method:'PUT', headers:hdr(),
+    body:JSON.stringify({enabled:document.getElementById('fEnabled').checked, max_count:+document.getElementById('fMax').value, ratio_percent:+document.getElementById('fRatio').value})});
+  alert(r.ok ? '已保存' : '失败: ' + r.status);
+}
+const esc = s => String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+</script>
+</body>
+</html>

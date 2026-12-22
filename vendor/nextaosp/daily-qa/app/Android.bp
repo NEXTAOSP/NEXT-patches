@@ -1,0 +1,9 @@
+android_app {
+    name: "NextDailyQa",
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+    privileged: false,
+}

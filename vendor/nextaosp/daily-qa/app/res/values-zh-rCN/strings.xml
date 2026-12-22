@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEXTAOSP 每日一问</string>
+    <string name="sheet_title">今日一问</string>
+    <string name="nickname_hint">昵称（选填）</string>
+    <string name="answer_hint">写下你的回答…</string>
+    <string name="submit_answer">提交回答</string>
+    <string name="view_all_answers">查看全部回答</string>
+    <string name="close">关闭</string>
+    <string name="submitted_pending">已提交，审核通过后展示</string>
+    <string name="submit_failed">提交失败：%1$s</string>
+    <string name="empty_answer">请输入回答内容</string>
+    <string name="no_today_question">今日暂无已审核问题</string>
+    <string name="ask_daily">每日提问</string>
+    <string name="my_submissions">我的提交</string>
+    <string name="refresh">刷新</string>
+    <string name="settings">设置</string>
+    <string name="featured_badge">精选</string>
+    <string name="answer_now">我来回答</string>
+    <string name="question_hint">每天可提交 1 个问题…</string>
+    <string name="question_submitted">问题已提交，等待审核</string>
+    <string name="notif_channel_new">每日一问推送</string>
+    <string name="notif_channel_review">审核结果通知（静默）</string>
+    <string name="notif_new_title">今日一问</string>
+    <string name="notif_rejected_title">审核未通过</string>
+    <string name="notif_rejected_fallback">未通过人工审核</string>
+    <string name="status_pending">待审核</string>
+    <string name="status_approved">已通过</string>
+    <string name="status_rejected">未通过</string>
+    <string name="no_submissions">暂无提交记录</string>
+    <string name="no_answers">暂无已审核回答</string>
+</resources>

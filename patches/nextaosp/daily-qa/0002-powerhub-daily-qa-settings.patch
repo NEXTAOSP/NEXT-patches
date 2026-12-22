@@ -1,0 +1,234 @@
+diff --git a/res/values-zh/powerhub_strings.xml b/res/values-zh/powerhub_strings.xml
+index 94b824a..6ec4e04 100644
+--- a/res/values-zh/powerhub_strings.xml
++++ b/res/values-zh/powerhub_strings.xml
+@@ -314,6 +314,50 @@
+     <string name="spoof_keybox_checking">检查中…</string>
+     <string name="spoof_keybox_checked">Keybox 状态已检查</string>
+     <string name="spoof_keybox_view_details">证书详情</string>
++    <string name="spoof_keybox_fetch_community">获取社区 Keybox</string>
++    <string name="spoof_keybox_fetching">正在拉取并校验社区 Keybox…</string>
++    <string name="spoof_keybox_fetch_success">社区 Keybox 已更新（来源：%1$s）</string>
++    <string name="spoof_keybox_fetch_failed">社区 Keybox 获取失败：%1$s</string>
++    <string name="spoof_keybox_auto_update_title">定时检测吊销并自动更新</string>
++    <string name="spoof_keybox_auto_update_summary">按设定周期查询 Google 吊销列表；若当前 Keybox 失效或被吊销则自动切换社区源更新。</string>
++    <string name="spoof_keybox_interval_title">定时检测间隔</string>
++    <string name="spoof_keybox_interval_6h">每 6 小时</string>
++    <string name="spoof_keybox_interval_12h">每 12 小时</string>
++    <string name="spoof_keybox_interval_24h">每 24 小时</string>
++    <string name="spoof_keybox_interval_72h">每 3 天</string>
++    <string name="spoof_keybox_interval_168h">每 7 天</string>
++    <string name="spoof_keybox_source_title">社区 Keybox 来源</string>
++    <string name="spoof_keybox_source_auto">自动故障转移（推荐）</string>
++    <string name="spoof_keybox_source_auto_detail">按 Yurikey → Evoker → KOWX712 → 自定义 URL 顺序尝试，自动跳过已吊销密钥</string>
++    <string name="spoof_keybox_source_yurikey">Yurikey（GitHub）</string>
++    <string name="spoof_keybox_source_yurikey_detail">Yurii0307/yurikey 社区 Base64 密钥源</string>
++    <string name="spoof_keybox_source_evoker">Evoker 镜像源</string>
++    <string name="spoof_keybox_source_evoker_detail">evoker.qzz.io 直连 HTTPS 镜像</string>
++    <string name="spoof_keybox_source_kow">KOWX712（Tricky-Addon）</string>
++    <string name="spoof_keybox_source_kow_detail">Tricky-Addon-Update-Target-List 上游源</string>
++    <string name="spoof_keybox_source_custom">自定义 URL</string>
++    <string name="spoof_keybox_source_custom_detail">从自定义 HTTPS 地址拉取明文 XML、Base64 或 Hex+Base64</string>
++    <string name="spoof_keybox_custom_url_title">自定义 Keybox URL</string>
++    <string name="spoof_keybox_custom_url_unset">未设置（可选作备用源或自定义源）</string>
++    <string name="spoof_keybox_custom_url_hint">https://example.com/keybox.xml</string>
++    <string name="spoof_keybox_custom_url_invalid">地址必须以 https:// 开头</string>
++    <string name="spoof_keybox_custom_url_saved">自定义 Keybox URL 已保存</string>
++    <string name="spoof_keybox_sync_valid">自动检测：当前 Keybox 有效 · %1$s</string>
++    <string name="spoof_keybox_sync_updated">已从 %1$s 自动更新 · %2$s</string>
++    <string name="spoof_keybox_sync_offline">自动检测已顺延（当前离线）</string>
++    <string name="spoof_keybox_sync_revoked_none">当前 Keybox 已吊销，暂无未吊销社区替代源 · %1$s</string>
++    <string name="spoof_keybox_sync_error">上次自动检测失败（%1$s）· %2$s</string>
++    <string name="spoof_duck_rkp_title">本地生成 RKP Keybox（Duck RKP）</string>
++    <string name="spoof_duck_rkp_summary">在本机通过 TEE 向 RKP 签发独立 Keybox（高通机型适用）；开启期间自动暂停社区 Keybox 覆盖，关闭后可随时切回社区源。</string>
++    <string name="spoof_duck_rkp_provision_title">立即生成 / 刷新本地 RKP Keybox</string>
++    <string name="spoof_duck_rkp_provision_summary">调用本机 RKP 接口申请新的独立密钥证书链。</string>
++    <string name="spoof_duck_rkp_provisioning">正在申请本地 RKP Keybox…</string>
++    <string name="spoof_duck_rkp_status_active">Duck RKP 生效中（正在使用本地生成的 RKP Keybox）</string>
++    <string name="spoof_duck_rkp_status_busy">Duck RKP 正在后台签发中…</string>
++    <string name="spoof_duck_rkp_status_ready">当前设备支持 Duck RKP（未开启）</string>
++    <string name="spoof_duck_rkp_status_unsupported">当前硬件或固件不支持本地 RKP，请使用上方社区 Keybox 方案</string>
++    <string name="spoof_duck_rkp_status_error">Duck RKP 状态异常：%1$s</string>
++    <string name="spoof_duck_rkp_action_failed">Duck RKP 操作失败：%1$s</string>
+     <string name="target_mode_distribution">自动 %1$d · Leaf hack %2$d · Cert gen %3$d · 跳过 %4$d</string>
+     <string name="trickystore_restart_title">重启伪装目标应用</string>
+     <string name="trickystore_restart_summary">重启 GMS 和 Play 商店以使更改生效</string>
+@@ -982,4 +1026,49 @@
+     <string name="spoof_restore_success">已恢复 %1$d 项设置</string>
+     <string name="spoof_restore_failed">恢复失败：%1$s</string>
+     <string name="keybox_import_blocked">Keybox 被拒绝：%1$s</string>
++
++    <!-- 5G NR signal display -->
++    <string name="nr_signal_display_title">优化 5G 信号显示</string>
++    <string name="nr_signal_display_summary">按努比亚一类阈值显示格数（SSRSRP −105/−95/−85/−75 dBm），满格不必到 −65。关闭则恢复 AOSP −110/−90/−80/−65。仅影响状态栏格数，不改变射频功率。</string>
++
++    <!-- Prism UDFPS Studio -->
++    <string name="udfps_prism_studio_title">指纹图标工坊（Prism）</string>
++    <string name="udfps_prism_studio_summary">自选图片，并调节尺寸、着色、透明度、圆角遮罩、偏移、旋转、息屏 AOD 与呼吸动效</string>
++
++    <!-- KernelSU early-load (post-fs-data) -->
++    <string name="ksu_early_load_title">KernelSU 早加载 Root</string>
++    <string name="ksu_early_load_entry_summary">在 zygote 启动前加载（无需修补分区、无软重启）</string>
++    <string name="ksu_early_load_info_title">冷启生效说明</string>
++    <string name="ksu_early_load_info_summary">切换管理器或准备加载器后需冷重启一次生效，不做热切换也不执行软重启，保留 /data/adb/modules。</string>
++    <string name="ksu_early_load_enabled_title">启用开机早加载</string>
++    <string name="ksu_early_load_enabled_summary">在 post-fs-data 阶段使用已准备的 libksud.so 加载模块</string>
++    <string name="ksu_early_load_manager_title">选择管理器</string>
++    <string name="ksu_early_load_manager_empty">未选择管理器</string>
++    <string name="ksu_early_load_no_candidates">未检测到包含 libksud.so 的用户应用</string>
++    <string name="ksu_early_load_stage_title">重新准备当前管理器加载器</string>
++    <string name="ksu_early_load_stage_summary">提取所选管理器的 libksud.so，供下次冷重启加载</string>
++    <string name="ksu_early_load_stage_hint">已触发准备，请冷重启手机使其生效</string>
++    <string name="ksu_early_load_clear_title">清理待加载器</string>
++    <string name="ksu_early_load_clear_summary">移除已暂存的 ksud，下次冷启跳过早加载</string>
++    <string name="ksu_early_load_clear_done">已清理待加载器（下次冷启跳过）</string>
++    <string name="ksu_early_load_status_title">当前状态</string>
++    <string name="ksu_early_load_status_live">早加载成功</string>
++    <string name="ksu_early_load_status_staged">已准备，等待冷重启</string>
++    <string name="ksu_early_load_status_cleared">已清理，下次冷启跳过</string>
++    <string name="ksu_early_load_status_disabled">已关闭</string>
++    <string name="ksu_early_load_status_not_staged">尚未准备加载器</string>
++    <string name="ksu_early_load_status_missing_ksud">未找到 libksud.so</string>
++    <string name="ksu_early_load_status_fail">早加载失败</string>
++
++    <!-- Daily Q&A -->
++    <string name="daily_qa_title">每日一问</string>
++    <string name="daily_qa_entry_summary">桌面彩蛋提问、精选回答展示与通知开关</string>
++    <string name="daily_qa_open_home_title">打开「每日一问」页面</string>
++    <string name="daily_qa_open_home_summary">浏览精选与全部回答、提交每日提问与查看审核状态</string>
++    <string name="daily_qa_notif_title">每日一问通知推送</string>
++    <string name="daily_qa_notif_summary">审核通过的新问题通知与审核未通过静默提示（默认关闭）</string>
++    <string name="daily_qa_easter_egg_title">桌面彩蛋</string>
++    <string name="daily_qa_easter_egg_summary">在桌面顶部展示当日问题，点击打开回答填写弹层（不跳日历）</string>
++    <string name="daily_qa_featured_title">桌面菜单精选回答</string>
++    <string name="daily_qa_featured_summary">长按桌面彩蛋问题时展示服务器配置的精选回答列表</string>
+ </resources>
+diff --git a/res/values/powerhub_strings.xml b/res/values/powerhub_strings.xml
+index 7c60cdc..b410526 100644
+--- a/res/values/powerhub_strings.xml
++++ b/res/values/powerhub_strings.xml
+@@ -340,6 +340,50 @@
+     <string name="spoof_keybox_checking">Checking…</string>
+     <string name="spoof_keybox_checked">Keybox status checked</string>
+     <string name="spoof_keybox_view_details">Certificate details</string>
++    <string name="spoof_keybox_fetch_community">Fetch community keybox</string>
++    <string name="spoof_keybox_fetching">Fetching community keybox…</string>
++    <string name="spoof_keybox_fetch_success">Community keybox updated (%1$s)</string>
++    <string name="spoof_keybox_fetch_failed">Community fetch failed: %1$s</string>
++    <string name="spoof_keybox_auto_update_title">Auto-check &amp; auto-update keybox</string>
++    <string name="spoof_keybox_auto_update_summary">Periodically check Google revocation status and fetch a fresh community keybox if revoked or expired.</string>
++    <string name="spoof_keybox_interval_title">Check interval</string>
++    <string name="spoof_keybox_interval_6h">Every 6 hours</string>
++    <string name="spoof_keybox_interval_12h">Every 12 hours</string>
++    <string name="spoof_keybox_interval_24h">Every 24 hours</string>
++    <string name="spoof_keybox_interval_72h">Every 3 days</string>
++    <string name="spoof_keybox_interval_168h">Every 7 days</string>
++    <string name="spoof_keybox_source_title">Community keybox source</string>
++    <string name="spoof_keybox_source_auto">Auto failover (Recommended)</string>
++    <string name="spoof_keybox_source_auto_detail">Tries Yurikey → Evoker → KOWX712 → Custom URL, skipping revoked keys</string>
++    <string name="spoof_keybox_source_yurikey">Yurikey (GitHub)</string>
++    <string name="spoof_keybox_source_yurikey_detail">Yurii0307/yurikey community Base64 keybox</string>
++    <string name="spoof_keybox_source_evoker">Evoker Mirror</string>
++    <string name="spoof_keybox_source_evoker_detail">evoker.qzz.io direct HTTPS mirror</string>
++    <string name="spoof_keybox_source_kow">KOWX712 (Tricky-Addon)</string>
++    <string name="spoof_keybox_source_kow_detail">Tricky-Addon-Update-Target-List upstream source</string>
++    <string name="spoof_keybox_source_custom">Custom URL</string>
++    <string name="spoof_keybox_source_custom_detail">Fetch raw XML, Base64, or Hex+Base64 from your own HTTPS endpoint</string>
++    <string name="spoof_keybox_custom_url_title">Custom keybox URL</string>
++    <string name="spoof_keybox_custom_url_unset">Not set (optional fallback or custom source)</string>
++    <string name="spoof_keybox_custom_url_hint">https://example.com/keybox.xml</string>
++    <string name="spoof_keybox_custom_url_invalid">URL must start with https://</string>
++    <string name="spoof_keybox_custom_url_saved">Custom keybox URL saved</string>
++    <string name="spoof_keybox_sync_valid">Auto-check: keybox valid · %1$s</string>
++    <string name="spoof_keybox_sync_updated">Auto-updated from %1$s · %2$s</string>
++    <string name="spoof_keybox_sync_offline">Auto-check deferred (offline)</string>
++    <string name="spoof_keybox_sync_revoked_none">Keybox revoked, no unrevoked community replacement yet · %1$s</string>
++    <string name="spoof_keybox_sync_error">Last auto-check failed (%1$s) · %2$s</string>
++    <string name="spoof_duck_rkp_title">Local Device RKP Keybox (Duck RKP)</string>
++    <string name="spoof_duck_rkp_summary">Generate a per-device RKP keybox locally instead of using shared community keyboxes (Qualcomm devices). Community auto-update pauses while enabled.</string>
++    <string name="spoof_duck_rkp_provision_title">Generate / refresh RKP keybox</string>
++    <string name="spoof_duck_rkp_provision_summary">Request a fresh RKP certificate chain from Google RKP using this device\'s TEE.</string>
++    <string name="spoof_duck_rkp_provisioning">Requesting local RKP keybox…</string>
++    <string name="spoof_duck_rkp_status_active">Duck RKP active (generated keybox in use)</string>
++    <string name="spoof_duck_rkp_status_busy">Duck RKP provisioning in progress…</string>
++    <string name="spoof_duck_rkp_status_ready">Duck RKP supported on this device (disabled)</string>
++    <string name="spoof_duck_rkp_status_unsupported">Device RKP unavailable on this hardware/firmware; use community keybox above</string>
++    <string name="spoof_duck_rkp_status_error">Duck RKP error: %1$s</string>
++    <string name="spoof_duck_rkp_action_failed">Duck RKP action failed: %1$s</string>
+     <string name="target_mode_distribution">Auto %1$d · Leaf hack %2$d · Cert gen %3$d · Skip %4$d</string>
+     <string name="trickystore_restart_title">Restart spoof targets</string>
+     <string name="trickystore_restart_summary">Restart GMS and Play Store so changes take effect</string>
+@@ -1082,4 +1126,48 @@
+ 
+     <string name="keybox_import_blocked">Keybox rejected: %1$s</string>
+ 
++    <!-- 5G NR signal display -->
++    <string name="nr_signal_display_title">Optimize 5G signal bars</string>
++    <string name="nr_signal_display_summary">Use Nubia-like NR SSRSRP thresholds (−105/−95/−85/−75 dBm) so full bars are not stuck at −65. Off = AOSP −110/−90/−80/−65. Display only; does not change radio power.</string>
++
++    <!-- Prism UDFPS Studio -->
++    <string name="udfps_prism_studio_title">Fingerprint icon studio (Prism)</string>
++    <string name="udfps_prism_studio_summary">Pick custom image and customize size, tint, opacity, corner mask, offset, rotation, AOD, and pulse animation</string>
++
++    <!-- KernelSU early-load (post-fs-data) -->
++    <string name="ksu_early_load_title">KernelSU early-load root</string>
++    <string name="ksu_early_load_entry_summary">Load before zygote starts (no boot patch, no soft-reboot)</string>
++    <string name="ksu_early_load_info_title">Cold-boot activation</string>
++    <string name="ksu_early_load_info_summary">Switching managers stages libksud.so for the next cold reboot. No hot-switch or soft-reboot; /data/adb/modules is preserved.</string>
++    <string name="ksu_early_load_enabled_title">Enable early load on boot</string>
++    <string name="ksu_early_load_enabled_summary">Load the kernel module during post-fs-data using the staged libksud.so</string>
++    <string name="ksu_early_load_manager_title">Select manager</string>
++    <string name="ksu_early_load_manager_empty">No manager selected</string>
++    <string name="ksu_early_load_no_candidates">No user apps containing libksud.so were found</string>
++    <string name="ksu_early_load_stage_title">Re-stage selected manager</string>
++    <string name="ksu_early_load_stage_summary">Extract libksud.so from the selected manager for the next cold boot</string>
++    <string name="ksu_early_load_stage_hint">Staging triggered. Cold reboot to apply.</string>
++    <string name="ksu_early_load_clear_title">Clear staged loader</string>
++    <string name="ksu_early_load_clear_summary">Remove staged ksud so the next cold boot skips early load</string>
++    <string name="ksu_early_load_clear_done">Staged loader cleared</string>
++    <string name="ksu_early_load_status_title">Current status</string>
++    <string name="ksu_early_load_status_live">Loaded early</string>
++    <string name="ksu_early_load_status_staged">Staged, waiting for cold reboot</string>
++    <string name="ksu_early_load_status_cleared">Cleared (skip next boot)</string>
++    <string name="ksu_early_load_status_disabled">Disabled</string>
++    <string name="ksu_early_load_status_not_staged">Not staged yet</string>
++    <string name="ksu_early_load_status_missing_ksud">libksud.so not found</string>
++    <string name="ksu_early_load_status_fail">Early load failed</string>
++
++    <!-- Daily Q&A -->
++    <string name="daily_qa_title">Daily Q&amp;A</string>
++    <string name="daily_qa_entry_summary">Daily question easter egg, featured answers, and notifications</string>
++    <string name="daily_qa_open_home_title">Open Daily Q&amp;A</string>
++    <string name="daily_qa_open_home_summary">Browse answers, ask today\'s question, and check review status</string>
++    <string name="daily_qa_notif_title">Daily Q&amp;A notifications</string>
++    <string name="daily_qa_notif_summary">Notify when new questions are approved or your submission is rejected (silent)</string>
++    <string name="daily_qa_easter_egg_title">Desktop easter egg</string>
++    <string name="daily_qa_easter_egg_summary">Show today\'s question in QuickSpace; tap to open answer sheet instead of Calendar</string>
++    <string name="daily_qa_featured_title">Featured answers in desktop menu</string>
++    <string name="daily_qa_featured_summary">Long-press the QuickSpace question to show server-curated featured answers</string>
+ </resources>
+diff --git a/res/xml/powerhub_misc.xml b/res/xml/powerhub_misc.xml
+index 8d1843b..972288e 100644
+--- a/res/xml/powerhub_misc.xml
++++ b/res/xml/powerhub_misc.xml
+@@ -32,6 +32,20 @@
+         android:summary="@string/spoof_screen_summary"
+         android:icon="@drawable/ic_powerhub_spoofing_expressive"
+         android:fragment="com.power.hub.fragments.Spoofing" />
++
++    <Preference
++        android:key="ksu_early_load"
++        android:title="@string/ksu_early_load_title"
++        android:summary="@string/ksu_early_load_entry_summary"
++        android:icon="@drawable/ic_powerhub_spoofing_expressive"
++        android:fragment="com.power.hub.fragments.KsuEarlyLoadFragment" />
++
++    <Preference
++        android:key="daily_qa"
++        android:title="@string/daily_qa_title"
++        android:summary="@string/daily_qa_entry_summary"
++        android:icon="@drawable/ic_powerhub_toast_expressive"
++        android:fragment="com.power.hub.fragments.DailyQaSettings" />
+         
+     <Preference
+         android:key="heads_up_settings"

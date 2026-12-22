@@ -1,0 +1,35 @@
+diff --git a/src/com/android/launcher3/quickspace/QuickSpaceView.java b/src/com/android/launcher3/quickspace/QuickSpaceView.java
+index 912766d..3e266a9 100644
+--- a/src/com/android/launcher3/quickspace/QuickSpaceView.java
++++ b/src/com/android/launcher3/quickspace/QuickSpaceView.java
+@@ -465,12 +465,24 @@ public class QuickSpaceView extends FrameLayout implements OnDataListener {
+ 
+     if (shouldShowPsa) {
+       maybeSetMarquee(mEventTitle);
+-      mEventTitle.setOnClickListener(mController.getEventController().getAction());
+-
+-      String actionTitle = mController.getEventController().getActionTitle();
+-      updateTextViewIfNeeded(mEventTitleSub, actionTitle, false);
+-      maybeSetMarquee(mEventTitleSub);
+-      mEventTitleSub.setOnClickListener(mController.getEventController().getAction());
++      DailyQaBridge.TodayQuestion dailyQ =
++          mController.getEventController().isNowPlaying()
++              ? null
++              : DailyQaBridge.getTodayQuestion(getContext());
++      if (dailyQ != null) {
++        mEventTitle.setOnClickListener(DailyQaBridge.answerClickListener(getContext(), dailyQ));
++        updateTextViewIfNeeded(mEventTitleSub, dailyQ.text, false);
++        maybeSetMarquee(mEventTitleSub);
++        mEventTitleSub.setOnClickListener(DailyQaBridge.answerClickListener(getContext(), dailyQ));
++        mEventTitleSub.setOnLongClickListener(v -> DailyQaBridge.showFeaturedMenuDialog(getContext()));
++      } else {
++        mEventTitle.setOnClickListener(mController.getEventController().getAction());
++        String actionTitle = mController.getEventController().getActionTitle();
++        updateTextViewIfNeeded(mEventTitleSub, actionTitle, false);
++        maybeSetMarquee(mEventTitleSub);
++        mEventTitleSub.setOnClickListener(mController.getEventController().getAction());
++        mEventTitleSub.setOnLongClickListener(null);
++      }
+ 
+       animateIn(mEventTitleSub);
+ 

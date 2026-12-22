@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/daily_qa_title">
+
+    <Preference
+        android:key="daily_qa_open_home"
+        android:title="@string/daily_qa_open_home_title"
+        android:summary="@string/daily_qa_open_home_summary" />
+
+    <com.voltage.support.preferences.SystemSettingSwitchPreference
+        android:key="next_daily_qa_notif_enabled"
+        android:title="@string/daily_qa_notif_title"
+        android:summary="@string/daily_qa_notif_summary"
+        android:defaultValue="false" />
+
+    <com.voltage.support.preferences.SystemSettingSwitchPreference
+        android:key="next_daily_qa_easter_egg_enabled"
+        android:title="@string/daily_qa_easter_egg_title"
+        android:summary="@string/daily_qa_easter_egg_summary"
+        android:defaultValue="true" />
+
+    <com.voltage.support.preferences.SystemSettingSwitchPreference
+        android:key="next_daily_qa_featured_enabled"
+        android:title="@string/daily_qa_featured_title"
+        android:summary="@string/daily_qa_featured_summary"
+        android:defaultValue="true" />
+
+</PreferenceScreen>

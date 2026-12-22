@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEXTAOSP Daily Q&amp;A</string>
+    <string name="sheet_title">Daily Question</string>
+    <string name="nickname_hint">Nickname (optional)</string>
+    <string name="answer_hint">Write your answer…</string>
+    <string name="submit_answer">Submit</string>
+    <string name="view_all_answers">View all answers</string>
+    <string name="close">Close</string>
+    <string name="submitted_pending">Submitted! It will appear after review.</string>
+    <string name="submit_failed">Submit failed: %1$s</string>
+    <string name="empty_answer">Please enter your answer</string>
+    <string name="no_today_question">No question available today yet.</string>
+    <string name="ask_daily">Ask Today\'s Question</string>
+    <string name="my_submissions">My Submissions</string>
+    <string name="refresh">Refresh</string>
+    <string name="settings">Settings</string>
+    <string name="featured_badge">Featured</string>
+    <string name="answer_now">Answer</string>
+    <string name="question_hint">Ask one question per day…</string>
+    <string name="question_submitted">Question submitted for review.</string>
+    <string name="notif_channel_new">Daily Question</string>
+    <string name="notif_channel_review">Review Updates (Silent)</string>
+    <string name="notif_new_title">Today\'s Question</string>
+    <string name="notif_rejected_title">Submission not approved</string>
+    <string name="notif_rejected_fallback">Rejected by reviewer</string>
+    <string name="status_pending">Pending</string>
+    <string name="status_approved">Approved</string>
+    <string name="status_rejected">Rejected</string>
+    <string name="no_submissions">No submissions yet.</string>
+    <string name="no_answers">No approved answers yet.</string>
+</resources>

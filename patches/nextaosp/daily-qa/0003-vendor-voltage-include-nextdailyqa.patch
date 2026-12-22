@@ -1,0 +1,14 @@
+diff --git a/config/packages.mk b/config/packages.mk
+index f50f337..8015228 100644
+--- a/config/packages.mk
++++ b/config/packages.mk
+@@ -21,7 +21,8 @@ PRODUCT_PACKAGES += \
+     LMOFreeformSidebar \
+     OmniJaws \
+     AppCompatConfig \
+-    AppDataBackup
++    AppDataBackup \
++    NextDailyQa
+ 
+ ifeq ($(VOLTAGE_BUILD_TYPE),OFFICIAL)
+     PRODUCT_PACKAGES += \
