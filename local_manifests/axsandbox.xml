@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <project path="vendor/axion/sandbox" name="vendor_axion_sandbox" remote="vos" revision="17" />
+  <project path="packages/apps/AxSandbox" name="packages_apps_AxSandbox" remote="vos" revision="17" />
+</manifest>
