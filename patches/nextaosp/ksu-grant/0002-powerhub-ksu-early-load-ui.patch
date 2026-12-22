@@ -1,0 +1,98 @@
+From: ycrrongos <innovatorycr@gmail.com>
+Subject: [PATCH] Powerhub: add KernelSU early-load manager picker UI
+
+Add entry in powerhub_misc.xml and strings in English and Simplified Chinese.
+Switching managers stages libksud.so for the next cold boot (no hot-switch
+and no soft-reboot).
+---
+ res/values-zh/powerhub_strings.xml | 21 +++++++++++++++++++++
+ res/values/powerhub_strings.xml    | 21 +++++++++++++++++++++
+ res/xml/powerhub_misc.xml          |  6 ++++++
+ 3 files changed, 48 insertions(+)
+
+diff --git a/res/values-zh/powerhub_strings.xml b/res/values-zh/powerhub_strings.xml
+index 0000000..0000000 100644
+--- a/res/values-zh/powerhub_strings.xml
++++ b/res/values-zh/powerhub_strings.xml
+@@ -1034,4 +1034,29 @@
+     <!-- Prism UDFPS Studio -->
+     <string name="udfps_prism_studio_title">指纹图标工坊（Prism）</string>
+     <string name="udfps_prism_studio_summary">自选图片，并调节尺寸、着色、透明度、圆角遮罩、偏移、旋转、息屏 AOD 与呼吸动效</string>
++
++    <!-- KernelSU early-load (post-fs-data) -->
++    <string name="ksu_early_load_title">KernelSU 早加载 Root</string>
++    <string name="ksu_early_load_entry_summary">在 zygote 启动前加载（无需修补分区、无软重启）</string>
++    <string name="ksu_early_load_info_title">冷启生效说明</string>
++    <string name="ksu_early_load_info_summary">切换管理器或准备加载器后需冷重启一次生效，不做热切换也不执行软重启，保留 /data/adb/modules。</string>
++    <string name="ksu_early_load_enabled_title">启用开机早加载</string>
++    <string name="ksu_early_load_enabled_summary">在 post-fs-data 阶段使用已准备的 libksud.so 加载模块</string>
++    <string name="ksu_early_load_manager_title">选择管理器</string>
++    <string name="ksu_early_load_manager_empty">未选择管理器</string>
++    <string name="ksu_early_load_no_candidates">未检测到包含 libksud.so 的用户应用</string>
++    <string name="ksu_early_load_stage_title">重新准备当前管理器加载器</string>
++    <string name="ksu_early_load_stage_summary">提取所选管理器的 libksud.so，供下次冷重启加载</string>
++    <string name="ksu_early_load_stage_hint">已触发准备，请冷重启手机使其生效</string>
++    <string name="ksu_early_load_clear_title">清理待加载器</string>
++    <string name="ksu_early_load_clear_summary">移除已暂存的 ksud，下次冷启跳过早加载</string>
++    <string name="ksu_early_load_clear_done">已清理待加载器（下次冷启跳过）</string>
++    <string name="ksu_early_load_status_title">当前状态</string>
++    <string name="ksu_early_load_status_live">早加载成功</string>
++    <string name="ksu_early_load_status_staged">已准备，等待冷重启</string>
++    <string name="ksu_early_load_status_cleared">已清理，下次冷启跳过</string>
++    <string name="ksu_early_load_status_disabled">已关闭</string>
++    <string name="ksu_early_load_status_not_staged">尚未准备加载器</string>
++    <string name="ksu_early_load_status_missing_ksud">未找到 libksud.so</string>
++    <string name="ksu_early_load_status_fail">早加载失败</string>
+ </resources>
+diff --git a/res/values/powerhub_strings.xml b/res/values/powerhub_strings.xml
+index 0000000..0000000 100644
+--- a/res/values/powerhub_strings.xml
++++ b/res/values/powerhub_strings.xml
+@@ -1134,5 +1134,29 @@
+     <!-- Prism UDFPS Studio -->
+     <string name="udfps_prism_studio_title">Fingerprint icon studio (Prism)</string>
+     <string name="udfps_prism_studio_summary">Pick custom image and customize size, tint, opacity, corner mask, offset, rotation, AOD, and pulse animation</string>
+ 
++    <!-- KernelSU early-load (post-fs-data) -->
++    <string name="ksu_early_load_title">KernelSU early-load root</string>
++    <string name="ksu_early_load_entry_summary">Load before zygote starts (no boot patch, no soft-reboot)</string>
++    <string name="ksu_early_load_info_title">Cold-boot activation</string>
++    <string name="ksu_early_load_info_summary">Switching managers stages libksud.so for the next cold reboot. No hot-switch or soft-reboot; /data/adb/modules is preserved.</string>
++    <string name="ksu_early_load_enabled_title">Enable early load on boot</string>
++    <string name="ksu_early_load_enabled_summary">Load the kernel module during post-fs-data using the staged libksud.so</string>
++    <string name="ksu_early_load_manager_title">Select manager</string>
++    <string name="ksu_early_load_manager_empty">No manager selected</string>
++    <string name="ksu_early_load_no_candidates">No user apps containing libksud.so were found</string>
++    <string name="ksu_early_load_stage_title">Re-stage selected manager</string>
++    <string name="ksu_early_load_stage_summary">Extract libksud.so from the selected manager for the next cold boot</string>
++    <string name="ksu_early_load_stage_hint">Staging triggered. Cold reboot to apply.</string>
++    <string name="ksu_early_load_clear_title">Clear staged loader</string>
++    <string name="ksu_early_load_clear_summary">Remove staged ksud so the next cold boot skips early load</string>
++    <string name="ksu_early_load_clear_done">Staged loader cleared</string>
++    <string name="ksu_early_load_status_title">Current status</string>
++    <string name="ksu_early_load_status_live">Loaded early</string>
++    <string name="ksu_early_load_status_staged">Staged, waiting for cold reboot</string>
++    <string name="ksu_early_load_status_cleared">Cleared (skip next boot)</string>
++    <string name="ksu_early_load_status_disabled">Disabled</string>
++    <string name="ksu_early_load_status_not_staged">Not staged yet</string>
++    <string name="ksu_early_load_status_missing_ksud">libksud.so not found</string>
++    <string name="ksu_early_load_status_fail">Early load failed</string>
+ </resources>
+diff --git a/res/xml/powerhub_misc.xml b/res/xml/powerhub_misc.xml
+index 0000000..0000000 100644
+--- a/res/xml/powerhub_misc.xml
++++ b/res/xml/powerhub_misc.xml
+@@ -32,6 +32,13 @@
+         android:summary="@string/spoof_screen_summary"
+         android:icon="@drawable/ic_powerhub_spoofing_expressive"
+         android:fragment="com.power.hub.fragments.Spoofing" />
++
++    <Preference
++        android:key="ksu_early_load"
++        android:title="@string/ksu_early_load_title"
++        android:summary="@string/ksu_early_load_entry_summary"
++        android:icon="@drawable/ic_powerhub_spoofing_expressive"
++        android:fragment="com.power.hub.fragments.KsuEarlyLoadFragment" />
+         
+     <Preference
+         android:key="heads_up_settings"

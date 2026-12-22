@@ -1,0 +1,1442 @@
+diff --git a/app/src/main/java/com/voltage/updater/UpdateView.kt b/app/src/main/java/com/voltage/updater/UpdateView.kt
+index b93c5b5..813afca 100644
+--- a/app/src/main/java/com/voltage/updater/UpdateView.kt
++++ b/app/src/main/java/com/voltage/updater/UpdateView.kt
+@@ -164,7 +164,9 @@ class UpdateView : LinearLayout {
+         chipHeader.visibility = VISIBLE
+         updateContainer.visibility = VISIBLE
+         val currentDate = createDate(SystemProperties.getLong(Constants.PROP_BUILD_DATE, 0))
+-        val currentVersion = SystemProperties.get(Constants.PROP_BUILD_VERSION)
++        val currentVersion = SystemProperties.get(Constants.PROP_BUILD_VERSION).ifEmpty {
++            SystemProperties.get(Constants.PROP_BUILD_VERSION_FALLBACK)
++        }
+         val buildDate = createDate(update!!.timestamp)
+         val buildVersion = update!!.version
+         chipDateCurrent.text = String.format("%s | %s", currentDate, currentVersion)
+diff --git a/app/src/main/java/com/voltage/updater/misc/BuildInfoUtils.java b/app/src/main/java/com/voltage/updater/misc/BuildInfoUtils.java
+index 05ad389..6613d4b 100644
+--- a/app/src/main/java/com/voltage/updater/misc/BuildInfoUtils.java
++++ b/app/src/main/java/com/voltage/updater/misc/BuildInfoUtils.java
+@@ -27,6 +27,9 @@ public final class BuildInfoUtils {
+     }
+ 
+     public static String getBuildVersion() {
+-        return SystemProperties.get(Constants.PROP_BUILD_VERSION);
++        String version = SystemProperties.get(Constants.PROP_BUILD_VERSION);
++        return !version.isEmpty()
++                ? version
++                : SystemProperties.get(Constants.PROP_BUILD_VERSION_FALLBACK);
+     }
+ }
+diff --git a/app/src/main/java/com/voltage/updater/misc/Constants.java b/app/src/main/java/com/voltage/updater/misc/Constants.java
+index 48a25f0..1cbdfcd 100644
+--- a/app/src/main/java/com/voltage/updater/misc/Constants.java
++++ b/app/src/main/java/com/voltage/updater/misc/Constants.java
+@@ -40,8 +40,10 @@ public final class Constants {
+ 
+     public static final String PROP_AB_DEVICE = "ro.build.ab_update";
+     public static final String PROP_BUILD_DATE = "ro.build.date.utc";
+-    public static final String PROP_BUILD_VERSION = "org.voltage.version";
+-    public static final String PROP_DEVICE = "ro.voltage.device";
++    public static final String PROP_BUILD_VERSION = "org.nextaosp.version";
++    public static final String PROP_BUILD_VERSION_FALLBACK = "org.voltage.version";
++    public static final String PROP_DEVICE = "ro.nextaosp.device";
++    public static final String PROP_DEVICE_FALLBACK = "ro.voltage.device";
+     public static final String PROP_NEXT_DEVICE = "ro.updater.next_device";
+     public static final String PROP_UPDATER_ALLOW_DOWNGRADING = "lineage.updater.allow_downgrading";
+ 
+diff --git a/app/src/main/java/com/voltage/updater/misc/Utils.java b/app/src/main/java/com/voltage/updater/misc/Utils.java
+index 6e66b59..5342b18 100644
+--- a/app/src/main/java/com/voltage/updater/misc/Utils.java
++++ b/app/src/main/java/com/voltage/updater/misc/Utils.java
+@@ -140,9 +140,19 @@ public class Utils {
+         return updates;
+     }
+ 
++    private static String getTargetDevice() {
++        String device = SystemProperties.get(Constants.PROP_NEXT_DEVICE);
++        if (device == null || device.isEmpty()) {
++            device = SystemProperties.get(Constants.PROP_DEVICE);
++        }
++        if (device == null || device.isEmpty()) {
++            device = SystemProperties.get(Constants.PROP_DEVICE_FALLBACK);
++        }
++        return device;
++    }
++
+     public static String getServerURL(Context context) {
+-        String device = SystemProperties.get(Constants.PROP_NEXT_DEVICE,
+-                SystemProperties.get(Constants.PROP_DEVICE));
++        String device = getTargetDevice();
+ 
+         String serverUrl = context.getString(R.string.updater_server_url);
+ 
+@@ -150,14 +160,12 @@ public class Utils {
+     }
+ 
+     public static String getUpgradeBlockedURL(Context context) {
+-        String device = SystemProperties.get(Constants.PROP_NEXT_DEVICE,
+-                SystemProperties.get(Constants.PROP_DEVICE));
++        String device = getTargetDevice();
+         return context.getString(R.string.blocked_update_info_url, device);
+     }
+ 
+     public static String getChangelogURL(Context context) {
+-        String device = SystemProperties.get(Constants.PROP_NEXT_DEVICE,
+-                SystemProperties.get(Constants.PROP_DEVICE));
++        String device = getTargetDevice();
+         return context.getString(R.string.menu_changelog_url, device);
+     }
+ 
+diff --git a/app/src/main/res/layout/activity_updates.xml b/app/src/main/res/layout/activity_updates.xml
+index c204a57..9c11168 100644
+--- a/app/src/main/res/layout/activity_updates.xml
++++ b/app/src/main/res/layout/activity_updates.xml
+@@ -66,7 +66,7 @@
+                     android:paddingBottom="16dp"
+                     android:textColor="?android:attr/textColorPrimary"
+                     android:textSize="56sp"
+-                    tools:text="VoltageOS"/>
++                    tools:text="NEXTAOSP"/>
+ 
+                 <TextView
+                     android:id="@+id/header_build_version"
+diff --git a/app/src/main/res/values-ar/strings.xml b/app/src/main/res/values-ar/strings.xml
+index bed1cba..e98e621 100644
+--- a/app/src/main/res/values-ar/strings.xml
++++ b/app/src/main/res/values-ar/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">فشل التحقق من التحديث.</string>
+     <string name="snack_download_verified">اكتمل التنزيل.</string>
+     <string name="snack_update_not_installable">لا يمكن تثبيت هذا التحديث على الاصدار الحالي.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">أندرويد <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">آخر تحقق: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> من <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> من <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">جارٍ التحقق من التحديث</string>
+@@ -126,6 +126,6 @@
+     <string name="ongoing_channel_title">التنزيلات الحالية</string>
+     <string name="update_failed_channel_title">فشل التحديث</string>
+     <string name="info_dialog_title">هل كنت تعلم؟  </string>
+-    <string name="info_dialog_message">تحديثات VoltageOS هي حزم تثبيت كاملة. وهذا يعني أنه يمكنك دائماً تثبيت أحدث إصدار فقط، حتى إذا كنت قد تخطيت بعض الإصدارات السابقة!</string>
++    <string name="info_dialog_message">تحديثات NEXTAOSP هي حزم تثبيت كاملة. وهذا يعني أنه يمكنك دائماً تثبيت أحدث إصدار فقط، حتى إذا كنت قد تخطيت بعض الإصدارات السابقة!</string>
+     <string name="info_dialog_ok">شكرًا على المعلومة!</string>
+ </resources>
+diff --git a/app/src/main/res/values-ast-rES/strings.xml b/app/src/main/res/values-ast-rES/strings.xml
+index e6fbd45..517a5ca 100644
+--- a/app/src/main/res/values-ast-rES/strings.xml
++++ b/app/src/main/res/values-ast-rES/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">La comprobación d\'anovamientos falló</string>
+     <string name="snack_download_verified">Completóse la descarga.</string>
+     <string name="snack_update_not_installable">Esti anovamientu nun se pue instalar sobre la versión actual.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Última comprobación: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> de <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> de <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Verificando l\'anovamientu</string>
+@@ -114,7 +114,7 @@
+     <string name="ongoing_channel_title">Descargues en cursu</string>
+     <string name="update_failed_channel_title">Anovamientu fallíu</string>
+     <string name="info_dialog_title">¿Sabíeslo?</string>
+-    <string name="info_dialog_message">Los anovamientos de VoltageOS son paquetes d\'instalación completos. Esto significa que siempres pues instalar l\'últimu anovamientu, ¡magar que saltares dalgún intermediu!</string>
++    <string name="info_dialog_message">Los anovamientos de NEXTAOSP son paquetes d\'instalación completos. Esto significa que siempres pues instalar l\'últimu anovamientu, ¡magar que saltares dalgún intermediu!</string>
+     <string name="info_dialog_ok">¡Gracies!</string>
+     <string name="local_update_import">Anovamientu llocal</string>
+     <string name="local_update_import_progress">Importando l\'anovamientu llocal\u2026</string>
+diff --git a/app/src/main/res/values-az/strings.xml b/app/src/main/res/values-az/strings.xml
+index 021f2c9..9c036f0 100644
+--- a/app/src/main/res/values-az/strings.xml
++++ b/app/src/main/res/values-az/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Güncəlləmə doğrulaması uğursuz oldu.</string>
+     <string name="snack_download_verified">Endirmə tamamlandı.</string>
+     <string name="snack_update_not_installable">Bu güncəlləmə hazırkı quruluşun üzərinə quraşdırıla bilməz.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Son yoxlama: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> / <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> / <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Güncəlləmə doğrulanır</string>
+@@ -114,7 +114,7 @@
+     <string name="ongoing_channel_title">Davam edən endirmələr</string>
+     <string name="update_failed_channel_title">Güncəlləmə uğursuz oldu</string>
+     <string name="info_dialog_title">Bilirdiniz?</string>
+-    <string name="info_dialog_message">VoltageOS yeniləmələri tam quraşdırma paketləridir. Yəni, yeniləməni ötürsəniz belə, hər zaman yalnız son yeniləməni quraşdıra bilərsiniz!</string>
++    <string name="info_dialog_message">NEXTAOSP yeniləmələri tam quraşdırma paketləridir. Yəni, yeniləməni ötürsəniz belə, hər zaman yalnız son yeniləməni quraşdıra bilərsiniz!</string>
+     <string name="info_dialog_ok">Məlumat üçün təşəkkürlər!</string>
+     <string name="local_update_import">Yerli güncəlləmə</string>
+     <string name="local_update_import_progress">Yerli güncəlləmə daxilə köçürülür\u2026</string>
+diff --git a/app/src/main/res/values-be/strings.xml b/app/src/main/res/values-be/strings.xml
+index 52c28dc..6063aa8 100644
+--- a/app/src/main/res/values-be/strings.xml
++++ b/app/src/main/res/values-be/strings.xml
+@@ -34,10 +34,10 @@
+     <string name="menu_export_update">Экспартаванне абнаўлення</string>
+     <string name="menu_ab_perf_mode">Прыярытэт працэсу абнаўлення</string>
+     <string name="snack_no_updates_found">Абнаўленні не знойдзены</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_last_updates_check">Апошняя праверка: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_no_updates">Новыя абнаўленні не знойдзены. Каб праверыць абнаўленні ўручную, націсніце кнопку Абнавіць.</string>
+     <string name="action_download">Спампаваць</string>
+     <string name="action_install">Усталяваць</string>
+diff --git a/app/src/main/res/values-bg/strings.xml b/app/src/main/res/values-bg/strings.xml
+index c22ec3f..3bc1c17 100644
+--- a/app/src/main/res/values-bg/strings.xml
++++ b/app/src/main/res/values-bg/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Проверката на актуализацията е неуспешна.</string>
+     <string name="snack_download_verified">Изтеглянето приключи.</string>
+     <string name="snack_update_not_installable">Тази актуализация не може да бъде инсталирана на текущата версия.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Последна проверка: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_verifying_update">Проверка на актуализацията</string>
+     <string name="list_no_updates">Не са намерени нови актуализации. За да проверите ръчно за нови актуализации, използвайте бутона за обновяване.</string>
+     <string name="action_download">Изтегли</string>
+diff --git a/app/src/main/res/values-ca/strings.xml b/app/src/main/res/values-ca/strings.xml
+index baaebf3..535cd77 100644
+--- a/app/src/main/res/values-ca/strings.xml
++++ b/app/src/main/res/values-ca/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Ha fallat la verificació de l\'actualització.</string>
+     <string name="snack_download_verified">Baixada completada.</string>
+     <string name="snack_update_not_installable">Aquesta actualització no es pot instal·lar a sobre de la compilació actual.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Darrera comprovació: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> de <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> de <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">S\'està verificant l\'actualització</string>
+@@ -114,7 +114,7 @@
+     <string name="ongoing_channel_title">Baixades en curs</string>
+     <string name="update_failed_channel_title">Actualització fallida</string>
+     <string name="info_dialog_title">Ho sabies?</string>
+-    <string name="info_dialog_message">Les actualitzacions de VoltageOS són paquets d\'instal·lació complets. Açò significa que sempre pots instal·lar únicament l\'última actualització, encara que t\'hagis saltat alguna actualització per entremig.</string>
++    <string name="info_dialog_message">Les actualitzacions de NEXTAOSP són paquets d\'instal·lació complets. Açò significa que sempre pots instal·lar únicament l\'última actualització, encara que t\'hagis saltat alguna actualització per entremig.</string>
+     <string name="info_dialog_ok">Gràcies per la informació!</string>
+     <string name="local_update_import">Actualització local</string>
+     <string name="local_update_import_progress">S\'està important l\'actualització local\u2026</string>
+diff --git a/app/src/main/res/values-cs/strings.xml b/app/src/main/res/values-cs/strings.xml
+index 7722eec..4e38c38 100644
+--- a/app/src/main/res/values-cs/strings.xml
++++ b/app/src/main/res/values-cs/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Ověření aktualizace se nezdařilo.</string>
+     <string name="snack_download_verified">Stahování úspěšné.</string>
+     <string name="snack_update_not_installable">Tuto aktualizaci nelze nainstalovat přes aktuální sestavení.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Poslední kontrola: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> z(e) <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> z(e) <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Ověření aktualizace</string>
+@@ -120,7 +120,7 @@
+     <string name="ongoing_channel_title">Probíhající stahování</string>
+     <string name="update_failed_channel_title">Aktualizace se nezdařila</string>
+     <string name="info_dialog_title">Věděli jste, že…</string>
+-    <string name="info_dialog_message">Aktualizace VoltageOS jsou plné instalační balíčky. To znamená, že můžete vždy nainstalovat pouze nejnovější aktualizaci, a\u00a0je možné některé z\u00a0nich zcela přeskočit!</string>
++    <string name="info_dialog_message">Aktualizace NEXTAOSP jsou plné instalační balíčky. To znamená, že můžete vždy nainstalovat pouze nejnovější aktualizaci, a\u00a0je možné některé z\u00a0nich zcela přeskočit!</string>
+     <string name="info_dialog_ok">Děkujeme za informace!</string>
+     <string name="local_update_import">Místní aktualizace</string>
+     <string name="local_update_import_progress">Probíhá import místní aktualizace\u2026</string>
+diff --git a/app/src/main/res/values-cy/strings.xml b/app/src/main/res/values-cy/strings.xml
+index 4e200fa..c3b9ad6 100644
+--- a/app/src/main/res/values-cy/strings.xml
++++ b/app/src/main/res/values-cy/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Methodd dilysiad y diweddariad.</string>
+     <string name="snack_download_verified">Lawrlwytho wedi cwblhau.</string>
+     <string name="snack_update_not_installable">Ni ellir gosod y diweddariad hwn ar ben yr adeiledd cyfredol.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Gwiriwyd diwethaf: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> o <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> o <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Yn dilysu\'r diweddariad</string>
+@@ -126,7 +126,7 @@
+     <string name="ongoing_channel_title">Llwythi sy\'n parhau</string>
+     <string name="update_failed_channel_title">Methodd y diweddariad</string>
+     <string name="info_dialog_title">A wyddet ti?</string>
+-    <string name="info_dialog_message">Mae diweddariadau VoltageOS yn becynnau gosod llawn, felly mae o hyd yn bosib gosod y diweddariad diweddaraf, hyd yn oed os wyt wedi neidio ambell ddiweddariad ers y diwethaf!</string>
++    <string name="info_dialog_message">Mae diweddariadau NEXTAOSP yn becynnau gosod llawn, felly mae o hyd yn bosib gosod y diweddariad diweddaraf, hyd yn oed os wyt wedi neidio ambell ddiweddariad ers y diwethaf!</string>
+     <string name="info_dialog_ok">Diolch am y wybodaeth!</string>
+     <string name="local_update_import">Diweddariad lleol</string>
+     <string name="local_update_import_progress">Yn mewnforio diweddariad lleol\u2026</string>
+diff --git a/app/src/main/res/values-da/strings.xml b/app/src/main/res/values-da/strings.xml
+index 95e4238..afb2ffa 100644
+--- a/app/src/main/res/values-da/strings.xml
++++ b/app/src/main/res/values-da/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Opdateringsbekræftelsen fejlede.</string>
+     <string name="snack_download_verified">Overførsel fuldført.</string>
+     <string name="snack_update_not_installable">Denne opdatering kan ikke installeres ovenpå det nuværende build.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Sidst kontrolleret: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> af <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> af <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Bekræfter opdatering</string>
+@@ -114,7 +114,7 @@
+     <string name="ongoing_channel_title">Igangværende Downloads</string>
+     <string name="update_failed_channel_title">Opdatering fejlede</string>
+     <string name="info_dialog_title">Vidste du?</string>
+-    <string name="info_dialog_message">VoltageOS opdateringer er komplette installationspakker. Det betyder, at du altid kun kan installere den seneste opdatering, selv om du har sprunget nogle over!</string>
++    <string name="info_dialog_message">NEXTAOSP opdateringer er komplette installationspakker. Det betyder, at du altid kun kan installere den seneste opdatering, selv om du har sprunget nogle over!</string>
+     <string name="info_dialog_ok">Tak for info!</string>
+     <string name="local_update_import">Lokal opdatering</string>
+     <string name="local_update_import_progress">Importerer lokal opdatering\u2026</string>
+diff --git a/app/src/main/res/values-de/strings.xml b/app/src/main/res/values-de/strings.xml
+index 527393f..63b0178 100644
+--- a/app/src/main/res/values-de/strings.xml
++++ b/app/src/main/res/values-de/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Die Update-Überprüfung ist fehlgeschlagen.</string>
+     <string name="snack_download_verified">Herunterladen abgeschlossen.</string>
+     <string name="snack_update_not_installable">Dieses Update kann nicht auf die bestehende Installation angewendet werden.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Zuletzt geprüft: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> von <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> von <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Update wird geprüft</string>
+@@ -114,7 +114,7 @@
+     <string name="ongoing_channel_title">Laufende Downloads</string>
+     <string name="update_failed_channel_title">Update fehlgeschlagen</string>
+     <string name="info_dialog_title">Schon gewusst?</string>
+-    <string name="info_dialog_message">VoltageOS-Updates sind vollständige Installationspakete. Das bedeutet, dass du immer nur das neueste Update installieren zu brauchst, auch wenn du zwischendurch welche übersprungen hast!</string>
++    <string name="info_dialog_message">NEXTAOSP-Updates sind vollständige Installationspakete. Das bedeutet, dass du immer nur das neueste Update installieren zu brauchst, auch wenn du zwischendurch welche übersprungen hast!</string>
+     <string name="info_dialog_ok">Danke für die Information!</string>
+     <string name="local_update_import">Lokales Update</string>
+     <string name="local_update_import_progress">Lokales Update wird importiert\u2026</string>
+diff --git a/app/src/main/res/values-el/strings.xml b/app/src/main/res/values-el/strings.xml
+index 2ac0207..85f3851 100644
+--- a/app/src/main/res/values-el/strings.xml
++++ b/app/src/main/res/values-el/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Αποτυχία επαλήθευσης της ενημέρωσης.</string>
+     <string name="snack_download_verified">Η λήψη ολοκληρώθηκε.</string>
+     <string name="snack_update_not_installable">Αυτή η ενημέρωση δεν μπορεί να εγκατασταθεί πάνω από την τρέχουσα έκδοση.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Τελευταίος έλεγχος: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> από <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> από <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Επαλήθευση ενημέρωσης</string>
+@@ -114,7 +114,7 @@
+     <string name="ongoing_channel_title">Λήψεις σε εξέλιξη</string>
+     <string name="update_failed_channel_title">Η ενημέρωση απέτυχε</string>
+     <string name="info_dialog_title">Το γνωρίζατε;</string>
+-    <string name="info_dialog_message">Οι ενημερώσεις VoltageOS είναι πλήρη πακέτα εγκατάστασης. Αυτό σημαίνει ότι μπορείτε πάντα να εγκαταστήσετε μόνο την πιο πρόσφατη ενημέρωση, ακόμα κι αν παραλείψατε κάποια ενδιάμεσα!</string>
++    <string name="info_dialog_message">Οι ενημερώσεις NEXTAOSP είναι πλήρη πακέτα εγκατάστασης. Αυτό σημαίνει ότι μπορείτε πάντα να εγκαταστήσετε μόνο την πιο πρόσφατη ενημέρωση, ακόμα κι αν παραλείψατε κάποια ενδιάμεσα!</string>
+     <string name="info_dialog_ok">Ευχαριστώ για τις πληροφορίες!</string>
+     <string name="local_update_import">Τοπική ενημέρωση</string>
+     <string name="local_update_import_progress">Εισαγωγή τοπικής ενημέρωσης\u2026</string>
+diff --git a/app/src/main/res/values-en-rAU/strings.xml b/app/src/main/res/values-en-rAU/strings.xml
+index 5d18398..7d695e7 100644
+--- a/app/src/main/res/values-en-rAU/strings.xml
++++ b/app/src/main/res/values-en-rAU/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">The update verification failed.</string>
+     <string name="snack_download_verified">Download completed.</string>
+     <string name="snack_update_not_installable">This update can\'t be installed on top of the current build.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Last checked: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> of <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> of <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Verifying update</string>
+@@ -114,7 +114,7 @@
+     <string name="ongoing_channel_title">Ongoing downloads</string>
+     <string name="update_failed_channel_title">Update failed</string>
+     <string name="info_dialog_title">Did you know?</string>
+-    <string name="info_dialog_message">VoltageOS updates are full installation packages. That means you can always install only the latest update, even if you skipped some in between!</string>
++    <string name="info_dialog_message">NEXTAOSP updates are full installation packages. That means you can always install only the latest update, even if you skipped some in between!</string>
+     <string name="info_dialog_ok">Thanks for the info!</string>
+     <string name="local_update_import">Local update</string>
+     <string name="local_update_import_progress">Importing local update\u2026</string>
+diff --git a/app/src/main/res/values-en-rCA/strings.xml b/app/src/main/res/values-en-rCA/strings.xml
+index 608cd27..a3dee38 100644
+--- a/app/src/main/res/values-en-rCA/strings.xml
++++ b/app/src/main/res/values-en-rCA/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">The update verification failed.</string>
+     <string name="snack_download_verified">Download completed.</string>
+     <string name="snack_update_not_installable">This update can\'t be installed on top of the current build.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Last checked: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> of <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> of <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Verifying update</string>
+@@ -114,7 +114,7 @@
+     <string name="ongoing_channel_title">Ongoing downloads</string>
+     <string name="update_failed_channel_title">Update failed</string>
+     <string name="info_dialog_title">Did you know?</string>
+-    <string name="info_dialog_message">VoltageOS updates are full installation packages. That means you can always install only the latest update, even if you skipped some in between!</string>
++    <string name="info_dialog_message">NEXTAOSP updates are full installation packages. That means you can always install only the latest update, even if you skipped some in between!</string>
+     <string name="info_dialog_ok">Thanks for the info!</string>
+     <string name="local_update_import">Local update</string>
+     <string name="local_update_import_progress">Importing local update\u2026</string>
+diff --git a/app/src/main/res/values-en-rGB/strings.xml b/app/src/main/res/values-en-rGB/strings.xml
+index c7af479..5e2cfb6 100644
+--- a/app/src/main/res/values-en-rGB/strings.xml
++++ b/app/src/main/res/values-en-rGB/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">The update verification failed.</string>
+     <string name="snack_download_verified">Download completed.</string>
+     <string name="snack_update_not_installable">This update can\'t be installed on top of the current build.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Last checked: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> of <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> of <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Verifying update</string>
+@@ -114,7 +114,7 @@
+     <string name="ongoing_channel_title">Ongoing downloads</string>
+     <string name="update_failed_channel_title">Update failed</string>
+     <string name="info_dialog_title">Did you know?</string>
+-    <string name="info_dialog_message">VoltageOS updates are full installation packages. That means you can always install only the latest update, even if you skipped some in between!</string>
++    <string name="info_dialog_message">NEXTAOSP updates are full installation packages. That means you can always install only the latest update, even if you skipped some in between!</string>
+     <string name="info_dialog_ok">Thanks for the info!</string>
+     <string name="local_update_import">Local update</string>
+     <string name="local_update_import_progress">Importing local update\u2026</string>
+diff --git a/app/src/main/res/values-en-rIN/strings.xml b/app/src/main/res/values-en-rIN/strings.xml
+index c7af479..5e2cfb6 100644
+--- a/app/src/main/res/values-en-rIN/strings.xml
++++ b/app/src/main/res/values-en-rIN/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">The update verification failed.</string>
+     <string name="snack_download_verified">Download completed.</string>
+     <string name="snack_update_not_installable">This update can\'t be installed on top of the current build.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Last checked: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> of <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> of <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Verifying update</string>
+@@ -114,7 +114,7 @@
+     <string name="ongoing_channel_title">Ongoing downloads</string>
+     <string name="update_failed_channel_title">Update failed</string>
+     <string name="info_dialog_title">Did you know?</string>
+-    <string name="info_dialog_message">VoltageOS updates are full installation packages. That means you can always install only the latest update, even if you skipped some in between!</string>
++    <string name="info_dialog_message">NEXTAOSP updates are full installation packages. That means you can always install only the latest update, even if you skipped some in between!</string>
+     <string name="info_dialog_ok">Thanks for the info!</string>
+     <string name="local_update_import">Local update</string>
+     <string name="local_update_import_progress">Importing local update\u2026</string>
+diff --git a/app/src/main/res/values-es-rUS/strings.xml b/app/src/main/res/values-es-rUS/strings.xml
+index bd2eb7b..a6122fd 100644
+--- a/app/src/main/res/values-es-rUS/strings.xml
++++ b/app/src/main/res/values-es-rUS/strings.xml
+@@ -59,11 +59,11 @@
+     <string name="snack_download_verification_failed">La verificación de la actualización falló.</string>
+     <string name="snack_download_verified">Descarga completada.</string>
+     <string name="snack_update_not_installable">Esta actualización no puede instalarse encima de la versión actual.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Última comprobación: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_verifying_update">Verificando actualización</string>
+     <string name="list_no_updates">Sin nuevas actualizaciones disponibles. Para comprobar manualmente, pulsa el botón «Actualizar».</string>
+     <string name="action_download">Descargar</string>
+diff --git a/app/src/main/res/values-es/strings.xml b/app/src/main/res/values-es/strings.xml
+index fd36964..784dd2e 100644
+--- a/app/src/main/res/values-es/strings.xml
++++ b/app/src/main/res/values-es/strings.xml
+@@ -52,11 +52,11 @@
+     <string name="snack_download_verification_failed">La verificación de la actualización falló.</string>
+     <string name="snack_download_verified">Descarga completada.</string>
+     <string name="snack_update_not_installable">Esta actualización no puede instalarse encima de la versión actual.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Última comprobación: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_verifying_update">Verificando actualización</string>
+     <string name="list_no_updates">Sin nuevas actualizaciones disponibles. Para comprobar manualmente, pulsa el botón «Actualizar».</string>
+     <string name="action_download">Descargar</string>
+diff --git a/app/src/main/res/values-eu/strings.xml b/app/src/main/res/values-eu/strings.xml
+index 6aab703..1cbaf27 100644
+--- a/app/src/main/res/values-eu/strings.xml
++++ b/app/src/main/res/values-eu/strings.xml
+@@ -59,11 +59,11 @@
+     <string name="snack_download_verification_failed">Eguneraketaren egiaztaketak huts egin du.</string>
+     <string name="snack_download_verified">Deskarga osatuta.</string>
+     <string name="snack_update_not_installable">Eguneraketa hau ezin da instalatu uneko konpilazioaren gainean.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Azken egiaztaketa: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_verifying_update">Eguneraketa egiaztatzen</string>
+     <string name="list_no_updates">Ez da eguneraketa berririk aurkitu. Eguneraketak eskuz egiaztatzeko, erabili freskatze botoia.</string>
+     <string name="action_download">Deskargatu</string>
+diff --git a/app/src/main/res/values-fi/strings.xml b/app/src/main/res/values-fi/strings.xml
+index 542c453..2b07289 100644
+--- a/app/src/main/res/values-fi/strings.xml
++++ b/app/src/main/res/values-fi/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Päivityksen vahvistaminen epäonnistui.</string>
+     <string name="snack_download_verified">Lataus suoritettu.</string>
+     <string name="snack_update_not_installable">Tätä päivitystä ei voida asentaa nykyisen version päälle.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Viimeksi tarkistettu: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_verifying_update">Todentaa päivitystä</string>
+     <string name="list_no_updates">Uusia päivityksiä ei löytynyt. Tarkistaaksesi päivitykset manuaalisesti, paina Päivitä-painiketta.</string>
+     <string name="action_download">Lataa</string>
+@@ -107,7 +107,7 @@
+     <string name="ongoing_channel_title">Käynnissä olevat lataukset</string>
+     <string name="update_failed_channel_title">Päivitys epäonnistui</string>
+     <string name="info_dialog_title">Tiesitkö?</string>
+-    <string name="info_dialog_message">VoltageOS-päivitykset ovat täydellisiä asennuspaketteja, jonka ansiosta voit aina asentaa vain viimeisimmän päivityksen, vaikka ohittaisitkin välillä joitakin versioita!</string>
++    <string name="info_dialog_message">NEXTAOSP-päivitykset ovat täydellisiä asennuspaketteja, jonka ansiosta voit aina asentaa vain viimeisimmän päivityksen, vaikka ohittaisitkin välillä joitakin versioita!</string>
+     <string name="local_update_import">Paikallinen päivitys</string>
+     <string name="local_update_import_progress">Tuodaan paikallista päivitystä\u2026</string>
+     <string name="local_update_import_success">%1$s on tuotu. Haluatko asentaa sen?</string>
+diff --git a/app/src/main/res/values-fr/strings.xml b/app/src/main/res/values-fr/strings.xml
+index aa72244..e1dde71 100644
+--- a/app/src/main/res/values-fr/strings.xml
++++ b/app/src/main/res/values-fr/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">La vérification de la mise à jour a échoué.</string>
+     <string name="snack_download_verified">Téléchargement terminé.</string>
+     <string name="snack_update_not_installable">Cette mise à jour ne peut pas être installée sur votre version actuelle.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Dernière vérification : <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> sur <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> sur <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Vérification de la mise à jour en cours</string>
+@@ -114,7 +114,7 @@
+     <string name="ongoing_channel_title">Téléchargements en cours</string>
+     <string name="update_failed_channel_title">Échec de la mise à jour</string>
+     <string name="info_dialog_title">Le saviez-vous ?</string>
+-    <string name="info_dialog_message">Les mises à jour de VoltageOS sont des paquets d\'installation complets. Cela signifie que vous ne pouvez installer que la dernière mise à jour, même si vous en avez ignorées entre temps !</string>
++    <string name="info_dialog_message">Les mises à jour de NEXTAOSP sont des paquets d\'installation complets. Cela signifie que vous ne pouvez installer que la dernière mise à jour, même si vous en avez ignorées entre temps !</string>
+     <string name="info_dialog_ok">Merci pour l\'information !</string>
+     <string name="local_update_import">Mise à jour locale</string>
+     <string name="local_update_import_progress">Importation de la mise à jour locale\u2026</string>
+diff --git a/app/src/main/res/values-fur-rIT/strings.xml b/app/src/main/res/values-fur-rIT/strings.xml
+index 16c2236..a3dd3a4 100644
+--- a/app/src/main/res/values-fur-rIT/strings.xml
++++ b/app/src/main/res/values-fur-rIT/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Verifiche dal inzornament falide.</string>
+     <string name="snack_download_verified">Discjariament completât.</string>
+     <string name="snack_update_not_installable">Nol è pussibil instalâ chest inzornament sore di cheste version.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Ultime verifiche: <xliff:g id="date" example="2 di Zenâr dal 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="Lui 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="Lui 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> di <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> • <xliff:g id="percentage" example="56">%3$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> di <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Verifiche inzornament</string>
+@@ -114,7 +114,7 @@
+     <string name="ongoing_channel_title">Discjariaments in vore</string>
+     <string name="update_failed_channel_title">Inzornament falît</string>
+     <string name="info_dialog_title">Savevistu?</string>
+-    <string name="info_dialog_message">I inzornaments di VoltageOS a son pachets di instalazion complets. Chest al significhe che tu puedis simpri instalâ l\'ultin inzornament, ancje se prime tu\'nd âs saltât cualchidun!</string>
++    <string name="info_dialog_message">I inzornaments di NEXTAOSP a son pachets di instalazion complets. Chest al significhe che tu puedis simpri instalâ l\'ultin inzornament, ancje se prime tu\'nd âs saltât cualchidun!</string>
+     <string name="info_dialog_ok">Graciis pe informazion!</string>
+     <string name="local_update_import">Inzornament locâl</string>
+     <string name="local_update_import_progress">Daûr a impuartâ l\'inzornament locâl\u2026</string>
+diff --git a/app/src/main/res/values-fy-rNL/strings.xml b/app/src/main/res/values-fy-rNL/strings.xml
+index c6bec26..40b5282 100644
+--- a/app/src/main/res/values-fy-rNL/strings.xml
++++ b/app/src/main/res/values-fy-rNL/strings.xml
+@@ -60,11 +60,11 @@
+     <string name="snack_download_verification_failed">Ferifikaasje fan de fernijing mislearre.</string>
+     <string name="snack_download_verified">Downloaden foltôge.</string>
+     <string name="snack_update_not_installable">Dizze fernijing kin net ynstallearre wurde boppe-op de aktuele ferzje.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Lêst kontrolearre: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_verifying_update">Fernijing ferifiearje</string>
+     <string name="list_no_updates">Gjin nije fernijingen fûn. Brûk de knop Fernije om hânmjittich te kontrolearjen op nije fernijingen.</string>
+     <string name="action_download">Downloade</string>
+diff --git a/app/src/main/res/values-gd/strings.xml b/app/src/main/res/values-gd/strings.xml
+index 88746db..82a16d3 100644
+--- a/app/src/main/res/values-gd/strings.xml
++++ b/app/src/main/res/values-gd/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Dh’fhàillig le dearbhadh an ùrachaidh.</string>
+     <string name="snack_download_verified">Tha an luchdadh a-nuas deiseil.</string>
+     <string name="snack_update_not_installable">Chan urrainn dhut an t-ùrachadh seo a’ stàladh air an togail làithreach agad.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">An sgrùdadh mu dheireadh: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> – <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> – <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_verifying_update">A’ dearbhadh an ùrachaidh</string>
+     <string name="list_no_updates">Cha deach ùrachadh a lorg. Airson sùil a thoirt airson ùrachaidhean a làimh, cleachd am putan “Ath-nuadhaich”.</string>
+     <string name="action_download">Luchdaich a-nuas</string>
+diff --git a/app/src/main/res/values-gl/strings.xml b/app/src/main/res/values-gl/strings.xml
+index 8cdd72e..7a42de0 100644
+--- a/app/src/main/res/values-gl/strings.xml
++++ b/app/src/main/res/values-gl/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Fallou a verificación da actualización.</string>
+     <string name="snack_download_verified">Descarga completada.</string>
+     <string name="snack_update_not_installable">Non é posíbel instalar esta actualización sobre a compilación actual.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Última comprobación: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_verifying_update">Comprobando actualización</string>
+     <string name="list_no_updates">Non se atoparon novas actualizacións. Para buscar manualmente, preme no botón Actualizar.</string>
+     <string name="action_download">Descarga</string>
+diff --git a/app/src/main/res/values-hr/strings.xml b/app/src/main/res/values-hr/strings.xml
+index c22eb95..623bb7d 100644
+--- a/app/src/main/res/values-hr/strings.xml
++++ b/app/src/main/res/values-hr/strings.xml
+@@ -51,11 +51,11 @@
+     <string name="snack_download_verification_failed">Provjera ažuriranja nije uspjela.</string>
+     <string name="snack_download_verified">Preuzimanje je završeno.</string>
+     <string name="snack_update_not_installable">Ovo se ažuriranje ne može instalirati na trenutnu verziju.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Zadnja provjera: <xliff:g id="date" example="1 January 1970">%1$s </xliff:g> (<xliff:g id="time" example="01:23">%2$s </xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s </xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s </xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s </xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s </xliff:g></string>
+     <string name="list_verifying_update">Provjera ažuriranja</string>
+     <string name="list_no_updates">Nema pronađenih novih ažuriranja. Za ručnu provjeru novih ažuriranja upotrijebite gumb Osvježi.</string>
+     <string name="action_download">Preuzmi</string>
+diff --git a/app/src/main/res/values-hu/strings.xml b/app/src/main/res/values-hu/strings.xml
+index 6045317..a9bc226 100644
+--- a/app/src/main/res/values-hu/strings.xml
++++ b/app/src/main/res/values-hu/strings.xml
+@@ -63,11 +63,11 @@ illetve, ha éppen tölt, akkor még <xliff:g id="percent_charging">%2$d</xliff:
+     <string name="snack_download_verification_failed">A frissítés ellenőrzése sikertelen.</string>
+     <string name="snack_download_verified">A letöltés befejeződött.</string>
+     <string name="snack_update_not_installable">Ez a frissítés nem telepíthető a jelenlegi verzióra.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Utolsó ellenőrzés: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> / <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> / <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Frissítésellenőrzés</string>
+@@ -113,6 +113,6 @@ illetve, ha éppen tölt, akkor még <xliff:g id="percent_charging">%2$d</xliff:
+     <string name="ongoing_channel_title">Folyamatban lévő letöltések</string>
+     <string name="update_failed_channel_title">A frissítés sikertelen</string>
+     <string name="info_dialog_title">Tudta Ön?</string>
+-    <string name="info_dialog_message">A VoltageOS frissítései teljes telepítőcsomagok. Ez azt jelenti, hogy mindig elég a legfrissebb csomagot telepítenie, nem baj ha korábban kihagyott párat!</string>
++    <string name="info_dialog_message">A NEXTAOSP frissítései teljes telepítőcsomagok. Ez azt jelenti, hogy mindig elég a legfrissebb csomagot telepítenie, nem baj ha korábban kihagyott párat!</string>
+     <string name="info_dialog_ok">Köszönet az információért!</string>
+ </resources>
+diff --git a/app/src/main/res/values-in/strings.xml b/app/src/main/res/values-in/strings.xml
+index 6bc0701..13f8dbe 100644
+--- a/app/src/main/res/values-in/strings.xml
++++ b/app/src/main/res/values-in/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Verifikasi pembaruan gagal.</string>
+     <string name="snack_download_verified">Unduhan selesai.</string>
+     <string name="snack_update_not_installable">Pembaruan ini tidak dapat dipasang di atas pembuatan saat ini.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s </xliff:g></string>
+     <string name="header_last_updates_check">Terakhir diperiksa: <xliff:g id="date" example="1 January 1970">%1$s </xliff:g> (<xliff:g id="time" example="01:23">%2$s </xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> dari <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> dari <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Memverifikasi pembaruan</string>
+@@ -109,6 +109,6 @@
+     <string name="ongoing_channel_title">Unduhan sedang berlangsung</string>
+     <string name="update_failed_channel_title">Pembaruan gagal</string>
+     <string name="info_dialog_title">Tahukah Anda?</string>
+-    <string name="info_dialog_message">Pembaruan VoltageOS adalah paket instalasi lengkap. Itu berarti Anda selalu dapat menginstal hanya pembaruan terbaru, bahkan jika Anda melewatkan beberapa di antaranya!</string>
++    <string name="info_dialog_message">Pembaruan NEXTAOSP adalah paket instalasi lengkap. Itu berarti Anda selalu dapat menginstal hanya pembaruan terbaru, bahkan jika Anda melewatkan beberapa di antaranya!</string>
+     <string name="info_dialog_ok">Terima kasih atas infonya!</string>
+ </resources>
+diff --git a/app/src/main/res/values-is/strings.xml b/app/src/main/res/values-is/strings.xml
+index 1f3f757..8361ee6 100644
+--- a/app/src/main/res/values-is/strings.xml
++++ b/app/src/main/res/values-is/strings.xml
+@@ -54,7 +54,7 @@
+     <string name="menu_show_changelog">Birta breytingaannál</string>
+     <string name="menu_ab_perf_mode">Setja uppfærsluferli í forgang</string>
+     <string name="menu_update_recovery">Uppfæra endurheimtingu</string>
+-    <string name="toast_forced_update_recovery">Ekki er hægt að gera uppfærslur á endurheimtingu VoltageOS óvirkar á þessu
++    <string name="toast_forced_update_recovery">Ekki er hægt að gera uppfærslur á endurheimtingu NEXTAOSP óvirkar á þessu
+  tæki.</string>
+     <string name="snack_updates_found">Nýjar uppfærslur fundust</string>
+     <string name="snack_no_updates_found">Engar nýjar uppfærslur fundust</string>
+@@ -63,11 +63,11 @@
+     <string name="snack_download_verification_failed">Sannvottun uppfærslu mistókst.</string>
+     <string name="snack_download_verified">Niðurhali er lokið.</string>
+     <string name="snack_update_not_installable">Þessa uppfærslu er ekki gægt að setja upp á þessari byggingarútgáfu.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Síðast kannað: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> of <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> of <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Yfirfer uppfærslu</string>
+@@ -116,7 +116,7 @@
+     <string name="ongoing_channel_title">Niðurhal í gangi</string>
+     <string name="update_failed_channel_title">Uppfærsla mistókst</string>
+     <string name="info_dialog_title">Vissir þú?</string>
+-    <string name="info_dialog_message">Uppfærslur á VoltageOS eru alltaf heilir uppsetningapakkar. Það þýðir að þú getur alltaf sett einungis upp nýjustu uppfærsluna, jafnvel þótt þú hafir sleppt einhverjum uppfærslum í millitíðinni!</string>
++    <string name="info_dialog_message">Uppfærslur á NEXTAOSP eru alltaf heilir uppsetningapakkar. Það þýðir að þú getur alltaf sett einungis upp nýjustu uppfærsluna, jafnvel þótt þú hafir sleppt einhverjum uppfærslum í millitíðinni!</string>
+     <string name="info_dialog_ok">Takk fyrir upplýsingarnar!</string>
+     <string name="local_update_import">Staðbundin uppfærsla</string>
+     <string name="local_update_import_progress">Flyt inn staðbundna uppfærslu\u2026</string>
+diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
+index 40be941..a73c93f 100644
+--- a/app/src/main/res/values-it/strings.xml
++++ b/app/src/main/res/values-it/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Verifica dell\'aggiornamento fallita.</string>
+     <string name="snack_download_verified">Download aggiornamento completato.</string>
+     <string name="snack_update_not_installable">Questo aggiornamento non può essere installato sopra la versione corrente.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Ultima verifica: <xliff:g id="date" example="1 Gennaio 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="Luglio 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="Luglio 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> di <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> di <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Verifica aggiornamento</string>
+@@ -114,7 +114,7 @@
+     <string name="ongoing_channel_title">Download in corso</string>
+     <string name="update_failed_channel_title">Aggiornamento fallito</string>
+     <string name="info_dialog_title">Lo sapevi?</string>
+-    <string name="info_dialog_message">Gli aggiornamenti di VoltageOS sono pacchetti d\'installazione completi. Questo significa che puoi sempre installare solo l\'ultimo aggiornamento, anche se ne hai saltati alcuni in precedenza!</string>
++    <string name="info_dialog_message">Gli aggiornamenti di NEXTAOSP sono pacchetti d\'installazione completi. Questo significa che puoi sempre installare solo l\'ultimo aggiornamento, anche se ne hai saltati alcuni in precedenza!</string>
+     <string name="info_dialog_ok">Grazie per l\'informazione!</string>
+     <string name="local_update_import">Aggiornamento locale</string>
+     <string name="local_update_import_progress">Importazione aggiornamento locale\u2026</string>
+diff --git a/app/src/main/res/values-iw/strings.xml b/app/src/main/res/values-iw/strings.xml
+index 63b82c1..00315ae 100644
+--- a/app/src/main/res/values-iw/strings.xml
++++ b/app/src/main/res/values-iw/strings.xml
+@@ -54,11 +54,11 @@
+     <string name="snack_download_verification_failed">אימות העדכון נכשל.</string>
+     <string name="snack_download_verified">ההורדה הושלמה.</string>
+     <string name="snack_update_not_installable">אין אפשרות להתקין עדכון זה מהגרסה הקיימת.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">אנדרואיד <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">בדיקה אחרונה: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_verifying_update">מאמת עדכון</string>
+     <string name="list_no_updates">לא נמצאו עדכונים חדשים. בכדי לבדוק אם יש עדכונים חדשים, לחץ על רענון.</string>
+     <string name="action_download">הורד</string>
+diff --git a/app/src/main/res/values-ja/strings.xml b/app/src/main/res/values-ja/strings.xml
+index 58d5e4d..6de2e20 100644
+--- a/app/src/main/res/values-ja/strings.xml
++++ b/app/src/main/res/values-ja/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">アップデートの検証に失敗しました</string>
+     <string name="snack_download_verified">ダウンロード完了</string>
+     <string name="snack_update_not_installable">このアップデートは現在のビルドに上書きインストールできません</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">最終確認: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> / <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> / <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">アップデートを確認</string>
+@@ -111,7 +111,7 @@
+     <string name="ongoing_channel_title">ダウンロード中</string>
+     <string name="update_failed_channel_title">更新に失敗しました</string>
+     <string name="info_dialog_title">ご存知ですか?</string>
+-    <string name="info_dialog_message">VoltageOS のアップデートは完全なインストールパッケージです。つまり、いくつかのアップデートをスキップしても、最新のアップデートのみをインストールするだけで良いのです！</string>
++    <string name="info_dialog_message">NEXTAOSP のアップデートは完全なインストールパッケージです。つまり、いくつかのアップデートをスキップしても、最新のアップデートのみをインストールするだけで良いのです！</string>
+     <string name="info_dialog_ok">ありがとうございます！</string>
+     <string name="local_update_import">ローカルアップデート</string>
+     <string name="local_update_import_progress">ローカルアップデートをインポート中\u2026</string>
+diff --git a/app/src/main/res/values-ka/strings.xml b/app/src/main/res/values-ka/strings.xml
+index 6717ea3..91de63a 100644
+--- a/app/src/main/res/values-ka/strings.xml
++++ b/app/src/main/res/values-ka/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">განახლების დამოწმება ვერ მოხერხდა.</string>
+     <string name="snack_download_verified">ჩამოტვირთვა დასრულებულია.</string>
+     <string name="snack_update_not_installable">განახლების ვერ დაყენდება მიმდინარე ანაწყობზე.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">ბოლო შემოწმება: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g>, სულ <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g>, სულ <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">განახლება მოწმდება</string>
+@@ -114,7 +114,7 @@
+     <string name="ongoing_channel_title">მიმდინარე ჩამოტვირთვები</string>
+     <string name="update_failed_channel_title">განახლება ვერ მოხერხდა</string>
+     <string name="info_dialog_title">იცოდით?</string>
+-    <string name="info_dialog_message">VoltageOS-ის განახლებები სრულ კრებულებს წარმოადგენს. ეს კი ნიშნავს, რომ ყოველთვის შეგიძლიათ ჩააყენოთ ბოლო განახლება, ზოგიერთის გამოტოვების შემთხვევაშიც. </string>
++    <string name="info_dialog_message">NEXTAOSP-ის განახლებები სრულ კრებულებს წარმოადგენს. ეს კი ნიშნავს, რომ ყოველთვის შეგიძლიათ ჩააყენოთ ბოლო განახლება, ზოგიერთის გამოტოვების შემთხვევაშიც. </string>
+     <string name="info_dialog_ok">გმადლობთ, რომ მაცნობეთ!</string>
+     <string name="local_update_import">ადგილობრივად განახლება</string>
+     <string name="local_update_import_progress">ადგილობრივი განახლების შემოტანა\u2026</string>
+diff --git a/app/src/main/res/values-kab-rDZ/strings.xml b/app/src/main/res/values-kab-rDZ/strings.xml
+index b42d947..008f94b 100644
+--- a/app/src/main/res/values-kab-rDZ/strings.xml
++++ b/app/src/main/res/values-kab-rDZ/strings.xml
+@@ -54,11 +54,11 @@
+     <string name="snack_download_failed">Icceḍ usider. Txilek senqed tuqqna-k γer internet sakin ɛreḍ tikelt nniḍen ticki.</string>
+     <string name="snack_download_verification_failed">Icceḍ usenqed n ulqem.</string>
+     <string name="snack_download_verified">Asider yemmed.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Asenqed aneggaru: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g>(<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_verifying_update">Asenqed n welqem</string>
+     <string name="list_no_updates">Ulac ileqman imaynuten. Iwakken ad-tsenqdeḍ ileqman imaynuten s ufus, seqdec taqffalt Sismeḍ.</string>
+     <string name="action_download">Sider</string>
+diff --git a/app/src/main/res/values-kn/strings.xml b/app/src/main/res/values-kn/strings.xml
+index 1930767..bb17fb1 100644
+--- a/app/src/main/res/values-kn/strings.xml
++++ b/app/src/main/res/values-kn/strings.xml
+@@ -40,8 +40,8 @@
+     <string name="menu_ab_perf_mode">ನವೀಕರಣಕ್ಕೆ ಆದ್ಯತೆ ಕೊಡು</string>
+     <string name="snack_download_verified">ಇಳಿಸುವಿಕೆ ಪೂರ್ಣಗೊಂಡಿದೆ.</string>
+     <string name="header_last_updates_check">ಕೊನೆಯ ಪರಿಶೀಲನೆ: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_verifying_update">ನವೀಕರಣ ಪರಿಶೀಲಿಸುತ್ತಿದೆ</string>
+     <string name="action_download">ಇಳಿಸು</string>
+     <string name="action_install">ಸ್ಥಾಪಿಸು</string>
+diff --git a/app/src/main/res/values-ko/strings.xml b/app/src/main/res/values-ko/strings.xml
+index b67ae71..f23825a 100644
+--- a/app/src/main/res/values-ko/strings.xml
++++ b/app/src/main/res/values-ko/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">업데이트 검증에 실패했습니다.</string>
+     <string name="snack_download_verified">다운로드가 완료되었습니다.</string>
+     <string name="snack_update_not_installable">현재 빌드에서는 이 업데이트를 설치할 수 없습니다.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">마지막 확인: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> / <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> / <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">업데이트 검증 중</string>
+@@ -111,7 +111,7 @@
+     <string name="ongoing_channel_title">진행 중인 다운로드</string>
+     <string name="update_failed_channel_title">업데이트 실패</string>
+     <string name="info_dialog_title">알고 계신가요?</string>
+-    <string name="info_dialog_message">VoltageOS 업데이트는 전체 설치 패키지입니다. 중간에 몇 개 버전을 건너뛰었더라도 가장 최신 버전만 설치하면 됩니다!</string>
++    <string name="info_dialog_message">NEXTAOSP 업데이트는 전체 설치 패키지입니다. 중간에 몇 개 버전을 건너뛰었더라도 가장 최신 버전만 설치하면 됩니다!</string>
+     <string name="info_dialog_ok">정보 감사합니다!</string>
+     <string name="local_update_import">로컬 업데이트</string>
+     <string name="local_update_import_progress">로컬 업데이트 가져오는 중\u2026</string>
+diff --git a/app/src/main/res/values-nb/strings.xml b/app/src/main/res/values-nb/strings.xml
+index b2f7183..4542385 100644
+--- a/app/src/main/res/values-nb/strings.xml
++++ b/app/src/main/res/values-nb/strings.xml
+@@ -50,11 +50,11 @@
+     <string name="snack_download_verification_failed">Oppdateringsbekreftelsen mislyktes.</string>
+     <string name="snack_download_verified">Nedlasting fullført.</string>
+     <string name="snack_update_not_installable">Denne oppdateringen kan ikke installeres over gjeldende installasjon.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Sist sjekket: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_verifying_update">Bekrefter oppdatering</string>
+     <string name="list_no_updates">Ingen nye programvareoppdateringer funnet. For å se etter oppdateringer manuelt, bruk Oppdater-knappen.</string>
+     <string name="action_download">Last ned</string>
+diff --git a/app/src/main/res/values-nl/strings.xml b/app/src/main/res/values-nl/strings.xml
+index ae4fa62..04267de 100644
+--- a/app/src/main/res/values-nl/strings.xml
++++ b/app/src/main/res/values-nl/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Verificatie van de update mislukt.</string>
+     <string name="snack_download_verified">Downloaden voltooid.</string>
+     <string name="snack_update_not_installable">Deze update kan niet worden geïnstalleerd bovenop de huidige versie.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Laatst gecontroleerd: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> van <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> van <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Update verifiëren</string>
+@@ -114,7 +114,7 @@
+     <string name="ongoing_channel_title">Huidige downloads</string>
+     <string name="update_failed_channel_title">Update mislukt</string>
+     <string name="info_dialog_title">Wist u dat?</string>
+-    <string name="info_dialog_message">VoltageOS updates zijn volledige installatiepakketten. Dat betekent dat u altijd alleen de nieuwste update hoeft te installeren, zelfs als u een paar updates overslaat!</string>
++    <string name="info_dialog_message">NEXTAOSP updates zijn volledige installatiepakketten. Dat betekent dat u altijd alleen de nieuwste update hoeft te installeren, zelfs als u een paar updates overslaat!</string>
+     <string name="info_dialog_ok">Bedankt voor de informatie!</string>
+     <string name="local_update_import">Lokale update</string>
+     <string name="local_update_import_progress">Importeer lokale update\u2026</string>
+diff --git a/app/src/main/res/values-pl/strings.xml b/app/src/main/res/values-pl/strings.xml
+index 51a2515..54aaf74 100644
+--- a/app/src/main/res/values-pl/strings.xml
++++ b/app/src/main/res/values-pl/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Weryfikacja aktualizacji się nie powiodła.</string>
+     <string name="snack_download_verified">Pobieranie zakończone.</string>
+     <string name="snack_update_not_installable">Ta aktualizacja nie może zostać zainstalowana na bieżącej wersji systemu.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Ostatnio sprawdzane: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> z <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> z <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Sprawdzanie aktualizacji</string>
+@@ -120,7 +120,7 @@
+     <string name="ongoing_channel_title">Trwające pobieranie</string>
+     <string name="update_failed_channel_title">Aktualizacja nie powiodła się</string>
+     <string name="info_dialog_title">Czy wiesz, że?</string>
+-    <string name="info_dialog_message">Aktualizacje VoltageOS to pełne pakiety instalacyjne. Oznacza to, że zawsze możesz zainstalować tylko najnowszą aktualizację, nawet jeśli poprzednie zostały pominięte!</string>
++    <string name="info_dialog_message">Aktualizacje NEXTAOSP to pełne pakiety instalacyjne. Oznacza to, że zawsze możesz zainstalować tylko najnowszą aktualizację, nawet jeśli poprzednie zostały pominięte!</string>
+     <string name="info_dialog_ok">Dziękujemy za informację!</string>
+     <string name="local_update_import">Aktualizacja lokalna</string>
+     <string name="local_update_import_progress">Importowanie aktualizacji lokalnej\u2026</string>
+diff --git a/app/src/main/res/values-pt-rBR/strings.xml b/app/src/main/res/values-pt-rBR/strings.xml
+index 12bd63f..74fbdb9 100644
+--- a/app/src/main/res/values-pt-rBR/strings.xml
++++ b/app/src/main/res/values-pt-rBR/strings.xml
+@@ -60,11 +60,11 @@
+     <string name="snack_download_verification_failed">Falha na verificação da atualização.</string>
+     <string name="snack_download_verified">Download concluído.</string>
+     <string name="snack_update_not_installable">Esta atualização não pode ser instalada por cima da versão atual.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Última verificação: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> às <xliff:g id="time" example="01:23">%2$s</xliff:g></string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_verifying_update">Verificando atualização</string>
+     <string name="list_no_updates">Não foram encontradas novas atualizações. Use o botão Atualizar para buscar por novas atualizações manualmente.</string>
+     <string name="action_download">Baixar</string>
+diff --git a/app/src/main/res/values-pt-rPT/strings.xml b/app/src/main/res/values-pt-rPT/strings.xml
+index 75a381d..f1bbb48 100644
+--- a/app/src/main/res/values-pt-rPT/strings.xml
++++ b/app/src/main/res/values-pt-rPT/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">A verificação da atualização falhou.</string>
+     <string name="snack_download_verified">Transferência concluída.</string>
+     <string name="snack_update_not_installable">Esta atualização não pode ser instalada por cima da compilação atual.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Última verificação: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> de <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> de <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">A verificar atualização</string>
+@@ -112,6 +112,6 @@
+     <string name="ongoing_channel_title">Transferências em curso</string>
+     <string name="update_failed_channel_title">A atualização falhou</string>
+     <string name="info_dialog_title">Sabias que?</string>
+-    <string name="info_dialog_message">As atualizações do VoltageOS são pacotes de instalação completa. Isso significa que podes  instalar apenas a última atualização, mesmo que tenhas ignorado alguns deles!</string>
++    <string name="info_dialog_message">As atualizações do NEXTAOSP são pacotes de instalação completa. Isso significa que podes  instalar apenas a última atualização, mesmo que tenhas ignorado alguns deles!</string>
+     <string name="info_dialog_ok">Obrigado pela informação!</string>
+ </resources>
+diff --git a/app/src/main/res/values-ro/strings.xml b/app/src/main/res/values-ro/strings.xml
+index cc7b53f..c43fb51 100644
+--- a/app/src/main/res/values-ro/strings.xml
++++ b/app/src/main/res/values-ro/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Verificarea actualizării a eșuat.</string>
+     <string name="snack_download_verified">Descărcare terminată.</string>
+     <string name="snack_update_not_installable">Această actualizare nu poate fi instalată pe build-ul curent.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Ultima verificare: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> din <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> din <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Verificare actualizare</string>
+@@ -117,7 +117,7 @@
+     <string name="ongoing_channel_title">Descărcări în desfășurare</string>
+     <string name="update_failed_channel_title">Actualizare eșuată</string>
+     <string name="info_dialog_title">Știai că?</string>
+-    <string name="info_dialog_message">Actualizările VoltageOS sunt pachete complete de instalare. Acest lucru înseamnă că întotdeauna puteți instala doar ultima actualizare, chiar dacă ați sărit unele dintre ele!</string>
++    <string name="info_dialog_message">Actualizările NEXTAOSP sunt pachete complete de instalare. Acest lucru înseamnă că întotdeauna puteți instala doar ultima actualizare, chiar dacă ați sărit unele dintre ele!</string>
+     <string name="info_dialog_ok">Mulțumesc pentru informații!</string>
+     <string name="local_update_import">Actualizare locală</string>
+     <string name="local_update_import_progress">Importare actualizare locală\u2026</string>
+diff --git a/app/src/main/res/values-ru/strings.xml b/app/src/main/res/values-ru/strings.xml
+index d891154..5dc2880 100644
+--- a/app/src/main/res/values-ru/strings.xml
++++ b/app/src/main/res/values-ru/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Ошибка проверки обновления.</string>
+     <string name="snack_download_verified">Загрузка завершена.</string>
+     <string name="snack_update_not_installable">Это обновление не может быть установлено поверх текущей сборки.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Поиск обновлений выполнялся <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> в <xliff:g id="time" example="01:23">%2$s</xliff:g></string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> из <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> из <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Проверка обновлений</string>
+@@ -120,7 +120,7 @@
+     <string name="ongoing_channel_title">Текущие загрузки</string>
+     <string name="update_failed_channel_title">Сбой обновления</string>
+     <string name="info_dialog_title">Знаете ли вы?</string>
+-    <string name="info_dialog_message">Обновления VoltageOS представляют собой полные установочные пакеты. Это означает, что вы всегда можете установить только последнее обновление, даже если вы пропустили некоторые из них!</string>
++    <string name="info_dialog_message">Обновления NEXTAOSP представляют собой полные установочные пакеты. Это означает, что вы всегда можете установить только последнее обновление, даже если вы пропустили некоторые из них!</string>
+     <string name="info_dialog_ok">Спасибо за информацию!</string>
+     <string name="local_update_import">Локальное обновление</string>
+     <string name="local_update_import_progress">Импорт локального обновления\u2026</string>
+diff --git a/app/src/main/res/values-sk/strings.xml b/app/src/main/res/values-sk/strings.xml
+index 7c9d489..642e15b 100644
+--- a/app/src/main/res/values-sk/strings.xml
++++ b/app/src/main/res/values-sk/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Overovanie aktualizácie zlyhalo.</string>
+     <string name="snack_download_verified">Sťahovanie dokončené.</string>
+     <string name="snack_update_not_installable">Táto aktualizácia sa nedá nainštalovať na aktuálnu zostavu.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Posledná kontrola: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_verifying_update">Overujem aktualizáciu</string>
+     <string name="list_no_updates">Neboli nájdené žiadne nové aktualizácie. Ak chcete ručne vyhľadať nové aktualizácie, použite tlačítko Aktualizovať.</string>
+     <string name="action_download">Stiahnuť</string>
+diff --git a/app/src/main/res/values-sl/strings.xml b/app/src/main/res/values-sl/strings.xml
+index 060c75f..cfbe268 100644
+--- a/app/src/main/res/values-sl/strings.xml
++++ b/app/src/main/res/values-sl/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Preverjanje posodobitve je spodletelo.</string>
+     <string name="snack_download_verified">Prenos končan.</string>
+     <string name="snack_update_not_installable">Te posodobitve ni mogoče namestiti preko trenutne izgradnje.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Zadnje preverjanje: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> od <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> od <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Preverjanje posodobitve</string>
+@@ -120,7 +120,7 @@
+     <string name="ongoing_channel_title">Prenosi v teku</string>
+     <string name="update_failed_channel_title">Posodobitev je spodletela</string>
+     <string name="info_dialog_title">Ali ste vedeli?</string>
+-    <string name="info_dialog_message">VoltageOS posodobitve so polni namestitveni paketi. To pomeni, da lahko vedno namestite samo zadnjo posodobitev tudi, če ste jih vmes nekaj preskočili!</string>
++    <string name="info_dialog_message">NEXTAOSP posodobitve so polni namestitveni paketi. To pomeni, da lahko vedno namestite samo zadnjo posodobitev tudi, če ste jih vmes nekaj preskočili!</string>
+     <string name="info_dialog_ok">Hvala za informacije!</string>
+     <string name="local_update_import">Lokalna posodobitev</string>
+     <string name="local_update_import_progress">Uvažanje lokalne posodobitve \u2026</string>
+diff --git a/app/src/main/res/values-sq/strings.xml b/app/src/main/res/values-sq/strings.xml
+index 28b7b16..b75fcd0 100644
+--- a/app/src/main/res/values-sq/strings.xml
++++ b/app/src/main/res/values-sq/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Verifikim i përditësimit dështoi.</string>
+     <string name="snack_download_verified">Shkarkimi përfundoi.</string>
+     <string name="snack_update_not_installable">Ky përditësim nuk mund të instalohet mbi këtë version aktual.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Kontrolli i fundit: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> nga <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> nga <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Duke verifikuar përditësimin</string>
+@@ -116,7 +116,7 @@ Dëshironi të vazhdoni?</string>
+     <string name="ongoing_channel_title">Shkarkimet në proces</string>
+     <string name="update_failed_channel_title">Përditësimi dështoi</string>
+     <string name="info_dialog_title">A e dinit?</string>
+-    <string name="info_dialog_message">Përditësimet e VoltageOS janë paketa të plota instalimi. Kjo do të thotë që gjithmonë mund të instaloni vetëm përditësimin më të fundit, edhe nëse keni anashkaluar disa në mes!</string>
++    <string name="info_dialog_message">Përditësimet e NEXTAOSP janë paketa të plota instalimi. Kjo do të thotë që gjithmonë mund të instaloni vetëm përditësimin më të fundit, edhe nëse keni anashkaluar disa në mes!</string>
+     <string name="info_dialog_ok">Faleminderit për informacionin!</string>
+     <string name="local_update_import">Përditësim lokal</string>
+     <string name="local_update_import_progress">Përditësimi lokal po importohet\u2026</string>
+diff --git a/app/src/main/res/values-sr/strings.xml b/app/src/main/res/values-sr/strings.xml
+index 658ec2b..88347c5 100644
+--- a/app/src/main/res/values-sr/strings.xml
++++ b/app/src/main/res/values-sr/strings.xml
+@@ -54,11 +54,11 @@
+     <string name="snack_download_verification_failed">Неуспешна провера ажурирања.</string>
+     <string name="snack_download_verified">Преузимање је завршено.</string>
+     <string name="snack_update_not_installable">Није могуће инсталирати ово анжурирање преко ваше верзије система.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="верзија" example="7.1.2">%1$s </xliff:g></string>
+     <string name="header_last_updates_check">Последњи пут проверено: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s </xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s </xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s </xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s </xliff:g></string>
+     <string name="list_verifying_update">Верификација анжурирања</string>
+     <string name="list_no_updates">Нема нових ажурирања. Да ручно провериш нова ажурирања користи дугме освежи.</string>
+     <string name="action_download">Преузми</string>
+diff --git a/app/src/main/res/values-sv/strings.xml b/app/src/main/res/values-sv/strings.xml
+index 2a684e5..2c9e7f4 100644
+--- a/app/src/main/res/values-sv/strings.xml
++++ b/app/src/main/res/values-sv/strings.xml
+@@ -44,11 +44,11 @@
+     <string name="snack_no_updates_found">Inga nya uppdateringar hittades</string>
+     <string name="snack_download_verified">Nedladdningen är slutförd.</string>
+     <string name="snack_update_not_installable">Uppdateringen kan inte installeras över den nuvarande versionen.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Senaste kontrollen utfördes: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> – <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> – <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> av <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> av <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Verifierar uppdateringen</string>
+@@ -75,6 +75,6 @@
+     <string name="new_updates_channel_title">Nya uppdateringar</string>
+     <string name="ongoing_channel_title">Pågående nedladdningar</string>
+     <string name="info_dialog_title">Visste du att?</string>
+-    <string name="info_dialog_message">VoltageOS-uppdateringar är kompletta installationspaket, vilket innebär att du alltid kan installera den senaste uppdateringen, även om du hoppade över några däremellan!</string>
++    <string name="info_dialog_message">NEXTAOSP-uppdateringar är kompletta installationspaket, vilket innebär att du alltid kan installera den senaste uppdateringen, även om du hoppade över några däremellan!</string>
+     <string name="info_dialog_ok">Tack för infon!</string>
+ </resources>
+diff --git a/app/src/main/res/values-tr/strings.xml b/app/src/main/res/values-tr/strings.xml
+index f82ff4e..d6b3c25 100644
+--- a/app/src/main/res/values-tr/strings.xml
++++ b/app/src/main/res/values-tr/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Güncelleme doğrulaması başarısız oldu.</string>
+     <string name="snack_download_verified">İndirme tamamlandı.</string>
+     <string name="snack_update_not_installable">Bu güncelleştirme mevcut yapı üstüne kurulamaz.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Son kontrol zamanı: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> / <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> / <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Güncelleme doğrulanıyor</string>
+@@ -112,6 +112,6 @@
+     <string name="ongoing_channel_title">Devam eden indirmeler</string>
+     <string name="update_failed_channel_title">Güncelleme başarısız</string>
+     <string name="info_dialog_title">Biliyor musun?</string>
+-    <string name="info_dialog_message">VoltageOS güncellemeleri tam yükleme paketleridir. Bu demektir ki güncelleme atlamış olsanız bile her zaman sadece son güncellemeyi kurabilirsiniz!</string>
++    <string name="info_dialog_message">NEXTAOSP güncellemeleri tam yükleme paketleridir. Bu demektir ki güncelleme atlamış olsanız bile her zaman sadece son güncellemeyi kurabilirsiniz!</string>
+     <string name="info_dialog_ok">Bilgi için teşekkürler!</string>
+ </resources>
+diff --git a/app/src/main/res/values-uk/strings.xml b/app/src/main/res/values-uk/strings.xml
+index 6a5f0b9..a52a83d 100644
+--- a/app/src/main/res/values-uk/strings.xml
++++ b/app/src/main/res/values-uk/strings.xml
+@@ -57,11 +57,11 @@
+     <string name="snack_download_verification_failed">Не пройшла перевірка оновлення.</string>
+     <string name="snack_download_verified">Завантаження завершено.</string>
+     <string name="snack_update_not_installable">Це оновлення не можна інсталювати на поточну збірку.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Остання перевірка: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> of <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Перевірка оновлення</string>
+     <string name="list_no_updates">Оновлень не знайдено. Щоб вручну перевірити наявність оновлень, натисніть кнопку Оновити.</string>
+diff --git a/app/src/main/res/values-vi/strings.xml b/app/src/main/res/values-vi/strings.xml
+index 625617b..2f9b0df 100644
+--- a/app/src/main/res/values-vi/strings.xml
++++ b/app/src/main/res/values-vi/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">Xác thực bản cập nhật thất bại.</string>
+     <string name="snack_download_verified">Tải xuống hoàn tất.</string>
+     <string name="snack_update_not_installable">Bản cập nhật này không thể được cài đặt lên trên của bản xây dựng hiện hành.</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Lần kiểm tra cuối: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> của <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> của <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Đang xác thực bản cập nhật</string>
+@@ -111,7 +111,7 @@
+     <string name="ongoing_channel_title">Đang tải xuống</string>
+     <string name="update_failed_channel_title">Cập nhật thất bại</string>
+     <string name="info_dialog_title">Bạn có biết?</string>
+-    <string name="info_dialog_message">Bản cập nhật VoltageOS là gói cài đặt đầy đủ. Điều đó có nghĩa là bạn luôn có thể chỉ cài đặt bản cập nhật mới nhất, ngay cả khi bạn đã bỏ qua một số bản cập nhật ở giữa!</string>
++    <string name="info_dialog_message">Bản cập nhật NEXTAOSP là gói cài đặt đầy đủ. Điều đó có nghĩa là bạn luôn có thể chỉ cài đặt bản cập nhật mới nhất, ngay cả khi bạn đã bỏ qua một số bản cập nhật ở giữa!</string>
+     <string name="info_dialog_ok">Cảm ơn bạn đã thông tin!</string>
+     <string name="local_update_import">Cập nhật cục bộ</string>
+     <string name="local_update_import_progress">Đang nhập bản cập nhật cục bộ\u2026</string>
+diff --git a/app/src/main/res/values-zh-rCN/strings.xml b/app/src/main/res/values-zh-rCN/strings.xml
+index 5ca1ee6..c122d00 100644
+--- a/app/src/main/res/values-zh-rCN/strings.xml
++++ b/app/src/main/res/values-zh-rCN/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">验证更新失败。</string>
+     <string name="snack_download_verified">下载完毕。</string>
+     <string name="snack_update_not_installable">在当前的版本上无法安装更新。</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">最后检查： <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer">已下载 <xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g>，共 <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer">已下载 <xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g>，共 <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">正在验证更新</string>
+@@ -111,7 +111,7 @@
+     <string name="ongoing_channel_title">正在下载</string>
+     <string name="update_failed_channel_title">更新失败</string>
+     <string name="info_dialog_title">您知道吗？</string>
+-    <string name="info_dialog_message">VoltageOS 更新包是完整的安装包。这意味着您总是可以跳过之前的系统更新，直接安装最新版本！</string>
++    <string name="info_dialog_message">NEXTAOSP 更新包是完整的安装包。这意味着您总是可以跳过之前的系统更新，直接安装最新版本！</string>
+     <string name="info_dialog_ok">感谢您的反馈！</string>
+     <string name="local_update_import">本地更新</string>
+     <string name="local_update_import_progress">正在导入本地更新\u2026</string>
+diff --git a/app/src/main/res/values-zh-rTW/strings.xml b/app/src/main/res/values-zh-rTW/strings.xml
+index 026f6ec..b9e0e77 100644
+--- a/app/src/main/res/values-zh-rTW/strings.xml
++++ b/app/src/main/res/values-zh-rTW/strings.xml
+@@ -62,11 +62,11 @@
+     <string name="snack_download_verification_failed">更新驗證失敗。</string>
+     <string name="snack_download_verified">下載已完成。</string>
+     <string name="snack_update_not_installable">此更新無法安裝在目前版本上。</string>
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">上次檢查：<xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g>-<xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g>-<xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> / <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> / <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">正在驗證更新</string>
+@@ -111,7 +111,7 @@
+     <string name="ongoing_channel_title">目前下載</string>
+     <string name="update_failed_channel_title">更新失敗</string>
+     <string name="info_dialog_title">您知道嗎？</string>
+-    <string name="info_dialog_message">VoltageOS 的更新為完整的安裝套件。您可以在跳過中間一些更新的情況下，直接安裝最新的版本。</string>
++    <string name="info_dialog_message">NEXTAOSP 的更新為完整的安裝套件。您可以在跳過中間一些更新的情況下，直接安裝最新的版本。</string>
+     <string name="info_dialog_ok">感謝您提供資料！</string>
+     <string name="local_update_import">本機更新</string>
+     <string name="local_update_import_progress">正在導入本機更新 \u2026</string>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index f208f26..3860a37 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -24,7 +24,7 @@
+ 
+     <!-- Directory where the downloads will be exported to.
+          The path is relative to the root of the external storage.-->
+-    <string name="export_path" translatable="false">VoltageOS updates/</string>
++    <string name="export_path" translatable="false">NEXTAOSP updates/</string>
+ 
+     <!--
+         Optional placeholders replaced at runtime:
+@@ -98,12 +98,12 @@
+     <string name="snack_update_not_installable">This update can\'t be installed on top of the current build.</string>
+     <string name="snack_installation_complete">Installation complete</string>
+ 
+-    <string name="header_title_text">VoltageOS\n%1$s</string>
++    <string name="header_title_text">NEXTAOSP\n%1$s</string>
+     <string name="header_android_version">Android <xliff:g id="version" example="7.1.2">%1$s</xliff:g></string>
+     <string name="header_last_updates_check">Last checked: <xliff:g id="date" example="1 January 1970">%1$s</xliff:g> (<xliff:g id="time" example="01:23">%2$s</xliff:g>)</string>
+ 
+-    <string name="list_build_version">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+-    <string name="list_build_version_date">VoltageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <string name="list_build_version">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
++    <string name="list_build_version_date">NEXTAOSP <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
+     <string name="list_download_progress_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> of <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g></string>
+     <string name="list_download_progress_eta_newer"><xliff:g id="filesize_without_unit" example="12.2">%1$s</xliff:g> of <xliff:g id="filesize_without_unit" example="310 MB">%2$s</xliff:g> (<xliff:g id="eta" example="3 minutes left">%3$s</xliff:g>)</string>
+     <string name="list_verifying_update">Verifying update</string>
+@@ -163,7 +163,7 @@
+     <string name="update_failed_channel_title">Update failed</string>
+ 
+     <string name="info_dialog_title">Did you know?</string>
+-    <string name="info_dialog_message">VoltageOS updates are full installation packages. That means you can always install only the latest update, even if you skipped some in between!</string>
++    <string name="info_dialog_message">NEXTAOSP updates are full installation packages. That means you can always install only the latest update, even if you skipped some in between!</string>
+     <string name="info_dialog_ok">Thanks for the info!</string>
+ 
+     <string name="maybe_later">Perhaps tomorrow?</string>

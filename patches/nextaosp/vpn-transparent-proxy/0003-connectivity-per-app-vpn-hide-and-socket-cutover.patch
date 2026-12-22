@@ -1,0 +1,398 @@
+diff --git a/service/src/com/android/server/ConnectivityService.java b/service/src/com/android/server/ConnectivityService.java
+index d033daa..840d9a1 100644
+--- a/service/src/com/android/server/ConnectivityService.java
++++ b/service/src/com/android/server/ConnectivityService.java
+@@ -462,6 +462,7 @@ import java.util.ArrayList;
+ import java.util.Arrays;
+ import java.util.Collection;
+ import java.util.Collections;
++import java.util.concurrent.ConcurrentHashMap;
+ import java.util.Comparator;
+ import java.util.ConcurrentModificationException;
+ import java.util.Enumeration;
+@@ -3242,8 +3243,15 @@ public class ConnectivityService extends IConnectivityManager.Stub
+     public NetworkInfo getActiveNetworkInfo() {
+         enforceAccessPermission();
+         final int uid = mDeps.getCallingUid();
+-        final NetworkAgentInfo nai = getNetworkAgentInfoForUid(uid);
++        NetworkAgentInfo nai = getNetworkAgentInfoForUid(uid);
+         if (nai == null) return null;
++        if (nai.isVPN() && isNextVpnHiddenForUid(uid, nai.networkCapabilities)) {
++            final NetworkAgentInfo underlying =
++                    getUnderlyingPhysicalNaiForVpn(nai.networkCapabilities);
++            if (underlying != null) {
++                nai = underlying;
++            }
++        }
+         final NetworkInfo networkInfo = getFilteredNetworkInfo(nai, uid, false /* ignoreBlocked */);
+         maybeLogBlockedNetworkInfo(networkInfo, uid);
+         return networkInfo;
+@@ -3333,6 +3341,9 @@ public class ConnectivityService extends IConnectivityManager.Stub
+     public NetworkInfo getNetworkInfo(int networkType) {
+         enforceAccessPermission();
+         final int uid = mDeps.getCallingUid();
++        if (networkType == TYPE_VPN && isNextVpnHiddenForUid(uid, null)) {
++            return makeFakeNetworkInfo(TYPE_VPN, uid);
++        }
+         if (getVpnUnderlyingNetworks(uid) != null) {
+             // A VPN is active, so we may need to return one of its underlying networks. This
+             // information is not available in LegacyTypeTracker, so we have to get it from
+@@ -3351,8 +3362,15 @@ public class ConnectivityService extends IConnectivityManager.Stub
+     @Nullable
+     public NetworkInfo getNetworkInfoForUid(Network network, int uid, boolean ignoreBlocked) {
+         enforceAccessPermission();
+-        final NetworkAgentInfo nai = getNetworkAgentInfoForNetwork(network);
++        NetworkAgentInfo nai = getNetworkAgentInfoForNetwork(network);
+         if (nai == null) return null;
++        if (nai.isVPN() && isNextVpnHiddenForUid(uid, nai.networkCapabilities)) {
++            final NetworkAgentInfo underlying =
++                    getUnderlyingPhysicalNaiForVpn(nai.networkCapabilities);
++            if (underlying != null) {
++                nai = underlying;
++            }
++        }
+         return getFilteredNetworkInfo(nai, uid, ignoreBlocked);
+     }
+ 
+@@ -3392,12 +3410,24 @@ public class ConnectivityService extends IConnectivityManager.Stub
+     @NonNull
+     public Network[] getAllNetworks() {
+         enforceAccessPermission();
++        final int callingUid = mDeps.getCallingUid();
++        final boolean hideVpn = isNextVpnHiddenForUid(callingUid, null);
+         synchronized (mNetworkForNetId) {
+-            final Network[] result = new Network[mNetworkForNetId.size()];
++            if (!hideVpn) {
++                final Network[] result = new Network[mNetworkForNetId.size()];
++                for (int i = 0; i < mNetworkForNetId.size(); i++) {
++                    result[i] = mNetworkForNetId.valueAt(i).network;
++                }
++                return result;
++            }
++            final ArrayList<Network> filtered = new ArrayList<>(mNetworkForNetId.size());
+             for (int i = 0; i < mNetworkForNetId.size(); i++) {
+-                result[i] = mNetworkForNetId.valueAt(i).network;
++                final NetworkAgentInfo nai = mNetworkForNetId.valueAt(i);
++                if (!nai.isVPN()) {
++                    filtered.add(nai.network);
++                }
+             }
+-            return result;
++            return filtered.toArray(new Network[0]);
+         }
+     }
+ 
+@@ -3835,6 +3865,11 @@ public class ConnectivityService extends IConnectivityManager.Stub
+         if (nc == null) {
+             return null;
+         }
++        if (nc.hasTransport(TRANSPORT_VPN) && isNextVpnHiddenForUid(callingUid, nc)) {
++            return buildSpoofedNonVpnCapabilities(
++                    nc, includeLocationSensitiveInfo, callingPid, callingUid,
++                    callingPkgName, callingAttributionTag);
++        }
+         // Avoid doing location permission check if the transport info has no location sensitive
+         // data.
+         final RedactionPermissionChecker redactionPermissionChecker =
+@@ -3912,6 +3947,14 @@ public class ConnectivityService extends IConnectivityManager.Stub
+     private LinkProperties linkPropertiesRestrictedForCallerPermissions(
+             LinkProperties lp, int callerPid, int callerUid) {
+         if (lp == null) return new LinkProperties();
++        if (isNextVpnHiddenForUid(callerUid, null) && isVpnInterfaceName(lp.getInterfaceName())) {
++            final NetworkAgentInfo underlying = getUnderlyingPhysicalNaiForVpn(null);
++            if (underlying != null && underlying.linkProperties != null
++                    && !isVpnInterfaceName(underlying.linkProperties.getInterfaceName())) {
++                return linkPropertiesRestrictedForCallerPermissions(
++                        underlying.linkProperties, callerPid, callerUid);
++            }
++        }
+         // Note : here it would be nice to check ACCESS_NETWORK_STATE and return null, but
+         // this would be expensive (one more permission check every time any LP callback is
+         // sent) and possibly dangerous : apps normally can't lose ACCESS_NETWORK_STATE, if
+@@ -5020,6 +5063,7 @@ public class ConnectivityService extends IConnectivityManager.Stub
+             // safest approach to avoid duplicated operations and ensure the
+             // permission lists are ready when the initial user callbacks are invoked.
+             mBroadcastReceiveHelper.callOnUserAddedForExistingUsers();
++            initNextVpnHideObserver();
+             permissionMonitorInitializeDone.open();
+         });
+         if (mAddressUpdateMonitor != null) {
+@@ -12659,33 +12703,46 @@ public class ConnectivityService extends IConnectivityManager.Stub
+         if (null == prevRanges) prevRanges = new ArraySet<>();
+         if (null == newRanges) newRanges = new ArraySet<>();
+         final Set<UidRange> prevRangesCopy = new ArraySet<>(prevRanges);
++        final Set<UidRange> newRangesCopy = new ArraySet<>(newRanges);
+ 
+         prevRanges.removeAll(newRanges);
+         newRanges.removeAll(prevRangesCopy);
+ 
++        // NEXTAOSP: compute the exact symmetric-difference UIDs whose VPN membership flipped,
++        // and destroy only their live TCP sockets so per-app proxy/direct toggles take effect
++        // immediately without disrupting any other running apps.
++        final Set<Range<Integer>> switchedUids =
++                (!prevRangesCopy.isEmpty() && !newRangesCopy.isEmpty())
++                        ? computeSymmetricDiffUidRanges(prevRangesCopy, newRangesCopy)
++                        : Collections.emptySet();
++
+         try {
+-            // When updating the VPN uid routing rules, add the new range first then remove the old
+-            // range. If old range were removed first, there would be a window between the old
+-            // range being removed and the new range being added, during which UIDs contained
+-            // in both ranges are not subject to any VPN routing rules. Adding new range before
+-            // removing old range works because, unlike the filtering rules below, it's possible to
+-            // add duplicate UID routing rules.
+-            // TODO: calculate the intersection of add & remove. Imagining that we are trying to
+-            // remove uid 3 from a set containing 1-5. Intersection of the prev and new sets is:
+-            //   [1-5] & [1-2],[4-5] == [3]
+-            // Then we can do:
+-            //   maybeCloseSockets([3])
+-            //   mNetd.networkAddUidRanges([1-2],[4-5])
+-            //   mNetd.networkRemoveUidRanges([1-5])
+-            //   maybeCloseSockets([3])
+-            // This can prevent the sockets of uid 1-2, 4-5 from being closed. It also reduce the
+-            // number of binder calls from 6 to 4.
+             if (!newRanges.isEmpty()) {
+                 updateVpnUidRanges(true, nai, newRanges);
+             }
+             if (!prevRanges.isEmpty()) {
+                 updateVpnUidRanges(false, nai, prevRanges);
+             }
++            if (!switchedUids.isEmpty()) {
++                final Set<Integer> exemptUidSet = new ArraySet<>();
++                exemptUidSet.add(VPN_UID);
++                exemptUidSet.add(nai.networkCapabilities.getOwnerUid());
++                try {
++                    if (mDeps.isAtLeastU()) {
++                        mDeps.destroyLiveTcpSockets(switchedUids, exemptUidSet);
++                    } else {
++                        final Set<UidRange> switchedSet = new ArraySet<>();
++                        for (Range<Integer> r : switchedUids) {
++                            switchedSet.add(new UidRange(r.getLower(), r.getUpper()));
++                        }
++                        mNetd.socketDestroy(
++                                toUidRangeStableParcels(switchedSet),
++                                new int[] { VPN_UID, nai.networkCapabilities.getOwnerUid() });
++                    }
++                } catch (Exception e) {
++                    loge("Exception destroying switched VPN sockets: ", e);
++                }
++            }
+             final String oldIface = getVpnIsolationInterface(nai, prevNc, nai.linkProperties);
+             final String newIface = getVpnIsolationInterface(nai, newNc, nai.linkProperties);
+             final boolean wasFiltering = requiresVpnAllowRule(nai, nai.linkProperties, oldIface);
+@@ -17204,4 +17261,215 @@ public class ConnectivityService extends IConnectivityManager.Stub
+             mAppOptInDefaultNetworkController.onOttCallStateChanged(uid, isAdded);
+         });
+     }
++
++    // ==================== NEXTAOSP Per-App VPN Hide & Live Proxy Cutover ====================
++
++    private static final String NEXTAOSP_VPN_HIDE_PKGS_KEY = "nextaosp_vpn_hide_pkgs";
++    private final Set<Integer> mNextVpnHiddenUids =
++            Collections.newSetFromMap(new ConcurrentHashMap<>());
++
++    private void initNextVpnHideObserver() {
++        reloadNextVpnHiddenUids(false /* notifyCallbacks */);
++        try {
++            final ContentObserver observer = new ContentObserver(mHandler) {
++                @Override
++                public void onChange(boolean selfChange) {
++                    reloadNextVpnHiddenUids(true /* notifyCallbacks */);
++                }
++            };
++            mDeps.registerContentObserverAsUser(
++                    mContext.getContentResolver(),
++                    Settings.Secure.getUriFor(NEXTAOSP_VPN_HIDE_PKGS_KEY),
++                    false,
++                    observer,
++                    UserHandle.ALL);
++        } catch (Exception e) {
++            loge("Failed to register NEXTAOSP VPN hide observer", e);
++        }
++    }
++
++    private void reloadNextVpnHiddenUids(boolean notifyCallbacks) {
++        final Set<Integer> resolved = new ArraySet<>();
++        final long token = Binder.clearCallingIdentity();
++        try {
++            for (UserHandle uh : mUserManager.getUserHandles(/* excludeDying= */ true)) {
++                try {
++                    final Context userCtx = mContext.createContextAsUser(uh, 0);
++                    final String raw = Settings.Secure.getString(
++                            userCtx.getContentResolver(), NEXTAOSP_VPN_HIDE_PKGS_KEY);
++                    if (TextUtils.isEmpty(raw)) continue;
++                    final PackageManager pm = userCtx.getPackageManager();
++                    for (String item : raw.split(",")) {
++                        final String pkg = item.trim();
++                        if (pkg.isEmpty()) continue;
++                        try {
++                            final int uid = pm.getPackageUid(pkg, 0 /* flags */);
++                            if (UserHandle.getAppId(uid) >= Process.FIRST_APPLICATION_UID) {
++                                resolved.add(uid);
++                            }
++                        } catch (PackageManager.NameNotFoundException ignored) {
++                            // Ignore uninstalled packages.
++                        }
++                    }
++                } catch (Exception ignored) {
++                    // Ignore inaccessible user contexts.
++                }
++            }
++        } finally {
++            Binder.restoreCallingIdentity(token);
++        }
++
++        final boolean changed = !resolved.equals(mNextVpnHiddenUids);
++        mNextVpnHiddenUids.clear();
++        mNextVpnHiddenUids.addAll(resolved);
++
++        if (notifyCallbacks && changed) {
++            // Re-push capabilities and link properties for active VPNs so already-running
++            // apps with registered NetworkCallbacks see the updated view immediately.
++            final ArrayList<NetworkAgentInfo> activeVpns = new ArrayList<>();
++            synchronized (mNetworkForNetId) {
++                for (int i = 0; i < mNetworkForNetId.size(); i++) {
++                    final NetworkAgentInfo nai = mNetworkForNetId.valueAt(i);
++                    if (nai.isVPN()) {
++                        activeVpns.add(nai);
++                    }
++                }
++            }
++            for (NetworkAgentInfo vpnNai : activeVpns) {
++                notifyNetworkCallbacks(vpnNai, CALLBACK_CAP_CHANGED);
++                notifyNetworkCallbacks(vpnNai, CALLBACK_IP_CHANGED);
++            }
++        }
++    }
++
++    private boolean isNextVpnHiddenForUid(int callingUid, @Nullable NetworkCapabilities nc) {
++        if (mNextVpnHiddenUids.isEmpty()) return false;
++        if (callingUid < 0 || UserHandle.getAppId(callingUid) < Process.FIRST_APPLICATION_UID) {
++            return false;
++        }
++        if (nc != null && callingUid == nc.getOwnerUid()) {
++            return false;
++        }
++        return mNextVpnHiddenUids.contains(callingUid);
++    }
++
++    private static boolean isVpnInterfaceName(@Nullable String iface) {
++        if (TextUtils.isEmpty(iface)) return false;
++        if (iface.startsWith("aurorazt")) return false;
++        final String[] prefixes = { "tun", "tap", "ppp", "wg", "utun", "ipsec" };
++        for (String p : prefixes) {
++            if (iface.startsWith(p)) {
++                if (iface.length() == p.length()) return true;
++                final char next = iface.charAt(p.length());
++                if (next >= '0' && next <= '9') return true;
++            }
++        }
++        return false;
++    }
++
++    @Nullable
++    private NetworkAgentInfo getUnderlyingPhysicalNaiForVpn(@Nullable NetworkCapabilities vpnNc) {
++        if (vpnNc != null) {
++            final List<Network> underlying = vpnNc.getUnderlyingNetworks();
++            if (underlying != null) {
++                for (Network net : underlying) {
++                    final NetworkAgentInfo cand = getNetworkAgentInfoForNetwork(net);
++                    if (cand != null && !cand.isVPN()) {
++                        return cand;
++                    }
++                }
++            }
++        }
++        final NetworkAgentInfo defaultNai = getDefaultNetwork();
++        if (defaultNai != null && !defaultNai.isVPN()) {
++            return defaultNai;
++        }
++        synchronized (mNetworkForNetId) {
++            for (int i = 0; i < mNetworkForNetId.size(); i++) {
++                final NetworkAgentInfo cand = mNetworkForNetId.valueAt(i);
++                if (!cand.isVPN() && cand.networkCapabilities != null
++                        && cand.networkCapabilities.hasCapability(NET_CAPABILITY_INTERNET)) {
++                    return cand;
++                }
++            }
++        }
++        return null;
++    }
++
++    @NonNull
++    private NetworkCapabilities buildSpoofedNonVpnCapabilities(
++            @NonNull NetworkCapabilities vpnNc,
++            boolean includeLocationSensitiveInfo,
++            int callingPid,
++            int callingUid,
++            @NonNull String callingPkgName,
++            @Nullable String callingAttributionTag) {
++        final NetworkAgentInfo underlying = getUnderlyingPhysicalNaiForVpn(vpnNc);
++        if (underlying != null && underlying.networkCapabilities != null
++                && !underlying.networkCapabilities.hasTransport(TRANSPORT_VPN)) {
++            final NetworkCapabilities spoofed =
++                    createWithSensitiveInfoSanitizedIfNecessaryWhenParceled(
++                            underlying.networkCapabilities,
++                            includeLocationSensitiveInfo,
++                            callingPid,
++                            callingUid,
++                            callingPkgName,
++                            callingAttributionTag);
++            if (spoofed != null) {
++                return spoofed;
++            }
++        }
++        final NetworkCapabilities.Builder builder =
++                new NetworkCapabilities.Builder()
++                        .addTransportType(TRANSPORT_WIFI)
++                        .addCapability(NET_CAPABILITY_INTERNET)
++                        .addCapability(NET_CAPABILITY_NOT_VPN)
++                        .addCapability(NET_CAPABILITY_TRUSTED)
++                        .addCapability(NET_CAPABILITY_NOT_RESTRICTED)
++                        .addCapability(NET_CAPABILITY_VALIDATED);
++        if (vpnNc.hasCapability(NET_CAPABILITY_NOT_METERED)) {
++            builder.addCapability(NET_CAPABILITY_NOT_METERED);
++        }
++        return builder.build();
++    }
++
++    @NonNull
++    private static Set<Range<Integer>> computeSymmetricDiffUidRanges(
++            @NonNull Set<UidRange> prevSet, @NonNull Set<UidRange> newSet) {
++        final Set<Range<Integer>> diff = new ArraySet<>();
++        diff.addAll(subtractUidRanges(prevSet, newSet));
++        diff.addAll(subtractUidRanges(newSet, prevSet));
++        return diff;
++    }
++
++    @NonNull
++    private static Set<Range<Integer>> subtractUidRanges(
++            @NonNull Set<UidRange> minuend, @NonNull Set<UidRange> subtrahend) {
++        final List<UidRange> subs = new ArrayList<>(subtrahend);
++        subs.sort((a, b) -> {
++            final int cmp = Integer.compare(a.start, b.start);
++            return cmp != 0 ? cmp : Integer.compare(a.stop, b.stop);
++        });
++        final Set<Range<Integer>> out = new ArraySet<>();
++        for (UidRange m : minuend) {
++            int curStart = m.start;
++            final int curEnd = m.stop;
++            for (UidRange s : subs) {
++                if (s.stop < curStart) continue;
++                if (s.start > curEnd) break;
++                if (s.start > curStart) {
++                    out.add(new Range<>(curStart, s.start - 1));
++                }
++                if (s.stop >= curEnd) {
++                    curStart = curEnd + 1;
++                    break;
++                }
++                curStart = s.stop + 1;
++            }
++            if (curStart <= curEnd) {
++                out.add(new Range<>(curStart, curEnd));
++            }
++        }
++        return out;
++    }
+ }

@@ -63,7 +63,7 @@ index ae43b88..98c5552 100644
 +    <string name="spoof_duck_rkp_title">Local Device RKP Keybox (Duck RKP)</string>
 +    <string name="spoof_duck_rkp_summary">Generate a per-device RKP keybox locally instead of using shared community keyboxes (Qualcomm devices). Community auto-update pauses while enabled.</string>
 +    <string name="spoof_duck_rkp_provision_title">Generate / refresh RKP keybox</string>
-+    <string name="spoof_duck_rkp_provision_summary">Request a fresh RKP certificate chain from Google RKP using this device's TEE.</string>
++    <string name="spoof_duck_rkp_provision_summary">Request a fresh RKP certificate chain from Google RKP using this device\'s TEE.</string>
 +    <string name="spoof_duck_rkp_provisioning">Requesting local RKP keybox…</string>
 +    <string name="spoof_duck_rkp_status_active">Duck RKP active (generated keybox in use)</string>
 +    <string name="spoof_duck_rkp_status_busy">Duck RKP provisioning in progress…</string>

@@ -1,0 +1,15 @@
+diff --git a/envsetup.sh b/envsetup.sh
+index 96b14a2..5d25a18 100644
+--- a/envsetup.sh
++++ b/envsetup.sh
+@@ -448,8 +448,8 @@ function print_lunch_menu()
+ function _lunch_meat()
+ {
+ 
+-    if (echo -n $1 | grep -q -e "^voltage_") ; then
+-        VOLTAGE_BUILD=$(echo -n $1 | sed -e 's/^voltage_//g')
++    if (echo -n $1 | grep -q -E "^(nextaosp|voltage)_") ; then
++        VOLTAGE_BUILD=$(echo -n $1 | sed -E 's/^(nextaosp|voltage)_//g')
+     else
+         VOLTAGE_BUILD=
+     fi

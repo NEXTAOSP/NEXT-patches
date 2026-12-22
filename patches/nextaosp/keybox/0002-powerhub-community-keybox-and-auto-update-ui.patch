@@ -500,7 +500,7 @@ new file mode 100644
 index 0000000..fd69b25
 --- /dev/null
 +++ b/src/com/power/hub/fragments/KeyboxCommunityFetcher.java
-@@ -0,0 +1,406 @@
+@@ -0,0 +1,411 @@
 +/*
 + * Copyright (C) 2026 NEXTAOSP
 + *
@@ -698,7 +698,12 @@ index 0000000..fd69b25
 +                    lastError = entry.id + ": invalid keybox payload";
 +                    continue;
 +                }
-+                byte[] normalized = keyboxManager.normalizeKeybox(xml);
++                String normalizedXml = keyboxManager.normalizeKeybox(xml);
++                if (normalizedXml == null) {
++                    lastError = entry.id + ": invalid keybox payload";
++                    continue;
++                }
++                byte[] normalized = normalizedXml.getBytes(StandardCharsets.UTF_8);
 +                KeyboxManager.KeyboxInfo info = keyboxManager.validateKeybox(normalized);
 +                if (!info.valid) {
 +                    lastError = entry.id + ": " + (info.error != null ? info.error : "invalid XML");

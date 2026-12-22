@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/ksu_early_load_title">
+
+    <Preference
+        android:key="ksu_early_load_info"
+        android:selectable="false"
+        android:title="@string/ksu_early_load_info_title"
+        android:summary="@string/ksu_early_load_info_summary" />
+
+    <SwitchPreferenceCompat
+        android:key="ksu_early_load_enabled"
+        android:title="@string/ksu_early_load_enabled_title"
+        android:summary="@string/ksu_early_load_enabled_summary"
+        android:defaultValue="true" />
+
+    <Preference
+        android:key="ksu_early_load_manager"
+        android:dependency="ksu_early_load_enabled"
+        android:title="@string/ksu_early_load_manager_title"
+        android:summary="@string/ksu_early_load_manager_empty" />
+
+    <Preference
+        android:key="ksu_early_load_stage"
+        android:dependency="ksu_early_load_enabled"
+        android:title="@string/ksu_early_load_stage_title"
+        android:summary="@string/ksu_early_load_stage_summary" />
+
+    <Preference
+        android:key="ksu_early_load_clear"
+        android:title="@string/ksu_early_load_clear_title"
+        android:summary="@string/ksu_early_load_clear_summary" />
+
+    <Preference
+        android:key="ksu_early_load_status"
+        android:selectable="false"
+        android:title="@string/ksu_early_load_status_title"
+        android:summary="—" />
+
+</PreferenceScreen>

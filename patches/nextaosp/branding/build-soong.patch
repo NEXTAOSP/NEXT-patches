@@ -1,0 +1,19 @@
+diff --git a/ui/build/dumpvars.go b/ui/build/dumpvars.go
+index 0cf4944..d5f47e5 100644
+--- a/ui/build/dumpvars.go
++++ b/ui/build/dumpvars.go
+@@ -183,10 +183,10 @@ var BannerVars = []string{
+ 	"PLATFORM_VERSION_CODENAME",
+ 	"PLATFORM_VERSION",
+ 	"PRODUCT_SOURCE_ROOT_DIRS",
+-	"VOLTAGE_VERSION",
+-	"VOLTAGE_BUILD_TYPE",
+-	"VOLTAGE_MAINTAINER_GPG_KEY",
+-	"VOLTAGE_MAINTAINER_GPG_UID",
++	"NEXTAOSP_VERSION",
++	"NEXTAOSP_BUILD_TYPE",
++	"NEXTAOSP_MAINTAINER_GPG_KEY",
++	"NEXTAOSP_MAINTAINER_GPG_UID",
+ 	"TARGET_PRODUCT",
+ 	"TARGET_BUILD_VARIANT",
+ 	"TARGET_BUILD_APPS",

@@ -1,0 +1,44 @@
+{
+  "baseline": "VoltageOS 6.4 / Android 17",
+  "description": "Minimal NEXTAOSP rebranding: nextaosp_* lunch targets, Soong banner, bacon/fastbootpkg naming, ro.nextaosp.*/org.nextaosp.version properties, Settings version label, and Updater user-visible strings.",
+  "projects": [
+    {
+      "path": "build/make",
+      "patch": "build-make.patch"
+    },
+    {
+      "path": "build/soong",
+      "patch": "build-soong.patch"
+    },
+    {
+      "path": "vendor/voltage",
+      "patch": "vendor-voltage.patch"
+    },
+    {
+      "path": "packages/apps/Settings",
+      "patch": "packages-apps-Settings.patch"
+    },
+    {
+      "path": "packages/apps/Updater",
+      "patch": "packages-apps-Updater.patch"
+    },
+    {
+      "path": "device/nubia/cerro",
+      "patch": "device-nubia-cerro.patch"
+    },
+    {
+      "path": "device/oneplus/waffle",
+      "patch": "device-oneplus-waffle.patch"
+    }
+  ],
+  "standalone_files": [
+    {
+      "src": "files/nextaosp_cerro.mk",
+      "dst": "device/nubia/cerro/nextaosp_cerro.mk"
+    },
+    {
+      "src": "files/nextaosp_waffle.mk",
+      "dst": "device/oneplus/waffle/nextaosp_waffle.mk"
+    }
+  ]
+}

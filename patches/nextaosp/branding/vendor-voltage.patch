@@ -1,0 +1,221 @@
+diff --git a/build/envsetup.sh b/build/envsetup.sh
+index 28694ba..94035d0 100644
+--- a/build/envsetup.sh
++++ b/build/envsetup.sh
+@@ -42,12 +42,12 @@ function breakfast()
+             # A buildtype was specified, assume a full device name
+             lunch $target
+         else
+-            # This is probably just the VoltageOS model name
++            # This is probably just the NEXTAOSP model name
+             if [ -z "$variant" ]; then
+                 variant="user"
+             fi
+ 
+-            lunch voltage_$target-$aosp_target_release-$variant
++            lunch nextaosp_$target-$aosp_target_release-$variant
+         fi
+     fi
+     return $?
+@@ -58,15 +58,15 @@ alias bib=breakfast
+ function eat()
+ {
+     if [ "$OUT" ] ; then
+-        ZIPPATH=`ls -tr "$OUT"/voltage-*.zip | tail -1`
+-        if [ ! -f $ZIPPATH ] ; then
++        ZIPPATH=`ls -tr "$OUT"/nextaosp-*.zip "$OUT"/voltage-*.zip 2>/dev/null | tail -1`
++        if [ ! -f "$ZIPPATH" ] ; then
+             echo "Nothing to eat"
+             return 1
+         fi
+         echo "Waiting for device..."
+         adb wait-for-device-recovery
+         echo "Found device"
+-        if (adb shell getprop ro.voltage.device | grep -q "$VOLTAGE_BUILD"); then
++        if (adb shell getprop ro.nextaosp.device | grep -q "$VOLTAGE_BUILD") || (adb shell getprop ro.voltage.device | grep -q "$VOLTAGE_BUILD"); then
+             echo "Rebooting to sideload for install"
+             adb reboot sideload-auto-reboot
+             adb wait-for-sideload
+@@ -320,7 +320,7 @@ function installboot()
+     adb wait-for-device-recovery
+     adb root
+     adb wait-for-device-recovery
+-    if (adb shell getprop ro.voltage.device | grep -q "$VOLTAGE_BUILD");
++    if (adb shell getprop ro.nextaosp.device | grep -q "$VOLTAGE_BUILD") || (adb shell getprop ro.voltage.device | grep -q "$VOLTAGE_BUILD");
+     then
+         adb push $OUT/boot.img /cache/
+         adb shell dd if=/cache/boot.img of=$PARTITION
+@@ -358,7 +358,7 @@ function installrecovery()
+     adb wait-for-device-recovery
+     adb root
+     adb wait-for-device-recovery
+-    if (adb shell getprop ro.voltage.device | grep -q "$VOLTAGE_BUILD");
++    if (adb shell getprop ro.nextaosp.device | grep -q "$VOLTAGE_BUILD") || (adb shell getprop ro.voltage.device | grep -q "$VOLTAGE_BUILD");
+     then
+         adb push $OUT/recovery.img /cache/
+         adb shell dd if=/cache/recovery.img of=$PARTITION
+@@ -441,7 +441,7 @@ function dopush()
+         echo "Device Found."
+     fi
+ 
+-    if (adb shell getprop ro.voltage.device | grep -q "$VOLTAGE_BUILD") || [ "$FORCE_PUSH" = "true" ];
++    if (adb shell getprop ro.nextaosp.device | grep -q "$VOLTAGE_BUILD") || (adb shell getprop ro.voltage.device | grep -q "$VOLTAGE_BUILD") || [ "$FORCE_PUSH" = "true" ];
+     then
+     # retrieve IP and PORT info if we're using a TCP connection
+     TCPIPPORT=$(adb devices \
+diff --git a/build/soong/bin/hmm b/build/soong/bin/hmm
+index 590fa81..24d2dd9 100644
+--- a/build/soong/bin/hmm
++++ b/build/soong/bin/hmm
+@@ -1,6 +1,6 @@
+ function __print_voltageos_functions_help() {
+ cat <<EOF
+-Additional VoltageOS functions:
++Additional NEXTAOSP functions:
+ - brunch:          Runs "breakfast" and "mka bacon" for the provided device target.
+ - breakfast:       Wrapper for "lunch".
+ - eat:             Reboots to recovery and installs the compiled OTA package.
+diff --git a/build/tasks/bacon.mk b/build/tasks/bacon.mk
+index 53e9b18..a6def58 100644
+--- a/build/tasks/bacon.mk
++++ b/build/tasks/bacon.mk
+@@ -14,9 +14,10 @@
+ # limitations under the License.
+ 
+ # -----------------------------------------------------------------
+-# VOLTAGE OTA update package
++# NEXTAOSP OTA update package
+ 
+-VOLTAGE_TARGET_PACKAGE_STEM := $(PRODUCT_OUT)/voltage-$(VOLTAGE_VERSION_STEM)
++NEXTAOSP_TARGET_PACKAGE_STEM := $(PRODUCT_OUT)/nextaosp-$(NEXTAOSP_VERSION_STEM)
++VOLTAGE_TARGET_PACKAGE_STEM := $(NEXTAOSP_TARGET_PACKAGE_STEM)
+ 
+ SHA256 := prebuilts/build-tools/path/$(HOST_PREBUILT_TAG)/sha256sum
+ 
+@@ -29,17 +30,17 @@ CL_RST="\\033[0m"
+ 
+ .PHONY: bacon
+ bacon: $(DEFAULT_GOAL) $(INTERNAL_OTA_PACKAGE_TARGET)
+-	$(hide) pkg=$(VOLTAGE_TARGET_PACKAGE_STEM)-$$(date -u +%Y%m%d-%H%M)-$(VOLTAGE_BUILD_TYPE).zip; \
++	$(hide) pkg=$(NEXTAOSP_TARGET_PACKAGE_STEM)-$$(date -u +%Y%m%d-%H%M)-$(NEXTAOSP_BUILD_TYPE).zip; \
+ 	ln -f $(INTERNAL_OTA_PACKAGE_TARGET) $$pkg && \
+ 	$(SHA256) $$pkg | sed "s|$(PRODUCT_OUT)/||" > $$pkg.sha256sum && \
+ 	{ \
+-		echo -e "\n${CL_BLD}${CL_GRN}[================= ${CL_YLW}⚡ VoltageOS Build Complete ⚡${CL_GRN} =================]${CL_RST}\n"; \
++		echo -e "\n${CL_BLD}${CL_GRN}[================= ${CL_YLW}NEXTAOSP Build Complete${CL_GRN} =================]${CL_RST}\n"; \
+ 		echo -e "${CL_BLD}${CL_GRN}▶ Device      :${CL_CYN} $(TARGET_DEVICE)${CL_RST}"; \
+ 		echo -e "${CL_BLD}${CL_GRN}▶ Output File :${CL_CYN} $$pkg${CL_RST}"; \
+ 		echo -e "${CL_BLD}${CL_GRN}▶ SHA256      :${CL_CYN} `cut -d' ' -f1 $$pkg.sha256sum`${CL_RST}"; \
+ 		echo -e "${CL_BLD}${CL_GRN}▶ File Size   :${CL_CYN} `du -sh $$pkg | awk '{print $$1}'`${CL_RST}"; \
+-		echo -e "${CL_BLD}${CL_GRN}▶ Build Date  :${CL_CYN} `grep ro.voltage.build.date $(PRODUCT_OUT)/system/build.prop | cut -d'=' -f2-`${CL_RST}"; \
+-		if [ "$(VOLTAGE_BUILD_TYPE)" = "OFFICIAL" ]; then \
++		echo -e "${CL_BLD}${CL_GRN}▶ Build Date  :${CL_CYN} `grep -m1 '^ro\.nextaosp\.build\.date=' $(PRODUCT_OUT)/system/build.prop | cut -d'=' -f2-`${CL_RST}"; \
++		if [ "$(NEXTAOSP_BUILD_TYPE)" = "OFFICIAL" ]; then \
+ 			echo -e "${CL_BLD}${CL_GRN}✔ Official build detected – generating OTA JSON...${CL_RST}"; \
+ 			./vendor/voltage/build/tools/createjson.sh $(TARGET_DEVICE) $(PRODUCT_OUT) $$(basename $$pkg); \
+ 		else \
+@@ -48,20 +49,21 @@ bacon: $(DEFAULT_GOAL) $(INTERNAL_OTA_PACKAGE_TARGET)
+ 		echo -e "\n${CL_BLD}${CL_GRN}[===============================================================]${CL_RST}\n"; \
+ 	}
+ 
+-VOLTAGE_FASTBOOT_PACKAGE_STEM := $(PRODUCT_OUT)/voltage-$(VOLTAGE_VERSION_STEM)
++NEXTAOSP_FASTBOOT_PACKAGE_STEM := $(PRODUCT_OUT)/nextaosp-$(NEXTAOSP_VERSION_STEM)
++VOLTAGE_FASTBOOT_PACKAGE_STEM := $(NEXTAOSP_FASTBOOT_PACKAGE_STEM)
+ 
+ .PHONY: fastbootpkg
+ fastbootpkg: $(INTERNAL_UPDATE_PACKAGE_TARGET)
+-	$(hide) pkg=$(VOLTAGE_FASTBOOT_PACKAGE_STEM)-$$(date -u +%Y%m%d-%H%M)-$(VOLTAGE_BUILD_TYPE)-img.zip; \
++	$(hide) pkg=$(NEXTAOSP_FASTBOOT_PACKAGE_STEM)-$$(date -u +%Y%m%d-%H%M)-$(NEXTAOSP_BUILD_TYPE)-img.zip; \
+ 	ln -f $(INTERNAL_UPDATE_PACKAGE_TARGET) $$pkg && \
+ 	$(SHA256) $$pkg | sed "s|$(PRODUCT_OUT)/||" > $$pkg.sha256sum && \
+ 	{ \
+-		echo -e "\n${CL_BLD}${CL_GRN}[============= ${CL_YLW}⚡ VoltageOS Fastboot Package Complete ⚡${CL_GRN} =============]${CL_RST}\n"; \
++		echo -e "\n${CL_BLD}${CL_GRN}[============= ${CL_YLW}NEXTAOSP Fastboot Package Complete${CL_GRN} =============]${CL_RST}\n"; \
+ 		echo -e "${CL_BLD}${CL_GRN}▶ Device      :${CL_CYN} $(TARGET_DEVICE)${CL_RST}"; \
+ 		echo -e "${CL_BLD}${CL_GRN}▶ Build Type  :${CL_CYN} $(TARGET_BUILD_VARIANT)${CL_RST}"; \
+ 		echo -e "${CL_BLD}${CL_GRN}▶ Output File :${CL_CYN} $$pkg${CL_RST}"; \
+ 		echo -e "${CL_BLD}${CL_GRN}▶ SHA256      :${CL_CYN} `cut -d' ' -f1 $$pkg.sha256sum`${CL_RST}"; \
+ 		echo -e "${CL_BLD}${CL_GRN}▶ File Size   :${CL_CYN} `du -sh $$pkg | awk '{print $$1}'`${CL_RST}"; \
+-		echo -e "${CL_BLD}${CL_GRN}▶ Build Date  :${CL_CYN} `grep ro.voltage.build.date $(PRODUCT_OUT)/system/build.prop | cut -d'=' -f2-`${CL_RST}"; \
++		echo -e "${CL_BLD}${CL_GRN}▶ Build Date  :${CL_CYN} `grep -m1 '^ro\.nextaosp\.build\.date=' $(PRODUCT_OUT)/system/build.prop | cut -d'=' -f2-`${CL_RST}"; \
+ 		echo -e "\n${CL_BLD}${CL_GRN}[===============================================================]${CL_RST}\n"; \
+ 	}
+diff --git a/config/version.mk b/config/version.mk
+index f8c694c..2097096 100644
+--- a/config/version.mk
++++ b/config/version.mk
+@@ -13,13 +13,14 @@
+ # limitations under the License.
+ 
+ ANDROID_VERSION := 17
+-VOLTAGEVERSION := 6.4
++NEXTAOSP_VERSION_NUMBER := 6.4
++VOLTAGEVERSION := $(NEXTAOSP_VERSION_NUMBER)
+ 
+ VOLTAGE_BUILD_TYPE ?= UNOFFICIAL
+ VOLTAGE_GPG_KEY :=
+ VOLTAGE_GPG_UID :=
+ VOLTAGE_BUILD_DATE := $(shell date -u +%Y%m%d)
+-TARGET_PRODUCT_SHORT := $(subst voltage_,,$(VOLTAGE_BUILD))
++TARGET_PRODUCT_SHORT := $(subst nextaosp_,,$(subst voltage_,,$(VOLTAGE_BUILD)))
+ 
+ ifeq ($(VOLTAGE_BUILD_TYPE), OFFICIAL)
+ 
+@@ -82,24 +83,37 @@ ifeq ($(VOLTAGE_BUILD_TYPE), OFFICIAL)
+ 
+ endif
+ 
+-VOLTAGE_VERSION_STEM := $(VOLTAGEVERSION)-$(VOLTAGE_BUILD)
+-VOLTAGE_VERSION := $(VOLTAGE_VERSION_STEM)-$(VOLTAGE_BUILD_DATE)-$(VOLTAGE_BUILD_TYPE)
+-VOLTAGE_MOD_VERSION :=$(ANDROID_VERSION)-$(VOLTAGEVERSION)
+-VOLTAGE_DISPLAY_VERSION := VoltageOS-$(VOLTAGEVERSION)-$(VOLTAGE_BUILD_TYPE)
+-VOLTAGE_DISPLAY_BUILDTYPE := $(VOLTAGE_BUILD_TYPE)
+-VOLTAGE_FINGERPRINT := VoltageOS/$(VOLTAGE_MOD_VERSION)/$(TARGET_PRODUCT_SHORT)/$(VOLTAGE_BUILD_DATE)
+-VOLTAGE_PLATFORM_RELEASE_OR_CODENAME := 17.0
+-
+-# Voltageos System Version
++NEXTAOSP_BUILD_TYPE := $(VOLTAGE_BUILD_TYPE)
++NEXTAOSP_GPG_KEY := $(VOLTAGE_GPG_KEY)
++NEXTAOSP_GPG_UID := $(VOLTAGE_GPG_UID)
++NEXTAOSP_BUILD_DATE := $(VOLTAGE_BUILD_DATE)
++NEXTAOSP_VERSION_STEM := $(NEXTAOSP_VERSION_NUMBER)-$(VOLTAGE_BUILD)
++NEXTAOSP_VERSION := $(NEXTAOSP_VERSION_STEM)-$(NEXTAOSP_BUILD_DATE)-$(NEXTAOSP_BUILD_TYPE)
++NEXTAOSP_MOD_VERSION := $(ANDROID_VERSION)-$(NEXTAOSP_VERSION_NUMBER)
++NEXTAOSP_DISPLAY_VERSION := NEXTAOSP-$(NEXTAOSP_VERSION_NUMBER)-$(NEXTAOSP_BUILD_TYPE)
++NEXTAOSP_DISPLAY_BUILDTYPE := $(NEXTAOSP_BUILD_TYPE)
++NEXTAOSP_FINGERPRINT := NEXTAOSP/$(NEXTAOSP_MOD_VERSION)/$(TARGET_PRODUCT_SHORT)/$(NEXTAOSP_BUILD_DATE)
++NEXTAOSP_PLATFORM_RELEASE_OR_CODENAME := 17.0
++
++# Compatibility aliases for upstream makefiles
++VOLTAGE_VERSION_STEM := $(NEXTAOSP_VERSION_STEM)
++VOLTAGE_VERSION := $(NEXTAOSP_VERSION)
++VOLTAGE_MOD_VERSION := $(NEXTAOSP_MOD_VERSION)
++VOLTAGE_DISPLAY_VERSION := $(NEXTAOSP_DISPLAY_VERSION)
++VOLTAGE_DISPLAY_BUILDTYPE := $(NEXTAOSP_DISPLAY_BUILDTYPE)
++VOLTAGE_FINGERPRINT := $(NEXTAOSP_FINGERPRINT)
++VOLTAGE_PLATFORM_RELEASE_OR_CODENAME := $(NEXTAOSP_PLATFORM_RELEASE_OR_CODENAME)
++
++# NEXTAOSP System Version
+ PRODUCT_SYSTEM_DEFAULT_PROPERTIES += \
+-  ro.voltage.version=$(VOLTAGE_DISPLAY_VERSION) \
+-  ro.voltage.build.status=$(VOLTAGE_BUILD_TYPE) \
+-  ro.voltageversion=$(VOLTAGE_MOD_VERSION) \
+-  ro.voltage.build.date=$(VOLTAGE_BUILD_DATE) \
+-  ro.voltage.buildtype=$(VOLTAGE_BUILD_TYPE) \
+-  ro.voltage.fingerprint=$(VOLTAGE_FINGERPRINT) \
+-  ro.voltage.device=$(VOLTAGE_BUILD) \
+-  ro.voltage.platform_release_or_codename=$(VOLTAGE_PLATFORM_RELEASE_OR_CODENAME) \
+-  org.voltage.version=$(VOLTAGEVERSION) \
+-  ro.voltage.maintainer.gpg_key=$(VOLTAGE_GPG_KEY) \
+-  ro.voltage.maintainer.gpg_uid="$(VOLTAGE_GPG_UID)"
++  ro.nextaosp.version=$(NEXTAOSP_DISPLAY_VERSION) \
++  ro.nextaosp.build.status=$(NEXTAOSP_BUILD_TYPE) \
++  ro.nextaosp.build.date=$(NEXTAOSP_BUILD_DATE) \
++  ro.nextaosp.buildtype=$(NEXTAOSP_BUILD_TYPE) \
++  ro.nextaosp.fingerprint=$(NEXTAOSP_FINGERPRINT) \
++  ro.nextaosp.device=$(VOLTAGE_BUILD) \
++  ro.nextaosp.platform_release_or_codename=$(NEXTAOSP_PLATFORM_RELEASE_OR_CODENAME) \
++  ro.nextaosp.maintainer.gpg_key=$(NEXTAOSP_GPG_KEY) \
++  ro.nextaosp.maintainer.gpg_uid="$(NEXTAOSP_GPG_UID)" \
++  ro.modversion=$(NEXTAOSP_DISPLAY_VERSION) \
++  org.nextaosp.version=$(NEXTAOSP_VERSION_NUMBER)

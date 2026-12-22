@@ -1,0 +1,31 @@
+From: ycrrongos <innovatorycr@gmail.com>
+Subject: [PATCH] telephony: add configurable Nubia-like 5G NR SSRSRP bar thresholds
+
+Gated by Settings.System "aurora_nr_signal_display" (default 1, retained
+for dirty-flash compatibility). Display only; does not alter radio power.
+---
+ telephony/java/android/telephony/CellSignalStrengthNr.java | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/telephony/java/android/telephony/CellSignalStrengthNr.java b/telephony/java/android/telephony/CellSignalStrengthNr.java
+index 0000000..0000000 100644
+--- a/telephony/java/android/telephony/CellSignalStrengthNr.java
++++ b/telephony/java/android/telephony/CellSignalStrengthNr.java
+@@ -455,6 +455,17 @@ public final class CellSignalStrengthNr extends CellSignalStrength implements Pa
+                 }
+             }
+         }
++        // NEXTAOSP: nr signal display (key retained for dirty-flash compatibility)
++        // AOSP/carrier default GREAT is -65 dBm. Nubia-class bars: -105/-95/-85/-75.
++        try {
++            android.content.Context app = android.app.ActivityThread.currentApplication();
++            if (app != null && android.provider.Settings.System.getInt(
++                    app.getContentResolver(), "aurora_nr_signal_display", 1) == 1) {
++                mParametersUseForLevel = USE_SSRSRP;
++                mSsRsrpThresholds = new int[] {-105, -95, -85, -75};
++            }
++        } catch (Throwable ignored) {
++        }
+         int ssRsrpLevel = SignalStrength.INVALID;
+         int ssRsrqLevel = SignalStrength.INVALID;
+         int ssSinrLevel = SignalStrength.INVALID;

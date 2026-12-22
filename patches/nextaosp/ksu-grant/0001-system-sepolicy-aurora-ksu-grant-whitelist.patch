@@ -1,0 +1,54 @@
+From: ycrrongos <innovatorycr@gmail.com>
+Subject: [PATCH] sepolicy: whitelist aurora_ksu_grant permissive domain on user builds
+
+Allow aurora_ksu_grant alongside backuptool in permissive_domains_on_user_builds
+so precompiled_sepolicy and compat tests accept it on user builds.
+---
+ Android.bp                 | 8 +++++---
+ build/soong/compat_cil.go  | 2 +-
+ 2 files changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/Android.bp b/Android.bp
+index 0000000..0000000 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -680,7 +680,7 @@ se_policy_binary {
+     name: "precompiled_sepolicy_without_vendor",
+     srcs: [":precompiled_sepolicy_without_vendor_srcs"],
+     installable: false, // used only for Treble labeling tests
+-    permissive_domains_on_user_builds: ["backuptool"],
++    permissive_domains_on_user_builds: ["backuptool", "aurora_ksu_grant"],
+ }
+ 
+ filegroup {
+@@ -715,7 +715,7 @@ precompiled_se_policy_binary {
+     required: [
+         "sepolicy_neverallows",
+     ],
+-    permissive_domains_on_user_builds: ["backuptool"],
++    permissive_domains_on_user_builds: ["backuptool", "aurora_ksu_grant"],
+ }
+ 
+ // policy for recovery
+@@ -759,7 +759,8 @@ se_policy_binary {
+     stem: "sepolicy",
+     recovery: true,
+     permissive_domains_on_user_builds: [
+         "backuptool",
++        "aurora_ksu_grant",
+         "recovery",
+     ],
+ }
+diff --git a/build/soong/compat_cil.go b/build/soong/compat_cil.go
+index 0000000..0000000 100644
+--- a/build/soong/compat_cil.go
++++ b/build/soong/compat_cil.go
+@@ -168,7 +168,7 @@ func (f *compatTestModule) createCompatTestModule(ctx android.LoadHookContext, v
+ 		Srcs:              srcs,
+ 		Ignore_neverallow: proptools.BoolPtr(true),
+ 		Installable:       proptools.BoolPtr(false),
+-		Permissive_domains_on_user_builds: []string{"backuptool"},
++		Permissive_domains_on_user_builds: []string{"backuptool", "aurora_ksu_grant"},
+ 	})
+ }
+ 

@@ -1,8 +1,8 @@
 diff --git a/core/Makefile b/core/Makefile
-index 4cd498e..5a080af 100644
+index 29ee579..c52d7b3 100644
 --- a/core/Makefile
 +++ b/core/Makefile
-@@ -335,6 +335,34 @@ ifeq ($(BUILDING_RECOVERY_IMAGE),true)
+@@ -334,6 +334,34 @@ ifeq ($(BUILDING_RECOVERY_IMAGE),true)
  INTERNAL_RECOVERY_RAMDISK_FILES_TIMESTAMP := $(call intermediates-dir-for,PACKAGING,recovery)/ramdisk_files-timestamp
  endif
  
@@ -37,7 +37,7 @@ index 4cd498e..5a080af 100644
  # -----------------------------------------------------------------
  # Declare vendor ramdisk fragments
  INTERNAL_VENDOR_RAMDISK_FRAGMENTS :=
-@@ -345,8 +373,8 @@ ifeq (true,$(BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT))
+@@ -344,8 +372,8 @@ ifeq (true,$(BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT))
        BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT is set)
    endif
    INTERNAL_VENDOR_RAMDISK_FRAGMENTS += recovery
@@ -48,7 +48,7 @@ index 4cd498e..5a080af 100644
    BOARD_VENDOR_RAMDISK_FRAGMENT.recovery.MKBOOTIMG_ARGS += --ramdisk_type RECOVERY
    .KATI_READONLY := VENDOR_RAMDISK_FRAGMENT.recovery.STAGING_DIR
  endif
-@@ -743,6 +771,54 @@ endif
+@@ -742,6 +770,54 @@ endif
  # -----------------------------------------------------------------
  # Cert-to-package mapping.  Used by the post-build signing tools.
  # Use a macro to add newline to each echo command
@@ -103,10 +103,10 @@ index 4cd498e..5a080af 100644
  # $1 stem name of the package
  # $2 certificate
  # $3 private key
-@@ -1013,6 +1089,12 @@ else
-   INSTALLED_KERNEL_TARGET :=
+@@ -1023,6 +1099,12 @@ else ifneq (true,$(BOARD_EXCLUDE_KERNEL_FROM_RECOVERY_IMAGE))
+   endif
  endif
- 
+ endif
 +ifneq ($(strip $(AURORA_SKYWARD_OVERLAY)),)
 +ifneq ($(strip $(skyward_module_roots)$(RECOVERY_KERNEL_MODULES)$(RECOVERY_KERNEL_MODULES_FINDER)),)
 +$(skyward_recovery_stamp): $(INSTALLED_KERNEL_TARGET)
@@ -116,7 +116,7 @@ index 4cd498e..5a080af 100644
  # -----------------------------------------------------------------
  # the root dir
  INSTALLED_FILES_OUTSIDE_IMAGES := $(filter-out $(TARGET_ROOT_OUT)/%, $(INSTALLED_FILES_OUTSIDE_IMAGES))
-@@ -1654,8 +1736,8 @@ $(eval $(call write-partition-file-list,$(vendor_ramdisk_intermediates)/file_lis
+@@ -1669,8 +1751,8 @@ $(eval $(call write-partition-file-list,$(vendor_ramdisk_intermediates)/file_lis
  # recovery ramdisk in vendor_boot.
  ifeq (true,$(BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT))
  ifneq (true,$(BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT))
@@ -127,7 +127,7 @@ index 4cd498e..5a080af 100644
  endif
  endif
  
-@@ -2801,9 +2883,9 @@ $(INTERNAL_RECOVERY_RAMDISK_FILES_TIMESTAMP): $(MKBOOTFS) \
+@@ -2821,9 +2903,9 @@ $(INTERNAL_RECOVERY_RAMDISK_FILES_TIMESTAMP): $(MKBOOTFS) \
  	$(BOARD_RECOVERY_IMAGE_PREPARE)
  	$(hide) touch $@
  
@@ -139,7 +139,7 @@ index 4cd498e..5a080af 100644
  
  $(recovery_ramdisk): $(recovery_uncompressed_ramdisk) $(COMPRESSION_COMMAND_DEPS)
  	@echo ----- Making compressed recovery ramdisk ------
-@@ -6600,7 +6682,7 @@ ifdef BUILDING_VENDOR_BOOT_IMAGE
+@@ -6620,7 +6702,7 @@ ifdef BUILDING_VENDOR_BOOT_IMAGE
    $(BUILT_TARGET_FILES_DIR): $(INTERNAL_VENDOR_BOOTCONFIG_TARGET)
    # The vendor ramdisk may be built from the recovery ramdisk.
    ifeq (true,$(BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT))
@@ -148,7 +148,7 @@ index 4cd498e..5a080af 100644
    endif
  else ifdef BOARD_PREBUILT_VENDOR_BOOTIMAGE
    $(BUILT_TARGET_FILES_DIR): $(INSTALLED_VENDOR_BOOTIMAGE_TARGET)
-@@ -6776,7 +6858,7 @@ ifneq (,$(INSTALLED_RECOVERYIMAGE_TARGET)$(filter true,$(BOARD_USES_RECOVERY_AS_
+@@ -6797,7 +6879,7 @@ ifneq (,$(INSTALLED_RECOVERYIMAGE_TARGET)$(filter true,$(BOARD_USES_RECOVERY_AS_
  # recovery ramdisk in vendor_boot.
  ifneq (true,$(BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT))
  	$(hide) $(call package_files-copy-root, \

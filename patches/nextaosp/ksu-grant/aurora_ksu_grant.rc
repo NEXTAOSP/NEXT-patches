@@ -1,0 +1,16 @@
+# NEXTAOSP: KernelSU early-load grant (no CVE, no boot/init_boot patch, no soft-reboot).
+# Stage manager libksud.so while booted via `setprop debug.aurora.ksu.grant.run stage`;
+# actual module loading runs once on cold boot in `on post-fs-data` (before zygote-start).
+# Do NOT write /sys/fs/selinux/enforce: neverallow blocks kernel:security setenforce.
+
+on post-fs-data
+    mkdir /data/misc/auroraos 0777 system system
+    write /proc/sys/kernel/kptr_restrict 0
+    exec u:r:aurora_ksu_grant:s0 root root -- /system/bin/sh /system_ext/bin/aurora_ksu_grant.sh early
+    write /proc/sys/kernel/kptr_restrict 2
+
+on property:debug.aurora.ksu.grant.run=stage
+    exec u:r:aurora_ksu_grant:s0 root root -- /system/bin/sh /system_ext/bin/aurora_ksu_grant.sh stage
+
+on property:debug.aurora.ksu.grant.run=clear
+    exec u:r:aurora_ksu_grant:s0 root root -- /system/bin/sh /system_ext/bin/aurora_ksu_grant.sh clear

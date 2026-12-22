@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320">
+  <rect width="1200" height="320" fill="#000000"/>
+  
+  <defs>
+    <linearGradient id="wm3U" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#BFC8D8"/><stop offset="100%" stop-color="#FFFFFF"/></linearGradient>
+    <linearGradient id="wm3R" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/><stop offset="100%" stop-color="#000000" stop-opacity="0"/></linearGradient>
+    <filter id="wm3H" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="11"/></filter>
+    <filter id="wm3B"><feGaussianBlur stdDeviation="4"/></filter>
+    <clipPath id="wm3Up"><rect x="0" y="0" width="320" height="166"/></clipPath>
+    <clipPath id="wm3Dn"><rect x="0" y="166" width="320" height="154"/></clipPath>
+    <g id="wm3N"><rect x="90" y="80" width="21" height="160"/><rect x="205" y="80" width="21" height="160"/><polygon points="90,80 114,80 226,240 202,240"/></g>
+  </defs>
+  <g filter="url(#wm3H)" opacity="0.55"><g clip-path="url(#wm3Up)"><use href="#wm3N" fill="#E6F4FF"/></g></g>
+  <g clip-path="url(#wm3Dn)"><use href="#wm3N" fill="url(#wm3R)" filter="url(#wm3B)"/></g>
+  <g clip-path="url(#wm3Up)"><use href="#wm3N" fill="url(#wm3U)"/></g>
+
+  <text x="296" y="182" fill="#ECEFF5" font-family="Fira Sans, Liberation Sans, sans-serif" font-weight="300" font-size="68" letter-spacing="30">NEXTAOSP</text>
+</svg>

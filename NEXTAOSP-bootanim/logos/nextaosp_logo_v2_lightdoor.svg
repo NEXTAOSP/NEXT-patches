@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="v2Door" x1="0" y1="0" x2="0.88" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+      <stop offset="32%" stop-color="#C8CCD4" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#6A707C" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#4A4F5A" stop-opacity="0.26"/>
+    </linearGradient>
+    <linearGradient id="v2RightJamb" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.82"/>
+    </linearGradient>
+    <linearGradient id="v2Floor" x1="0.1" y1="0" x2="0.45" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.30"/>
+      <stop offset="38%" stop-color="#FFFFFF" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+    <filter id="v2FloorBlur" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="11"/>
+    </filter>
+    <filter id="v2SlitGlow" x="-120%" y="-15%" width="340%" height="130%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="#000000"/>
+  <!-- Soft penumbra floor light pool -->
+  <polygon points="154,368 358,368 446,482 198,482" fill="url(#v2Floor)" filter="url(#v2FloorBlur)"/>
+  <!-- Ultra-fine specular right doorframe -->
+  <rect x="355.5" y="106" width="2.8" height="262" fill="url(#v2RightJamb)"/>
+  <!-- Inverse-square lit perspective diagonal plane -->
+  <polygon points="160,106 186,106 358,368 334,368" fill="url(#v2Door)"/>
+  <!-- Specular leading edge -->
+  <line x1="186" y1="106" x2="358" y2="368" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1.5"/>
+  <!-- Blazing vertical aperture slit -->
+  <rect x="154" y="106" width="13" height="262" fill="#FFFFFF" filter="url(#v2SlitGlow)"/>
+</svg>

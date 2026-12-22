@@ -1,0 +1,102 @@
+diff --git a/res/values/voltage_strings.xml b/res/values/voltage_strings.xml
+index a31948a1..df0d2bac 100644
+--- a/res/values/voltage_strings.xml
++++ b/res/values/voltage_strings.xml
+@@ -24,8 +24,8 @@
+     <!-- VoltageOS device -->
+     <string name="about_device_name">Device</string>
+ 
+-    <!-- VoltageOS version -->
+-    <string name="voltage_version">VoltageOS version</string>
++    <!-- NEXTAOSP version -->
++    <string name="voltage_version">NEXTAOSP version</string>
+     <string name="voltage_version_default">Unknown</string>
+ 
+     <!-- Build date -->
+diff --git a/src/com/android/settings/deviceinfo/firmwareversion/VoltageVersionPreference.kt b/src/com/android/settings/deviceinfo/firmwareversion/VoltageVersionPreference.kt
+index aa36de09..d07a62ec 100644
+--- a/src/com/android/settings/deviceinfo/firmwareversion/VoltageVersionPreference.kt
++++ b/src/com/android/settings/deviceinfo/firmwareversion/VoltageVersionPreference.kt
+@@ -61,7 +61,9 @@ class VoltageVersionPreference :
+     }
+ 
+     override fun getSummary(context: Context): CharSequence =
+-        SystemProperties.get(VOLTAGE_VERSION_PROPERTY, context.getString(R.string.unknown))
++        SystemProperties.get(NEXTAOSP_VERSION_PROPERTY).ifEmpty {
++            SystemProperties.get(VOLTAGE_VERSION_PROPERTY, context.getString(R.string.unknown))
++        }
+ 
+     override fun onPreferenceClick(preference: Preference): Boolean {
+         if (Utils.isMonkeyRunning()) return true
+@@ -97,6 +99,7 @@ class VoltageVersionPreference :
+         const val ACTIVITY_TRIGGER_COUNT = 3
+         const val DELAY_TIMER_MILLIS = 500L
+ 
++        const val NEXTAOSP_VERSION_PROPERTY: String = "org.nextaosp.version"
+         const val VOLTAGE_VERSION_PROPERTY: String = "org.voltage.version"
+ 
+         const val PLATLOGO_PACKAGE_NAME: String = "android"
+diff --git a/src/com/android/settings/deviceinfo/voltage/VoltageMaintainerPreference.kt b/src/com/android/settings/deviceinfo/voltage/VoltageMaintainerPreference.kt
+index 73465259..8f442875 100644
+--- a/src/com/android/settings/deviceinfo/voltage/VoltageMaintainerPreference.kt
++++ b/src/com/android/settings/deviceinfo/voltage/VoltageMaintainerPreference.kt
+@@ -81,8 +81,12 @@ class VoltageMaintainerPreference :
+             return
+         }
+ 
+-        val gpgKey = SystemProperties.get(GPG_KEY_PROPERTY, "")
+-        val gpgUid = SystemProperties.get(GPG_UID_PROPERTY, "")
++        val gpgKey = SystemProperties.get(NEXTAOSP_GPG_KEY_PROPERTY).ifEmpty {
++            SystemProperties.get(GPG_KEY_PROPERTY, "")
++        }
++        val gpgUid = SystemProperties.get(NEXTAOSP_GPG_UID_PROPERTY).ifEmpty {
++            SystemProperties.get(GPG_UID_PROPERTY, "")
++        }
+ 
+         if (!TextUtils.isEmpty(gpgKey) && !TextUtils.isEmpty(gpgUid)) {
+             statusPreference?.setStatusIcon(R.drawable.ic_gpg_verified_anim, animate = true)
+@@ -99,7 +103,9 @@ class VoltageMaintainerPreference :
+     }
+ 
+     private fun getBuildStatus(context: Context): String {
+-        val buildStatus = SystemProperties.get(BUILD_STATUS_PROPERTY, "")
++        val buildStatus = SystemProperties.get(NEXTAOSP_BUILD_STATUS_PROPERTY).ifEmpty {
++            SystemProperties.get(BUILD_STATUS_PROPERTY, "")
++        }
+         if (buildStatus.equals("OFFICIAL", ignoreCase = true) ||
+             buildStatus.equals("UNOFFICIAL", ignoreCase = true)) {
+             return buildStatus
+@@ -255,6 +261,9 @@ class VoltageMaintainerPreference :
+     }
+ 
+     companion object {
++        const val NEXTAOSP_BUILD_STATUS_PROPERTY: String = "ro.nextaosp.build.status"
++        const val NEXTAOSP_GPG_KEY_PROPERTY: String = "ro.nextaosp.maintainer.gpg_key"
++        const val NEXTAOSP_GPG_UID_PROPERTY: String = "ro.nextaosp.maintainer.gpg_uid"
+         const val BUILD_STATUS_PROPERTY: String = "ro.voltage.build.status"
+         const val GPG_KEY_PROPERTY: String = "ro.voltage.maintainer.gpg_key"
+         const val GPG_UID_PROPERTY: String = "ro.voltage.maintainer.gpg_uid"
+diff --git a/src/com/android/settings/homepage/HomepageToastManager.java b/src/com/android/settings/homepage/HomepageToastManager.java
+index 528f3cfb..1ef40978 100644
+--- a/src/com/android/settings/homepage/HomepageToastManager.java
++++ b/src/com/android/settings/homepage/HomepageToastManager.java
+@@ -33,6 +33,7 @@ import java.util.Random;
+ 
+ public class HomepageToastManager {
+ 
++    private static final String KEY_NEXTAOSP_BUILD_STATUS_PROP = "ro.nextaosp.build.status";
+     private static final String KEY_VOLTAGE_BUILD_STATUS_PROP = "ro.voltage.build.status";
+     private static final String KEY_CUSTOM_TEXT = "homepage_toast_custom_text";
+     private static final long REFRESH_INTERVAL_MS = 30000;
+@@ -104,7 +105,10 @@ public class HomepageToastManager {
+             mToastCard.setClickable(true);
+         }
+ 
+-        final String buildStatus = SystemProperties.get(KEY_VOLTAGE_BUILD_STATUS_PROP, "UNOFFICIAL");
++        String buildStatus = SystemProperties.get(KEY_NEXTAOSP_BUILD_STATUS_PROP);
++        if (buildStatus == null || buildStatus.isEmpty()) {
++            buildStatus = SystemProperties.get(KEY_VOLTAGE_BUILD_STATUS_PROP, "UNOFFICIAL");
++        }
+         final String[] toasts = mContext.getResources().getStringArray(
+                 "OFFICIAL".equalsIgnoreCase(buildStatus)
+                         ? R.array.voltage_official_build_toast

@@ -1,0 +1,31 @@
+diff --git a/common/private/property.te b/common/private/property.te
+index 68f27f1..fa1a129 100644
+--- a/common/private/property.te
++++ b/common/private/property.te
+@@ -11,5 +11,8 @@ system_internal_prop(custom_version_prop)
+ # Recovery update
+ system_internal_prop(recovery_update_prop)
+ 
++# SurfaceFlinger
++system_internal_prop(surfaceflinger_idle_timer_prop)
++
+ # Global cleartext feature
+ system_restricted_prop(system_exported_cleartext_prop);
+diff --git a/common/private/property_contexts b/common/private/property_contexts
+index df79b9c..15b5af7 100644
+--- a/common/private/property_contexts
++++ b/common/private/property_contexts
+@@ -75,3 +75,6 @@ persist.sys.global.cleartext           u:object_r:system_exported_cleartext_prop
+ 
+ # Compact HUN
+ persist.sys.compact_heads_up_notification.always_show          u:object_r:system_prop:s0
++
++# SurfaceFlinger idle timer (hardware/oplus LTPO)
++sys.surface_flinger.idle_timer_disabled u:object_r:surfaceflinger_idle_timer_prop:s0 exact bool
+diff --git a/common/private/surfaceflinger.te b/common/private/surfaceflinger.te
+new file mode 100644
+index 0000000..6bd82aa
+--- /dev/null
++++ b/common/private/surfaceflinger.te
+@@ -0,0 +1 @@
++get_prop(surfaceflinger, surfaceflinger_idle_timer_prop)

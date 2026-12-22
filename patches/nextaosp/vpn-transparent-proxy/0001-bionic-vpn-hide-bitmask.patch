@@ -1,0 +1,314 @@
+diff --git a/libc/bionic/custom_rom_hide.cpp b/libc/bionic/custom_rom_hide.cpp
+index 402fb57..2ad85c6 100644
+--- a/libc/bionic/custom_rom_hide.cpp
++++ b/libc/bionic/custom_rom_hide.cpp
+@@ -569,33 +569,90 @@ static bool resolve_fd_path(int fd, char* buf, size_t size) {
+     return false;
+ }
+ 
++static bool is_vpn_iface_name(const char* name) {
++    if (!name || name[0] == '\0') return false;
++    // Never hide Aurora/NEXTAOSP ZeroTier interfaces.
++    if (strncmp(name, "aurorazt", 8) == 0) return false;
++    static const char* const kPrefixes[] = {
++        "tun", "tap", "ppp", "wg", "utun", "ipsec", nullptr
++    };
++    for (const char* const* p = kPrefixes; *p; ++p) {
++        size_t len = strlen(*p);
++        if (strncmp(name, *p, len) == 0) {
++            char next = name[len];
++            if (next == '\0' || (next >= '0' && next <= '9')) {
++                return true;
++            }
++        }
++    }
++    return false;
++}
++
++bool custom_rom_hide_should_hide_vpn_iface(const char* name) {
++    if (!name || reinterpret_cast<uintptr_t>(name) < 0x1000000) return false;
++    return has_hide_bit(CUSTOM_ROM_HIDE_VPN) && is_app_process() && is_vpn_iface_name(name);
++}
++
++static bool is_vpn_sysfs_net_path(const char* path) {
++    if (!path) return false;
++    const char* rest = nullptr;
++    if (strncmp(path, "/sys/class/net/", 15) == 0) {
++        rest = path + 15;
++    } else if (strncmp(path, "/sys/devices/virtual/net/", 25) == 0) {
++        rest = path + 25;
++    } else {
++        return false;
++    }
++    const char* slash = strchr(rest, '/');
++    size_t len = slash ? static_cast<size_t>(slash - rest) : strlen(rest);
++    if (len == 0 || len >= 32) return false;
++    char iface[32];
++    memcpy(iface, rest, len);
++    iface[len] = '\0';
++    return is_vpn_iface_name(iface);
++}
++
++static bool is_vpn_sysfs_net_dir(const char* dir_path) {
++    return strcmp(dir_path, "/sys/class/net") == 0 ||
++           strcmp(dir_path, "/sys/devices/virtual/net") == 0;
++}
++
+ bool custom_rom_hide_should_block(const char* path) {
+     if (!path || reinterpret_cast<uintptr_t>(path) < 0x1000000) return false;
+     if (path[0] != '/') return false;
+-    if (!has_hide_bit(CUSTOM_ROM_HIDE_PATHS) || !is_app_process()) return false;
++    if (!is_app_process()) return false;
++    if (has_hide_bit(CUSTOM_ROM_HIDE_VPN) && is_vpn_sysfs_net_path(path)) return true;
++    if (!has_hide_bit(CUSTOM_ROM_HIDE_PATHS)) return false;
+     return is_rom_path(path);
+ }
+ 
+ bool custom_rom_hide_should_block_at(int dirfd, const char* path) {
+     if (!path || reinterpret_cast<uintptr_t>(path) < 0x1000000) return false;
+-    if (!has_hide_bit(CUSTOM_ROM_HIDE_PATHS) || !is_app_process()) return false;
++    if (!is_app_process()) return false;
++    const bool hide_paths = has_hide_bit(CUSTOM_ROM_HIDE_PATHS);
++    const bool hide_vpn = has_hide_bit(CUSTOM_ROM_HIDE_VPN);
++    if (!hide_paths && !hide_vpn) return false;
+ 
+     int saved_errno = errno;
+     bool result = false;
+ 
+     if (path[0] == '/') {
+-        result = is_rom_path(path);
++        result = (hide_vpn && is_vpn_sysfs_net_path(path)) ||
++                 (hide_paths && is_rom_path(path));
+     } else if (dirfd != AT_FDCWD) {
+         size_t plen = strlen(path);
+         bool candidate = plen > 0 && path[plen - 1] == '/';
+         if (!candidate) {
+             const char* base = path_basename(path);
+-            for (const char* const* dn = kBlockedDirnames; *dn; ++dn) {
+-                if (strcmp(base, *dn) == 0) { candidate = true; break; }
++            if (hide_vpn && is_vpn_iface_name(base)) candidate = true;
++            if (!candidate && hide_paths) {
++                for (const char* const* dn = kBlockedDirnames; *dn; ++dn) {
++                    if (strcmp(base, *dn) == 0) { candidate = true; break; }
++                }
++                if (!candidate && basename_is_rom_artifact(base)) candidate = true;
++                if (!candidate && name_has_rom_keyword(base)) candidate = true;
++                if (!candidate && is_extra_blocked_basename(base)) candidate = true;
+             }
+-            if (!candidate && basename_is_rom_artifact(base)) candidate = true;
+-            if (!candidate && name_has_rom_keyword(base)) candidate = true;
+-            if (!candidate && is_extra_blocked_basename(base)) candidate = true;
+         }
+         if (candidate) {
+             char dir_path[256];
+@@ -603,7 +660,8 @@ bool custom_rom_hide_should_block_at(int dirfd, const char* path) {
+                 char full_path[512];
+                 int n = snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, path);
+                 if (n > 0 && static_cast<size_t>(n) < sizeof(full_path)) {
+-                    result = is_rom_path(full_path);
++                    result = (hide_vpn && is_vpn_sysfs_net_path(full_path)) ||
++                             (hide_paths && is_rom_path(full_path));
+                 }
+             }
+         }
+@@ -623,33 +681,43 @@ bool custom_rom_hide_is_symlink(const char* path) {
+ 
+ bool custom_rom_hide_should_filter_dirent(int dirfd, const char* name) {
+     if (!name || reinterpret_cast<uintptr_t>(name) < 0x1000000) return false;
+-    if (!has_hide_bit(CUSTOM_ROM_HIDE_PATHS) || !is_app_process()) return false;
++    if (!is_app_process()) return false;
++    const bool hide_paths = has_hide_bit(CUSTOM_ROM_HIDE_PATHS);
++    const bool hide_vpn = has_hide_bit(CUSTOM_ROM_HIDE_VPN);
++    if (!hide_paths && !hide_vpn) return false;
+ 
+     if (name[0] == '.' && (name[1] == '\0'
+             || (name[1] == '.' && name[2] == '\0'))) {
+         return false;
+     }
+ 
+-    bool maybe = false;
+-    for (const char* const* dn = kBlockedDirnames; *dn; ++dn) {
+-        if (strcmp(name, *dn) == 0) { maybe = true; break; }
++    bool maybe_vpn = hide_vpn && is_vpn_iface_name(name);
++    bool maybe_rom = false;
++    if (hide_paths) {
++        for (const char* const* dn = kBlockedDirnames; *dn; ++dn) {
++            if (strcmp(name, *dn) == 0) { maybe_rom = true; break; }
++        }
++        if (!maybe_rom && basename_is_rom_artifact(name)) maybe_rom = true;
++        if (!maybe_rom && name_has_rom_keyword(name)) maybe_rom = true;
++        if (!maybe_rom && is_extra_blocked_basename(name)) maybe_rom = true;
+     }
+-    if (!maybe && basename_is_rom_artifact(name)) maybe = true;
+-    if (!maybe && name_has_rom_keyword(name)) maybe = true;
+-    if (!maybe && is_extra_blocked_basename(name)) maybe = true;
+-    if (!maybe) return false;
++    if (!maybe_vpn && !maybe_rom) return false;
+ 
+     int saved_errno = errno;
+     bool result = false;
+ 
+     char dir_path[384];
+     if (resolve_fd_path(dirfd, dir_path, sizeof(dir_path))) {
+-        char full_path[640];
+-        int n = snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, name);
+-        if (n > 0 && static_cast<size_t>(n) < sizeof(full_path)) {
+-            // Overlays are hidden from listings only: apps open their own RROs by path.
+-            result = is_rom_path(full_path) || is_rom_overlay(full_path) ||
+-                     (dir_is_config(dir_path) && name_has_rom_keyword(name));
++        if (maybe_vpn && is_vpn_sysfs_net_dir(dir_path)) {
++            result = true;
++        } else if (maybe_rom) {
++            char full_path[640];
++            int n = snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, name);
++            if (n > 0 && static_cast<size_t>(n) < sizeof(full_path)) {
++                // Overlays are hidden from listings only: apps open their own RROs by path.
++                result = is_rom_path(full_path) || is_rom_overlay(full_path) ||
++                         (dir_is_config(dir_path) && name_has_rom_keyword(name));
++            }
+         }
+     }
+ 
+@@ -776,6 +844,7 @@ ssize_t custom_rom_hide_readlinkat_post(int dirfd, const char* path, char* buf,
+ enum ProcFilterType {
+     PROC_FILTER_NONE, PROC_FILTER_MAPS, PROC_FILTER_MOUNTS,
+     PROC_FILTER_MOUNTINFO, PROC_FILTER_FILESYSTEMS, PROC_FILTER_CMDLINE,
++    PROC_FILTER_NET_ROUTE, PROC_FILTER_NET_IPV6_ROUTE, PROC_FILTER_NET_DEV,
+ };
+ 
+ static ProcFilterType get_proc_filter_type(const char* path) {
+@@ -796,6 +865,10 @@ static ProcFilterType get_proc_filter_type(const char* path) {
+ 
+     if (!leaf) return PROC_FILTER_NONE;
+ 
++    if (strcmp(leaf, "net/route") == 0) return PROC_FILTER_NET_ROUTE;
++    if (strcmp(leaf, "net/ipv6_route") == 0) return PROC_FILTER_NET_IPV6_ROUTE;
++    if (strcmp(leaf, "net/dev") == 0) return PROC_FILTER_NET_DEV;
++
+     const char* leaf_base = strrchr(leaf, '/');
+     leaf_base = leaf_base ? leaf_base + 1 : leaf;
+ 
+@@ -834,12 +907,58 @@ static bool line_contains_any(const char* line, const char* const* keywords) {
+     return false;
+ }
+ 
++static bool net_route_line_has_vpn_iface(const char* line) {
++    while (*line == ' ' || *line == '\t') line++;
++    const char* end = line;
++    while (*end && *end != ' ' && *end != '\t' && *end != '\n' && *end != '\r') end++;
++    size_t len = static_cast<size_t>(end - line);
++    if (len == 0 || len >= 32) return false;
++    char iface[32];
++    memcpy(iface, line, len);
++    iface[len] = '\0';
++    return is_vpn_iface_name(iface);
++}
++
++static bool net_dev_line_has_vpn_iface(const char* line) {
++    while (*line == ' ' || *line == '\t') line++;
++    const char* colon = strchr(line, ':');
++    if (!colon) return false;
++    size_t len = static_cast<size_t>(colon - line);
++    if (len == 0 || len >= 32) return false;
++    char iface[32];
++    memcpy(iface, line, len);
++    iface[len] = '\0';
++    return is_vpn_iface_name(iface);
++}
++
++static bool net_ipv6_route_line_has_vpn_iface(const char* line) {
++    size_t len = strlen(line);
++    while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r' ||
++                       line[len - 1] == ' ' || line[len - 1] == '\t')) {
++        len--;
++    }
++    if (len == 0) return false;
++    size_t start = len;
++    while (start > 0 && line[start - 1] != ' ' && line[start - 1] != '\t') {
++        start--;
++    }
++    size_t tok_len = len - start;
++    if (tok_len == 0 || tok_len >= 32) return false;
++    char iface[32];
++    memcpy(iface, line + start, tok_len);
++    iface[tok_len] = '\0';
++    return is_vpn_iface_name(iface);
++}
++
+ static bool should_filter_line(ProcFilterType type, const char* line) {
+     switch (type) {
+         case PROC_FILTER_MAPS: return line_has_blocked_segment(line);
+         case PROC_FILTER_MOUNTS:
+         case PROC_FILTER_MOUNTINFO: return line_contains_any(line, kMountFilterKeywords);
+         case PROC_FILTER_FILESYSTEMS: return strstr(line, "overlay") != nullptr;
++        case PROC_FILTER_NET_ROUTE: return net_route_line_has_vpn_iface(line);
++        case PROC_FILTER_NET_IPV6_ROUTE: return net_ipv6_route_line_has_vpn_iface(line);
++        case PROC_FILTER_NET_DEV: return net_dev_line_has_vpn_iface(line);
+         default: return false;
+     }
+ }
+@@ -1044,6 +1163,12 @@ int custom_rom_hide_filter_proc(const char* path) {
+         errno = saved_errno;
+         return -1;
+     }
++    if ((type == PROC_FILTER_NET_ROUTE || type == PROC_FILTER_NET_IPV6_ROUTE
++            || type == PROC_FILTER_NET_DEV)
++            && !has_hide_bit(CUSTOM_ROM_HIDE_VPN)) {
++        errno = saved_errno;
++        return -1;
++    }
+ 
+     if (type != PROC_FILTER_CMDLINE) {
+         LineWriter writer = (type == PROC_FILTER_MOUNTS || type == PROC_FILTER_MOUNTINFO)
+diff --git a/libc/bionic/custom_rom_hide.h b/libc/bionic/custom_rom_hide.h
+index c6391b4..87a8f49 100644
+--- a/libc/bionic/custom_rom_hide.h
++++ b/libc/bionic/custom_rom_hide.h
+@@ -29,6 +29,7 @@
+ #define CUSTOM_ROM_HIDE_PATHS         (1u << 3)
+ #define CUSTOM_ROM_HIDE_PROPS         (1u << 4)
+ #define CUSTOM_ROM_HIDE_MOUNTS_STATFS (1u << 5)
++#define CUSTOM_ROM_HIDE_VPN           (1u << 6)
+ 
+ struct statfs;
+ struct statx;
+@@ -38,6 +39,7 @@ __BEGIN_DECLS
+ void custom_rom_hide_set_mask(uint32_t mask);
+ bool custom_rom_hide_is_app_process();
+ bool custom_rom_hide_should_hide_priority(int which, id_t who);
++bool custom_rom_hide_should_hide_vpn_iface(const char* name);
+ 
+ bool custom_rom_hide_should_block(const char* path);
+ bool custom_rom_hide_should_block_at(int dirfd, const char* path);
+diff --git a/libc/bionic/ifaddrs.cpp b/libc/bionic/ifaddrs.cpp
+index b95beef..63a2b2f 100644
+--- a/libc/bionic/ifaddrs.cpp
++++ b/libc/bionic/ifaddrs.cpp
+@@ -45,6 +45,7 @@
+ #include "private/ErrnoRestorer.h"
+ 
+ #include "bionic_netlink.h"
++#include "custom_rom_hide.h"
+ 
+ // The public ifaddrs struct is full of pointers. Rather than track several
+ // different allocations, we use a maximally-sized structure with the public
+@@ -365,6 +366,19 @@ int getifaddrs(ifaddrs** out) {
+     get_interface_flags_via_ioctl(out, s.get());
+   }
+ 
++  // NEXTAOSP: filter VPN interfaces when per-app VPN hiding is active for this process.
++  ifaddrs** prev_next = out;
++  while (*prev_next != nullptr) {
++    ifaddrs_storage* cur = reinterpret_cast<ifaddrs_storage*>(*prev_next);
++    if (cur->ifa.ifa_name != nullptr &&
++        custom_rom_hide_should_hide_vpn_iface(cur->ifa.ifa_name)) {
++      *prev_next = cur->ifa.ifa_next;
++      delete cur;
++    } else {
++      prev_next = &cur->ifa.ifa_next;
++    }
++  }
++
+   return 0;
+ }
+ 

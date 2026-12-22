@@ -16,7 +16,10 @@ jobs="${AURORA_SKYWARD_JOBS:-4}"
 
 bash "$root/scripts/apply-aurora-skyward.sh" "$tree"
 cd "$tree"
+# envsetup returns non-zero when ccache is absent; that is only a warning.
+set +e
 source build/envsetup.sh
+set -e
 lunch "$product"
 device="$(get_build_var TARGET_DEVICE)"
 arch="$(get_build_var TARGET_ARCH)"

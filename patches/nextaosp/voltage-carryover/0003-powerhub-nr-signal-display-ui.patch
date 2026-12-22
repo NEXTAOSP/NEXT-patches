@@ -1,0 +1,56 @@
+From: ycrrongos <innovatorycr@gmail.com>
+Subject: [PATCH] Powerhub: add 5G NR signal display optimization toggle
+
+Expose Settings.System "aurora_nr_signal_display" in Powerhub status bar
+settings with English and Simplified Chinese strings.
+---
+ res/values-zh/powerhub_strings.xml | 4 ++++
+ res/values/powerhub_strings.xml    | 4 ++++
+ res/xml/powerhub_statusbar.xml     | 6 ++++++
+ 3 files changed, 14 insertions(+)
+
+diff --git a/res/values-zh/powerhub_strings.xml b/res/values-zh/powerhub_strings.xml
+index 0000000..0000000 100644
+--- a/res/values-zh/powerhub_strings.xml
++++ b/res/values-zh/powerhub_strings.xml
+@@ -1026,4 +1026,8 @@
+     <string name="spoof_restore_success">已恢复 %1$d 项设置</string>
+     <string name="spoof_restore_failed">恢复失败：%1$s</string>
+     <string name="keybox_import_blocked">Keybox 被拒绝：%1$s</string>
++
++    <!-- 5G NR signal display -->
++    <string name="nr_signal_display_title">优化 5G 信号显示</string>
++    <string name="nr_signal_display_summary">按努比亚一类阈值显示格数（SSRSRP −105/−95/−85/−75 dBm），满格不必到 −65。关闭则恢复 AOSP −110/−90/−80/−65。仅影响状态栏格数，不改变射频功率。</string>
+ </resources>
+diff --git a/res/values/powerhub_strings.xml b/res/values/powerhub_strings.xml
+index 0000000..0000000 100644
+--- a/res/values/powerhub_strings.xml
++++ b/res/values/powerhub_strings.xml
+@@ -1126,4 +1126,8 @@
+ 
+     <string name="keybox_import_blocked">Keybox rejected: %1$s</string>
+ 
++    <!-- 5G NR signal display -->
++    <string name="nr_signal_display_title">Optimize 5G signal bars</string>
++    <string name="nr_signal_display_summary">Use Nubia-like NR SSRSRP thresholds (−105/−95/−85/−75 dBm) so full bars are not stuck at −65. Off = AOSP −110/−90/−80/−65. Display only; does not change radio power.</string>
++
+ </resources>
+diff --git a/res/xml/powerhub_statusbar.xml b/res/xml/powerhub_statusbar.xml
+index 0000000..0000000 100644
+--- a/res/xml/powerhub_statusbar.xml
++++ b/res/xml/powerhub_statusbar.xml
+@@ -67,8 +67,14 @@
+      <Preference
+         android:key="ongoing_progress_settings"
+         android:title="@string/ongoing_progress_settings_title"
+         android:summary="@string/ongoing_progress_settings_summary"
+         android:icon="@drawable/ic_powerhub_progress_expressive"
+         android:fragment="com.power.hub.fragments.OngoingProgressBar" />
+ 
++    <com.voltage.support.preferences.SystemSettingSwitchPreference
++        android:key="aurora_nr_signal_display"
++        android:title="@string/nr_signal_display_title"
++        android:summary="@string/nr_signal_display_summary"
++        android:defaultValue="true" />
++
+ </PreferenceScreen>

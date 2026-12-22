@@ -1,0 +1,31 @@
+# OnePlus 12 (waffle / CPH2573). Minimal pack config for AuroraLynx on AOSP recovery base.
+# Touch / WLAN / decrypt / haptics: fill incrementally from device bring-up.
+# Do not add Xiaomi [stock] package URLs — Aurora packs with local --stock.
+
+[device]
+codename = "waffle"
+brand = "OnePlus"
+model = "CPH2573"
+ab = true
+soc = { hans = "第三代骁龙®8移动平台", hant = "Snapdragon® 8 Gen 3 行動平台", en = "Snapdragon® 8 Gen 3 Mobile Platform" }
+os_version_prop = "ro.build.display.id"
+
+[display]
+width = 1440
+height = 3216
+density = 640
+diagonal = 6.82
+
+[modules]
+sources = ["vendor_boot", "vendor_dlkm", "vendor", "system_dlkm"]
+
+[partitions]
+mounted = ["persist"]
+
+# [wlan]
+# modules = []
+# interface = "wlan0"
+# supplicant = "/vendor/bin/hw/wpa_supplicant"
+# libraries = ["/system/lib64", "/vendor/lib64"]
+# service = "android.hardware.wifi.supplicant.ISupplicant/default"
+# probe = "http://connectivitycheck.gstatic.com/generate_204"

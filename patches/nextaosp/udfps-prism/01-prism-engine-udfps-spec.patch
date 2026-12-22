@@ -1,0 +1,57 @@
+diff --git a/prism-runtime/src/main/kotlin/org/prismengine/runtime/SystemContracts.kt b/prism-runtime/src/main/kotlin/org/prismengine/runtime/SystemContracts.kt
+index 3518301..fd67b4c 100644
+--- a/prism-runtime/src/main/kotlin/org/prismengine/runtime/SystemContracts.kt
++++ b/prism-runtime/src/main/kotlin/org/prismengine/runtime/SystemContracts.kt
+@@ -107,11 +107,33 @@ data class SystemQsHeaderSpec(
+ 
+ @Serializable
+ data class SystemUdfpsSpec(
++    val enabled: Boolean = true,
+     val icon: String? = null,
+     val animationFrames: List<String> = emptyList(),
+     val frameDurationMs: Int = 33,
+     val motionFunction: String? = null,
+     val sizeDp: Int = 64,
++    /** `"none"` (keep original colors), `"system"` (follow icon tint), or `"custom"`. */
++    val tintMode: String = "system",
++    /** Optional `#RRGGBB` / `#AARRGGBB` tint when [tintMode] is `"custom"`. */
++    val tintColor: String? = null,
++    val alpha: Float = 1.0f,
++    val aodAlpha: Float = 0.65f,
++    val showOnAod: Boolean = true,
++    val rotationDeg: Float = 0f,
++    val offsetXDp: Float = 0f,
++    val offsetYDp: Float = 0f,
++    /** `"fitCenter"`, `"centerCrop"`, or `"fill"`. */
++    val scaleType: String = "fitCenter",
++    val cornerRadiusDp: Float = 0f,
++    val pulseEnabled: Boolean = false,
++    val loopAnimation: Boolean = true,
++    /** Optional badge fill color behind the icon. */
++    val backgroundColor: String? = null,
++    val backgroundAlpha: Float = 0f,
++    /** Optional outer ring border color. */
++    val strokeColor: String? = null,
++    val strokeWidthDp: Float = 0f,
+ )
+ 
+ @Serializable
+@@ -783,7 +805,17 @@ internal fun compileSystemTheme(
+             require(spec.animationFrames.size <= 48) { "udfps animationFrames limit exceeded" }
+             spec.animationFrames.forEach { requireRes(it, ICON_RESOURCE_PATH, "udfps frame") }
+             require(spec.frameDurationMs in 16..250) { "udfps frameDurationMs out of range" }
+-            require(spec.sizeDp in 36..128) { "udfps sizeDp out of range" }
++            require(spec.sizeDp in 32..144) { "udfps sizeDp out of range" }
++            require(spec.tintMode in setOf("none", "system", "custom")) { "Invalid udfps tintMode: ${spec.tintMode}" }
++            require(spec.scaleType in setOf("fitCenter", "centerCrop", "fill")) { "Invalid udfps scaleType: ${spec.scaleType}" }
++            require(spec.alpha.isFinite() && spec.alpha in 0.05f..1.0f) { "udfps alpha out of range" }
++            require(spec.aodAlpha.isFinite() && spec.aodAlpha in 0.0f..1.0f) { "udfps aodAlpha out of range" }
++            require(spec.rotationDeg.isFinite() && spec.rotationDeg in -180f..180f) { "udfps rotationDeg out of range" }
++            require(spec.offsetXDp.isFinite() && spec.offsetXDp in -32f..32f) { "udfps offsetXDp out of range" }
++            require(spec.offsetYDp.isFinite() && spec.offsetYDp in -32f..32f) { "udfps offsetYDp out of range" }
++            require(spec.cornerRadiusDp.isFinite() && spec.cornerRadiusDp in 0f..72f) { "udfps cornerRadiusDp out of range" }
++            require(spec.backgroundAlpha.isFinite() && spec.backgroundAlpha in 0f..1f) { "udfps backgroundAlpha out of range" }
++            require(spec.strokeWidthDp.isFinite() && spec.strokeWidthDp in 0f..6f) { "udfps strokeWidthDp out of range" }
+         }
+     }
+ 

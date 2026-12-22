@@ -1,0 +1,12 @@
+diff --git a/AndroidProducts.mk b/AndroidProducts.mk
+index fe081cf..5bde7ac 100644
+--- a/AndroidProducts.mk
++++ b/AndroidProducts.mk
+@@ -4,4 +4,6 @@
+ #
+ 
+ PRODUCT_MAKEFILES := \
+-    $(LOCAL_DIR)/lineage_cerro.mk
++    $(LOCAL_DIR)/lineage_cerro.mk \
++    $(LOCAL_DIR)/voltage_cerro.mk \
++    $(LOCAL_DIR)/nextaosp_cerro.mk

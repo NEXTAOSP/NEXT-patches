@@ -1,0 +1,3 @@
+# The vendor init selects this VINTF SKU for OnePlus 12's SM8650 (pineapple).
+on init
+    setprop ro.boot.product.vendor.sku pineapple

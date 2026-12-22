@@ -1,0 +1,12 @@
+diff --git a/AndroidProducts.mk b/AndroidProducts.mk
+index 68a40e4..2c9fa4d 100644
+--- a/AndroidProducts.mk
++++ b/AndroidProducts.mk
+@@ -4,4 +4,6 @@
+ #
+ 
+ PRODUCT_MAKEFILES := \
+-    $(LOCAL_DIR)/lineage_waffle.mk
++    $(LOCAL_DIR)/lineage_waffle.mk \
++    $(LOCAL_DIR)/voltage_waffle.mk \
++    $(LOCAL_DIR)/nextaosp_waffle.mk

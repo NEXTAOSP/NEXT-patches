@@ -1,0 +1,422 @@
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index d5065ad3c..a0e74eb80 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -15825,6 +15825,34 @@ public final class Settings {
+          */
+         public static final String NEXT_ENV_HIDE_APP_MASKS = "next_env_hide_app_masks";
+ 
++        /**
++         * Whether NEXTAOSP system-level per-app VPN proxy routing override is enabled (0/1).
++         * @hide
++         */
++        public static final String NEXTAOSP_VPN_PROXY_OVERRIDE_ENABLED =
++                "nextaosp_vpn_proxy_override_enabled";
++
++        /**
++         * Comma-separated package names forced through the active VPN proxy.
++         * @hide
++         */
++        public static final String NEXTAOSP_VPN_PROXY_FORCE_PROXY_PKGS =
++                "nextaosp_vpn_proxy_force_proxy_pkgs";
++
++        /**
++         * Comma-separated package names forced to bypass the active VPN proxy (direct).
++         * @hide
++         */
++        public static final String NEXTAOSP_VPN_PROXY_FORCE_DIRECT_PKGS =
++                "nextaosp_vpn_proxy_force_direct_pkgs";
++
++        /**
++         * Comma-separated package names for which active VPN state and tun interfaces are hidden.
++         * @hide
++         */
++        public static final String NEXTAOSP_VPN_HIDE_PKGS =
++                "nextaosp_vpn_hide_pkgs";
++
+         /**
+          * Aurora KeyMapper v2 JSON configuration.
+          * @hide
+diff --git a/services/core/java/com/android/server/VpnManagerService.java b/services/core/java/com/android/server/VpnManagerService.java
+index 6d3bb6461..a68e76595 100644
+--- a/services/core/java/com/android/server/VpnManagerService.java
++++ b/services/core/java/com/android/server/VpnManagerService.java
+@@ -33,6 +33,7 @@ import android.content.IntentFilter;
+ import android.content.pm.PackageManager;
+ import android.content.pm.PackageManager.NameNotFoundException;
+ import android.content.pm.UserInfo;
++import android.database.ContentObserver;
+ import android.net.INetd;
+ import android.net.IVpnManager;
+ import android.net.Network;
+@@ -54,6 +55,7 @@ import android.os.Process;
+ import android.os.ServiceManager;
+ import android.os.UserHandle;
+ import android.os.UserManager;
++import android.provider.Settings;
+ import android.security.Credentials;
+ import android.text.TextUtils;
+ import android.util.Log;
+@@ -185,6 +187,43 @@ public class VpnManagerService extends IVpnManager.Stub {
+         // Try bringing up tracker, but KeyStore won't be ready yet for secondary users so wait
+         // for user to unlock device too.
+         updateLockdownVpn();
++        registerNextProxyPolicyObserver();
++    }
++
++    private void registerNextProxyPolicyObserver() {
++        final ContentObserver observer = new ContentObserver(mHandler) {
++            @Override
++            public void onChange(boolean selfChange, @Nullable Uri uri, int userId) {
++                refreshSystemProxyPolicyUids(userId);
++            }
++        };
++        final String[] keys = {
++                Settings.Secure.NEXTAOSP_VPN_PROXY_OVERRIDE_ENABLED,
++                Settings.Secure.NEXTAOSP_VPN_PROXY_FORCE_PROXY_PKGS,
++                Settings.Secure.NEXTAOSP_VPN_PROXY_FORCE_DIRECT_PKGS,
++        };
++        for (String key : keys) {
++            mContext.getContentResolver().registerContentObserver(
++                    Settings.Secure.getUriFor(key), false, observer, UserHandle.USER_ALL);
++        }
++    }
++
++    private void refreshSystemProxyPolicyUids(int userId) {
++        synchronized (mVpns) {
++            if (userId == UserHandle.USER_ALL) {
++                for (int i = 0; i < mVpns.size(); i++) {
++                    final Vpn vpn = mVpns.valueAt(i);
++                    if (vpn != null) {
++                        vpn.refreshSystemProxyPolicyUids();
++                    }
++                }
++            } else {
++                final Vpn vpn = mVpns.get(userId);
++                if (vpn != null) {
++                    vpn.refreshSystemProxyPolicyUids();
++                }
++            }
++        }
+     }
+ 
+     @Override
+@@ -901,6 +940,7 @@ public class VpnManagerService extends IVpnManager.Stub {
+                         + userId);
+                 vpn.startAlwaysOnVpn();
+             }
++            vpn.refreshSystemProxyPolicyUids();
+         }
+     }
+ 
+@@ -932,6 +972,7 @@ public class VpnManagerService extends IVpnManager.Stub {
+             clearAppExclusionList(vpn, packageName);
+ 
+             vpn.refreshPlatformVpnAppExclusionList();
++            vpn.refreshSystemProxyPolicyUids();
+         }
+     }
+ 
+@@ -950,6 +991,7 @@ public class VpnManagerService extends IVpnManager.Stub {
+                 clearAppExclusionList(vpn, packageName);
+ 
+                 vpn.refreshPlatformVpnAppExclusionList();
++                vpn.refreshSystemProxyPolicyUids();
+             }
+         }
+     }
+diff --git a/services/core/java/com/android/server/connectivity/Vpn.java b/services/core/java/com/android/server/connectivity/Vpn.java
+index 04a59cb90..152c468a4 100644
+--- a/services/core/java/com/android/server/connectivity/Vpn.java
++++ b/services/core/java/com/android/server/connectivity/Vpn.java
+@@ -2006,6 +2006,7 @@ public class Vpn {
+     void addUserToRanges(@NonNull Set<Range<Integer>> ranges, @UserIdInt int userId,
+             @Nullable List<String> allowedApplications,
+             @Nullable List<String> disallowedApplications) {
++        final Set<Range<Integer>> userRanges = new ArraySet<>();
+         if (allowedApplications != null) {
+             // Add ranges covering all UIDs for allowedApplications.
+             int start = -1, stop = -1;
+@@ -2013,12 +2014,12 @@ public class Vpn {
+                 if (start == -1) {
+                     start = uid;
+                 } else if (uid != stop + 1) {
+-                    ranges.add(new Range<Integer>(start, stop));
++                    userRanges.add(new Range<Integer>(start, stop));
+                     start = uid;
+                 }
+                 stop = uid;
+             }
+-            if (start != -1) ranges.add(new Range<Integer>(start, stop));
++            if (start != -1) userRanges.add(new Range<Integer>(start, stop));
+         } else if (disallowedApplications != null) {
+             // Add all ranges for user skipping UIDs for disallowedApplications.
+             final Range<Integer> userRange = createUidRangeForUser(userId);
+@@ -2027,17 +2028,172 @@ public class Vpn {
+                 if (uid == start) {
+                     start++;
+                 } else {
+-                    ranges.add(new Range<Integer>(start, uid - 1));
++                    userRanges.add(new Range<Integer>(start, uid - 1));
+                     start = uid + 1;
+                 }
+             }
+             if (start <= userRange.getUpper()) {
+-                ranges.add(new Range<Integer>(start, userRange.getUpper()));
++                userRanges.add(new Range<Integer>(start, userRange.getUpper()));
+             }
+         } else {
+             // Add all UIDs for the user.
+-            ranges.add(createUidRangeForUser(userId));
++            userRanges.add(createUidRangeForUser(userId));
+         }
++
++        applyNextProxyOverridesToUserRanges(userRanges, userId);
++        ranges.addAll(userRanges);
++    }
++
++    private boolean isNextProxyOverrideEnabled(@UserIdInt int userId) {
++        final long token = Binder.clearCallingIdentity();
++        try {
++            return Settings.Secure.getIntForUser(
++                    mContext.getContentResolver(),
++                    Settings.Secure.NEXTAOSP_VPN_PROXY_OVERRIDE_ENABLED,
++                    0,
++                    userId) != 0;
++        } catch (Exception e) {
++            return false;
++        } finally {
++            Binder.restoreCallingIdentity(token);
++        }
++    }
++
++    private List<String> readNextProxyPkgList(@NonNull String key, @UserIdInt int userId) {
++        final long token = Binder.clearCallingIdentity();
++        try {
++            final String raw = Settings.Secure.getStringForUser(
++                    mContext.getContentResolver(), key, userId);
++            if (TextUtils.isEmpty(raw)) {
++                return Collections.emptyList();
++            }
++            final List<String> pkgs = new ArrayList<>();
++            for (String item : raw.split(",")) {
++                final String trimmed = item.trim();
++                if (!trimmed.isEmpty()) {
++                    pkgs.add(trimmed);
++                }
++            }
++            return pkgs;
++        } catch (Exception e) {
++            return Collections.emptyList();
++        } finally {
++            Binder.restoreCallingIdentity(token);
++        }
++    }
++
++    private void applyNextProxyOverridesToUserRanges(
++            @NonNull Set<Range<Integer>> userRanges, @UserIdInt int userId) {
++        if (!isNextProxyOverrideEnabled(userId)) {
++            return;
++        }
++        final List<String> forceProxyPkgs = readNextProxyPkgList(
++                Settings.Secure.NEXTAOSP_VPN_PROXY_FORCE_PROXY_PKGS, userId);
++        final List<String> forceDirectPkgs = readNextProxyPkgList(
++                Settings.Secure.NEXTAOSP_VPN_PROXY_FORCE_DIRECT_PKGS, userId);
++
++        final SortedSet<Integer> forceProxyUids = new TreeSet<>(
++                getAppsUids(forceProxyPkgs, userId));
++        final SortedSet<Integer> forceDirectUids = new TreeSet<>(
++                getAppsUids(forceDirectPkgs, userId));
++
++        // Always keep the VPN owner app itself out of its own tunnel to prevent routing loops.
++        if (mOwnerUID >= 0 && UserHandle.getUserId(mOwnerUID) == userId) {
++            forceDirectUids.add(mOwnerUID);
++        }
++        if (mPackage != null && !isNullOrLegacyVpn(mPackage)) {
++            final int pkgUid = getAppUid(mPackage, userId);
++            if (pkgUid >= 0) {
++                forceDirectUids.add(pkgUid);
++            }
++        }
++        // Always keep Aurora/NEXTAOSP ZeroTier packages out of the VPN tunnel.
++        final String[] zerotierPkgs = {
++                "org.auroraaosp.interconnect",
++                "org.auroraaosp.zerotier",
++        };
++        for (String ztPkg : zerotierPkgs) {
++            final int ztUid = getAppUid(ztPkg, userId);
++            if (ztUid >= 0) {
++                forceDirectUids.add(ztUid);
++            }
++        }
++
++        // Fail-safe: forceDirect wins over forceProxy if both contain the same UID.
++        forceProxyUids.removeAll(forceDirectUids);
++
++        if (forceProxyUids.isEmpty() && forceDirectUids.isEmpty()) {
++            return;
++        }
++
++        final List<Range<Integer>> working = new ArrayList<>(userRanges);
++        for (int uid : forceProxyUids) {
++            working.add(new Range<>(uid, uid));
++        }
++
++        // Normalize (sort & merge overlapping or adjacent ranges).
++        working.sort((a, b) -> {
++            int cmp = Integer.compare(a.getLower(), b.getLower());
++            return cmp != 0 ? cmp : Integer.compare(a.getUpper(), b.getUpper());
++        });
++        final List<Range<Integer>> merged = new ArrayList<>();
++        for (Range<Integer> r : working) {
++            if (merged.isEmpty()) {
++                merged.add(r);
++            } else {
++                final Range<Integer> last = merged.get(merged.size() - 1);
++                if (r.getLower() <= last.getUpper() + 1) {
++                    merged.set(merged.size() - 1,
++                            new Range<>(last.getLower(), Math.max(last.getUpper(), r.getUpper())));
++                } else {
++                    merged.add(r);
++                }
++            }
++        }
++
++        // Subtract all forceDirectUids from merged ranges.
++        final Set<Range<Integer>> result = new ArraySet<>();
++        for (Range<Integer> r : merged) {
++            int curStart = r.getLower();
++            final int curEnd = r.getUpper();
++            for (int uid : forceDirectUids) {
++                if (uid < curStart) continue;
++                if (uid > curEnd) break;
++                if (uid > curStart) {
++                    result.add(new Range<>(curStart, uid - 1));
++                }
++                curStart = uid + 1;
++            }
++            if (curStart <= curEnd) {
++                result.add(new Range<>(curStart, curEnd));
++            }
++        }
++
++        userRanges.clear();
++        userRanges.addAll(result);
++    }
++
++    /**
++     * Live-refreshes the active VPN UID ranges after NEXTAOSP per-app proxy policy changes,
++     * without tearing down or restarting the external VPN service.
++     */
++    public synchronized void refreshSystemProxyPolicyUids() {
++        if (mNetworkAgent == null || mConfig == null || mNetworkCapabilities == null
++                || !isRunningLocked()) {
++            return;
++        }
++        final Set<Range<Integer>> newUids = createUserAndRestrictedProfilesRanges(
++                mUserId, mConfig.allowedApplications, mConfig.disallowedApplications);
++        final Set<Range<Integer>> oldUids = mNetworkCapabilities.getUids();
++        if (Objects.equals(oldUids, newUids)) {
++            return;
++        }
++        mNetworkCapabilities = new NetworkCapabilities.Builder(mNetworkCapabilities)
++                .setUids(newUids)
++                .build();
++        doSendNetworkCapabilities(mNetworkAgent, mNetworkCapabilities);
++        Log.i(TAG, "Live-updated VPN proxy UID ranges for user " + mUserId
++                + " (ranges=" + newUids.size() + ")");
+     }
+ 
+     // Returns the subset of the full list of active UID ranges the VPN applies to (mVpnUsers) that
+diff --git a/services/core/java/com/android/server/envhide/EnvHideInternal.java b/services/core/java/com/android/server/envhide/EnvHideInternal.java
+index ab8c40740..dc4de4832 100644
+--- a/services/core/java/com/android/server/envhide/EnvHideInternal.java
++++ b/services/core/java/com/android/server/envhide/EnvHideInternal.java
+@@ -26,8 +26,9 @@ public interface EnvHideInternal {
+     int MASK_PATHS         = 1 << 3;
+     int MASK_PROPS         = 1 << 4;
+     int MASK_MOUNTS_STATFS = 1 << 5;
++    int MASK_VPN           = 1 << 6;
+     int MASK_ALL           = MASK_CMDLINE | MASK_SELINUX_VINTF | MASK_RRO_MAPS
+-                             | MASK_PATHS | MASK_PROPS | MASK_MOUNTS_STATFS;
++                             | MASK_PATHS | MASK_PROPS | MASK_MOUNTS_STATFS | MASK_VPN;
+ 
+     int resolveHideMaskForStart(int uid, int userId, String packageName,
+             boolean isolated, boolean sdkSandbox);
+diff --git a/services/core/java/com/android/server/envhide/EnvHidePolicyService.java b/services/core/java/com/android/server/envhide/EnvHidePolicyService.java
+index bd3018638..266932e93 100644
+--- a/services/core/java/com/android/server/envhide/EnvHidePolicyService.java
++++ b/services/core/java/com/android/server/envhide/EnvHidePolicyService.java
+@@ -47,6 +47,8 @@ public final class EnvHidePolicyService extends SystemService {
+     private final ContentResolver mResolver;
+     private final ConcurrentHashMap<Integer, Map<String, Integer>> mUserMasks =
+             new ConcurrentHashMap<>();
++    private final ConcurrentHashMap<Integer, Set<String>> mUserVpnHidePkgs =
++            new ConcurrentHashMap<>();
+     private final EnvHideInternal mLocalService = new LocalService();
+ 
+     public EnvHidePolicyService(Context context) {
+@@ -63,6 +65,7 @@ public final class EnvHidePolicyService extends SystemService {
+     public void onBootPhase(int phase) {
+         if (phase == PHASE_SYSTEM_SERVICES_READY) {
+             reloadUser(UserHandle.USER_SYSTEM, false /* forceStopChanged */);
++            reloadVpnHideUser(UserHandle.USER_SYSTEM);
+             final Uri uri = Settings.Secure.getUriFor(Settings.Secure.NEXT_ENV_HIDE_APP_MASKS);
+             mResolver.registerContentObserver(uri, false,
+                     new ContentObserver(BackgroundThread.getHandler()) {
+@@ -73,12 +76,38 @@ public final class EnvHidePolicyService extends SystemService {
+                             reloadUser(targetUser, true /* forceStopChanged */);
+                         }
+                     }, UserHandle.USER_ALL);
++            final Uri vpnHideUri = Settings.Secure.getUriFor(Settings.Secure.NEXTAOSP_VPN_HIDE_PKGS);
++            mResolver.registerContentObserver(vpnHideUri, false,
++                    new ContentObserver(BackgroundThread.getHandler()) {
++                        @Override
++                        public void onChange(boolean selfChange, Uri changedUri, int userId) {
++                            final int targetUser =
++                                    userId == UserHandle.USER_ALL ? UserHandle.USER_SYSTEM : userId;
++                            reloadVpnHideUser(targetUser);
++                        }
++                    }, UserHandle.USER_ALL);
+         }
+     }
+ 
+     @Override
+     public void onUserUnlocking(TargetUser user) {
+         reloadUser(user.getUserIdentifier(), false /* forceStopChanged */);
++        reloadVpnHideUser(user.getUserIdentifier());
++    }
++
++    private void reloadVpnHideUser(int userId) {
++        final String raw = Settings.Secure.getStringForUser(
++                mResolver, Settings.Secure.NEXTAOSP_VPN_HIDE_PKGS, userId);
++        final Set<String> pkgs = new HashSet<>();
++        if (!TextUtils.isEmpty(raw)) {
++            for (String token : raw.split(",")) {
++                final String pkg = token.trim();
++                if (!pkg.isEmpty()) {
++                    pkgs.add(pkg);
++                }
++            }
++        }
++        mUserVpnHidePkgs.put(userId, pkgs);
+     }
+ 
+     private void reloadUser(int userId, boolean forceStopChanged) {
+@@ -160,11 +189,12 @@ public final class EnvHidePolicyService extends SystemService {
+                 return 0;
+             }
+             final Map<String, Integer> map = mUserMasks.get(userId);
+-            if (map == null || map.isEmpty()) {
+-                return 0;
++            int mask = (map != null && map.containsKey(packageName)) ? map.get(packageName) : 0;
++            final Set<String> vpnHidePkgs = mUserVpnHidePkgs.get(userId);
++            if (vpnHidePkgs != null && vpnHidePkgs.contains(packageName)) {
++                mask |= EnvHideInternal.MASK_VPN;
+             }
+-            final Integer mask = map.get(packageName);
+-            return mask != null ? mask : 0;
++            return mask;
+         }
+     }
+ }

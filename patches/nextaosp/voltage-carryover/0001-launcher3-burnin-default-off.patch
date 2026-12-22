@@ -1,0 +1,51 @@
+From: ycrrongos <innovatorycr@gmail.com>
+Subject: [PATCH] Launcher3: default navbar burn-in protection off and add zh-rCN strings
+
+Default pref_navbar_burn_in_protection to false in LauncherPrefs.kt and
+launcher_misc_preferences.xml, and add Simplified Chinese strings.
+---
+ res/values-zh-rCN/aurora_launcher_burnin.xml | 6 ++++++
+ res/xml/launcher_misc_preferences.xml        | 2 +-
+ src/com/android/launcher3/LauncherPrefs.kt   | 3 ++-
+ 3 files changed, 9 insertions(+), 2 deletions(-)
+ create mode 100644 res/values-zh-rCN/aurora_launcher_burnin.xml
+
+diff --git a/res/values-zh-rCN/aurora_launcher_burnin.xml b/res/values-zh-rCN/aurora_launcher_burnin.xml
+new file mode 100644
+index 0000000..c1f0a2b
+--- /dev/null
++++ b/res/values-zh-rCN/aurora_launcher_burnin.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="navbar_burn_in_protection_title">手势条防烧屏</string>
++    <string name="navbar_burn_in_protection_summary">缓慢移动桌面底部小白条，减轻 OLED 烧屏（默认关闭）</string>
++    <string name="navbar_burn_in_interval_title">移动间隔</string>
++</resources>
+diff --git a/res/xml/launcher_misc_preferences.xml b/res/xml/launcher_misc_preferences.xml
+index 0000000..0000000 100644
+--- a/res/xml/launcher_misc_preferences.xml
++++ b/res/xml/launcher_misc_preferences.xml
+@@ -16,7 +16,7 @@
+         android:key="pref_navbar_burn_in_protection"
+         android:title="@string/navbar_burn_in_protection_title"
+         android:summary="@string/navbar_burn_in_protection_summary"
+-        android:defaultValue="true"
++        android:defaultValue="false"
+         android:persistent="true"
+         launcher:iconSpaceReserved="false" />
+ 
+diff --git a/src/com/android/launcher3/LauncherPrefs.kt b/src/com/android/launcher3/LauncherPrefs.kt
+index 0000000..0000000 100644
+--- a/src/com/android/launcher3/LauncherPrefs.kt
++++ b/src/com/android/launcher3/LauncherPrefs.kt
+@@ -321,7 +321,8 @@ class LauncherPrefs(private val context: Context) {
+         @JvmField val SLEEP_GESTURE = backedUpItem("pref_sleep_gesture", true)
+         @JvmField val SLEEP_GESTURE_HAPTIC = backedUpItem("pref_sleep_gesture_haptic", true)
+         @JvmField val WALLPAPER_SCROLLING = backedUpItem("pref_allow_wallpaper_scrolling", true)
+-        @JvmField val NAVBAR_BURN_IN_PROTECTION = backedUpItem("pref_navbar_burn_in_protection", true)
++        // NEXTAOSP: nav handle burn-in toggle default off
++        @JvmField val NAVBAR_BURN_IN_PROTECTION = backedUpItem("pref_navbar_burn_in_protection", false)
+         @JvmField val NAVBAR_BURN_IN_INTERVAL = backedUpItem("pref_navbar_burn_in_interval", 60)
+         @JvmField
+         val WORKSPACE_SIZE =

@@ -1,0 +1,21 @@
+diff --git a/res/xml/powerhub_udfps.xml b/res/xml/powerhub_udfps.xml
+index c29660c..e9e0375 100644
+--- a/res/xml/powerhub_udfps.xml
++++ b/res/xml/powerhub_udfps.xml
+@@ -24,6 +24,16 @@
+         android:key="udfps_customization"
+         android:title="@string/udfps_settings_title">
+ 
++    <!-- Prism UDFPS Studio -->
++    <Preference
++            android:key="udfps_prism_studio"
++            android:title="@string/udfps_prism_studio_title"
++            android:summary="@string/udfps_prism_studio_summary">
++        <intent
++            android:action="org.nextaosp.action.UDFPS_STUDIO"
++            android:targetPackage="org.prismengine.studio" />
++    </Preference>
++
+     <!-- UDFPS Icons -->
+     <Preference
+             android:key="udfps_icon_picker"

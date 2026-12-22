@@ -1,0 +1,74 @@
+From: ycrrongos <innovatorycr@gmail.com>
+Subject: [PATCH] bootanimation: support persist.sys.bootanimation_style with fallback
+
+Allow selecting custom boot animation styles via persist.sys.bootanimation_style
+while preserving VoltageOS resolution-switch and standard fallback paths when
+style is 0 or the selected zip does not exist.
+---
+ cmds/bootanimation/BootAnimation.cpp | 39 ++++++++++++++++++++++++++++++++++--
+ 1 file changed, 37 insertions(+), 2 deletions(-)
+
+diff --git a/cmds/bootanimation/BootAnimation.cpp b/cmds/bootanimation/BootAnimation.cpp
+index 0000000..0000000 100644
+--- a/cmds/bootanimation/BootAnimation.cpp
++++ b/cmds/bootanimation/BootAnimation.cpp
+@@ -89,6 +89,23 @@ static constexpr const char* OEM_USERSPACE_REBOOT_ANIMATION_FILE = "/oem/media/u
+ static constexpr const char* SYSTEM_USERSPACE_REBOOT_ANIMATION_FILE = "/system/media/userspace-reboot.zip";
+ 
+ static const char BOOTANIM_DATA_DIR_PATH[] = "/data/misc/bootanim";
++
++static const char* const BOOT_ANIMATION_FILES[] = {
++    "/product/media/bootanimation.zip",
++    "/product/media/bootanimation_evo_reveal.zip",
++    "/product/media/bootanimation_aokp.zip",
++    "/product/media/bootanimation_cm.zip",
++    "/product/media/bootanimation_ctos.zip",
++    "/product/media/bootanimation_cyberpunk.zip",
++    "/product/media/bootanimation_du.zip",
++    "/product/media/bootanimation_google.zip",
++    "/product/media/bootanimation_google_monet.zip",
++    "/product/media/bootanimation_pac.zip",
++    "/product/media/bootanimation_rr.zip",
++    "/product/media/bootanimation_slim.zip",
++    "/product/media/bootanimation_valorant.zip",
++    "/data/misc/bootanim/bootanimation.zip",
++};
+ static const char BOOTANIM_TIME_DIR_NAME[] = "time";
+ static const char BOOTANIM_TIME_DIR_PATH[] = "/data/misc/bootanim/time";
+ static const char CLOCK_FONT_ASSET[] = "images/clock_font.png";
+@@ -675,7 +692,7 @@ bool BootAnimation::findBootAnimationFile() {
+ bool BootAnimation::findBootAnimationFileInternal(const std::vector<std::string> &files) {
+     ATRACE_CALL();
+     for (const std::string& f : files) {
+-        if (access(f.c_str(), R_OK) == 0) {
++        if (!f.empty() && access(f.c_str(), R_OK) == 0) {
+             mZipFileName = f.c_str();
+             return true;
+         }
+@@ -685,16 +702,24 @@ bool BootAnimation::findBootAnimationFileInternal(const std::vector<std::string>
+ 
+ void BootAnimation::findBootAnimationFile() {
+     ATRACE_CALL();
++    const int bootAnimStyle =
++            android::base::GetIntProperty("persist.sys.bootanimation_style", 0);
+     const bool shouldScale =
+             android::base::GetIntProperty("ro.voltage.display.resolution_switch", 0) == TYPE_FORCED &&
+             android::base::GetIntProperty("persist.sys.voltage.bootanimation.scale", 0) == 1;
+     const std::string productBootanimationFile = PRODUCT_BOOTANIMATION_DIR +
+         android::base::GetProperty("ro.product.bootanim.file", shouldScale ?
+         PRODUCT_BOOTANIMATION_LOWER_RESOLUTION_FILE : PRODUCT_BOOTANIMATION_FILE);
+-    static const std::vector<std::string> bootFiles = {
++    std::vector<std::string> bootFiles;
++    if (bootAnimStyle > 0
++            && bootAnimStyle < static_cast<int>(
++                    sizeof(BOOT_ANIMATION_FILES) / sizeof(BOOT_ANIMATION_FILES[0]))) {
++        bootFiles.emplace_back(BOOT_ANIMATION_FILES[bootAnimStyle]);
++    }
++    bootFiles.insert(bootFiles.end(), {
+         APEX_BOOTANIMATION_FILE, productBootanimationFile,
+         OEM_BOOTANIMATION_FILE, SYSTEM_BOOTANIMATION_FILE
+-    };
++    });
+     static const std::vector<std::string> shutdownFiles = {
+         PRODUCT_SHUTDOWNANIMATION_FILE, OEM_SHUTDOWNANIMATION_FILE, SYSTEM_SHUTDOWNANIMATION_FILE, ""
+     };

@@ -1,0 +1,352 @@
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsFpIconDrawable.kt b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsFpIconDrawable.kt
+index f2bd1bd21..8d4309b0b 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsFpIconDrawable.kt
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsFpIconDrawable.kt
+@@ -18,12 +18,21 @@ package com.android.systemui.biometrics
+ import android.content.Context
+ import android.graphics.Canvas
+ import android.graphics.PixelFormat
++import android.view.View
+ 
+ /**
+  * Draws udfps fingerprint if sensor isn't illuminating.
++ * Prefers Prism-staged custom icons/animations when enabled, falling back to
++ * the VoltageOS icon pack overlay.
+  */
+ class UdfpsFpIconDrawable(context: Context) : UdfpsIconDrawable(context) {
+     override fun draw(canvas: Canvas) {
++        if (hasPrismOverride() && drawPrism(canvas)) {
++            if (needsPrismAnimation()) {
++                (callback as? View)?.postOnAnimation { invalidateSelf() }
++            }
++            return
++        }
+         val udfpsDrawable = getUdfpsDrawable()
+         udfpsDrawable?.apply {
+             setBounds(bounds)
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsIconDrawable.java b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsIconDrawable.java
+index 795623278..14036a703 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsIconDrawable.java
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/UdfpsIconDrawable.java
+@@ -35,6 +35,7 @@ import androidx.annotation.Nullable;
+ import androidx.core.content.res.ResourcesCompat;
+ 
+ import com.android.internal.util.voltage.VoltageUtils;
++import com.android.systemui.prism.PrismUdfpsRenderer;
+ import com.android.systemui.res.R;
+ 
+ /**
+@@ -46,9 +47,13 @@ public abstract class UdfpsIconDrawable extends Drawable {
+     private final String udfpsResourcesPackage = "com.power.hub.udfps.icons";
+ 
+     @NonNull private final Context mContext;
++    private final PrismUdfpsRenderer mPrismRenderer;
+     private Drawable mUdfpsDrawable;
+     private Resources udfpsRes;
+     private String[] mUdfpsIcons;
++    private int mAlpha = 255;
++    @Nullable private ColorFilter mColorFilter;
++    private boolean mIsAod;
+ 
+     private final ContentObserver mContentObserver = new ContentObserver(
+             new Handler(Looper.getMainLooper())) {
+@@ -68,10 +73,12 @@ public abstract class UdfpsIconDrawable extends Drawable {
+ 
+     public UdfpsIconDrawable(@NonNull Context context) {
+         mContext = context;
++        mPrismRenderer = new PrismUdfpsRenderer(context);
+         init();
+     }
+ 
+     private void init() {
++        mPrismRenderer.reload(true);
+         if (VoltageUtils.isPackageInstalled(mContext, udfpsResourcesPackage)) {
+             try {
+                 PackageManager pm = mContext.getPackageManager();
+@@ -94,10 +101,45 @@ public abstract class UdfpsIconDrawable extends Drawable {
+ 
+     public void destroy() {
+         mContext.getContentResolver().unregisterContentObserver(mContentObserver);
++        mPrismRenderer.destroy();
++    }
++
++    public boolean reloadPrism() {
++        boolean active = mPrismRenderer.reload(true);
++        invalidateSelf();
++        return active;
++    }
++
++    public boolean hasPrismOverride() {
++        return mPrismRenderer.hasOverride();
++    }
++
++    public boolean usesPrismRawColor() {
++        return mPrismRenderer.hasOverride() && mPrismRenderer.usesRawColor();
++    }
++
++    public boolean showOnAod() {
++        return mPrismRenderer.hasOverride() && mPrismRenderer.showOnAod();
++    }
++
++    public boolean needsPrismAnimation() {
++        return mPrismRenderer.needsAnimation();
++    }
++
++    public void setAodMode(boolean isAod) {
++        if (mIsAod != isAod) {
++            mIsAod = isAod;
++            invalidateSelf();
++        }
++    }
++
++    protected boolean drawPrism(@NonNull android.graphics.Canvas canvas) {
++        return mPrismRenderer.draw(canvas, getBounds(), mAlpha, mColorFilter, mIsAod);
+     }
+ 
+     @Override
+     public void setAlpha(int alpha) {
++        mAlpha = alpha;
+         if (mUdfpsDrawable != null) {
+             mUdfpsDrawable.setAlpha(alpha);
+         }
+@@ -142,7 +184,8 @@ public abstract class UdfpsIconDrawable extends Drawable {
+ 
+     @Override
+     public void setColorFilter(@Nullable ColorFilter colorFilter) {
+-        // Do not set color filter
++        mColorFilter = colorFilter;
++        invalidateSelf();
+     }
+ 
+     @Override
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt
+index 245cd264a..ca9485804 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt
+@@ -327,9 +327,17 @@ object DeviceEntryIconViewBinder {
+                                         viewModel.type.contentDescriptionResId
+                                     )
+                             }
++                            val currentDrawable = fgIconView.drawable.current
++                            val keepRawColor =
++                                currentDrawable is UdfpsIconDrawable &&
++                                    currentDrawable.usesPrismRawColor()
+                             fgIconView.imageTintList =
+-                                ColorStateList.valueOf(overrideColor?.toArgb() ?: viewModel.tint)
+-                            if (fgIconView.drawable.current !is UdfpsIconDrawable) {
++                                if (keepRawColor) {
++                                    null
++                                } else {
++                                    ColorStateList.valueOf(overrideColor?.toArgb() ?: viewModel.tint)
++                                }
++                            if (currentDrawable !is UdfpsIconDrawable) {
+                                 fgIconView.setPadding(
+                                     viewModel.padding,
+                                     viewModel.padding,
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/DeviceEntryIconView.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/DeviceEntryIconView.kt
+index 4651faa8c..5d2f2097a 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/DeviceEntryIconView.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/DeviceEntryIconView.kt
+@@ -17,7 +17,10 @@
+ package com.android.systemui.keyguard.ui.view
+ 
+ import android.companion.virtualdevice.flags.Flags
++import android.content.BroadcastReceiver
+ import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
+ import android.graphics.drawable.AnimatedStateListDrawable
+ import android.graphics.drawable.AnimatedVectorDrawable
+ import android.os.UserHandle
+@@ -75,6 +78,27 @@ constructor(
+             "system:" + Settings.System.UDFPS_ICON
+ 
+     private val fingerprintDrawable: UdfpsIconDrawable = UdfpsFpIconDrawable(context)
++    private val aodFingerprintDrawable: UdfpsIconDrawable =
++        UdfpsFpIconDrawable(context).apply { setAodMode(true) }
++
++    private var prismReceiverRegistered = false
++    private val prismThemeReceiver =
++        object : BroadcastReceiver() {
++            override fun onReceive(ctx: Context?, intent: Intent?) {
++                if (intent?.action != "org.prismengine.action.THEME_CHANGED") return
++                fingerprintDrawable.reloadPrism()
++                aodFingerprintDrawable.reloadPrism()
++                iconView.setImageDrawable(null)
++                animatedIconDrawable = AnimatedStateListDrawable()
++                setupIconStates()
++                setupIconTransitions()
++                iconView.setImageDrawable(animatedIconDrawable)
++                if (fingerprintDrawable.usesPrismRawColor()) {
++                    iconView.imageTintList = null
++                }
++                iconView.invalidate()
++            }
++        }
+ 
+     private val packageInstalled = com.android.internal.util.voltage.VoltageUtils.isPackageInstalled(
+         context, "com.power.hub.udfps.icons"
+@@ -94,6 +118,28 @@ constructor(
+         tunerService.addTunable(this, UDFPS_ICON)
+     }
+ 
++    override fun onAttachedToWindow() {
++        super.onAttachedToWindow()
++        if (!prismReceiverRegistered) {
++            runCatching {
++                context.registerReceiver(
++                    prismThemeReceiver,
++                    IntentFilter("org.prismengine.action.THEME_CHANGED"),
++                    Context.RECEIVER_EXPORTED,
++                )
++                prismReceiverRegistered = true
++            }
++        }
++    }
++
++    override fun onDetachedFromWindow() {
++        if (prismReceiverRegistered) {
++            runCatching { context.unregisterReceiver(prismThemeReceiver) }
++            prismReceiverRegistered = false
++        }
++        super.onDetachedFromWindow()
++    }
++
+     override fun onTuningChanged(key: String?, value: String?) {
+         when (key) {
+             UDFPS_ICON -> {
+@@ -142,9 +188,16 @@ constructor(
+      * - Drawable properties can be updated using ImageView properties like imageTintList.
+      */
+     private fun setupIconStates() {
+-        val customUdfpsIcon = packageInstalled && (Settings.System.getIntForUser(
+-            mContext.contentResolver, Settings.System.UDFPS_ICON, 0, UserHandle.USER_CURRENT
+-        ) != 0)
++        val hasPrismIcon = fingerprintDrawable.hasPrismOverride()
++        val customUdfpsIcon =
++            hasPrismIcon ||
++                (packageInstalled &&
++                    (Settings.System.getIntForUser(
++                        mContext.contentResolver,
++                        Settings.System.UDFPS_ICON,
++                        0,
++                        UserHandle.USER_CURRENT,
++                    ) != 0))
+ 
+         // Lockscreen States
+         // LOCK
+@@ -189,14 +242,23 @@ constructor(
+             R.id.unlocked_aod,
+         )
+         // FINGERPRINT
+-        LottieCompositionFactory.fromRawRes(mContext, R.raw.udfps_aod_fp).addListener { result ->
+-            aodFpDrawable.setComposition(result)
++        if (hasPrismIcon && fingerprintDrawable.showOnAod()) {
++            aodFingerprintDrawable.setBounds(0, 0, bgView.width, bgView.height)
++            animatedIconDrawable.addState(
++                getIconState(IconType.FINGERPRINT, true),
++                aodFingerprintDrawable,
++                R.id.udfps_aod_fp,
++            )
++        } else {
++            LottieCompositionFactory.fromRawRes(mContext, R.raw.udfps_aod_fp).addListener { result ->
++                aodFpDrawable.setComposition(result)
++            }
++            animatedIconDrawable.addState(
++                getIconState(IconType.FINGERPRINT, true),
++                aodFpDrawable,
++                R.id.udfps_aod_fp,
++            )
+         }
+-        animatedIconDrawable.addState(
+-            getIconState(IconType.FINGERPRINT, true),
+-            aodFpDrawable,
+-            R.id.udfps_aod_fp,
+-        )
+ 
+         // WILDCARD: should always be the last state added since any states will match with this
+         // and therefore won't get matched with subsequent states.
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismSystemTheme.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismSystemTheme.kt
+index 66618c855..55e626aa3 100644
+--- a/packages/SystemUI/src/com/android/systemui/prism/PrismSystemTheme.kt
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismSystemTheme.kt
+@@ -46,10 +46,27 @@ object PrismSystemTheme {
+     }
+ 
+     data class Udfps(
++        val enabled: Boolean = true,
+         val icon: File? = null,
+         val frames: List<File> = emptyList(),
+         val frameDurationMs: Int = 33,
+         val sizeDp: Int = 64,
++        val tintMode: String = "system",
++        val tintColor: Int? = null,
++        val alpha: Float = 1.0f,
++        val aodAlpha: Float = 0.65f,
++        val showOnAod: Boolean = true,
++        val rotationDeg: Float = 0f,
++        val offsetXDp: Float = 0f,
++        val offsetYDp: Float = 0f,
++        val scaleType: String = "fitCenter",
++        val cornerRadiusDp: Float = 0f,
++        val pulseEnabled: Boolean = false,
++        val loopAnimation: Boolean = true,
++        val backgroundColor: Int? = null,
++        val backgroundAlpha: Float = 0f,
++        val strokeColor: Int? = null,
++        val strokeWidthDp: Float = 0f,
+     )
+ 
+     data class HapticStep(val primitive: Int, val scale: Float, val delayMs: Int)
+@@ -214,9 +231,15 @@ object PrismSystemTheme {
+         )
+     }
+ 
++    private fun parseColorOrNull(value: String?): Int? {
++        if (value.isNullOrBlank()) return null
++        return runCatching { android.graphics.Color.parseColor(value.trim()) }.getOrNull()
++    }
++
+     private fun readUdfps(): Udfps? {
+         val dir = File(ACTIVE, "udfps")
+         val root = readJson(dir, "config.json") ?: return null
++        if (!root.optBoolean("enabled", true)) return null
+         val frames =
+             root.optJSONArray("animationFrames")?.let { array ->
+                 (0 until array.length()).mapNotNull { index ->
+@@ -225,11 +248,34 @@ object PrismSystemTheme {
+             } ?: emptyList()
+         val icon = stagedFile(dir, root.optString("icon"))
+         if (icon == null && frames.isEmpty()) return null
++        val tintMode = root.optString("tintMode", "system").lowercase().let {
++            if (it in setOf("none", "system", "custom")) it else "system"
++        }
++        val scaleType = root.optString("scaleType", "fitCenter").let {
++            if (it in setOf("fitCenter", "centerCrop", "fill")) it else "fitCenter"
++        }
+         return Udfps(
++            enabled = true,
+             icon = icon,
+             frames = frames.take(48),
+             frameDurationMs = root.optInt("frameDurationMs", 33).coerceIn(16, 250),
+-            sizeDp = root.optInt("sizeDp", 64).coerceIn(36, 128),
++            sizeDp = root.optInt("sizeDp", 64).coerceIn(32, 144),
++            tintMode = tintMode,
++            tintColor = parseColorOrNull(root.optString("tintColor", null)),
++            alpha = root.optDouble("alpha", 1.0).toFloat().coerceIn(0.05f, 1.0f),
++            aodAlpha = root.optDouble("aodAlpha", 0.65).toFloat().coerceIn(0.0f, 1.0f),
++            showOnAod = root.optBoolean("showOnAod", true),
++            rotationDeg = root.optDouble("rotationDeg", 0.0).toFloat().coerceIn(-180f, 180f),
++            offsetXDp = root.optDouble("offsetXDp", 0.0).toFloat().coerceIn(-32f, 32f),
++            offsetYDp = root.optDouble("offsetYDp", 0.0).toFloat().coerceIn(-32f, 32f),
++            scaleType = scaleType,
++            cornerRadiusDp = root.optDouble("cornerRadiusDp", 0.0).toFloat().coerceIn(0f, 72f),
++            pulseEnabled = root.optBoolean("pulseEnabled", false),
++            loopAnimation = root.optBoolean("loopAnimation", true),
++            backgroundColor = parseColorOrNull(root.optString("backgroundColor", null)),
++            backgroundAlpha = root.optDouble("backgroundAlpha", 0.0).toFloat().coerceIn(0f, 1f),
++            strokeColor = parseColorOrNull(root.optString("strokeColor", null)),
++            strokeWidthDp = root.optDouble("strokeWidthDp", 0.0).toFloat().coerceIn(0f, 6f),
+         )
+     }
+ 
