@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/subtle"
 	_ "embed"
 	"encoding/json"
@@ -8,7 +9,10 @@ import (
 	"flag"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -31,6 +35,8 @@ func NewServer(store *Store, adminToken string) *Server {
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
 }
@@ -265,15 +271,46 @@ func main() {
 	bind := flag.String("bind", "127.0.0.1:18444", "listen address")
 	dataFile := flag.String("data", "/var/lib/nextaosp-dailyqa/data.json", "json store path")
 	adminToken := flag.String("admin-token", "", "admin bearer token")
+	adminTokenFile := flag.String("admin-token-file", "", "path to file containing admin token")
 	flag.Parse()
+
+	tok := strings.TrimSpace(*adminToken)
+	if tok == "" && *adminTokenFile != "" {
+		b, err := os.ReadFile(*adminTokenFile)
+		if err != nil {
+			log.Fatalf("read admin token file: %v", err)
+		}
+		tok = strings.TrimSpace(string(b))
+	}
+	if tok == "" {
+		tok = strings.TrimSpace(os.Getenv("DAILYQA_ADMIN_TOKEN"))
+	}
 
 	store, err := NewStore(*dataFile)
 	if err != nil {
 		log.Fatalf("init store: %v", err)
 	}
-	srv := NewServer(store, *adminToken)
-	log.Printf("NEXTAOSP daily-qa listening on %s (data=%s)", *bind, *dataFile)
-	if err := http.ListenAndServe(*bind, srv.Handler()); err != nil {
+	srv := NewServer(store, tok)
+	httpSrv := &http.Server{
+		Addr:              *bind,
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-stop
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = httpSrv.Shutdown(ctx)
+	}()
+
+	log.Printf("NEXTAOSP daily-qa listening on %s (data=%s, admin_auth=%v)", *bind, *dataFile, tok != "")
+	if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("listen: %v", err)
 	}
 }
