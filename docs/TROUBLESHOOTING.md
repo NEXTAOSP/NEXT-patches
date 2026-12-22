@@ -8,6 +8,14 @@
 
 ---
 
+## 2026-12-22 — SystemUI 崩溃循环：`PrismQsHeader` 向 `MotionLayout` 添加无 ID 子 View
+
+- **功能 / 上下文**：`NEXTAOSP/frameworks_base_new` 提交 `fcda74126`（`PrismQsHeader` 接入 `ShadeHeaderController`）；OnePlus 12 (`waffle`) `voltage-6.4-waffle-20261221-1849-UNOFFICIAL`
+- **症状**：开机后 `com.android.systemui` 持续崩溃循环；`adb logcat -d -b crash` 反复抛出 `java.lang.RuntimeException: All children of ConstraintLayout must have ids to use ConstraintSet`（调用栈 `MotionLayout.onAttachedToWindow` → `MotionScene.readConstraintChain` → `ConstraintSet.readFallback`），完整日志留存 `logs/systemui-crash-20261222.log`。
+- **最终原因**：`packages/SystemUI/src/com/android/systemui/prism/PrismQsHeader.kt` 创建 `imageView` 和 `scrimView` 时未设置 `id`（保持 `View.NO_ID`），直接 `header.addView(...)` 到 `ShadeHeaderController` 的 `MotionLayout` 中，触发 `ConstraintSet` 强校验崩溃。
+- **解决方法**：在 `PrismQsHeader.kt` 中为 `imageView` 与 `scrimView` 补充 `id = View.generateViewId()`，重编 `systemextimage` 并通过 `fastbootd` 刷入 `system_ext.img`。
+- **验证**：OnePlus 12 (`7f2ff527`, `slot b`) 刷入修复版 `system_ext.img` 重启后，`sys.boot_completed=1`，`com.android.systemui`（PID `3538`）稳定运行无重启，`adb logcat -d -b crash` 为空。
+
 ## 2026-12-08 — 液态玻璃花屏：Region Glass 需要匹配的 surfaceflinger
 
 - **现象**：QS 展开后整个窗口被紫绿摩尔纹/条纹覆盖，磁贴没有独立模糊，看起来「液态玻璃没模糊、折射很简陋」；关闭玻璃后重启 SystemUI 恢复正常。
@@ -36,6 +44,75 @@
 ---
 
 ## 条目
+
+### 2026-12-20 — AuroraLynx（Skyward）接入 OnePlus 12：envsetup 误杀与 build/make 补丁重定位
+
+- **功能 / 上下文**：`docs/features/20261220-oneplus12-waffle-voltage-bringup.md`
+  的 4.1/5.2；用 `scripts/build-voltage-waffle-skyward.sh` 编 `voltage_waffle` 的
+  AuroraLynx recovery 版 OTA。
+- **症状**：
+  1. `build-aurora-skyward.sh` 在 `source build/envsetup.sh` 后立刻 exit 1，日志只有
+     `which: no ccache`，尚未执行 `lunch`；
+  2. `git apply --check patches/uwu/skyward/build-make.patch` 报
+     `core/Makefile:1013` 补丁未应用；`patch --dry-run` 虽可用 fuzz 2 通过，但会把
+     `skyward_recovery_stamp` 的内核依赖块插到 `# dtbo image` 前。
+- **最终原因**：
+  - `build/envsetup.sh` 在无 ccache 时返回非 0，脚本开头的 `set -e` 将其当失败；
+  - VoltageOS 17 的 `core/Makefile` 在 `INSTALLED_KERNEL_TARGET` 后多了
+    `ifdef INSTALLED_KERNEL_TARGET` 块，旧 uwu 基线的补丁上下文不再匹配。
+- **解决方法**：
+  - `scripts/build-aurora-skyward.sh` 在 `source build/envsetup.sh` 前后临时
+    `set +e`/`set -e`，让 `lunch` 及后续失败仍被 `set -e` 捕获；
+  - 按当前 `build/make` 重定位 `patches/uwu/skyward/build-make.patch`（kernel 依赖块
+    放到 `# the root dir` 前），`git apply --check` 通过；
+  - 新增 `vendor/auroraos/skyward-devices/waffle.toml`、`waffle.rc` 与
+    `scripts/build-voltage-waffle-skyward.sh`；用
+    `AURORA_SKYWARD_DEVICE_OVERRIDE=1` 把 `ro.boot.product.vendor.sku=pineapple`
+    与 OnePlus 12 显示配置带进 recovery。
+- **验证**：Skyward + `m bacon -j12` 退出 0；OTA
+  `voltage-6.4-waffle-20261220-0218-UNOFFICIAL.zip` /
+  `voltage_waffle-ota.zip`，SHA-256
+  `dc8862fac526d38714585fc852eacbf9a37c58929b3c2691652e7de024441990`；
+  `unpack_bootimg` 解出的 recovery ramdisk 含 AuroraLynx 二进制
+  （SHA-256 `23d0da99…`）、`skyward/device.toml` 与 `skyward-device.rc`。
+  稳定副本放在 `releases/waffle-auroralynx/`。
+- **后续**：未连接 OnePlus 12，未刷机验证 recovery 启动、`/data` 解密、触控、WLAN、
+  MTP、SKU 服务发现；另注意系统镜像构建会重写 `voltage_waffle-ota.zip`，同名旧版本
+  zip 与它硬链接，旧 OTA 会被覆盖，需保留应复制到 `releases/`。
+
+### 2026-12-20 — OnePlus 12 (`waffle`) 接入 crDroid 17.0 设备树到 VoltageOS 17 的构建兼容项
+
+- **功能 / 上下文**：`docs/features/20261220-oneplus12-waffle-voltage-bringup.md`；
+  `voltage_waffle-cp2a-user` OTA，`-j12` + 无限制 swap。
+- **症状（按首次全量编译出现顺序）**：
+  1. `LunarisDolbyOverlay` 依赖未定义模块 `com.crdroid.apps.resources`；
+  2. `libkeystore2` 看不到 `//external/rust/crates/openssl:libopenssl`；
+  3. `frameworks/base` 缺 `CertProcessorService.java`、6 个 `DuckRkp*.java`，
+     补文件后又缺 `TrickyStoreService.isAttestationTarget` / `keyboxProblem`；
+  4. `system_ext_sepolicy.cil` 缺 `surfaceflinger_idle_timer_prop`，随后缺
+     `vendor.lineage.accessories` HAL 类型；
+  5. `Powerhub` 字符串撇号未转义、`KeyboxCommunityFetcher` 把返回 `String` 当
+     `byte[]`；`OplusMemc` 缺 `DisplayManager.requestMaxRefreshRate`。
+- **最终原因**：crDroid 设备树、`hardware/oplus` 依赖 crDroid 的 device sepolicy、
+  框架 API 与共享资源；VoltageOS 17 基线未包含这些；本地 Keybox 套件源文件
+  只拉取了一部分。
+- **解决方法**（全部落在 `scripts/`、`patches/nextaosp/waffle/` 与设备/框架源文件中）：
+  - 同步 `packages/resources/apps`（`com.crdroid.apps.resources`）；
+  - 应用 `keybox/0007` openssl visibility 补丁；
+  - `scripts/ensure-keybox-sources.sh` 按固定 Evolution-X 提交和 SHA-256 只补齐
+    缺失的 keybox/Duck RKP Java 源文件，并在 `build-voltage-waffle.sh` 中调用；
+  - 补齐 `device/voltage/sepolicy` 的 idle timer 属性与 accessories HAL 规则；
+  - 补回 `TrickyStoreService.isAttestationTarget()` / `keyboxProblem()`；
+  - 修正 Powerhub 字符串与 `KeyboxCommunityFetcher` 类型错误，并同步补丁文件；
+  - 移植 `DisplayManager.requestMaxRefreshRate` 的完整框架管线
+    （`patches/nextaosp/waffle/0002-…`）。
+- **验证**：`mka bacon -j12` 退出 **0**；OTA
+  `source-voltageos/out/target/product/waffle/voltage_waffle-ota.zip`
+  SHA-256 `a4f25707a105c980905c2d1169761c921cbaf7a3e051326819586b70e2a71e80`；
+  `unzip -t`、签名证书、`pre-device=OP5929L1,OP595DL1`、`ota-type=AB`、LFS blob
+  实体化、`OplusMemc`/`OplusLtpo`/`KeyHandler`/`LunarisDolby` APK 均已核对。
+- **后续**：尚未连接 OnePlus 12，未刷机、未做真机功能验证；OTA 为 testkey 签名的
+  UNOFFICIAL 构建，刷写应按项目约定走 fastbootd。
 
 ### 2026-12-11 — Soong `out/.lock` 被外部构建占用，单模块编译无法启动
 

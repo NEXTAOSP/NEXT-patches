@@ -22,6 +22,7 @@ diff --git a/packages/SystemUI/src/com/android/systemui/dagger/SystemUICoreStart
 +    ): CoreStartable
  }
 diff --git a/packages/SystemUI/src/com/android/systemui/lockscreen/PrismGlassStartable.kt b/packages/SystemUI/src/com/android/systemui/lockscreen/PrismGlassStartable.kt
+new file mode 100644
 --- /dev/null	2026-12-20 23:27:23.404057543 +0000
 +++ b/packages/SystemUI/src/com/android/systemui/lockscreen/PrismGlassStartable.kt	2026-12-21 04:52:13.233893787 +0000
 @@ -0,0 +1,35 @@
