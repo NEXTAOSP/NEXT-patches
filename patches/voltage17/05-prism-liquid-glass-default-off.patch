@@ -1,0 +1,48 @@
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismLiquidGlass.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismLiquidGlass.kt
+index cfe5d9501..144e25834 100644
+--- a/packages/SystemUI/src/com/android/systemui/prism/PrismLiquidGlass.kt
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismLiquidGlass.kt
+@@ -47,7 +47,7 @@ import org.json.JSONObject
+  * Defaults align with Kyant0 ControlCenterContent & LockScreenContent (light 3dp blur, vibrancy 1.5).
+  */
+ internal data class PrismGlassParams(
+-    val enabled: Boolean = true,
++    val enabled: Boolean = false,
+     /** "kyant" (Kyant0 optical liquid glass) or "hyperlight" (HyperLight soft/liquid glass). */
+     val style: String = "hyperlight",
+     val refraction: Float = 0.85f,
+@@ -221,7 +221,7 @@ internal object PrismGlassConfig {
+     }
+ 
+     private fun parse(json: JSONObject): PrismGlassParams = PrismGlassParams(
+-        enabled = json.optBoolean("enabled", true),
++        enabled = json.optBoolean("enabled", false),
+         style = json.optString("style", "hyperlight").trim().ifEmpty { "hyperlight" },
+         refraction = json.optDouble("refraction", 0.85).toFloat().coerceIn(0f, 1f),
+         refractionHeightDp = json.optDouble("refractionHeightDp", 22.0).toFloat().coerceIn(4f, 64f),
+@@ -1119,10 +1119,10 @@ object PrismGlassSupport {
+             android.provider.Settings.Secure.getIntForUser(
+                 context.contentResolver,
+                 KEY_CLOCK_LIQUID_GLASS,
+-                1,
++                0,
+                 android.os.UserHandle.USER_CURRENT,
+             ) != 0
+-        }.getOrDefault(true)
++        }.getOrDefault(false)
+ 
+     fun setLockscreenVisibility(
+         shadeCovered: Boolean,
+diff --git a/src/com/power/hub/fragments/PrismSettings.java b/src/com/power/hub/fragments/PrismSettings.java
+index 10f56a7..b023226 100644
+--- a/src/com/power/hub/fragments/PrismSettings.java
++++ b/src/com/power/hub/fragments/PrismSettings.java
+@@ -122,7 +122,7 @@ public class PrismSettings extends DashboardFragment
+ 
+     private void updateGlassPreferences() {
+         JSONObject glass = readGlassJson();
+-        boolean enabled = glass.optBoolean("enabled", true);
++        boolean enabled = glass.optBoolean("enabled", false);
+         String style = glass.optString("style", "hyperlight");
+         if (TextUtils.isEmpty(style)) {
+             style = "hyperlight";
