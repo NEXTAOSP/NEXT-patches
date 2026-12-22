@@ -109,4 +109,3 @@ apply_patch "$FW_BASE" "$PATCH_DIR/04-frameworks_base-volume-power-prism.patch"
 
 echo "=== All VoltageOS 17 Prism hooks ready! ==="
 echo "Remember: build and flash BOTH systemimage and systemextimage together for Region Glass v2."
-EOF
