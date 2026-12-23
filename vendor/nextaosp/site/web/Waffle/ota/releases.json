@@ -1,0 +1,25 @@
+{
+  "device": "waffle",
+  "model": "OnePlus 12",
+  "updated_at": "2026-12-23",
+  "releases": [
+    {
+      "channel": "stable",
+      "version": "NEXTAOSP 6.4 OFFICIAL",
+      "date": "2026-12-23",
+      "android": "17",
+      "size": "2.0 GB",
+      "filename": "nextaosp-6.4-waffle-20261223-0227-OFFICIAL.zip",
+      "sha256": "071745854f740da456e1cc6208bc96b8e002b77d19e7cd70a9b1f6bc2b046b8f",
+      "changelog": [
+        "系统默认壁纸替换为 AxionOS 全套壁纸",
+        "默认关闭液态玻璃，使用 VoltageOS 原版模糊效果",
+        "新增「每日一问」应用、桌面 QuickSpace 彩蛋弹层、长按精选列表及 Powerhub 开关",
+        "接入 KernelSU post-fs-data 早加载（无热切、无软重启）及 Powerhub 管理器选择 UI",
+        "迁入 Launcher3 防烧屏默认关闭、5G NR 信号阈值优化（Powerhub 开关）、开机动画多样式选择",
+        "修复后台静默安装通知偶发无法消除的问题",
+        "修复 ConnectivityService、AxSandbox 与 PrismSystemBridge 编译兼容性问题"
+      ]
+    }
+  ]
+}

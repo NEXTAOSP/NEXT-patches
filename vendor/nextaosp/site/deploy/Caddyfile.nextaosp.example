@@ -1,0 +1,71 @@
+# NEXTAOSP 静态站点与 OTA 分发 Caddy 配置片段（示例）
+#
+# 说明：
+# - 同时挂载于 http:// 与 https:// 站点块，使内置 Android WebView 可直接走 HTTP 打开，
+#   避免自签名证书导致 WebView 拦截。
+# - 路径不区分大小写（/nextaosp、/NextAOSP、/waffle/ota、/cerro/OTA 等均指向规范目录）。
+# - Caddy 2 会把同一 route 块内的所有 rewrite 放入同一互斥分组，因此必须在外层 handle
+#   中先执行 strip rewrite，再在内层 route 中执行子路径大小写规范化 rewrite。
+
+(nextaosp_routes) {
+    @next_root path_regexp next_root (?i)^/nextaosp$
+    redir @next_root /NEXTAOSP/ 308
+    @next_any path_regexp next_any (?i)^/nextaosp(/.*)$
+    handle @next_any {
+        rewrite * {re.next_any.1}
+        route {
+            @rw_idx path_regexp rw_idx (?i)^/index\.html$
+            rewrite @rw_idx /index.html
+            @rw_w_rel path_regexp rw_w_rel (?i)^/waffle/ota/releases\.json$
+            rewrite @rw_w_rel /Waffle/ota/releases.json
+            @rw_w_idxh path_regexp rw_w_idxh (?i)^/waffle/ota/index\.html$
+            rewrite @rw_w_idxh /Waffle/ota/index.html
+            @rw_waffle path_regexp rw_w (?i)^/waffle/ota(?:/(.*))?$
+            rewrite @rw_waffle /Waffle/ota/{re.rw_w.1}
+            @rw_w_root_idxh path_regexp rw_w_root_idxh (?i)^/waffle/index\.html$
+            rewrite @rw_w_root_idxh /Waffle/index.html
+            @rw_w_idx path_regexp rw_wi (?i)^/waffle/?$
+            rewrite @rw_w_idx /Waffle/
+            @rw_c_rel path_regexp rw_c_rel (?i)^/cerro/ota/releases\.json$
+            rewrite @rw_c_rel /Cerro/ota/releases.json
+            @rw_c_idxh path_regexp rw_c_idxh (?i)^/cerro/ota/index\.html$
+            rewrite @rw_c_idxh /Cerro/ota/index.html
+            @rw_cerro path_regexp rw_c (?i)^/cerro/ota(?:/(.*))?$
+            rewrite @rw_cerro /Cerro/ota/{re.rw_c.1}
+            @rw_c_idx path_regexp rw_ci (?i)^/cerro/?$
+            rewrite @rw_c_idx /Cerro/
+            @rw_a_css path_regexp rw_a_css (?i)^/assets/style\.css$
+            rewrite @rw_a_css /assets/style.css
+            @rw_assets path_regexp rw_a (?i)^/assets/(.*)$
+            rewrite @rw_assets /assets/{re.rw_a.1}
+            root * /var/www/NEXTAOSP
+            file_server
+        }
+    }
+}
+
+http://103.11.76.29 {
+    route {
+        import nextaosp_routes
+        handle {
+            redir https://103.11.76.29{uri} 308
+        }
+    }
+}
+
+https://103.11.76.29 {
+    tls /etc/caddy/REPLACE_WITH_CERT.crt /etc/caddy/REPLACE_WITH_CERT.key
+    route {
+        import nextaosp_routes
+
+        redir /dailyqa /dailyqa/ 308
+        handle_path /dailyqa/* {
+            reverse_proxy 127.0.0.1:18444 {
+                header_up Host {host}
+                header_up X-Forwarded-Proto {scheme}
+                header_up X-Forwarded-Host {host}
+                header_up X-Forwarded-For {remote_addr}
+            }
+        }
+    }
+}

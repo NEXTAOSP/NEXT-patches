@@ -1,0 +1,25 @@
+{
+  "device": "cerro",
+  "model": "Nubia Z60 Ultra",
+  "updated_at": "2026-12-23",
+  "releases": [
+    {
+      "channel": "stable",
+      "version": "NEXTAOSP 6.4 OFFICIAL",
+      "date": "2026-12-23",
+      "android": "17",
+      "size": "2.4 GB",
+      "filename": "nextaosp-6.4-cerro-20261223-0335-OFFICIAL.zip",
+      "sha256": "9a52002e32f8337b2d4b3bed893e1ba7fce1f2b1122b68b5f2cba928467bf25a",
+      "changelog": [
+        "系统默认壁纸替换为 AxionOS 全套壁纸",
+        "默认关闭液态玻璃，使用 VoltageOS 原版模糊效果",
+        "新增「每日一问」应用、桌面 QuickSpace 彩蛋弹层、长按精选列表及 Powerhub 开关",
+        "接入 KernelSU post-fs-data 早加载（无热切、无软重启）及 Powerhub 管理器选择 UI",
+        "迁入 Launcher3 防烧屏默认关闭、5G NR 信号阈值优化（Powerhub 开关）、开机动画多样式选择",
+        "修复后台静默安装通知偶发无法消除的问题",
+        "修复 ConnectivityService、AxSandbox 与 PrismSystemBridge 编译兼容性问题"
+      ]
+    }
+  ]
+}

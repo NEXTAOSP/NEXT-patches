@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>努比亚 Z60 Ultra (Cerro) OTA · NEXTAOSP</title>
+<link rel="stylesheet" href="/NEXTAOSP/assets/style.css">
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="/NEXTAOSP/"><span class="brand-dot"></span>NEXTAOSP</a>
+    <div class="links">
+      <a href="/NEXTAOSP/">首页</a>
+      <a href="/NEXTAOSP/Cerro/">Z60 Ultra</a>
+      <a class="active" href="/NEXTAOSP/Cerro/ota/">OTA 下载</a>
+      <a href="https://github.com/NEXTAOSP" target="_blank" rel="noreferrer">GitHub</a>
+    </div>
+  </nav>
+
+  <main>
+    <header class="hero">
+      <div class="breadcrumb">
+        <a href="/NEXTAOSP/">NEXTAOSP</a>
+        <span>/</span>
+        <a href="/NEXTAOSP/Cerro/">Cerro</a>
+        <span>/</span>
+        <span>OTA</span>
+      </div>
+      <p class="eyebrow">Nubia Z60 Ultra (cerro) · 维护者：Artist_Rong · 类型：OFFICIAL</p>
+      <h1>OTA 下载与更新日志</h1>
+      <p class="lede">在这里查看努比亚 Z60 Ultra 的稳定版（Stable）与测试版（Beta）OTA 包下载入口及对应更新日志。所有 OTA 包与日志文件均直接存放在当前 <code>/ota/</code> 目录下。</p>
+      <div class="actions">
+        <a class="btn" href="/NEXTAOSP/Cerro/">返回设备介绍</a>
+        <a class="btn" href="./releases.json" target="_blank" rel="noreferrer">查看 releases.json</a>
+      </div>
+    </header>
+
+    <section id="releases">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:18px;">
+        <div>
+          <h2 style="margin-bottom:6px;">版本列表</h2>
+          <p id="updated-at" class="section-desc" style="margin:0;">正在读取版本清单...</p>
+        </div>
+        <div class="tabs" role="tablist" aria-label="OTA 通道筛选">
+          <button class="tab-btn active" data-channel="all" role="tab" aria-selected="true">全部</button>
+          <button class="tab-btn" data-channel="stable" role="tab" aria-selected="false">稳定版</button>
+          <button class="tab-btn" data-channel="beta" role="tab" aria-selected="false">测试版</button>
+        </div>
+      </div>
+
+      <div id="release-list" class="release-list">
+        <div class="empty-state">正在加载版本信息...</div>
+      </div>
+    </section>
+
+    <section id="directory">
+      <h2>目录说明</h2>
+      <p class="section-desc">每个版本的 OTA 压缩包与更新日志文本均放在 <code>https://103.11.76.29/NEXTAOSP/Cerro/ota/</code> 路径下，便于直接下载与脚本校验。更新版本时只需上传对应文件并维护 <code>releases.json</code> 即可自动展示。</p>
+    </section>
+
+    <footer>
+      <span>NEXTAOSP · Cerro OTA</span>
+      <span>103.11.76.29</span>
+    </footer>
+  </main>
+</div>
+
+<script>
+(() => {
+  const listEl = document.getElementById('release-list');
+  const updatedEl = document.getElementById('updated-at');
+  const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
+
+  let allReleases = [];
+  let currentChannel = 'all';
+
+  function esc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function channelBadge(ch) {
+    if (ch === 'stable') return '<span class="badge stable">稳定版 · Stable</span>';
+    return '<span class="badge beta">测试版 · Beta</span>';
+  }
+
+  function render() {
+    const items = allReleases.filter(r => currentChannel === 'all' || r.channel === currentChannel);
+    if (!items.length) {
+      const label = currentChannel === 'stable' ? '稳定版' : currentChannel === 'beta' ? '测试版' : '';
+      listEl.innerHTML = `<div class="empty-state">当前暂无${label}发布包。上传 OTA 文件到 <code>/NEXTAOSP/Cerro/ota/</code> 并更新 <code>releases.json</code> 后会在此显示。</div>`;
+      return;
+    }
+
+    listEl.innerHTML = items.map((r, idx) => {
+      const fileHref = r.filename ? `./${encodeURIComponent(r.filename)}` : '';
+      const logHref = r.changelog_file ? `./${encodeURIComponent(r.changelog_file)}` : '';
+      const notes = Array.isArray(r.changelog) && r.changelog.length
+        ? `<ul class="changelog-list">${r.changelog.map(line => `<li>${esc(line)}</li>`).join('')}</ul>`
+        : '';
+
+      return `
+        <article class="release-card">
+          <div class="release-head">
+            <div>
+              <div class="release-title">
+                ${channelBadge(r.channel)}
+                <h3>${esc(r.version || r.filename || '未命名版本')}</h3>
+              </div>
+              <div class="release-meta">
+                ${r.date ? `<span>发布日期：${esc(r.date)}</span>` : ''}
+                ${r.android ? `<span>Android ${esc(r.android)}</span>` : ''}
+                ${r.size ? `<span>大小：${esc(r.size)}</span>` : ''}
+                ${r.filename ? `<span>文件：<code>${esc(r.filename)}</code></span>` : ''}
+              </div>
+              ${r.sha256 ? `<div class="release-meta" style="margin-top:6px;"><span>SHA-256：<code>${esc(r.sha256)}</code></span></div>` : ''}
+            </div>
+          </div>
+
+          <div class="release-actions">
+            ${fileHref ? `<a class="btn primary" href="${fileHref}" download>下载 OTA 包</a>` : ''}
+            ${logHref ? `<a class="btn" href="${logHref}" target="_blank" rel="noreferrer">下载更新日志</a>` : ''}
+            ${logHref ? `<button class="btn" type="button" data-preview-log="${esc(r.changelog_file)}" data-target="log-pre-${idx}">展开查看日志</button>` : ''}
+          </div>
+
+          ${(notes || logHref) ? `
+            <div class="changelog-box">
+              <h4>更新日志</h4>
+              ${notes || `<p style="margin:0;color:var(--muted);font-size:14px;">请点击上方按钮展开或下载完整日志文件。</p>`}
+              ${logHref ? `<pre id="log-pre-${idx}" class="changelog-pre" hidden></pre>` : ''}
+            </div>
+          ` : ''}
+        </article>
+      `;
+    }).join('');
+
+    listEl.querySelectorAll('[data-preview-log]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const target = document.getElementById(btn.dataset.target);
+        if (!target) return;
+        if (!target.hidden) {
+          target.hidden = true;
+          btn.textContent = '展开查看日志';
+          return;
+        }
+        if (!target.textContent) {
+          target.textContent = '正在读取日志...';
+          target.hidden = false;
+          try {
+            const res = await fetch(`./${encodeURIComponent(btn.dataset.previewLog)}`, { cache: 'no-store' });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            target.textContent = await res.text();
+          } catch (err) {
+            target.textContent = `读取日志失败：${err.message}`;
+          }
+        } else {
+          target.hidden = false;
+        }
+        btn.textContent = '收起日志';
+      });
+    });
+  }
+
+  tabBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentChannel = btn.dataset.channel;
+      tabBtns.forEach(b => {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      render();
+    });
+  });
+
+  fetch('./releases.json', { cache: 'no-store' })
+    .then(res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .then(data => {
+      allReleases = Array.isArray(data.releases) ? data.releases : [];
+      const ts = data.updated_at ? `清单更新时间：${data.updated_at}` : '清单已加载';
+      const stableCount = allReleases.filter(r => r.channel === 'stable').length;
+      const betaCount = allReleases.filter(r => r.channel === 'beta').length;
+      updatedEl.textContent = `${ts} · 稳定版 ${stableCount} 个 / 测试版 ${betaCount} 个`;
+      render();
+    })
+    .catch(err => {
+      updatedEl.textContent = '无法读取 releases.json';
+      listEl.innerHTML = `<div class="empty-state">加载版本清单失败：${esc(err.message)}</div>`;
+    });
+})();
+</script>
+</body>
+</html>
