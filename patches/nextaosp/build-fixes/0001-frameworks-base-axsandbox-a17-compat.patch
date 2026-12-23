@@ -1,0 +1,129 @@
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/ExpandableNotificationRow.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/ExpandableNotificationRow.java
+index 6fda448a1..236c3a360 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/ExpandableNotificationRow.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/row/ExpandableNotificationRow.java
+@@ -457,10 +457,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
+ 
+ 
+     private StatusBarNotification getAppLockSbn() {
+-        if (NotificationBundleUi.isEnabled()) {
+-            return mEntryAdapter != null ? mEntryAdapter.getSbn() : null;
+-        }
+-        return mEntry != null ? mEntry.getSbn() : null;
++        return mEntryAdapter != null ? mEntryAdapter.getSbn() : null;
+     }
+ 
+     private boolean isNotificationAppLocked() {
+@@ -3482,7 +3479,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
+                 mPublicLayout.setVisibility(mShowingPublic ? View.VISIBLE : View.INVISIBLE);
+                 updateChildrenVisibility();
+             }
+-            notifyHeightChanged(true);
++            notifyHeightChanged(true, "ENR.updateAppLockedShowingState");
+         }
+     }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java
+index d1750f337..fe51bc70d 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/NotificationStackScrollLayout.java
+@@ -7652,14 +7652,14 @@ public class NotificationStackScrollLayout
+         for (int i = 0; i < childCount; i++) {
+             ExpandableView child = getChildAtIndex(i);
+             if (child instanceof ExpandableNotificationRow row) {
+-                NotificationEntry entry = row.getEntry();
+-                if (entry == null) continue;
+-                StatusBarNotification sbn = entry.getSbn();
++                StatusBarNotification sbn = row.getEntryAdapter() != null
++                        ? row.getEntryAdapter().getSbn() : null;
++                if (sbn == null) continue;
+                 if (packageName != null && !packageName.equals(sbn.getPackageName())) {
+                     continue;
+                 }
+                 row.setHideSensitive(hideSensitive, false, 0, 0);
+-                onChildHeightChanged(child, true);
++                onChildHeightChanged(child, true, "NSSL.onAppLockerUpdate");
+             }
+         }
+         updateContentHeight();
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusBarNotificationActivityStarter.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusBarNotificationActivityStarter.java
+index c451a536b..a6ea1c1e2 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusBarNotificationActivityStarter.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/StatusBarNotificationActivityStarter.java
+@@ -103,7 +103,6 @@ import java.util.concurrent.Executor;
+ import javax.inject.Inject;
+ 
+ import android.app.AxSandboxManager;
+-import com.android.systemui.statusbar.notification.shared.NotificationBundleUi;
+ import com.axion.applocker.AxAppLockerHelper;
+ /**
+  * Status bar implementation of {@link NotificationActivityStarter}.
+@@ -320,11 +319,7 @@ public class StatusBarNotificationActivityStarter implements NotificationActivit
+     private void openLockedShadeForAppLockedNotification(
+             NotificationEntry entry,
+             ExpandableNotificationRow row) {
+-        if (NotificationBundleUi.isEnabled()) {
+-            mPresenter.onExpandClicked(row, row.getEntryAdapter(), true);
+-        } else {
+-            mPresenter.onExpandClicked(entry, row, true);
+-        }
++        mPresenter.onExpandClicked(row, row.getEntryAdapter(), true);
+     }
+ 
+     private void performActionAfterKeyguardDismissed(NotificationEntry entry,
+diff --git a/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java b/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
+index e17ccf51e..872ea13ab 100644
+--- a/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
++++ b/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
+@@ -1839,14 +1839,15 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
+         synchronized (ImfLock.class) {
+             selectedImeId = bindingController.getSelectedImeId();
+         }
+-        InputMethodInfo originalImi = InputMethodSettingsRepository.get(userId).getMethodMap().get(selectedImeId);
++        final InputMethodSettings axSettings = InputMethodSettingsRepository.get(userId);
++        InputMethodInfo originalImi = axSettings.getMethodMap().get(selectedImeId);
+         final int axCallingUid = Binder.getCallingUid();
+         final int axCallingUserId = UserHandle.getUserId(axCallingUid);
+         String[] axClientPackages = mContext.getPackageManager().getPackagesForUid(axCallingUid);
+         if (axClientPackages != null && axClientPackages.length > 0) {
+             final AxSandboxService sandbox = AxSandboxService.get();
+             if (sandbox != null && sandbox.isPackageSandboxed(axClientPackages[0], axCallingUserId)) {
+-                for (InputMethodInfo imi : settings.getMethodList()) {
++                for (InputMethodInfo imi : axSettings.getMethodList()) {
+                     if (imi.isSystem()) return imi;
+                 }
+             }
+diff --git a/services/core/java/com/android/server/pm/ComputerEngine.java b/services/core/java/com/android/server/pm/ComputerEngine.java
+index 796148aa8..d97a7c918 100644
+--- a/services/core/java/com/android/server/pm/ComputerEngine.java
++++ b/services/core/java/com/android/server/pm/ComputerEngine.java
+@@ -621,6 +621,14 @@ public class ComputerEngine implements Computer {
+                         == ApplicationInfo.FLAG_UPDATED_SYSTEM_APP);
+     }
+ 
++    private PackageInfoList axSandboxRecreatePackageList(
++            int userId, PackageInfoList list) {
++        if (list == null) return null;
++        List<PackageInfo> appList = new ArrayList<>(list.getList());
++        appList.removeIf(info -> axSandboxIsAppDetached(info.packageName, userId));
++        return new PackageInfoList(appList);
++    }
++
+     private ParceledListSlice<PackageInfo> axSandboxRecreatePackageList(
+             int userId, ParceledListSlice<PackageInfo> list) {
+         if (list == null) return null;
+@@ -1048,8 +1056,12 @@ public class ComputerEngine implements Computer {
+     public final ActivityInfo getActivityInfoCrossProfile(ComponentName component,
+             @PackageManager.ResolveInfoFlagsBits long flags, int userId) {
+         if (!mUserManager.exists(userId)) return null;
+-        if (axSandboxIsAppDetached(packageName, userId)) return null;
+-        if (axSandboxShouldHideFromCaller(filterCallingUid, packageName, userId)) return null;
++        final String axPkgName = component != null ? component.getPackageName() : null;
++        final int axCallerUid = Binder.getCallingUid();
++        if (axPkgName != null && axSandboxIsAppDetached(axPkgName, userId)) return null;
++        if (axPkgName != null && axSandboxShouldHideFromCaller(axCallerUid, axPkgName, userId)) {
++            return null;
++        }
+         flags = updateFlagsForComponent(flags, userId);
+ 
+         return getActivityInfoInternalBody(component, flags, Binder.getCallingUid(), userId);

@@ -1,0 +1,13 @@
+diff --git a/prism-core/src/main/kotlin/org/prismengine/core/ParametricControls.kt b/prism-core/src/main/kotlin/org/prismengine/core/ParametricControls.kt
+index 18c029f..81fc05e 100644
+--- a/prism-core/src/main/kotlin/org/prismengine/core/ParametricControls.kt
++++ b/prism-core/src/main/kotlin/org/prismengine/core/ParametricControls.kt
+@@ -48,7 +48,7 @@ private fun shapeForCorner(cornerDp: Float): Shape =
+  * (e.g. iOS 27) without adding new engine enums.
+  */
+ @Composable
+-internal fun ParametricSwitch(
++fun ParametricSwitch(
+     checked: Boolean,
+     enabled: Boolean,
+     recipe: SwitchRecipe,

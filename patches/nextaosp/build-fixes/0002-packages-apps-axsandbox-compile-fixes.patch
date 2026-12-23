@@ -1,0 +1,35 @@
+diff --git a/src/com/android/axion/sandbox/ui/prism/PrismSandboxComponents.kt b/src/com/android/axion/sandbox/ui/prism/PrismSandboxComponents.kt
+index 54048cf..4339ccf 100644
+--- a/src/com/android/axion/sandbox/ui/prism/PrismSandboxComponents.kt
++++ b/src/com/android/axion/sandbox/ui/prism/PrismSandboxComponents.kt
+@@ -105,7 +105,7 @@ fun prismCardShape(top: Boolean = true, bottom: Boolean = true): RoundedCornerSh
+     val appearance = LocalPrismAppearance.current
+     val isAngular = LocalPrismRecipe.current.controls == ControlStyle.AngularFlat
+     if (isAngular) return RoundedCornerShape(0.dp)
+-    val outer = appearance.corner.coerceAtLeast(16).dp
++    val outer = appearance.corner.coerceAtLeast(16f).dp
+     val inner = 4.dp
+     return RoundedCornerShape(
+         topStart = if (top) outer else inner,
+@@ -573,7 +573,7 @@ fun PrismBottomSheetDialog(
+ ) {
+     val appearance = LocalPrismAppearance.current
+     val isAngular = LocalPrismRecipe.current.controls == ControlStyle.AngularFlat
+-    val topRadius = if (isAngular) 0.dp else (appearance.corner + 8).coerceAtLeast(24).dp
++    val topRadius = if (isAngular) 0.dp else (appearance.corner + 8).coerceAtLeast(24f).dp
+ 
+     Dialog(
+         onDismissRequest = onDismiss,
+diff --git a/src/com/android/axion/sandbox/ui/theme/Theme.kt b/src/com/android/axion/sandbox/ui/theme/Theme.kt
+index 9924f80..155206e 100644
+--- a/src/com/android/axion/sandbox/ui/theme/Theme.kt
++++ b/src/com/android/axion/sandbox/ui/theme/Theme.kt
+@@ -145,7 +145,7 @@ fun SandboxTheme(
+     val resolvedArchetype = remember(snapshot, context.packageName) {
+         runCatching { snapshot.archetype(context.packageName) }.getOrDefault(BaselineMd3eArchetype)
+     }
+-    val appearance = slice?.appearance ?: resolvedArchetype.appearance
++    val appearance = slice?.appearance ?: BaselineMd3eArchetype.appearance
+     val recipe = resolvedArchetype.recipe
+ 
+     val baseColorScheme = if (darkTheme) {

@@ -1,0 +1,26 @@
+diff --git a/ax_sandbox/shared/src/com/android/axion/sandbox/ui/LockScreen.kt b/ax_sandbox/shared/src/com/android/axion/sandbox/ui/LockScreen.kt
+index 0bcdddc..bd96963 100644
+--- a/ax_sandbox/shared/src/com/android/axion/sandbox/ui/LockScreen.kt
++++ b/ax_sandbox/shared/src/com/android/axion/sandbox/ui/LockScreen.kt
+@@ -299,7 +299,7 @@ private fun NumberButton(
+     val animEasing = if (isPressed) LinearEasing else FastOutSlowInEasing
+     val animDuration = if (isPressed) 100 else 420
+ 
+-    val restingCorner = if (isAngular) appearance.corner.coerceAtMost(8).dp else 36.dp
++    val restingCorner = if (isAngular) appearance.corner.coerceAtMost(8f).dp else 36.dp
+     val pressedCorner = if (isAngular) 0.dp else 18.dp
+     val cornerRadius = animateDpAsState(
+         targetValue = if (isPressed) pressedCorner else restingCorner,
+diff --git a/ax_sandbox/shared/src/com/android/axion/sandbox/ui/PasswordScreen.kt b/ax_sandbox/shared/src/com/android/axion/sandbox/ui/PasswordScreen.kt
+index 02e7c56..97ba2fe 100644
+--- a/ax_sandbox/shared/src/com/android/axion/sandbox/ui/PasswordScreen.kt
++++ b/ax_sandbox/shared/src/com/android/axion/sandbox/ui/PasswordScreen.kt
+@@ -85,7 +85,7 @@ fun PasswordScreen(
+     val appearance = LocalPrismAppearance.current
+     val recipe = LocalPrismRecipe.current
+     val isAngular = recipe.controls == ControlStyle.AngularFlat
+-    val fieldShape = RoundedCornerShape(if (isAngular) 0.dp else appearance.corner.coerceAtLeast(16).dp)
++    val fieldShape = RoundedCornerShape(if (isAngular) 0.dp else appearance.corner.coerceAtLeast(16f).dp)
+     val buttonShape = RoundedCornerShape(if (isAngular) 0.dp else 28.dp)
+ 
+     val errorMismatch = stringResource(R.string.password_error_mismatch)

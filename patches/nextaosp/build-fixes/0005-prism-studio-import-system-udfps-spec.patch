@@ -1,0 +1,133 @@
+diff --git a/prism-system-bridge/src/main/kotlin/org/prismengine/bridge/PrismSystemBridge.kt b/prism-system-bridge/src/main/kotlin/org/prismengine/bridge/PrismSystemBridge.kt
+index 235e42e..c1becd8 100644
+--- a/prism-system-bridge/src/main/kotlin/org/prismengine/bridge/PrismSystemBridge.kt
++++ b/prism-system-bridge/src/main/kotlin/org/prismengine/bridge/PrismSystemBridge.kt
+@@ -28,6 +28,7 @@ import org.prismengine.runtime.PrismPack
+ import org.prismengine.runtime.PrismSystemConfig
+ import org.prismengine.runtime.SystemAodSpec
+ import org.prismengine.runtime.SystemAudioSpec
++import org.prismengine.runtime.SystemUdfpsSpec
+ import org.prismengine.runtime.SystemBatteryBarSpec
+ import org.prismengine.runtime.SystemBootAnimationSpec
+ import org.prismengine.runtime.SystemClockWidgetSpec
+@@ -171,6 +172,120 @@ class PrismSystemBridge(private val context: Context) {
+     fun writeActiveNotifications(spec: SystemNotificationsSpec): Boolean =
+         writeActiveJson("notifications.json", json.encodeToString(spec))
+ 
++    fun readActiveUdfps(): SystemUdfpsSpec {
++        val root = resolveWritableRoot(mutableListOf()) ?: return SystemUdfpsSpec()
++        val file = File(File(root, "$ACTIVE_SUBDIR/udfps"), "config.json")
++        if (!file.isFile) return SystemUdfpsSpec()
++        return runCatching {
++            json.decodeFromString(SystemUdfpsSpec.serializer(), file.readText())
++        }.getOrDefault(SystemUdfpsSpec())
++    }
++
++    fun resolveActiveUdfpsImage(): File? {
++        val spec = readActiveUdfps()
++        val name = spec.icon?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: return null
++        val root = resolveWritableRoot(mutableListOf()) ?: return null
++        return File(File(root, "$ACTIVE_SUBDIR/udfps"), name).takeIf { it.isFile }
++    }
++
++    @Synchronized
++    fun writeActiveUdfps(spec: SystemUdfpsSpec): Boolean {
++        val warnings = mutableListOf<String>()
++        val root = resolveWritableRoot(warnings) ?: return false
++        val udfpsDir = mkdirWorldReadable(File(File(root, ACTIVE_SUBDIR), "udfps"))
++        val generation = nextGeneration()
++        val tmp = File(udfpsDir, ".config.json.tmp-$generation")
++        val target = File(udfpsDir, "config.json")
++        return runCatching {
++            writeWorldReadable(tmp, json.encodeToString(spec).toByteArray())
++            check(tmp.renameTo(target)) { "Failed to commit udfps/config.json" }
++            target.setReadable(true, false)
++            val activeDir = File(root, ACTIVE_SUBDIR)
++            writeWorldReadable(File(activeDir, GENERATION_FILE), generation.toString().toByteArray())
++            writeWorldReadable(File(root, GENERATION_FILE), generation.toString().toByteArray())
++            broadcastThemeChanged(generation)
++            true
++        }.getOrElse {
++            Log.w(TAG, "Failed to write udfps/config.json", it)
++            tmp.delete()
++            false
++        }
++    }
++
++    @Synchronized
++    fun saveCustomUdfpsImage(uri: android.net.Uri, maxDim: Int = 512): String? {
++        val warnings = mutableListOf<String>()
++        val root = resolveWritableRoot(warnings) ?: return null
++        val udfpsDir = mkdirWorldReadable(File(File(root, ACTIVE_SUBDIR), "udfps"))
++        val fileName = "custom_udfps_icon.png"
++        val outFile = File(udfpsDir, fileName)
++        return runCatching {
++            val rawBytes = appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
++                ?: return null
++            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
++            android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
++            var sample = 1
++            while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
++                sample *= 2
++            }
++            val decodeOpts = android.graphics.BitmapFactory.Options().apply {
++                inSampleSize = sample
++                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
++            }
++            val decoded = android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
++                ?: return null
++            val scaled = if (decoded.width > maxDim || decoded.height > maxDim) {
++                val ratio = minOf(maxDim.toFloat() / decoded.width, maxDim.toFloat() / decoded.height)
++                android.graphics.Bitmap.createScaledBitmap(
++                    decoded,
++                    (decoded.width * ratio).toInt().coerceAtLeast(1),
++                    (decoded.height * ratio).toInt().coerceAtLeast(1),
++                    true,
++                ).also { if (it !== decoded) decoded.recycle() }
++            } else {
++                decoded
++            }
++            try {
++                val tmp = File(udfpsDir, ".$fileName.tmp")
++                tmp.outputStream().use { stream ->
++                    check(scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)) {
++                        "PNG compress failed"
++                    }
++                }
++                check(tmp.renameTo(outFile)) { "Failed to commit $fileName" }
++                outFile.setReadable(true, false)
++            } finally {
++                scaled.recycle()
++            }
++            fileName
++        }.getOrElse {
++            Log.w(TAG, "Failed to save custom UDFPS image", it)
++            null
++        }
++    }
++
++    @Synchronized
++    fun clearActiveUdfps(): Boolean {
++        val warnings = mutableListOf<String>()
++        val root = resolveWritableRoot(warnings) ?: return false
++        val udfpsDir = File(File(root, ACTIVE_SUBDIR), "udfps")
++        return runCatching {
++            File(udfpsDir, "config.json").delete()
++            File(udfpsDir, "custom_udfps_icon.png").delete()
++            val generation = nextGeneration()
++            val activeDir = File(root, ACTIVE_SUBDIR)
++            if (activeDir.isDirectory) {
++                writeWorldReadable(File(activeDir, GENERATION_FILE), generation.toString().toByteArray())
++            }
++            writeWorldReadable(File(root, GENERATION_FILE), generation.toString().toByteArray())
++            broadcastThemeChanged(generation)
++            true
++        }.getOrElse {
++            Log.w(TAG, "Failed to clear active UDFPS config", it)
++            false
++        }
++    }
++
+     @Synchronized
+     private fun writeActiveJson(fileName: String, content: String): Boolean {
+         val warnings = mutableListOf<String>()
