@@ -1,55 +1,102 @@
-# AuroraAOSP
+# NEXTAOSP
 
-面向日常体验、整体一致性与多机型适配的 Android 定制工程。项目品牌、产品配置、系统属性与构建产物统一为 **AuroraAOSP / aurora**，上游 AOSP 基线采用 **uwuAOSP 17.0**；本仓库保存自有源码、补丁、产品配置与开发工具。
+以 **VoltageOS 6.4 / Android 17** 为基线的 Android 定制 ROM，面向日常体验、整体一致性与多机型适配。项目品牌、产品目标、系统属性与构建产物统一为 **NEXTAOSP**；旧 AuroraAOSP 源码树的最终改动归档在 `archive/uwu-final-snapshot-20261217/`。
 
-## 当前源码入口
+- GitHub 组织：<https://github.com/NEXTAOSP>
+- 本仓库（补丁与文档）：`NEXTAOSP/NEXT-patches`
+- 源码 manifest：`NEXTAOSP/manifest`（`17` 分支）
+- 轻量化 repo：`NEXTAOSP/git-repo`
 
-系统检出树位于 `source/`，上游基线使用 uwuAOSP 官方固定发布清单 **17.0.184**。仓库与分支定义见 [config/sources.json](config/sources.json)。
+## 支持设备
+
+| 设备 | 型号 | 产品目标 |
+| --- | --- | --- |
+| `cerro` | Nubia Z60 Ultra（NX721J） | `nextaosp_cerro-cp2a-user` / `nextaosp_cerro-cp2a-userdebug` |
+| `waffle` | OnePlus 12（CPH2573） | `nextaosp_waffle-cp2a-user` / `nextaosp_waffle-cp2a-userdebug` |
+
+旧 `voltage_cerro` / `voltage_waffle` 产品目标保留，用于兼容与过渡，不用于新改动。
+
+## 最近状态
+
+- 2026-12-23 构建并上传两份 OFFICIAL OTA：`nextaosp-6.4-waffle-20261223-0227-OFFICIAL.zip`、`nextaosp-6.4-cerro-20261223-0335-OFFICIAL.zip`，构建与远程校验均通过。
+- 功能与缺口总表：[NEXTAOSP 未完成与未接入功能清单](docs/features/20261224-nextaosp-incomplete-features.md)。该表区分了“部分接入 / 已有但未接入 / 旧功能待迁移 / 构建重放缺口”，查看当前能力以它为准；更早的功能文档记录的是旧 uwuAOSP / AuroraAOSP 基线，不能直接视为当前已支持。
+
+## 仓库结构
+
+| 路径 | 作用 |
+| --- | --- |
+| `source-voltageos/` | VoltageOS 6.4 / Android 17 源码检出树（repo 管理，不纳入本仓库版本管理） |
+| `patches/nextaosp/` | NEXTAOSP 自有补丁组，按能力分目录（branding、qs、keybox、proxy-firewall、udfps-prism、waffle 等） |
+| `patches/voltage17/` | Liquid Glass、Prism、Region Glass 等框架与 SystemUI 补丁 |
+| `devices/` | `nubia/cerro`、`oneplus/waffle` 及公共设备层覆盖 |
+| `local_manifests/` | 设备与可选仓库的 repo local manifest |
+| `vendor/nextaosp/` | NEXTAOSP 自有组件（Daily Q&A、OTA 站点等） |
+| `vendor/auroraos/` | 历史自有组件源文件，按需逐项迁移，不是当前构建的默认输入 |
+| `scripts/` | 补丁应用、源码初始化、构建、刷机与验证脚本 |
+| `docs/` | 设计、移植记录、功能文档与排障；入口见 [功能索引](docs/features/README.md) 与 [排障记录](docs/TROUBLESHOOTING.md) |
+| `logs/`、`releases/` | 构建/上传日志与产物归档，不纳入版本管理 |
+| `reference/` | 上游参考仓库（只读） |
+| `.work/`、`backups/`、`out/` | 临时状态、手工备份与编译产物，不提交 |
+
+旧补丁组 `patches/uwu/`、`patches/aurora/` 与旧 apply 链仅作历史参考，不能直接对当前 VoltageOS 树执行全量应用。
+
+## 获取源码
 
 ```bash
-bash scripts/init-source.sh
-# 或分别执行初始化、同步、完整性检查：
-bash scripts/init-uwu-source.sh init
-JOBS=4 bash scripts/init-uwu-source.sh sync
-bash scripts/init-uwu-source.sh verify
+export PATH="$HOME/bin:$PATH"
+repo init -u https://github.com/NEXTAOSP/manifest.git -b 17 \
+  --repo-url=https://github.com/NEXTAOSP/git-repo.git \
+  --depth=1 --partial-clone --clone-filter=blob:none
+repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune -j4
 ```
 
-默认通过 `scripts/proxy-env.sh` 下载；不使用代理时设置 `USE_PROXY=0`。首次运行会按校验值准备本地 Repo/Git LFS 工具，不修改全局 Git 配置。源码同步未结束前不能视为检出完整。
-
-2026-11-13 已完成 uwuAOSP 基线同步和清单内 48/48 个参考仓库校验，状态见 `logs/source-download-state.json`。OpenAlive 有一处上游换行属性不一致，已核对文件原始字节和权限与 HEAD 相同并记录于锁文件；未修改参考源码。首轮构建发现的两处空索引已补齐，新增检查覆盖 1084 个工作树。源码准备验收与下述功能验收分别记录。
-
-## 参考源码
-
-LiquidTab、OpenAlive、WooBoxNX、PenguinOS、Axion、AviumUI、EvoX Dolby、KernelSU、Shinkai 的选定源码，以及 HyperLight、Snapmod 当前公开的说明/文档统一放在 `reference/upstreams/`：
+设备树通过 local manifest 接入：按需把对应文件复制到源码树的 `.repo/local_manifests/` 后再同步（只构建 `waffle` 时无需复制 `cerro.xml`）：
 
 ```bash
-source scripts/proxy-env.sh
-python3 scripts/fetch-reference-sources.py --jobs 3
+cp -a local_manifests/waffle.xml source-voltageos/.repo/local_manifests/
+cd source-voltageos
+./.repo/repo/repo sync -c --no-tags --optimized-fetch --prune -j4
 ```
 
-参考仓库采用浅克隆，实际 revision 记入 [config/reference-sources.lock.json](config/reference-sources.lock.json)。再次运行检查已有仓库，不覆盖本地修改。具体目录、用途与未确定来源见 [源码布局](docs/SOURCE-LAYOUT.md)。
+需要代理时使用 `scripts/proxy-env.sh`。源码树采用浅克隆/部分克隆，未同步完成前不能视为检出完整。设备树的仓库来源与同步细节见各设备移植文档，例如 [waffle 接入记录](docs/features/20261220-oneplus12-waffle-voltage-bringup.md)。
 
-Backdrop / AndroidLiquidGlass 与 HyperSpring 的实际开源渲染代码也已取得，用于 HyperLight 效果的替代实现参考。
+## 补丁与构建
 
-## 新版移植与构建
+自有改动以补丁形式保存在 `patches/`，由 `scripts/apply-nextaosp-*.sh|.py` 应用到源码树；能力说明、依赖和验收记录写在 `docs/features/`。**只改 `source-voltageos/` 会在同步或重建后丢失**，改动必须同时落到补丁与脚本中。
 
-首批五项及后续接入的源码通过固定基线的补丁重放。当前先完成源码移植，Android 构建与真机验收待执行。覆盖范围、入口、依赖和恢复见 [移植说明](patches/uwu/first-five/README.md)。
+`scripts/build-nextaosp.sh` 会确定性重建已登记的核心补丁序列（`SERIES`），再后台增量构建：
 
 ```bash
-python3 scripts/apply-uwu-first-five.py check
-python3 scripts/apply-uwu-first-five.py apply
+bash scripts/build-nextaosp.sh --dry-run          # 只检查补丁状态，不改动、不编译
+bash scripts/build-nextaosp.sh --patch-only cerro # 只重建核心补丁
+bash scripts/build-nextaosp.sh cerro user         # 重建核心补丁并后台构建
 ```
 
-编译由助手会话外的用户级 systemd 服务独立执行，通过日志和服务退出状态确认结果，避免在工具会话内持有编译进程。当前 AuroraAOSP 设备 OTA 路径是 `lunch aurora_cerro-cp2a-userdebug` 后执行 `uni -j12 otapackage`（输出 `aurora_cerro-ota.zip`，上游仍兼容 `uwu_cerro`；见 [Uni 文档](https://uwuaosp.uwuniverse.org/en/docs/uni/) 与 [17.0 指南](https://uwuaosp.uwuniverse.org/en/guide/platform-manifests/uwu-17.0.html)），入口为 `scripts/build-cerro.sh` 或 `scripts/start-uwu-build.py`。若源码树尚未接入 cerro 设备树，先运行 `bash scripts/prepare-uwu-cerro-manifest.sh`，再在 `source/` 里 repo sync 并接入 `aurora_cerro` 产品定义。
+当前进入自动 `SERIES` 的补丁与未纳入的补丁组见 [缺口清单](docs/features/20261224-nextaosp-incomplete-features.md)；其余能力由各自的 apply 脚本接入。
 
-## 开发与迁移
+直接构建：
 
-- 规则：[AGENTS.md](AGENTS.md)。
-- 新版需求：[docs/AURORA-REBUILD.md](docs/AURORA-REBUILD.md)。
-- 自有组件与补丁：`vendor/`、`devices/`、`patches/`、`scripts/`。
-- 功能文档：[docs/features/](docs/features/)；历史条目不代表已支持 uwuAOSP。
-- 排障记录：[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)。
+```bash
+cd source-voltageos
+source build/envsetup.sh
+lunch nextaosp_cerro-cp2a-user        # 或 nextaosp_waffle-cp2a-user
+mka bacon -j6
+```
 
-旧 Voltage 检出树已在归档本地工作后移除，旧补丁、产品定义与参考材料保留。旧 apply/build 入口设有基线检查；新版的设备适配和功能迁移需逐项接入，不能直接执行旧全量 apply 链来构建新版 ROM。
+产物位于 `source-voltageos/out/target/product/<device>/`，OTA 命名形如 `nextaosp-6.4-<device>-<时间>-<构建类型>.zip`。编译应放在会话之外的独立后台进程，按主机资源限制并发与内存，通过日志和退出状态确认结果；不要用前台长编译占用交互会话。
 
-源码检出树、参考仓库、编译产物、备份和密钥不纳入本仓库版本管理。
+## 开发约定
+
+- 完整规则见 [AGENTS.md](AGENTS.md)。对外品牌、系统属性与构建输出使用 NEXTAOSP，不泄露无关第三方 ROM 标识；设备真实硬件身份与 Spoof/Keybox 配置不得改动。
+- 修改任何 ROM 属性时同步检查 `version.mk`、SELinux `property_contexts` 与所有运行时读取方。
+- 移植上游能力或复杂交互前，先查清完整依赖并写设计文档，再动手实现。
+- 编译、刷写前核对目标设备与产物兼容性；刷写统一走 **fastbootd**，禁止 recovery sideload；禁止热推 Settings.apk。
+- 代表项目所有者提交时使用 `ycrrongos <innovatorycr@gmail.com>`，不添加 AI/助手署名或 `Co-authored-by`；push 需用户明确要求。
+- 每次改动、编译或刷写收尾需复查退出状态、产物与（如有）设备运行状态，未验证的内容不宣称完成。
+
+## 参考
+
+- [源码布局与上游来源](docs/SOURCE-LAYOUT.md)
+- [功能文档索引](docs/features/README.md)
+- [NEXTAOSP 未完成与未接入功能清单](docs/features/20261224-nextaosp-incomplete-features.md)
+- [排障记录](docs/TROUBLESHOOTING.md)
