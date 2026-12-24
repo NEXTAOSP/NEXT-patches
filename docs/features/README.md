@@ -9,6 +9,7 @@
 
 ## 索引
 
+- [NEXTAOSP 未完成与未接入功能清单](20261224-nextaosp-incomplete-features.md) — 当前基线的部分接入、已有未接入、旧 uwu 功能和构建重放缺口总表（2026-12-24）
 - [锁屏液态玻璃与锁屏能力审计](20261204-lockscreen-audit.md) — 八处光学/落位错误、挂载矩阵、锁屏缺失能力清单、修复顺序与验收标准（2026-12-04）
 
 2026-11-12 起的条目基于 uwuAOSP 17.0 上游基线开发，项目品牌、产品目标、系统属性与构建输出统一为 **AuroraAOSP / aurora**（详见 [20261207-auroraaosp-rebrand-about-livedisplay.md](20261207-auroraaosp-rebrand-about-livedisplay.md)）。旧版历史条目的状态对应其原基线，保留历史原貌。新版范围见 [重建设计](../AURORA-REBUILD.md)。
