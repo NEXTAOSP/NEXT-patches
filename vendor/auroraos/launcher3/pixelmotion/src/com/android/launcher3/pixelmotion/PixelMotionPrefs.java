@@ -100,6 +100,21 @@ public final class PixelMotionPrefs {
         return !snap.fromPack || snap.splashLayers.enabled;
     }
 
+    public static boolean openContentScaleEnabled(Context context) {
+        if (!openingEnabled(context)) return false;
+        PrismMotionConfig.Snapshot snap = PrismMotionConfig.current();
+        return !snap.fromPack || snap.opening.openContentScaleEnabled;
+    }
+
+    public static boolean wallpaperZoomEnabled(Context context) {
+        SharedPreferences prefs = getPrefs(context);
+        if (!prefs.getBoolean("pref_allow_wallpaper_zooming", true)) {
+            return false;
+        }
+        PrismMotionConfig.Snapshot snap = PrismMotionConfig.current();
+        return !snap.fromPack || snap.wallpaperZoom.enabled;
+    }
+
     private static SharedPreferences getPrefs(Context context) {
         return context.getSharedPreferences(
                 LauncherFiles.SHARED_PREFERENCES_KEY, Context.MODE_PRIVATE);

@@ -29,9 +29,16 @@
             android:layout_marginTop="2dp"
             android:text="@string/app_subtitle" />
 
-        <LinearLayout style="@style/Card">
+        <LinearLayout
+            style="@style/Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
-            <TextView style="@style/SectionTitle" android:text="@string/section_zerotier" />
+            <TextView
+                style="@style/SectionTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/section_zerotier" />
 
             <TextView
                 android:id="@+id/text_zt_status"
@@ -50,9 +57,16 @@
                 android:text="@string/btn_refresh" />
         </LinearLayout>
 
-        <LinearLayout style="@style/Card">
+        <LinearLayout
+            style="@style/Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
-            <TextView style="@style/SectionTitle" android:text="@string/section_server" />
+            <TextView
+                style="@style/SectionTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/section_server" />
 
             <EditText
                 android:id="@+id/edit_host"
@@ -158,9 +172,16 @@
             </LinearLayout>
         </LinearLayout>
 
-        <LinearLayout style="@style/Card">
+        <LinearLayout
+            style="@style/Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
-            <TextView style="@style/SectionTitle" android:text="@string/section_apps_system" />
+            <TextView
+                style="@style/SectionTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/section_apps_system" />
 
             <Switch
                 android:id="@+id/switch_backup_apps"
@@ -232,9 +253,16 @@
             </LinearLayout>
         </LinearLayout>
 
-        <LinearLayout style="@style/Card">
+        <LinearLayout
+            style="@style/Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
-            <TextView style="@style/SectionTitle" android:text="@string/section_dirs" />
+            <TextView
+                style="@style/SectionTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/section_dirs" />
 
             <TextView
                 android:id="@+id/text_dirs_empty"
@@ -259,9 +287,16 @@
                 android:text="@string/btn_add_dir" />
         </LinearLayout>
 
-        <LinearLayout style="@style/Card">
+        <LinearLayout
+            style="@style/Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
-            <TextView style="@style/SectionTitle" android:text="@string/section_schedule" />
+            <TextView
+                style="@style/SectionTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/section_schedule" />
 
             <TextView
                 style="@style/HintText"
@@ -283,9 +318,16 @@
                 android:text="@string/schedule_note" />
         </LinearLayout>
 
-        <LinearLayout style="@style/Card">
+        <LinearLayout
+            style="@style/Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
-            <TextView style="@style/SectionTitle" android:text="@string/section_status" />
+            <TextView
+                style="@style/SectionTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/section_status" />
 
             <TextView
                 android:id="@+id/text_last"
@@ -325,9 +367,16 @@
                 android:text="@string/btn_run" />
         </LinearLayout>
 
-        <LinearLayout style="@style/Card">
+        <LinearLayout
+            style="@style/Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
-            <TextView style="@style/SectionTitle" android:text="@string/section_about" />
+            <TextView
+                style="@style/SectionTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/section_about" />
 
             <TextView
                 style="@style/HintText"

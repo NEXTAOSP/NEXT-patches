@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.prismengine.core
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -90,14 +91,26 @@ internal fun SemanticNode(
         else -> ChoreographyRole.Card
     }
     val actions = remember(node) {
+        val isZh = java.util.Locale.getDefault().language.startsWith("zh")
         (node as? PrismNode.Toggle)?.onSecondaryDetail?.let { detail ->
-            listOf(CustomAccessibilityAction("详情") { detail(); true })
+            listOf(CustomAccessibilityAction(if (isZh) "详情" else "Details") { detail(); true })
         }.orEmpty()
     }
-    val pressedForShader = if (surfaceShader != null && interaction != null) {
-        if (interaction.collectIsPressedAsState().value) 1f else 0f
+    val isPressed = interaction?.collectIsPressedAsState()?.value == true
+    val pressedForShader = if (surfaceShader != null && isPressed) 1f else 0f
+    val morphCorner by animateDpAsState(
+        targetValue = if (isPressed && controlStyle == ControlStyle.Expressive && !tile) {
+            appearance.tilePressedCorner.dp
+        } else {
+            cornerRadiusDp.dp
+        },
+        animationSpec = ExpressiveMotionTokens.bouncySpring(),
+        label = "segmentedRowCornerMorph",
+    )
+    val effectiveShape = if (isPressed && controlStyle == ControlStyle.Expressive && !tile) {
+        RoundedCornerShape(morphCorner)
     } else {
-        0f
+        shape
     }
     val trackedModifier = modifier.prismChoreographyElement(
         id = elementId,
@@ -117,10 +130,10 @@ internal fun SemanticNode(
     val base = if (node is PrismNode.Custom && !tile) {
         transform
     } else {
-        transform.then(if (effects.clipsShape) Modifier else Modifier.clip(shape))
+        transform.then(if (effects.clipsShape) Modifier else Modifier.clip(effectiveShape))
             .background(background)
             .prismAgslEffect(surfaceShader, resourceLoader, appearance.corner, pressedForShader, colors.primary)
-            .heightIn(min = if (tile) 48.dp else 72.dp)
+            .heightIn(min = if (tile) 48.dp else 56.dp)
     }
     val dualTargetToggle = !tile && node is PrismNode.Toggle && node.onSecondaryDetail != null
     val semanticModifier = when {
@@ -157,8 +170,13 @@ internal fun SemanticNode(
                 contentDescription = node.title
                 val metric = node.liveTile?.metric
                 val value = node.displayValue()
+                val isZh = java.util.Locale.getDefault().language.startsWith("zh")
                 stateDescription = when {
-                    node is PrismNode.Toggle -> if (node.checked) "已开启" else "已关闭"
+                    node is PrismNode.Toggle -> if (node.checked) {
+                        if (isZh) "已开启" else "On"
+                    } else {
+                        if (isZh) "已关闭" else "Off"
+                    }
                     value != null -> value
                     else -> metric.orEmpty()
                 }
@@ -313,16 +331,12 @@ private fun SemanticLeaf(
                     customIcon()
                 }
             } else {
-                val icon = resolvePrismIcon(node.label.icon)
-                if (icon != null) {
-                    Text(
-                        icon.text,
-                        contentModifier,
-                        fontSize = (if (slot.size > 0f) slot.size else 22f).sp,
-                        maxLines = 1,
-                        fontFamily = icon.fontFamily,
-                    )
-                }
+                val iconSize = (if (slot.size > 0f) slot.size else 22f).dp
+                PrismIconGlyph(
+                    raw = node.label.icon,
+                    modifier = contentModifier,
+                    size = iconSize,
+                )
             }
         }
         SlotKind.Title -> Text(appearance.text.apply(node.title, TextScope.Title), contentModifier, style = style, maxLines = slot.maxLines, overflow = TextOverflow.Ellipsis)
@@ -342,7 +356,13 @@ private fun SemanticLeaf(
                 Text(appearance.text.apply(it, TextScope.Value), contentModifier, style = style, color = secondaryColor, maxLines = slot.maxLines, overflow = TextOverflow.Ellipsis)
             }
         SlotKind.Badge -> (node as? PrismNode.Toggle)?.let {
-            Text(appearance.text.apply(if (it.checked) "开" else "关", TextScope.Value), contentModifier, style = style, maxLines = 1)
+            val isZh = java.util.Locale.getDefault().language.startsWith("zh")
+            val badgeText = if (it.checked) {
+                if (isZh) "开" else "On"
+            } else {
+                if (isZh) "关" else "Off"
+            }
+            Text(appearance.text.apply(badgeText, TextScope.Value), contentModifier, style = style, maxLines = 1)
         }
         SlotKind.Control -> {
             val useNativeExpressive = controlRecipe == null && controlStyle == ControlStyle.Expressive
@@ -410,11 +430,14 @@ private fun SemanticLeaf(
                 }
                 is PrismNode.Slider -> {
                     if (useNativeExpressive) {
-                        Slider(
-                            value = node.value,
+                        ExpressiveWavySlider(
+                            value = { node.value },
                             onValueChange = node.onChange,
                             valueRange = node.range,
+                            onValueChangeFinished = node.onFinished,
                             enabled = node.enabled,
+                            isPlaying = false,
+                            semanticsLabel = node.title,
                             modifier = compensated,
                         )
                     } else {
@@ -511,31 +534,86 @@ internal fun UwuNativeMd3eSwitch(
 
 @Composable
 private fun ChoiceControl(node: PrismNode.Choice, appearance: PrismAppearance, modifier: Modifier) {
-    var expanded by rememberSaveable(node.id) { mutableStateOf(false) }
+    val compactSegments = node.options.size in 2..4 && node.options.all { it.length <= 10 }
+    if (compactSegments) {
+        ExpressiveToggleSegmentRow(
+            options = node.options.map { appearance.text.apply(it, TextScope.Value) },
+            selectedIndex = node.selected,
+            onOptionSelected = node.onSelect,
+            enabled = node.enabled,
+            modifier = modifier.padding(top = 6.dp),
+        )
+        return
+    }
+    var showDialog by rememberSaveable(node.id) { mutableStateOf(false) }
     val selected = node.options.getOrNull(node.selected).orEmpty()
-    Box(modifier) {
-        OutlinedButton(
-            onClick = { expanded = true }, enabled = node.enabled,
-            modifier = Modifier.semantics { contentDescription = node.title; stateDescription = selected },
-        ) { Text(appearance.text.apply(selected, TextScope.Value), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            Column(Modifier.selectableGroup()) {
-                node.options.forEachIndexed { index, option ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .selectable(index == node.selected, role = Role.RadioButton, onClick = {
-                                expanded = false
-                                node.onSelect(index)
-                            }).padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        RadioButton(selected = index == node.selected, onClick = null)
-                        Text(appearance.text.apply(option, TextScope.Value))
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val btnCorner by animateDpAsState(
+        targetValue = if (pressed) 12.dp else 20.dp,
+        animationSpec = ExpressiveMotionTokens.bouncySpring(),
+        label = "choiceBtnCorner",
+    )
+    Box(modifier.padding(top = 6.dp)) {
+        FilledTonalButton(
+            onClick = { showDialog = true },
+            enabled = node.enabled,
+            interactionSource = interaction,
+            shape = RoundedCornerShape(btnCorner),
+            modifier = Modifier.semantics {
+                contentDescription = node.title
+                stateDescription = selected
+            },
+        ) {
+            Text(
+                appearance.text.apply(selected, TextScope.Value),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.width(4.dp))
+            PrismIconGlyph(raw = "expand_more", size = 18.dp)
+        }
+    }
+    if (showDialog) {
+        val isZh = java.util.Locale.getDefault().language.startsWith("zh")
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            title = { Text(appearance.text.apply(node.title, TextScope.Title)) },
+            text = {
+                Column(Modifier.selectableGroup()) {
+                    node.options.forEachIndexed { index, option ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .selectable(
+                                    selected = index == node.selected,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        showDialog = false
+                                        node.onSelect(index)
+                                    },
+                                )
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            RadioButton(selected = index == node.selected, onClick = null)
+                            Text(
+                                appearance.text.apply(option, TextScope.Value),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
                     }
                 }
-            }
-        }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDialog = false }) {
+                    Text(appearance.text.apply(if (isZh) "取消" else "Cancel", TextScope.Button))
+                }
+            },
+        )
     }
 }
 
@@ -563,17 +641,40 @@ internal fun SemanticOverlay(overlay: PrismOverlay?, recipe: LayoutRecipe, appea
             }
         }
         is PrismOverlay.Menu -> Dialog(onDismissRequest = overlay.onDismiss) {
-            Surface(shape = RoundedCornerShape(appearance.corner.dp), modifier = Modifier.imePadding()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text(appearance.text.apply(overlay.title, TextScope.Title), Modifier.padding(12.dp), style = MaterialTheme.typography.titleLarge)
-                    overlay.actions.forEachIndexed { index, action ->
-                        SemanticNode(
-                            action, recipe.slots.getValue(action.kind), appearance, Modifier.fillMaxWidth(),
-                            NodePosition(index, overlay.actions.size, index, 0), null, ExpressiveEffects,
-                            controlStyle = recipe.controls,
-                            controlRecipe = recipe.controlRecipe,
-                            pageId = "overlay-menu",
-                        )
+            val menuShape = RoundedCornerShape(appearance.corner.coerceIn(0f, 20f).dp)
+            Surface(
+                shape = menuShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.imePadding(),
+            ) {
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    Text(
+                        appearance.text.apply(overlay.title, TextScope.Title),
+                        Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    overlay.actions.forEach { action ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable(enabled = action.enabled) {
+                                    overlay.onDismiss()
+                                    action.invoke()
+                                }
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            action.label.icon?.takeIf { it.isNotBlank() }?.let { token ->
+                                PrismIconGlyph(raw = token, size = 20.dp)
+                            }
+                            Text(
+                                appearance.text.apply(action.title, TextScope.Button),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
                     }
                 }
             }

@@ -81,11 +81,14 @@ public final class PixelWorkspaceShift {
         }
 
         float density = workspace.getResources().getDisplayMetrics().density;
-        float factor = .2f + .9f * Math.abs(velocity) / 22f;
-        float distanceScale = wsCfg.dipDistanceDp / 24f;
-        float offset = 60f * density * factor * distanceScale;
+        float velocityDipDp = wsCfg.maxVelocityDipDp * (.2f + .9f * Math.abs(velocity) / 22f);
+        float baseDipDp = Math.max(wsCfg.minDipDp, velocityDipDp);
+        float offset = baseDipDp * density;
         if (offset < 1f) return;
-        final float dockDistance = sDockLaunch ? offset * 1.45f : offset;
+        final float dockDistance = sDockLaunch
+                ? Math.max(offset * wsCfg.hotseatBoostMultiplier,
+                        offset * 1.35f + wsCfg.hotseatMinExtraDp * density)
+                : offset;
 
         final AnimatorSet animators = new AnimatorSet();
         final ClipGuard clipGuard = new ClipGuard();
@@ -155,6 +158,38 @@ public final class PixelWorkspaceShift {
         if (raised) {
             shift(launcher, WORKSPACE_SHIFT_VELOCITY, false);
         }
+    }
+
+    /** Immediately cancels active workspace shift and snaps views back when user drags pages. */
+    public static void interruptForPageDrag(Launcher launcher) {
+        if (launcher == null) return;
+        if (!PrismMotionConfig.current().workspaceShift.interruptOnPageDrag) return;
+        AnimatorSet running = RUNNING.remove(launcher);
+        if (running != null && running.isRunning()) {
+            running.cancel();
+        }
+        Workspace workspace = launcher.getWorkspace();
+        Hotseat hotseat = launcher.getHotseat();
+        if (workspace != null) {
+            int current = workspace.getCurrentPage();
+            if (current >= 0 && current < workspace.getChildCount()) {
+                View child = workspace.getChildAt(current);
+                if (child instanceof CellLayout) {
+                    ViewGroup items = ((CellLayout) child).getShortcutsAndWidgets();
+                    if (items != null) {
+                        items.setTranslationY(0f);
+                        for (int i = 0; i < items.getChildCount(); i++) {
+                            items.getChildAt(i).setTranslationY(0f);
+                        }
+                    } else {
+                        child.setTranslationY(0f);
+                    }
+                }
+            }
+        }
+        if (hotseat != null) hotseat.setTranslationY(0f);
+        View qsb = launcher.findViewById(R.id.search_container_workspace);
+        if (qsb != null) qsb.setTranslationY(0f);
     }
 
     private static void playSpring(Context context, AnimatorSet set, View view,

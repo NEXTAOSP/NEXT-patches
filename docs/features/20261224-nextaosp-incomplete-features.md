@@ -13,7 +13,8 @@
 
 结论速览：
 
-- **PixelMotionSuite（P1）**：v2.6 设计方案与 **M1（Prism 契约扩展、`MotionStudioActivity` / `AppearanceStudioActivity` 及 Launcher3/Settings/Powerhub 全系统直达入口）已接入并编通**，补丁已归档至 `patches/nextaosp/pixel-motion-prism/`；底层消费端（M2–M5：Launcher3 动效/Recents Dock、Capsule 圆角、经典导航/图标/锁屏时钟）待实施。
+- **PixelMotionSuite（P1）**：v2.6 **M1–M5 源码均已完整接入 `source-voltageos/`**（M1 契约/Studio/18 处入口已编通；M2 Launcher3 动效/Recents Dock/8×8×8 主色 SplashLayers、M3 Capsule G2 圆角/竖屏音量条/谷歌蓝经典配色、M4 A10 手势条与返回箭头/状态栏与 A11 磁贴图标覆层/原生 `NetworkModeTile`、M5 经典锁屏时钟与内联摘要/助手边角/AOD 全参数化均已落地并归档至 `patches/nextaosp/pixel-motion-prism/`、登记 `SERIES`），**待编译验证与真机验收**。
+- **OLED 防烧屏、热失控保护与设置 Compose/Prism 兼容层**：均已迁移接入 `source-voltageos/`（含 `OledBurnInCare`、`ThermalRunawayGuard`、`SettingsLib/Spa` 补齐 `SearchScaffold`/`Footer`、`PrismTopLevelHomepageHost` 4-Tab FreeFlow 首页 + `PrismPreferenceScreenBridge` 传统 XML 页桥接），补丁已归档至 `patches/nextaosp/{oled-burnin-care,thermal-runaway-guard,settings-compose-prism}/` 并登记 `SERIES`，**待编译验证与真机验收**。
 - **ZeroTier 与 AuroraBackup（P4 / M1）**：系统级 ZeroTier（`aurora_zerotier_system` + `aurora_zt_retention` + 新版 `AuroraProxy` 合并 ZeroTier/账户恢复）与升级版 `AuroraBackup`（支持 `.vbak` 应用/系统数据归档）均已在 `waffle` 编通，待真机验收；NectarLink/KDEConnect 仍未迁。
 - 当前 `vendor/auroraos` 已纳入 `prism-engine`、`prism-studio`、`proxy`、`autobackup`（外层仓库已回写同步消除 B4 漂移）；其余旧套件仍只在仓库里（M2–M11、L）。
 - 自动 `SERIES` 仅登记 18 个补丁，其余未进；KeyMapper v2 仍缺独立补丁组；若干新增本地目录不在 repo manifest（B）。

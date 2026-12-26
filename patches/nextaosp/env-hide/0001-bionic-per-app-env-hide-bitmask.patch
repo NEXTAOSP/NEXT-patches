@@ -1,497 +1,462 @@
 diff --git a/libc/bionic/custom_rom_hide.cpp b/libc/bionic/custom_rom_hide.cpp
-index 20434ac..ad605b0 100644
+index 402fb57..347ffc2 100644
 --- a/libc/bionic/custom_rom_hide.cpp
 +++ b/libc/bionic/custom_rom_hide.cpp
-@@ -17,6 +17,7 @@
-  */
- 
- #include "custom_rom_hide.h"
-+#include "custom_rom_hide_extra.h"
- 
- #include <errno.h>
- #include <fcntl.h>
-@@ -28,6 +29,7 @@
- #include <stdatomic.h>
- #include <stdlib.h>
- #include <string.h>
-+#include <sys/resource.h>
- #include <sys/stat.h>
- #include <sys/statfs.h>
- #include <sys/syscall.h>
-@@ -106,12 +108,23 @@ static const PrefixEntry kRomArtifactPrefixes[] = {
-     PE("org.voltageos."),
-     PE("com.voltage."),
-     PE("org.voltage."),
-+    PE("org.nextaosp."),
-+    PE("com.nextaosp."),
-+    PE("org.auroraaosp."),
-+    PE("org.auroraos."),
-+    PE("vendor.lineage."),
-+    PE("vendor.voltage."),
-+    PE("vendor.nextaosp."),
-+    CUSTOM_ROM_HIDE_EXTRA_ARTIFACT_PREFIXES
-     { nullptr, 0 }
- };
- 
- static const PrefixEntry kProcFilterKeywords[] = {
--    PE("lineage"), PE("Lineage"), PE("voltage"), PE("VoltageOS"),
--    PE("omnirom"), PE("aospa"),
-+    PE("lineage"), PE("Lineage"), PE("LINEAGE"),
-+    PE("voltage"), PE("Voltage"), PE("VoltageOS"), PE("VOLTAGE"),
-+    PE("omnirom"), PE("aospa"), PE("nextaosp"), PE("NEXTAOSP"),
-+    PE("auroraaosp"), PE("AuroraAOSP"),
-+    CUSTOM_ROM_HIDE_EXTRA_KEYWORDS
-     { nullptr, 0 }
- };
- 
-@@ -126,11 +139,26 @@ static const PrefixEntry kConfigDirs[] = {
-     PE("/product/etc/permissions"), PE("/vendor/etc/permissions"),
-     PE("/system/etc/sysconfig"),    PE("/system_ext/etc/sysconfig"),
-     PE("/product/etc/sysconfig"),
-+    PE("/odm/etc/permissions"),     PE("/odm/etc/sysconfig"),
-     PE("/system/etc/vintf"),        PE("/system_ext/etc/vintf"),
-     PE("/product/etc/vintf"),       PE("/vendor/etc/vintf"),
-+    PE("/odm/etc/vintf"),
-+    PE("/system/etc/vintf/manifest"),     PE("/system_ext/etc/vintf/manifest"),
-+    PE("/product/etc/vintf/manifest"),    PE("/vendor/etc/vintf/manifest"),
-+    PE("/odm/etc/vintf/manifest"),
-     { nullptr, 0 }
- };
- 
-+static const char* const kExtraBlockedPaths[] = {
-+    CUSTOM_ROM_HIDE_EXTRA_BLOCKED_PATHS
-+    nullptr
-+};
-+
-+static const char* const kExtraFilteredXmlPaths[] = {
-+    CUSTOM_ROM_HIDE_EXTRA_FILTERED_XML_PATHS
-+    nullptr
-+};
-+
- static const char* const kMountFilterKeywords[] = {
-     "/debug_ramdisk", "overlay", "magisk", "ksu", "KSU", "ksud", "apatch", "/data/adb", nullptr
- };
-@@ -385,7 +413,22 @@ static bool is_exempt_process() {
-     return result;
- }
- 
-+static _Atomic uint32_t g_env_hide_mask = 0;
-+
-+static inline uint32_t get_env_hide_mask() {
-+    return atomic_load_explicit(&g_env_hide_mask, memory_order_relaxed);
-+}
-+
-+static inline bool has_hide_bit(uint32_t bit) {
-+    return (get_env_hide_mask() & bit) != 0;
-+}
-+
-+void custom_rom_hide_set_mask(uint32_t mask) {
-+    atomic_store_explicit(&g_env_hide_mask, mask, memory_order_relaxed);
-+}
-+
- static bool is_app_process() {
-+    if (get_env_hide_mask() == 0) return false;
-     if ((getuid() % AID_USER_OFFSET) < AID_APP_START) return false;
-     if (is_exempt_process()) return false;
-     return true;
-@@ -464,6 +507,34 @@ static bool is_blocked_dir(const char* path) {
+@@ -569,33 +569,90 @@ static bool resolve_fd_path(int fd, char* buf, size_t size) {
      return false;
  }
  
-+static bool is_extra_blocked_path(const char* path) {
-+    for (const char* const* p = kExtraBlockedPaths; *p; ++p) {
-+        if (strcmp(path, *p) == 0) return true;
-+    }
-+    return false;
-+}
-+
-+static bool is_extra_blocked_basename(const char* name) {
-+    for (const char* const* p = kExtraBlockedPaths; *p; ++p) {
-+        if (strcmp(path_basename(*p), name) == 0) return true;
-+    }
-+    return false;
-+}
-+
-+static bool is_rom_config_artifact(const char* path) {
-+    const char* rest = nullptr;
-+    for (const PrefixEntry* d = kConfigDirs; d->str; ++d) {
-+        if (strncmp(path, d->str, d->len) == 0 && path[d->len] == '/') {
-+            rest = path + d->len + 1;
-+            break;
++static bool is_vpn_iface_name(const char* name) {
++    if (!name || name[0] == '\0') return false;
++    // Never hide Aurora/NEXTAOSP ZeroTier interfaces.
++    if (strncmp(name, "aurorazt", 8) == 0) return false;
++    static const char* const kPrefixes[] = {
++        "tun", "tap", "ppp", "wg", "utun", "ipsec", nullptr
++    };
++    for (const char* const* p = kPrefixes; *p; ++p) {
++        size_t len = strlen(*p);
++        if (strncmp(name, *p, len) == 0) {
++            char next = name[len];
++            if (next == '\0' || (next >= '0' && next <= '9')) {
++                return true;
++            }
 +        }
 +    }
-+    if (!rest) return false;
-+    const char* slash = strrchr(rest, '/');
-+    const char* base = slash ? slash + 1 : rest;
-+    return basename_is_rom_artifact(base) || name_has_rom_keyword(base);
++    return false;
 +}
 +
- static bool is_rom_path(const char* path) {
-     if (!path || path[0] != '/') return false;
- 
-@@ -481,6 +552,8 @@ static bool is_rom_path(const char* path) {
- 
-     if (is_blocked_dir(clean)) return true;
-     if (is_rom_framework_artifact(clean)) return true;
-+    if (is_extra_blocked_path(clean)) return true;
-+    if (is_rom_config_artifact(clean)) return true;
-     return false;
- }
- 
-@@ -499,13 +572,13 @@ static bool resolve_fd_path(int fd, char* buf, size_t size) {
++bool custom_rom_hide_should_hide_vpn_iface(const char* name) {
++    if (!name || reinterpret_cast<uintptr_t>(name) < 0x1000000) return false;
++    return has_hide_bit(CUSTOM_ROM_HIDE_VPN) && is_app_process() && is_vpn_iface_name(name);
++}
++
++static bool is_vpn_sysfs_net_path(const char* path) {
++    if (!path) return false;
++    const char* rest = nullptr;
++    if (strncmp(path, "/sys/class/net/", 15) == 0) {
++        rest = path + 15;
++    } else if (strncmp(path, "/sys/devices/virtual/net/", 25) == 0) {
++        rest = path + 25;
++    } else {
++        return false;
++    }
++    const char* slash = strchr(rest, '/');
++    size_t len = slash ? static_cast<size_t>(slash - rest) : strlen(rest);
++    if (len == 0 || len >= 32) return false;
++    char iface[32];
++    memcpy(iface, rest, len);
++    iface[len] = '\0';
++    return is_vpn_iface_name(iface);
++}
++
++static bool is_vpn_sysfs_net_dir(const char* dir_path) {
++    return strcmp(dir_path, "/sys/class/net") == 0 ||
++           strcmp(dir_path, "/sys/devices/virtual/net") == 0;
++}
++
  bool custom_rom_hide_should_block(const char* path) {
      if (!path || reinterpret_cast<uintptr_t>(path) < 0x1000000) return false;
      if (path[0] != '/') return false;
--    if (!is_app_process()) return false;
-+    if (!has_hide_bit(CUSTOM_ROM_HIDE_PATHS) || !is_app_process()) return false;
+-    if (!has_hide_bit(CUSTOM_ROM_HIDE_PATHS) || !is_app_process()) return false;
++    if (!is_app_process()) return false;
++    if (has_hide_bit(CUSTOM_ROM_HIDE_VPN) && is_vpn_sysfs_net_path(path)) return true;
++    if (!has_hide_bit(CUSTOM_ROM_HIDE_PATHS)) return false;
      return is_rom_path(path);
  }
  
  bool custom_rom_hide_should_block_at(int dirfd, const char* path) {
      if (!path || reinterpret_cast<uintptr_t>(path) < 0x1000000) return false;
--    if (!is_app_process()) return false;
-+    if (!has_hide_bit(CUSTOM_ROM_HIDE_PATHS) || !is_app_process()) return false;
+-    if (!has_hide_bit(CUSTOM_ROM_HIDE_PATHS) || !is_app_process()) return false;
++    if (!is_app_process()) return false;
++    const bool hide_paths = has_hide_bit(CUSTOM_ROM_HIDE_PATHS);
++    const bool hide_vpn = has_hide_bit(CUSTOM_ROM_HIDE_VPN);
++    if (!hide_paths && !hide_vpn) return false;
  
      int saved_errno = errno;
      bool result = false;
-@@ -521,6 +594,8 @@ bool custom_rom_hide_should_block_at(int dirfd, const char* path) {
-                 if (strcmp(base, *dn) == 0) { candidate = true; break; }
+ 
+     if (path[0] == '/') {
+-        result = is_rom_path(path);
++        result = (hide_vpn && is_vpn_sysfs_net_path(path)) ||
++                 (hide_paths && is_rom_path(path));
+     } else if (dirfd != AT_FDCWD) {
+         size_t plen = strlen(path);
+         bool candidate = plen > 0 && path[plen - 1] == '/';
+         if (!candidate) {
+             const char* base = path_basename(path);
+-            for (const char* const* dn = kBlockedDirnames; *dn; ++dn) {
+-                if (strcmp(base, *dn) == 0) { candidate = true; break; }
++            if (hide_vpn && is_vpn_iface_name(base)) candidate = true;
++            if (!candidate && hide_paths) {
++                for (const char* const* dn = kBlockedDirnames; *dn; ++dn) {
++                    if (strcmp(base, *dn) == 0) { candidate = true; break; }
++                }
++                if (!candidate && basename_is_rom_artifact(base)) candidate = true;
++                if (!candidate && name_has_rom_keyword(base)) candidate = true;
++                if (!candidate && is_extra_blocked_basename(base)) candidate = true;
              }
-             if (!candidate && basename_is_rom_artifact(base)) candidate = true;
-+            if (!candidate && name_has_rom_keyword(base)) candidate = true;
-+            if (!candidate && is_extra_blocked_basename(base)) candidate = true;
+-            if (!candidate && basename_is_rom_artifact(base)) candidate = true;
+-            if (!candidate && name_has_rom_keyword(base)) candidate = true;
+-            if (!candidate && is_extra_blocked_basename(base)) candidate = true;
          }
          if (candidate) {
              char dir_path[256];
-@@ -548,7 +623,7 @@ bool custom_rom_hide_is_symlink(const char* path) {
+@@ -603,7 +660,8 @@ bool custom_rom_hide_should_block_at(int dirfd, const char* path) {
+                 char full_path[512];
+                 int n = snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, path);
+                 if (n > 0 && static_cast<size_t>(n) < sizeof(full_path)) {
+-                    result = is_rom_path(full_path);
++                    result = (hide_vpn && is_vpn_sysfs_net_path(full_path)) ||
++                             (hide_paths && is_rom_path(full_path));
+                 }
+             }
+         }
+@@ -623,33 +681,43 @@ bool custom_rom_hide_is_symlink(const char* path) {
  
  bool custom_rom_hide_should_filter_dirent(int dirfd, const char* name) {
      if (!name || reinterpret_cast<uintptr_t>(name) < 0x1000000) return false;
--    if (!is_app_process()) return false;
-+    if (!has_hide_bit(CUSTOM_ROM_HIDE_PATHS) || !is_app_process()) return false;
+-    if (!has_hide_bit(CUSTOM_ROM_HIDE_PATHS) || !is_app_process()) return false;
++    if (!is_app_process()) return false;
++    const bool hide_paths = has_hide_bit(CUSTOM_ROM_HIDE_PATHS);
++    const bool hide_vpn = has_hide_bit(CUSTOM_ROM_HIDE_VPN);
++    if (!hide_paths && !hide_vpn) return false;
  
      if (name[0] == '.' && (name[1] == '\0'
              || (name[1] == '.' && name[2] == '\0'))) {
-@@ -561,6 +636,7 @@ bool custom_rom_hide_should_filter_dirent(int dirfd, const char* name) {
+         return false;
      }
-     if (!maybe && basename_is_rom_artifact(name)) maybe = true;
-     if (!maybe && name_has_rom_keyword(name)) maybe = true;
-+    if (!maybe && is_extra_blocked_basename(name)) maybe = true;
-     if (!maybe) return false;
+ 
+-    bool maybe = false;
+-    for (const char* const* dn = kBlockedDirnames; *dn; ++dn) {
+-        if (strcmp(name, *dn) == 0) { maybe = true; break; }
++    bool maybe_vpn = hide_vpn && is_vpn_iface_name(name);
++    bool maybe_rom = false;
++    if (hide_paths) {
++        for (const char* const* dn = kBlockedDirnames; *dn; ++dn) {
++            if (strcmp(name, *dn) == 0) { maybe_rom = true; break; }
++        }
++        if (!maybe_rom && basename_is_rom_artifact(name)) maybe_rom = true;
++        if (!maybe_rom && name_has_rom_keyword(name)) maybe_rom = true;
++        if (!maybe_rom && is_extra_blocked_basename(name)) maybe_rom = true;
+     }
+-    if (!maybe && basename_is_rom_artifact(name)) maybe = true;
+-    if (!maybe && name_has_rom_keyword(name)) maybe = true;
+-    if (!maybe && is_extra_blocked_basename(name)) maybe = true;
+-    if (!maybe) return false;
++    if (!maybe_vpn && !maybe_rom) return false;
  
      int saved_errno = errno;
-@@ -954,6 +1030,20 @@ int custom_rom_hide_filter_proc(const char* path) {
-     int saved_errno = errno;
-     ProcFilterType type = get_proc_filter_type(path);
-     if (type == PROC_FILTER_NONE) { errno = saved_errno; return -1; }
-+    if (type == PROC_FILTER_CMDLINE && !has_hide_bit(CUSTOM_ROM_HIDE_CMDLINE)) {
-+        errno = saved_errno;
+     bool result = false;
+ 
+     char dir_path[384];
+     if (resolve_fd_path(dirfd, dir_path, sizeof(dir_path))) {
+-        char full_path[640];
+-        int n = snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, name);
+-        if (n > 0 && static_cast<size_t>(n) < sizeof(full_path)) {
+-            // Overlays are hidden from listings only: apps open their own RROs by path.
+-            result = is_rom_path(full_path) || is_rom_overlay(full_path) ||
+-                     (dir_is_config(dir_path) && name_has_rom_keyword(name));
++        if (maybe_vpn && is_vpn_sysfs_net_dir(dir_path)) {
++            result = true;
++        } else if (maybe_rom) {
++            char full_path[640];
++            int n = snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, name);
++            if (n > 0 && static_cast<size_t>(n) < sizeof(full_path)) {
++                // Overlays are hidden from listings only: apps open their own RROs by path.
++                result = is_rom_path(full_path) || is_rom_overlay(full_path) ||
++                         (dir_is_config(dir_path) && name_has_rom_keyword(name));
++            }
+         }
+     }
+ 
+@@ -776,6 +844,7 @@ ssize_t custom_rom_hide_readlinkat_post(int dirfd, const char* path, char* buf,
+ enum ProcFilterType {
+     PROC_FILTER_NONE, PROC_FILTER_MAPS, PROC_FILTER_MOUNTS,
+     PROC_FILTER_MOUNTINFO, PROC_FILTER_FILESYSTEMS, PROC_FILTER_CMDLINE,
++    PROC_FILTER_NET_ROUTE, PROC_FILTER_NET_IPV6_ROUTE, PROC_FILTER_NET_DEV,
+ };
+ 
+ static ProcFilterType get_proc_filter_type(const char* path) {
+@@ -796,6 +865,10 @@ static ProcFilterType get_proc_filter_type(const char* path) {
+ 
+     if (!leaf) return PROC_FILTER_NONE;
+ 
++    if (strcmp(leaf, "net/route") == 0) return PROC_FILTER_NET_ROUTE;
++    if (strcmp(leaf, "net/ipv6_route") == 0) return PROC_FILTER_NET_IPV6_ROUTE;
++    if (strcmp(leaf, "net/dev") == 0) return PROC_FILTER_NET_DEV;
++
+     const char* leaf_base = strrchr(leaf, '/');
+     leaf_base = leaf_base ? leaf_base + 1 : leaf;
+ 
+@@ -834,12 +907,58 @@ static bool line_contains_any(const char* line, const char* const* keywords) {
+     return false;
+ }
+ 
++static bool net_route_line_has_vpn_iface(const char* line) {
++    while (*line == ' ' || *line == '\t') line++;
++    const char* end = line;
++    while (*end && *end != ' ' && *end != '\t' && *end != '\n' && *end != '\r') end++;
++    size_t len = static_cast<size_t>(end - line);
++    if (len == 0 || len >= 32) return false;
++    char iface[32];
++    memcpy(iface, line, len);
++    iface[len] = '\0';
++    return is_vpn_iface_name(iface);
++}
++
++static bool net_dev_line_has_vpn_iface(const char* line) {
++    while (*line == ' ' || *line == '\t') line++;
++    const char* colon = strchr(line, ':');
++    if (!colon) return false;
++    size_t len = static_cast<size_t>(colon - line);
++    if (len == 0 || len >= 32) return false;
++    char iface[32];
++    memcpy(iface, line, len);
++    iface[len] = '\0';
++    return is_vpn_iface_name(iface);
++}
++
++static bool net_ipv6_route_line_has_vpn_iface(const char* line) {
++    size_t len = strlen(line);
++    while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r' ||
++                       line[len - 1] == ' ' || line[len - 1] == '\t')) {
++        len--;
++    }
++    if (len == 0) return false;
++    size_t start = len;
++    while (start > 0 && line[start - 1] != ' ' && line[start - 1] != '\t') {
++        start--;
++    }
++    size_t tok_len = len - start;
++    if (tok_len == 0 || tok_len >= 32) return false;
++    char iface[32];
++    memcpy(iface, line + start, tok_len);
++    iface[tok_len] = '\0';
++    return is_vpn_iface_name(iface);
++}
++
+ static bool should_filter_line(ProcFilterType type, const char* line) {
+     switch (type) {
+         case PROC_FILTER_MAPS: return line_has_blocked_segment(line);
+         case PROC_FILTER_MOUNTS:
+         case PROC_FILTER_MOUNTINFO: return line_contains_any(line, kMountFilterKeywords);
+         case PROC_FILTER_FILESYSTEMS: return strstr(line, "overlay") != nullptr;
++        case PROC_FILTER_NET_ROUTE: return net_route_line_has_vpn_iface(line);
++        case PROC_FILTER_NET_IPV6_ROUTE: return net_ipv6_route_line_has_vpn_iface(line);
++        case PROC_FILTER_NET_DEV: return net_dev_line_has_vpn_iface(line);
+         default: return false;
+     }
+ }
+@@ -908,6 +1027,70 @@ static bool write_line_raw(int fd, char* line, size_t len, void*) {
+     return raw_write_all(fd, line, len);
+ }
+ 
++__attribute__((noinline))
++static int filter_file_streaming(const char* path, LinePredicate drop, LineWriter writer, void* ctx) {
++    int src_fd = raw_openat(path, O_RDONLY | O_CLOEXEC);
++    if (src_fd < 0) return -1;
++
++    int mem_fd = create_encoded_memfd(path);
++    if (mem_fd < 0) {
++        raw_close(src_fd);
 +        return -1;
 +    }
-+    if (type == PROC_FILTER_MAPS && !has_hide_bit(CUSTOM_ROM_HIDE_RRO_MAPS)) {
-+        errno = saved_errno;
-+        return -1;
++
++    char read_buf[512];
++    char line_buf[1024];
++    size_t line_len = 0;
++    bool line_overflow = false;
++    bool ok = true;
++
++    LineWriter out_writer = writer ? writer : write_line_raw;
++    while (ok) {
++        ssize_t n = raw_read(src_fd, read_buf, sizeof(read_buf));
++        if (n < 0) {
++            if (errno == EINTR) continue;
++            ok = false;
++            break;
++        }
++        if (n == 0) break;
++
++        for (ssize_t i = 0; i < n && ok; ++i) {
++            char c = read_buf[i];
++            if (line_len < sizeof(line_buf) - 1) {
++                line_buf[line_len++] = c;
++            } else {
++                line_overflow = true;
++            }
++            if (c == '\n') {
++                line_buf[line_len] = '\0';
++                if (!line_overflow) {
++                    if (!drop || !drop(line_buf, ctx)) {
++                        if (!out_writer(mem_fd, line_buf, line_len, ctx)) ok = false;
++                    }
++                } else {
++                    if (!out_writer(mem_fd, line_buf, line_len, ctx)) ok = false;
++                }
++                line_len = 0;
++                line_overflow = false;
++            }
++        }
 +    }
-+    if ((type == PROC_FILTER_MOUNTS || type == PROC_FILTER_MOUNTINFO
-+            || type == PROC_FILTER_FILESYSTEMS)
-+            && !has_hide_bit(CUSTOM_ROM_HIDE_MOUNTS_STATFS)) {
++    if (ok && line_len > 0) {
++        line_buf[line_len] = '\0';
++        if (line_overflow || !drop || !drop(line_buf, ctx)) {
++            if (!out_writer(mem_fd, line_buf, line_len, ctx)) ok = false;
++        }
++    }
++
++    raw_close(src_fd);
++    if (ok && raw_lseek(mem_fd, 0, SEEK_SET) >= 0) return mem_fd;
++    int saved_errno = errno;
++    custom_rom_hide_unregister_fd(mem_fd);
++    raw_close(mem_fd);
++    errno = saved_errno;
++    return -1;
++}
++
+ static int filter_file_with(const char* path, LinePredicate drop, LineWriter writer, void* ctx) {
+     size_t file_size = 0;
+     char* content = read_file_raw(path, &file_size);
+@@ -1044,11 +1227,21 @@ int custom_rom_hide_filter_proc(const char* path) {
+         errno = saved_errno;
+         return -1;
+     }
++    if ((type == PROC_FILTER_NET_ROUTE || type == PROC_FILTER_NET_IPV6_ROUTE
++            || type == PROC_FILTER_NET_DEV)
++            && !has_hide_bit(CUSTOM_ROM_HIDE_VPN)) {
 +        errno = saved_errno;
 +        return -1;
 +    }
  
      if (type != PROC_FILTER_CMDLINE) {
          LineWriter writer = (type == PROC_FILTER_MOUNTS || type == PROC_FILTER_MOUNTINFO)
-@@ -1014,7 +1104,7 @@ static bool drop_sepolicy_line(const char* line, void*) {
- 
- int custom_rom_hide_filter_sepolicy(const char* path) {
-     if (!path) return -1;
--    if (!is_app_process()) return -1;
-+    if (!has_hide_bit(CUSTOM_ROM_HIDE_SELINUX_VINTF) || !is_app_process()) return -1;
-     if (!path || reinterpret_cast<uintptr_t>(path) < 0x1000000) return -1;
- 
-     int saved_errno = errno;
-@@ -1041,8 +1131,31 @@ static const char* const kVintfFilterPaths[] = {
+                 ? write_spoofed_mount_line : write_line_raw;
+-        int mem_fd = filter_file_with(path, drop_proc_line, writer, &type);
++        // Stream /proc/*/maps and smaps with stack buffers so we never create a transient
++        // Scudo secondary mmap that gets freed before the caller scans the returned snapshot.
++        int mem_fd = (type == PROC_FILTER_MAPS)
++                ? filter_file_streaming(path, drop_proc_line, writer, &type)
++                : filter_file_with(path, drop_proc_line, writer, &type);
+         errno = saved_errno;
+         return mem_fd;
+     }
+@@ -1233,6 +1426,14 @@ static const PrefixEntry kSpoofedEmptyPropPrefixes[] = {
+     PE("ro.lineage."),
+     PE("ro.nextaosp."),
+     PE("ro.aurora"),
++    PE("org.nextaosp."),
++    PE("debug.aurora."),
++    PE("sys.aurora."),
++    PE("persist.sys.aurora."),
++    PE("init.svc.aurora_"),
++    PE("init.svc_debug_pid.aurora_"),
++    PE("persist.sys.next_"),
++    PE("persist.sys.prism."),
+     { nullptr, 0 }
  };
  
- static const char* const kVintfFilterKeywords[] = {
--    "lineage", "Lineage", "voltage", "VoltageOS", nullptr
-+    "lineage", "Lineage", "LINEAGE", "voltage", "Voltage", "VoltageOS", "VOLTAGE",
-+    "nextaosp", "NEXTAOSP", "aurora", "Aurora",
-+    CUSTOM_ROM_HIDE_EXTRA_VINTF_KEYWORDS
-+    nullptr
- };
-+
-+static bool is_xml_in_filter_dir(const char* path) {
-+    size_t len = strlen(path);
-+    if (len < 4 || strcmp(path + len - 4, ".xml") != 0) return false;
-+    static const PrefixEntry kXmlFilterDirs[] = {
-+        PE("/system/etc/vintf/manifest"),     PE("/system_ext/etc/vintf/manifest"),
-+        PE("/product/etc/vintf/manifest"),    PE("/vendor/etc/vintf/manifest"),
-+        PE("/odm/etc/vintf/manifest"),
-+        PE("/system/etc/permissions"),        PE("/system_ext/etc/permissions"),
-+        PE("/product/etc/permissions"),       PE("/vendor/etc/permissions"),
-+        PE("/odm/etc/permissions"),
-+        PE("/system/etc/sysconfig"),          PE("/system_ext/etc/sysconfig"),
-+        PE("/product/etc/sysconfig"),         PE("/odm/etc/sysconfig"),
-+        { nullptr, 0 }
-+    };
-+    for (const PrefixEntry* d = kXmlFilterDirs; d->str; ++d) {
-+        if (strncmp(path, d->str, d->len) == 0 && path[d->len] == '/') return true;
-+    }
-+    return false;
-+}
- #endif
- 
- int custom_rom_hide_filter_vintf(const char* path) {
-@@ -1050,14 +1163,26 @@ int custom_rom_hide_filter_vintf(const char* path) {
-     (void) path;
-     return -1;
- #else
--    if (!is_app_process()) return -1;
-+    if (!has_hide_bit(CUSTOM_ROM_HIDE_SELINUX_VINTF) || !is_app_process()) return -1;
-     if (!path || reinterpret_cast<uintptr_t>(path) < 0x1000000) return -1;
- 
-+    if (has_hide_bit(CUSTOM_ROM_HIDE_PATHS) && is_rom_path(path)) {
-+        return -1;
-+    }
-+
-     int saved_errno = errno;
-     bool match = false;
-     for (const char* const* p = kVintfFilterPaths; *p; ++p) {
-         if (strcmp(path, *p) == 0) { match = true; break; }
-     }
-+    if (!match) {
-+        for (const char* const* p = kExtraFilteredXmlPaths; *p; ++p) {
-+            if (strcmp(path, *p) == 0) { match = true; break; }
-+        }
-+    }
-+    if (!match && is_xml_in_filter_dir(path)) {
-+        match = true;
-+    }
-     if (!match) { errno = saved_errno; return -1; }
- 
-     struct VintfCtx {
-@@ -1066,8 +1191,12 @@ int custom_rom_hide_filter_vintf(const char* path) {
-     int mem_fd = filter_file_with(path, [](const char* line, void* raw_ctx) {
-         VintfCtx* ctx = static_cast<VintfCtx*>(raw_ctx);
-         bool keyword_hit = line_contains_any(line, kVintfFilterKeywords);
--        bool opens_block = strstr(line, "<hal") != nullptr || strstr(line, "<interface") != nullptr;
--        bool closes_block = strstr(line, "</hal>") != nullptr || strstr(line, "</interface>") != nullptr;
-+        bool opens_block = strstr(line, "<hal") != nullptr
-+                || strstr(line, "<interface") != nullptr
-+                || strstr(line, "<privapp-permissions") != nullptr;
-+        bool closes_block = strstr(line, "</hal>") != nullptr
-+                || strstr(line, "</interface>") != nullptr
-+                || strstr(line, "</privapp-permissions>") != nullptr;
- 
-         if (ctx->skip_depth > 0) {
-             if (opens_block) ctx->skip_depth++;
-@@ -1093,10 +1222,30 @@ int custom_rom_hide_filter_vintf(const char* path) {
- 
- static const char* const kSpoofedEmptyProps[] = {
-     "ro.voltage.version", "ro.lineage.version", "ro.lineage.build.version", "org.voltage.version",
--    "ro.modversion", "init.svc_debug_pid.adb_root",
--    "init.svc.adb_root", "service.adb.root", nullptr
-+    "ro.voltageversion", "ro.modversion", "init.svc_debug_pid.adb_root",
-+    "init.svc.adb_root", "service.adb.root",
-+    CUSTOM_ROM_HIDE_EXTRA_EMPTY_PROPS
-+    nullptr
-+};
-+
-+static const PrefixEntry kSpoofedEmptyPropPrefixes[] = {
-+    PE("ro.voltage."),
-+    PE("ro.lineage."),
-+    PE("ro.nextaosp."),
-+    PE("ro.aurora"),
-+    { nullptr, 0 }
- };
- 
-+static bool prop_matches_hidden_list(const char* name) {
-+    for (const char* const* p = kSpoofedEmptyProps; *p; ++p) {
-+        if (strcmp(name, *p) == 0) return true;
-+    }
-+    for (const PrefixEntry* p = kSpoofedEmptyPropPrefixes; p->str; ++p) {
-+        if (strncmp(name, p->str, p->len) == 0) return true;
-+    }
-+    return false;
-+}
-+
- struct PropOverride { const char* name; const char* value; };
- static const PropOverride kSpoofedValueProps[] = {
-     {"ro.debuggable", "0"},
-@@ -1111,9 +1260,10 @@ bool custom_rom_hide_should_spoof_prop(const char* name, char* value) {
-     if (!name || !value) return false;
-     if (reinterpret_cast<uintptr_t>(name) < 0x1000000) return false;
-     if (reinterpret_cast<uintptr_t>(value) < 0x1000000) return false;
--    if (!is_app_process()) return false;
--    for (const char* const* p = kSpoofedEmptyProps; *p; ++p) {
--        if (strcmp(name, *p) == 0) { value[0] = '\0'; return true; }
-+    if (!has_hide_bit(CUSTOM_ROM_HIDE_PROPS) || !is_app_process()) return false;
-+    if (prop_matches_hidden_list(name)) {
-+        value[0] = '\0';
-+        return true;
-     }
-     for (const PropOverride* o = kSpoofedValueProps; o->name; ++o) {
-         if (strcmp(name, o->name) == 0) { strcpy(value, o->value); return true; }
-@@ -1123,16 +1273,13 @@ bool custom_rom_hide_should_spoof_prop(const char* name, char* value) {
- 
- bool custom_rom_hide_should_hide_prop(const char* name) {
-     if (!name || reinterpret_cast<uintptr_t>(name) < 0x1000000) return false;
--    if (!is_app_process()) return false;
--    for (const char* const* p = kSpoofedEmptyProps; *p; ++p) {
--        if (strcmp(name, *p) == 0) return true;
--    }
--    return false;
-+    if (!has_hide_bit(CUSTOM_ROM_HIDE_PROPS) || !is_app_process()) return false;
-+    return prop_matches_hidden_list(name);
- }
- 
- const char* custom_rom_hide_get_prop_override(const char* name) {
-     if (!name || reinterpret_cast<uintptr_t>(name) < 0x1000000) return nullptr;
--    if (!is_app_process()) return nullptr;
-+    if (!has_hide_bit(CUSTOM_ROM_HIDE_PROPS) || !is_app_process()) return nullptr;
-     for (const PropOverride* o = kSpoofedValueProps; o->name; ++o) {
-         if (strcmp(name, o->name) == 0) return o->value;
-     }
-@@ -1158,13 +1305,13 @@ static void normalize_statfs_type(struct statfs* sf) {
- }
- 
- void custom_rom_hide_spoof_stat(const char* path, struct stat* sb) {
--    if (!is_app_process() || !path || !sb) return;
-+    if (!has_hide_bit(CUSTOM_ROM_HIDE_MOUNTS_STATFS) || !is_app_process() || !path || !sb) return;
-     const PartitionDevEntry* e = find_partition_entry(path);
-     if (e && major(sb->st_dev) != DM_MAJOR) sb->st_dev = makedev(DM_MAJOR, e->dm_minor);
- }
- 
- void custom_rom_hide_spoof_statx(const char* path, struct statx* sx) {
--    if (!is_app_process() || !path || !sx) return;
-+    if (!has_hide_bit(CUSTOM_ROM_HIDE_MOUNTS_STATFS) || !is_app_process() || !path || !sx) return;
-     const PartitionDevEntry* e = find_partition_entry(path);
-     if (e && sx->stx_dev_major != DM_MAJOR) {
-         sx->stx_dev_major = DM_MAJOR;
-@@ -1173,8 +1320,10 @@ void custom_rom_hide_spoof_statx(const char* path, struct statx* sx) {
- }
- 
- void custom_rom_hide_spoof_statfs(const char* path, struct statfs* sf) {
--    if (!is_app_process() || !path || !sf) return;
--    normalize_statfs_type(sf);
-+    if (!has_hide_bit(CUSTOM_ROM_HIDE_MOUNTS_STATFS) || !is_app_process() || !path || !sf) return;
-+    if (has_hide_bit(CUSTOM_ROM_HIDE_MOUNTS_STATFS)) {
-+        normalize_statfs_type(sf);
-+    }
- }
- 
- void custom_rom_hide_spoof_fd_stat(int fd, struct stat* sb) {
-@@ -1194,7 +1343,8 @@ void custom_rom_hide_spoof_fd_stat(int fd, struct stat* sb) {
+@@ -1338,10 +1539,17 @@ void custom_rom_hide_spoof_fd_stat(int fd, struct stat* sb) {
+         if (resolve_encoded_memfd_path(fd, real_path, sizeof(real_path))) {
+             // The live path is exact when it still resolves; the captured record covers
+             // the case where the task it named has gone.
++            // Preserve the memfd's actual byte length so fstat()+mmap() never faults past EOF.
++            off_t memfd_size = sb->st_size;
++            blkcnt_t memfd_blocks = sb->st_blocks;
+             struct stat real_sb;
+             FdMeta meta;
              if (raw_fstatat(AT_FDCWD, real_path, &real_sb, 0) == 0) *sb = real_sb;
              else if (load_fd_meta(fd, &meta) && meta.sb_ok) *sb = meta.sb;
++            if (memfd_size > 0 && sb->st_size > memfd_size) {
++                sb->st_size = memfd_size;
++                sb->st_blocks = memfd_blocks;
++            }
          }
--    } else if (S_ISDIR(sb->st_mode) && major(sb->st_dev) != DM_MAJOR) {
-+    } else if (has_hide_bit(CUSTOM_ROM_HIDE_MOUNTS_STATFS)
-+            && S_ISDIR(sb->st_mode) && major(sb->st_dev) != DM_MAJOR) {
-         char fd_path[512];
-         if (resolve_fd_path(fd, fd_path, sizeof(fd_path))) {
-             custom_rom_hide_spoof_stat(fd_path, sb);
-@@ -1218,7 +1368,8 @@ void custom_rom_hide_spoof_fd_statx(int fd, unsigned mask, struct statx* sx) {
+     } else if (has_hide_bit(CUSTOM_ROM_HIDE_MOUNTS_STATFS)
+             && S_ISDIR(sb->st_mode) && major(sb->st_dev) != DM_MAJOR) {
+@@ -1363,10 +1571,16 @@ void custom_rom_hide_spoof_fd_statx(int fd, unsigned mask, struct statx* sx) {
+         if (resolve_encoded_memfd_path(fd, real_path, sizeof(real_path))) {
+             // The live path honors the caller's mask exactly; the captured record is
+             // the fallback for when the task it named has gone.
++            __u64 memfd_size = sx->stx_size;
++            __u64 memfd_blocks = sx->stx_blocks;
+             struct statx real_sx;
+             FdMeta meta;
              if (raw_statx(AT_FDCWD, real_path, 0, mask, &real_sx) == 0) *sx = real_sx;
              else if (load_fd_meta(fd, &meta) && meta.sx_ok) *sx = meta.sx;
++            if (memfd_size > 0 && sx->stx_size > memfd_size) {
++                sx->stx_size = memfd_size;
++                sx->stx_blocks = memfd_blocks;
++            }
          }
--    } else if ((sx->stx_mode == 0 || S_ISDIR(sx->stx_mode)) &&
-+    } else if (has_hide_bit(CUSTOM_ROM_HIDE_MOUNTS_STATFS)
-+            && (sx->stx_mode == 0 || S_ISDIR(sx->stx_mode)) &&
-                sx->stx_dev_major != DM_MAJOR) {
-         char fd_path[512];
-         if (resolve_fd_path(fd, fd_path, sizeof(fd_path))) {
-@@ -1244,6 +1395,15 @@ void custom_rom_hide_spoof_fd_statfs(int fd, struct statfs* sf) {
-             }
-         }
-     }
--    normalize_statfs_type(sf);
-+    if (has_hide_bit(CUSTOM_ROM_HIDE_MOUNTS_STATFS)) {
-+        normalize_statfs_type(sf);
-+    }
-     errno = saved_errno;
- }
-+
-+bool custom_rom_hide_should_hide_priority(int which, id_t who) {
-+    (void)which;
-+    (void)who;
-+    // Disabled: unconditional ESRCH spoofing triggers fgetpriority detectors
-+    // (e.g. Chunqiu :fgp_probe / :fgetpriority_probe).
-+    return false;
-+}
+     } else if (has_hide_bit(CUSTOM_ROM_HIDE_MOUNTS_STATFS)
+             && (sx->stx_mode == 0 || S_ISDIR(sx->stx_mode)) &&
 diff --git a/libc/bionic/custom_rom_hide.h b/libc/bionic/custom_rom_hide.h
-index c8a4a39..c6391b4 100644
+index c6391b4..87a8f49 100644
 --- a/libc/bionic/custom_rom_hide.h
 +++ b/libc/bionic/custom_rom_hide.h
-@@ -19,15 +19,25 @@
+@@ -29,6 +29,7 @@
+ #define CUSTOM_ROM_HIDE_PATHS         (1u << 3)
+ #define CUSTOM_ROM_HIDE_PROPS         (1u << 4)
+ #define CUSTOM_ROM_HIDE_MOUNTS_STATFS (1u << 5)
++#define CUSTOM_ROM_HIDE_VPN           (1u << 6)
  
- #include <sys/cdefs.h>
- #include <stdbool.h>
-+#include <stdint.h>
- #include <sys/types.h>
- #include <sys/stat.h>
- 
-+#define CUSTOM_ROM_HIDE_CMDLINE       (1u << 0)
-+#define CUSTOM_ROM_HIDE_SELINUX_VINTF (1u << 1)
-+#define CUSTOM_ROM_HIDE_RRO_MAPS      (1u << 2)
-+#define CUSTOM_ROM_HIDE_PATHS         (1u << 3)
-+#define CUSTOM_ROM_HIDE_PROPS         (1u << 4)
-+#define CUSTOM_ROM_HIDE_MOUNTS_STATFS (1u << 5)
-+
  struct statfs;
  struct statx;
- 
- __BEGIN_DECLS
- 
-+void custom_rom_hide_set_mask(uint32_t mask);
+@@ -38,6 +39,7 @@ __BEGIN_DECLS
+ void custom_rom_hide_set_mask(uint32_t mask);
  bool custom_rom_hide_is_app_process();
-+bool custom_rom_hide_should_hide_priority(int which, id_t who);
+ bool custom_rom_hide_should_hide_priority(int which, id_t who);
++bool custom_rom_hide_should_hide_vpn_iface(const char* name);
  
  bool custom_rom_hide_should_block(const char* path);
  bool custom_rom_hide_should_block_at(int dirfd, const char* path);
 diff --git a/libc/bionic/custom_rom_hide_extra.h b/libc/bionic/custom_rom_hide_extra.h
-new file mode 100644
-index 0000000..a8ba06c
---- /dev/null
+index 9a5ee7b..0323e0e 100644
+--- a/libc/bionic/custom_rom_hide_extra.h
 +++ b/libc/bionic/custom_rom_hide_extra.h
-@@ -0,0 +1,27 @@
-+/*
-+ * Auto-generated by scripts/scan-lineage-trace-leaks.py.
-+ * Extra Lineage / custom-ROM trace hide entries discovered from device trees,
-+ * product outputs, or detector leak reports.
-+ */
-+#pragma once
-+
-+#define CUSTOM_ROM_HIDE_EXTRA_ARTIFACT_PREFIXES \
-+    /* none */
-+
-+#define CUSTOM_ROM_HIDE_EXTRA_KEYWORDS \
-+    /* none */
-+
-+#define CUSTOM_ROM_HIDE_EXTRA_VINTF_KEYWORDS \
-+    /* none */
-+
-+#define CUSTOM_ROM_HIDE_EXTRA_BLOCKED_PATHS \
-+    "/system_ext/etc/permissions/VoltageSetupWizard.xml", \
-+    "/vendor/etc/vintf/manifest/vendor.lineage.health-service.default.xml", \
-+    "/vendor/etc/vintf/manifest/vendor.lineage.livedisplay-service.sysfs-se.xml", \
-+    "/vendor/etc/vintf/manifest/vendor.lineage.touch-service.nubia_sm8650.xml",
-+
-+#define CUSTOM_ROM_HIDE_EXTRA_FILTERED_XML_PATHS \
-+    /* none */
-+
-+#define CUSTOM_ROM_HIDE_EXTRA_EMPTY_PROPS \
-+    /* none */
-diff --git a/libc/libc.map.txt b/libc/libc.map.txt
-index b0633eb..6e52624 100644
---- a/libc/libc.map.txt
-+++ b/libc/libc.map.txt
-@@ -1633,6 +1633,7 @@ LIBC_37 { # introduced=37
+@@ -6,6 +6,7 @@
+ #pragma once
  
- LIBC_PRIVATE {
-   global:
-+    custom_rom_hide_set_mask;
-     __accept4; # arm x86
-     __adddf3; # arm
-     __addsf3; # arm
+ #define CUSTOM_ROM_HIDE_EXTRA_ARTIFACT_PREFIXES \
++    PE("android.axion."), \
+     PE("com.libremobileos."),
+ 
+ #define CUSTOM_ROM_HIDE_EXTRA_KEYWORDS \
+@@ -31,16 +32,21 @@
+     "/system_ext/etc/permissions/OplusEsimSwitcher.xml", \
+     "/system_ext/etc/permissions/OplusMemc.xml", \
+     "/system_ext/etc/permissions/VoltageSetupWizard.xml", \
++    "/system_ext/etc/permissions/privapp-permissions-aurora-autobackup.xml", \
++    "/system_ext/etc/permissions/privapp-permissions-aurora-proxy.xml", \
++    "/system_ext/etc/permissions/privapp-permissions-axsandbox.xml", \
+     "/system_ext/etc/permissions/privapp-permissions-dolby.xml", \
+     "/system_ext/etc/permissions/privapp_allowlist_com.libremobileos.freeform.xml", \
+     "/system_ext/etc/permissions/privapp_allowlist_com.libremobileos.sidebar.xml", \
+     "/system_ext/etc/permissions/privapp_whitelist_com.voltage.gamespace.xml", \
++    "/system_ext/etc/permissions/privapp_whitelist_com.voltage.updater.xml", \
+     "/system_ext/etc/permissions/privapp_whitelist_com.voltageos.faceunlock.xml", \
+     "/system_ext/etc/sysconfig/hiddenapi-whitelist-com.voltageos.faceunlock.xml", \
+     "/vendor/etc/init/vendor.lineage.health-service.default.rc", \
+     "/vendor/etc/init/vendor.lineage.livedisplay-service.oplus.rc", \
+     "/vendor/etc/init/vendor.lineage.powershare-service.oplus.rc", \
+     "/vendor/etc/init/vendor.lineage.touch-service.oplus.rc", \
++    "/vendor/etc/vintf/manifest/aurora_zt_retention.xml", \
+     "/vendor/etc/vintf/manifest/vendor.lineage.health-service.default.xml", \
+     "/vendor/etc/vintf/manifest/vendor.lineage.livedisplay-service.oplus-pa.xml", \
+     "/vendor/etc/vintf/manifest/vendor.lineage.livedisplay-service.sysfs-se.xml", \
+@@ -55,9 +61,12 @@
+     "/product/etc/sysconfig/com.android.deskclock_allowlist.xml", \
+     "/product/etc/sysconfig/com.android.messaging.allowlist.xml", \
+     "/system/etc/permissions/privapp-permissions-appbackup.xml", \
++    "/system/etc/vintf/compatibility_matrix.device.xml", \
+     "/system_ext/etc/permissions/privapp-permissions-custom.xml", \
+     "/system_ext/etc/permissions/privapp_whitelist_com.android.launcher3-ext.xml", \
+-    "/system_ext/etc/sysconfig/preinstalled-packages-platform-dolby.xml",
++    "/system_ext/etc/sysconfig/preinstalled-packages-platform-dolby.xml", \
++    "/system_ext/etc/sysconfig/sysconfig-aurora-autobackup.xml", \
++    "/system_ext/etc/sysconfig/sysconfig-aurora-proxy.xml",
+ 
+ #define CUSTOM_ROM_HIDE_EXTRA_EMPTY_PROPS \
+-    /* none */
++    "org.nextaosp.version",

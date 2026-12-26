@@ -1,97 +1,3 @@
-diff --git a/res/values-zh-rCN/powerhub_prism_motion_strings.xml b/res/values-zh-rCN/powerhub_prism_motion_strings.xml
-new file mode 100644
-index 0000000..478716d
---- /dev/null
-+++ b/res/values-zh-rCN/powerhub_prism_motion_strings.xml
-@@ -0,0 +1,20 @@
-+<?xml version="1.0" encoding="utf-8"?>
-+<resources>
-+    <string name="prism_sub_studios_category_title">Prism 专项工坊</string>
-+    <string name="prism_open_motion_studio_title">动效与多任务工坊（Motion Studio）</string>
-+    <string name="prism_open_motion_studio_summary">桌面开合曲线、内容缩放、壁纸景深、错落下沉、启动页分层与多任务 Dock</string>
-+    <string name="prism_open_appearance_studio_title">外观与圆角工坊（Appearance Studio）</string>
-+    <string name="prism_open_appearance_studio_summary">Capsule G2 平滑圆角、安卓 10 手势条与状态栏图标、竖屏音量条与谷歌蓝配色</string>
-+    <string name="prism_open_qs_studio_title">控制中心与磁贴图标工坊（QS Studio）</string>
-+    <string name="prism_open_qs_studio_summary">MistOS / RisingOS 面板、液态玻璃与安卓 11 经典磁贴图标</string>
-+    <string name="prism_open_lockscreen_studio_title">锁屏与息屏工坊（Lockscreen Studio）</string>
-+    <string name="prism_open_lockscreen_studio_summary">安卓 10 单行时钟、内联天气耳机摘要、助手边角与全屏息屏壁纸</string>
-+    <string name="prism_statusbar_icons_entry_title">状态栏与电池经典图标（Prism）</string>
-+    <string name="prism_statusbar_icons_entry_summary">安卓 10 状态图标、Wi-Fi、移动信号与竖向电池样式</string>
-+    <string name="prism_qs_tile_icons_entry_title">磁贴图标风格（含安卓 11 经典）</string>
-+    <string name="prism_qs_tile_icons_entry_summary">在控制中心工坊切换默认、安卓 11 经典 35 矢量或主题包图标</string>
-+    <string name="prism_theme_corners_entry_title">平滑圆角与固定配色（Prism）</string>
-+    <string name="prism_theme_corners_entry_summary">Capsule G2 平滑圆角与谷歌蓝经典固定配色</string>
-+    <string name="prism_lockscreen_classic_entry_title">经典锁屏时钟、助手边角与息屏壁纸</string>
-+    <string name="prism_lockscreen_classic_entry_summary">在锁屏工坊调节安卓 10 单行时钟、边角提示与息屏壁纸高级参数</string>
-+</resources>
-diff --git a/res/values/powerhub_prism_motion_strings.xml b/res/values/powerhub_prism_motion_strings.xml
-new file mode 100644
-index 0000000..9aaa5a1
---- /dev/null
-+++ b/res/values/powerhub_prism_motion_strings.xml
-@@ -0,0 +1,20 @@
-+<?xml version="1.0" encoding="utf-8"?>
-+<resources>
-+    <string name="prism_sub_studios_category_title">Prism Studios</string>
-+    <string name="prism_open_motion_studio_title">Motion &amp; Recents Studio</string>
-+    <string name="prism_open_motion_studio_summary">App open/close curves, content scale, workspace dip, splash layers &amp; Recents Dock</string>
-+    <string name="prism_open_appearance_studio_title">Appearance &amp; Corners Studio</string>
-+    <string name="prism_open_appearance_studio_summary">Capsule G2 continuous corners, classic gesture bar, status icons, volume bar &amp; Google Blue</string>
-+    <string name="prism_open_qs_studio_title">QS &amp; Tile Icons Studio</string>
-+    <string name="prism_open_qs_studio_summary">MistOS / RisingOS panel, liquid glass &amp; Android 11 classic tile icons</string>
-+    <string name="prism_open_lockscreen_studio_title">Lockscreen &amp; AOD Studio</string>
-+    <string name="prism_open_lockscreen_studio_summary">Classic single-line clock, inline weather/headset summary, assist corners &amp; fullscreen AOD</string>
-+    <string name="prism_statusbar_icons_entry_title">Status bar classic icons (Prism)</string>
-+    <string name="prism_statusbar_icons_entry_summary">Android 10 status icons, signal, Wi-Fi and vertical battery</string>
-+    <string name="prism_qs_tile_icons_entry_title">Tile icon pack (Prism)</string>
-+    <string name="prism_qs_tile_icons_entry_summary">Switch between stock, Android 11 classic (35 vectors) &amp; theme pack icons</string>
-+    <string name="prism_theme_corners_entry_title">Smooth corners &amp; classic palette (Prism)</string>
-+    <string name="prism_theme_corners_entry_summary">Capsule G2 continuous rounding &amp; fixed Google Blue palette</string>
-+    <string name="prism_lockscreen_classic_entry_title">Classic clock, assist corners &amp; AOD (Prism)</string>
-+    <string name="prism_lockscreen_classic_entry_summary">Configure A10 single-line clock, assistant arcs &amp; fullscreen AOD parameters</string>
-+</resources>
-diff --git a/res/xml/powerhub_lockscreen.xml b/res/xml/powerhub_lockscreen.xml
-index f8d80e0..75fd712 100644
---- a/res/xml/powerhub_lockscreen.xml
-+++ b/res/xml/powerhub_lockscreen.xml
-@@ -60,4 +60,16 @@
-         android:icon="@drawable/ic_powerhub_batteryinfo_expressive"
-         android:defaultValue="true" />
- 
-+
-+    <Preference
-+        android:key="prism_lockscreen_classic_entry"
-+        android:title="@string/prism_lockscreen_classic_entry_title"
-+        android:summary="@string/prism_lockscreen_classic_entry_summary">
-+        <intent
-+            android:action="org.auroraaosp.action.LOCKSCREEN_STUDIO"
-+            android:targetPackage="org.prismengine.studio"
-+            android:targetClass="org.prismengine.studio.LockscreenStudioActivity">
-+            <extra android:name="section" android:value="clock" />
-+        </intent>
-+    </Preference>
- </PreferenceScreen>
-diff --git a/res/xml/powerhub_monet_qs.xml b/res/xml/powerhub_monet_qs.xml
-index 4f425e8..90db4e8 100644
---- a/res/xml/powerhub_monet_qs.xml
-+++ b/res/xml/powerhub_monet_qs.xml
-@@ -46,4 +46,16 @@
-         settings:units="dp"
-         settings:interval="1" />
- 
-+
-+    <Preference
-+        android:key="prism_qs_tile_icons_entry"
-+        android:title="@string/prism_qs_tile_icons_entry_title"
-+        android:summary="@string/prism_qs_tile_icons_entry_summary">
-+        <intent
-+            android:action="org.auroraaosp.action.QS_STUDIO"
-+            android:targetPackage="org.prismengine.studio"
-+            android:targetClass="org.prismengine.studio.QsStudioActivity">
-+            <extra android:name="section" android:value="tile_icons" />
-+        </intent>
-+    </Preference>
- </PreferenceScreen>
 diff --git a/res/xml/powerhub_prism.xml b/res/xml/powerhub_prism.xml
 index 9ca11b9..a60a86e 100644
 --- a/res/xml/powerhub_prism.xml
@@ -157,48 +63,38 @@ index 9ca11b9..a60a86e 100644
      <PreferenceCategory
          android:key="prism_host_category"
          android:title="@string/prism_host_category_title">
-diff --git a/res/xml/powerhub_statusbar.xml b/res/xml/powerhub_statusbar.xml
-index 08c8d5e..abf73f2 100644
---- a/res/xml/powerhub_statusbar.xml
-+++ b/res/xml/powerhub_statusbar.xml
-@@ -74,7 +74,19 @@
-     <com.voltage.support.preferences.SystemSettingSwitchPreference
-         android:key="aurora_nr_signal_display"
-         android:title="@string/nr_signal_display_title"
-         android:summary="@string/nr_signal_display_summary"
-         android:defaultValue="true" />
+diff --git a/src/com/power/hub/fragments/PrismSettings.java b/src/com/power/hub/fragments/PrismSettings.java
+index 10f56a7..80cdb9e 100644
+--- a/src/com/power/hub/fragments/PrismSettings.java
++++ b/src/com/power/hub/fragments/PrismSettings.java
+@@ -104,13 +104,18 @@ public class PrismSettings extends DashboardFragment
+             return;
+         }
+         PackageManager pm = context.getPackageManager();
+-        Intent launchIntent = pm.getLaunchIntentForPackage(STUDIO_PACKAGE);
++        Intent launchIntent = new Intent("org.nextaosp.action.PRISM_STUDIO");
++        launchIntent.setClassName(STUDIO_PACKAGE, STUDIO_PACKAGE + ".StudioActivity");
++        if (pm.resolveActivity(launchIntent, 0) == null) {
++            launchIntent = pm.getLaunchIntentForPackage(STUDIO_PACKAGE);
++        }
+         if (launchIntent != null) {
++            final Intent finalIntent = launchIntent;
+             studioPref.setEnabled(true);
+             studioPref.setSummary(R.string.prism_open_studio_summary);
+             studioPref.setOnPreferenceClickListener(pref -> {
+-                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+-                context.startActivity(launchIntent);
++                finalIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
++                context.startActivity(finalIntent);
+                 return true;
+             });
+         } else {
+@@ -122,7 +127,7 @@ public class PrismSettings extends DashboardFragment
  
-+
-+    <Preference
-+        android:key="prism_statusbar_icons_entry"
-+        android:title="@string/prism_statusbar_icons_entry_title"
-+        android:summary="@string/prism_statusbar_icons_entry_summary">
-+        <intent
-+            android:action="org.nextaosp.action.APPEARANCE_STUDIO"
-+            android:targetPackage="org.prismengine.studio"
-+            android:targetClass="org.prismengine.studio.AppearanceStudioActivity">
-+            <extra android:name="section" android:value="status_icons" />
-+        </intent>
-+    </Preference>
- </PreferenceScreen>
-diff --git a/res/xml/powerhub_theme.xml b/res/xml/powerhub_theme.xml
-index e674ff3..457b475 100644
---- a/res/xml/powerhub_theme.xml
-+++ b/res/xml/powerhub_theme.xml
-@@ -26,4 +26,16 @@
-         android:summary="@string/monet_settings_sammary"
-         android:fragment="com.power.hub.fragments.MonetSettings" />
- 		
-+
-+    <Preference
-+        android:key="prism_theme_corners_entry"
-+        android:title="@string/prism_theme_corners_entry_title"
-+        android:summary="@string/prism_theme_corners_entry_summary">
-+        <intent
-+            android:action="org.nextaosp.action.APPEARANCE_STUDIO"
-+            android:targetPackage="org.prismengine.studio"
-+            android:targetClass="org.prismengine.studio.AppearanceStudioActivity">
-+            <extra android:name="section" android:value="corners" />
-+        </intent>
-+    </Preference>
- </PreferenceScreen>
+     private void updateGlassPreferences() {
+         JSONObject glass = readGlassJson();
+-        boolean enabled = glass.optBoolean("enabled", true);
++        boolean enabled = glass.optBoolean("enabled", false);
+         String style = glass.optString("style", "hyperlight");
+         if (TextUtils.isEmpty(style)) {
+             style = "hyperlight";

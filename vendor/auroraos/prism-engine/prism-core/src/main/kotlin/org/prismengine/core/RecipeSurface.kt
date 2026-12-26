@@ -281,53 +281,84 @@ private fun StandardShell(
             modifier = Modifier.nestedScroll(scroll.nestedScrollConnection).imePadding(),
             containerColor = pageBackground,
             topBar = {
-                LargeTopAppBar(
-                    title = {
-                        Text(
-                            appearance.text.apply(section.title, TextScope.Section),
-                            Modifier
-                                .prismChoreographyElement(
-                                    id = "${section.id}/header",
-                                    pageId = section.id,
-                                    role = ChoreographyRole.Header,
-                                    title = section.title,
-                                    iconToken = section.icon,
-                                )
-                                .semantics { heading() },
-                        )
-                    },
-                    colors = TopAppBarDefaults.largeTopAppBarColors(
-                        containerColor = pageBackground,
-                        scrolledContainerColor = pageBackground,
-                    ),
-                    actions = {
-                        if (shell.commands.size == 1) {
-                            val single = shell.commands[0]
-                            val resolved = resolvePrismIcon(single.label.icon)
-                            if (resolved != null) {
-                                IconButton(
-                                    onClick = single.invoke,
-                                    enabled = single.enabled,
-                                    modifier = Modifier.semantics {
-                                        contentDescription = appearance.text.apply(single.title, TextScope.Button)
-                                    },
+                    val navBackCmd = shell.commands.firstOrNull { cmd ->
+                        cmd.id.contains("back", ignoreCase = true) ||
+                            cmd.label.icon == "←" ||
+                            cmd.label.icon == "arrow_back"
+                    }
+                    val actionCmds = if (navBackCmd != null) {
+                        shell.commands.filterNot { it === navBackCmd }
+                    } else {
+                        shell.commands
+                    }
+                    LargeTopAppBar(
+                        title = {
+                            Text(
+                                appearance.text.apply(section.title, TextScope.Section),
+                                Modifier
+                                    .prismChoreographyElement(
+                                        id = "${section.id}/header",
+                                        pageId = section.id,
+                                        role = ChoreographyRole.Header,
+                                        title = section.title,
+                                        iconToken = section.icon,
+                                    )
+                                    .semantics { heading() },
+                                fontWeight = FontWeight.Bold,
+                            )
+                        },
+                        navigationIcon = {
+                            if (navBackCmd != null) {
+                                FilledTonalIconButton(
+                                    onClick = navBackCmd.invoke,
+                                    enabled = navBackCmd.enabled,
+                                    shape = CircleShape,
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    modifier = Modifier
+                                        .padding(start = 8.dp)
+                                        .semantics {
+                                            contentDescription = appearance.text.apply(navBackCmd.title, TextScope.Button)
+                                        },
                                 ) {
-                                    Text(
-                                        text = resolved.text,
-                                        fontSize = 22.sp,
-                                        fontFamily = resolved.fontFamily,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                    PrismIconGlyph(
+                                        raw = navBackCmd.label.icon ?: "arrow_back",
+                                        size = 20.dp,
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
-                            } else {
-                                CommandMenu(shell.commands, appearance)
                             }
-                        } else if (shell.commands.isNotEmpty()) {
-                            CommandMenu(shell.commands, appearance)
-                        }
-                    },
-                    scrollBehavior = scroll,
-                )
+                        },
+                        colors = TopAppBarDefaults.largeTopAppBarColors(
+                            containerColor = pageBackground,
+                            scrolledContainerColor = pageBackground,
+                        ),
+                        actions = {
+                            val directLimit = if (actionCmds.size <= 2) actionCmds.size else 1
+                            actionCmds.take(directLimit).forEach { cmd ->
+                                IconButton(
+                                    onClick = cmd.invoke,
+                                    enabled = cmd.enabled,
+                                    modifier = Modifier.semantics {
+                                        contentDescription = appearance.text.apply(cmd.title, TextScope.Button)
+                                    },
+                                ) {
+                                    PrismIconGlyph(
+                                        raw = cmd.label.icon ?: "more_vert",
+                                        size = 22.dp,
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                            val overflow = actionCmds.drop(directLimit)
+                            if (overflow.isNotEmpty()) {
+                                CommandMenu(overflow, appearance)
+                            }
+                        },
+                        scrollBehavior = scroll,
+                    )
             },
             bottomBar = {
                 if (useDockedBar) {
@@ -349,8 +380,10 @@ private fun StandardShell(
                                     }
                                 },
                                 icon = {
-                                    val icon = resolvePrismIcon(item.icon) ?: PrismResolvedIcon("•")
-                                    Text(icon.text, fontSize = 20.sp, fontFamily = icon.fontFamily)
+                                    PrismIconGlyph(
+                                        raw = item.icon.ifBlank { "•" },
+                                        size = 22.dp,
+                                    )
                                 },
                                 label = {
                                     Text(
@@ -398,21 +431,37 @@ private fun StandardShell(
             }
         }
         if (useFloatingCapsule) {
-            NovaFloatingCapsuleBar(
-                shell = shell,
-                selected = activeIndex,
-                appearance = appearance,
-                capsuleShader = recipe.shaders.capsule,
-                resourceLoader = resourceLoader,
-                onSelectIndex = { idx ->
-                    val target = sections.getOrNull(idx) ?: return@NovaFloatingCapsuleBar
-                    shell.onSelectSection(target.id)
-                    scope.launch { pager.animateScrollToPage(idx) }
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .onSizeChanged { capsuleOuterHeightPx = it.height },
-            )
+            if (recipe.shaders.capsule.isNullOrBlank() && recipe.controls == ControlStyle.Expressive) {
+                ExpressiveFloatingCapsuleBar(
+                    sections = sections,
+                    selectedIndex = activeIndex,
+                    appearance = appearance,
+                    onSelectIndex = { idx ->
+                        val target = sections.getOrNull(idx) ?: return@ExpressiveFloatingCapsuleBar
+                        shell.onSelectSection(target.id)
+                        scope.launch { pager.animateScrollToPage(idx) }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .onSizeChanged { capsuleOuterHeightPx = it.height },
+                )
+            } else {
+                NovaFloatingCapsuleBar(
+                    shell = shell,
+                    selected = activeIndex,
+                    appearance = appearance,
+                    capsuleShader = recipe.shaders.capsule,
+                    resourceLoader = resourceLoader,
+                    onSelectIndex = { idx ->
+                        val target = sections.getOrNull(idx) ?: return@NovaFloatingCapsuleBar
+                        shell.onSelectSection(target.id)
+                        scope.launch { pager.animateScrollToPage(idx) }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .onSizeChanged { capsuleOuterHeightPx = it.height },
+                )
+            }
         }
     }
 }
@@ -659,7 +708,7 @@ private fun PanoramaShell(
                         fontFamily = MaterialTheme.typography.displayLarge.fontFamily,
                         color = if (index == 0) MaterialTheme.colorScheme.onBackground
                             else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.34f),
-                        maxLines = 1, overflow = TextOverflow.Clip,
+                        maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
                     )
                 }
             }
@@ -757,7 +806,12 @@ private fun PivotCommandBar(commands: List<PrismNode.Action>, appearance: PrismA
                     .clickable(role = Role.Button) { expanded = !expanded }
                     .semantics {
                         contentDescription = "更多命令"
-                        stateDescription = if (expanded) "已展开" else "已收起"
+                        val isZh = java.util.Locale.getDefault().language.startsWith("zh")
+                        stateDescription = if (expanded) {
+                            if (isZh) "已展开" else "Expanded"
+                        } else {
+                            if (isZh) "已收起" else "Collapsed"
+                        }
                     },
                 contentAlignment = Alignment.CenterEnd,
             ) { Text("•••", fontSize = 20.sp, color = colors.onSurface) }
@@ -789,17 +843,30 @@ private fun PivotCommandBar(commands: List<PrismNode.Action>, appearance: PrismA
 @Composable
 private fun CommandMenu(commands: List<PrismNode.Action>, appearance: PrismAppearance) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val shape = RoundedCornerShape(appearance.corner.dp)
+    val menuShape = RoundedCornerShape(appearance.corner.coerceIn(0f, 16f).dp)
     Box {
-        TextButton(onClick = { expanded = !expanded }, shape = shape,
-            modifier = Modifier.semantics { contentDescription = "更多命令" }) { Text("•••", fontSize = 21.sp) }
+        IconButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.semantics { contentDescription = "More" },
+        ) {
+            PrismIconGlyph(
+                raw = "more_vert",
+                size = 22.dp,
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
         DropdownMenu(
-            expanded, onDismissRequest = { expanded = false }, shape = shape,
-            containerColor = MaterialTheme.colorScheme.surface,
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = menuShape,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             commands.forEach { command ->
                 DropdownMenuItem(
                     text = { Text(appearance.text.apply(command.title, TextScope.Button)) },
+                    leadingIcon = command.label.icon?.takeIf { it.isNotBlank() }?.let { token ->
+                        { PrismIconGlyph(raw = token, size = 20.dp) }
+                    },
                     onClick = { expanded = false; command.invoke() },
                     enabled = command.enabled,
                 )

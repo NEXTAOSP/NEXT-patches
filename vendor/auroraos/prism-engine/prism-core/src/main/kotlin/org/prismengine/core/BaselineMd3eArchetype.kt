@@ -7,8 +7,14 @@ import androidx.compose.ui.Modifier
 
 object BaselineMd3eArchetype : PrismArchetype {
     const val ID = "md3-expressive"
-    // Aligned with uwuAOSP Plus MD3E geometry (24dp outer card radius, 2dp item gap, 16dp page margin).
-    val appearance = PrismAppearance(corner = 24f, gap = 2f, outerPadding = 16f)
+    // Aligned with JustForPixel-ExpressiveLab modern MD3E geometry
+    // (24dp outer card radius, 12dp pressed morph corner, 2dp item gap, 16dp page margin).
+    val appearance = PrismAppearance(
+        corner = 24f,
+        gap = 2f,
+        outerPadding = 16f,
+        tilePressedCorner = 12f,
+    )
 
     override val recipe = LayoutRecipe(
         shell = ShellTopology.FloatingCapsule,

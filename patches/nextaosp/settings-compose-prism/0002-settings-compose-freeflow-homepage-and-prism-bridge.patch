@@ -1,0 +1,1655 @@
+diff --git a/Android.bp b/Android.bp
+index 53b89fb4..2b4a5984 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -101,6 +101,10 @@ android_library {
+         "WindowManager-Shell-shared-desktopMode",
+ 
+         // Settings dependencies
++        "aurora_prism_core",
++        "aurora_prism_runtime",
++        "androidx.compose.runtime_runtime",
++        "androidx.compose.ui_ui",
+         "FingerprintManagerInteractor",
+         "MediaDrmSettingsFlagsLib",
+         "Settings-change-ids",
+diff --git a/res/xml/top_level_settings.xml b/res/xml/top_level_settings.xml
+index 93f4c9fa..0e9fad1e 100644
+--- a/res/xml/top_level_settings.xml
++++ b/res/xml/top_level_settings.xml
+@@ -55,6 +55,14 @@
+         android:order="-120"
+         android:key="top_level_personalize_category"
+         android:layout="@layout/settingslib_expressive_untitled_preference_category">
++        <com.android.settings.widget.HomepagePreference
++            android:key="top_level_prism_engine"
++            android:title="@string/prism_engine_hub_title"
++            android:summary="@string/prism_engine_hub_summary"
++            android:icon="@drawable/ic_wallpaper_filled"
++            android:order="-130"
++            android:fragment="com.android.settings.prism.PrismEngineHubFragment"/>
++
+         <com.android.settings.widget.HomepagePreference
+             android:fragment="com.android.settings.applications.AppDashboardFragment"
+             android:icon="@drawable/ic_apps_filled"
+diff --git a/res/xml/top_level_settings_expressive.xml b/res/xml/top_level_settings_expressive.xml
+index 5eb2d191..53ee9ee6 100644
+--- a/res/xml/top_level_settings_expressive.xml
++++ b/res/xml/top_level_settings_expressive.xml
+@@ -56,6 +56,14 @@
+             android:summary="@string/app_and_notification_dashboard_summary"
+             settings:highlightableMenuKey="@string/menu_key_apps"/>
+ 
++        <com.android.settings.widget.HomepagePreference
++            android:key="top_level_prism_engine"
++            android:title="@string/prism_engine_hub_title"
++            android:summary="@string/prism_engine_hub_summary"
++            android:icon="@drawable/ic_homepage_wallpaper"
++            android:order="-130"
++            android:fragment="com.android.settings.prism.PrismEngineHubFragment"/>
++
+     	<com.android.settings.widget.HomepagePreference
+             android:key="top_level_powerhub"
+             android:title="@string/powerhub_title"
+diff --git a/src/com/android/settings/SettingsPreferenceFragment.java b/src/com/android/settings/SettingsPreferenceFragment.java
+index b3f1dd24..b3ff33d7 100644
+--- a/src/com/android/settings/SettingsPreferenceFragment.java
++++ b/src/com/android/settings/SettingsPreferenceFragment.java
+@@ -169,6 +169,9 @@ public abstract class SettingsPreferenceFragment extends InstrumentedPreferenceF
+         final View root = super.onCreateView(inflater, container, savedInstanceState);
+         mPinnedHeaderFrameLayout = root.findViewById(R.id.pinned_header);
+         mAppBarLayout = getActivity().findViewById(R.id.app_bar);
++        if (!(this instanceof com.android.settings.homepage.TopLevelSettings)) {
++            com.android.settings.core.PrismSettingsStyler.attachFragment(this, root);
++        }
+         return root;
+     }
+ 
+diff --git a/src/com/android/settings/core/PrismSettingsStyler.kt b/src/com/android/settings/core/PrismSettingsStyler.kt
+new file mode 100644
+index 00000000..9f7b983c
+--- /dev/null
++++ b/src/com/android/settings/core/PrismSettingsStyler.kt
+@@ -0,0 +1,472 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.settings.core
++
++import android.app.Activity
++import android.content.Context
++import android.content.res.ColorStateList
++import android.content.res.Configuration
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.ColorFilter
++import android.graphics.Paint
++import android.graphics.PixelFormat
++import android.graphics.RectF
++import android.graphics.Typeface
++import android.graphics.drawable.ColorDrawable
++import android.graphics.drawable.Drawable
++import android.util.TypedValue
++import android.view.View
++import android.view.ViewGroup
++import android.widget.ImageButton
++import android.widget.Switch
++import android.widget.TextView
++import android.widget.Toolbar
++import androidx.appcompat.widget.SwitchCompat
++import androidx.core.graphics.ColorUtils
++import androidx.fragment.app.Fragment
++import androidx.lifecycle.Lifecycle
++import androidx.lifecycle.LifecycleEventObserver
++import androidx.lifecycle.LifecycleOwner
++import androidx.recyclerview.widget.RecyclerView
++import com.android.settings.R
++import com.google.android.material.appbar.AppBarLayout
++import com.google.android.material.appbar.CollapsingToolbarLayout
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.cancel
++import kotlinx.coroutines.flow.collectLatest
++import kotlinx.coroutines.launch
++import org.prismengine.core.BaselineMd3eArchetype
++import org.prismengine.core.CollectionTopology
++import org.prismengine.core.ControlRecipe
++import org.prismengine.core.ControlStyle
++import org.prismengine.core.SwitchRecipe
++import org.prismengine.runtime.PackSnapshot
++import org.prismengine.runtime.PrismThemePublication
++import org.prismengine.runtime.archetype
++
++/**
++ * In-place Prism theme styler for legacy XML Settings Activities and [PreferenceFragmentCompat]s.
++ *
++ * Replaces the full-screen overlay bridge for XML sub-pages:
++ * - Zero overhead and zero visual mutation when the MD3E baseline pack is active.
++ * - Styles native [CollapsingToolbarLayout] / [Toolbar] in place so there is never a double
++ *   header and all native OptionsMenu actions (Reset, Search, overflow) remain 100% intact.
++ * - Styles [RecyclerView] preference rows and [Switch] / [SwitchCompat] controls in place via
++ *   [RecyclerView.OnChildAttachStateChangeListener], preserving all custom Preference views
++ *   (charts, OLED heatmap, sliders, dialogs, and full multi-line footers).
++ */
++object PrismSettingsStyler {
++
++    private val TAG_LISTENER_INSTALLED = R.id.settings_homepage_container
++    private val TAG_PRISM_STYLE_APPLIED = R.id.app_bar
++
++    private data class ResolvedStyle(
++        val background: Int,
++        val surface: Int,
++        val primary: Int,
++        val onSurface: Int,
++        val onSurfaceVariant: Int,
++        val cornerDp: Float,
++        val isFlatCollection: Boolean,
++        val isAngularControls: Boolean,
++        val switchRecipe: SwitchRecipe,
++        val useCustomSwitch: Boolean,
++    )
++
++    private fun resolveStyle(context: Context, snapshot: PackSnapshot): ResolvedStyle? {
++        val archetype = runCatching { snapshot.archetype(context.packageName) }
++            .getOrDefault(BaselineMd3eArchetype)
++        val recipe = archetype.recipe
++        val slice = snapshot.pack?.resolveForApp(context.packageName)
++        val appearance = slice?.appearance ?: BaselineMd3eArchetype.appearance
++        val isFlat = recipe.collection != CollectionTopology.GroupedCards || appearance.corner <= 2f
++        val isCustomControls = recipe.controls != ControlStyle.Expressive
++        if (!isFlat && !isCustomControls) return null
++
++        val dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
++            Configuration.UI_MODE_NIGHT_YES
++        val roles = if (dark) appearance.darkRoles else appearance.roles
++
++        val fallbackBg = if (dark) Color.BLACK else Color.WHITE
++        val fallbackSurface = if (dark) 0xFF141414.toInt() else 0xFFF5F5F5.toInt()
++        val fallbackOnSurface = if (dark) Color.WHITE else Color.BLACK
++        val fallbackOnSurfaceVariant = if (dark) 0xFFB0B0B0.toInt() else 0xFF5A5A5A.toInt()
++        val fallbackPrimary = if (appearance.seed != 0) appearance.seed else {
++            runCatching {
++                context.getColor(
++                    if (dark) android.R.color.system_accent1_200
++                    else android.R.color.system_accent1_600
++                )
++            }.getOrDefault(0xFF0078D7.toInt())
++        }
++
++        val switchRecipe = recipe.controlRecipe?.switch
++            ?: ControlRecipe.fromStyle(recipe.controls).switch
++
++        return ResolvedStyle(
++            background = roles.background ?: fallbackBg,
++            surface = roles.surface ?: fallbackSurface,
++            primary = roles.primary ?: fallbackPrimary,
++            onSurface = roles.onSurface ?: fallbackOnSurface,
++            onSurfaceVariant = roles.onSurfaceVariant ?: fallbackOnSurfaceVariant,
++            cornerDp = appearance.corner,
++            isFlatCollection = isFlat,
++            isAngularControls = recipe.controls == ControlStyle.AngularFlat,
++            switchRecipe = switchRecipe,
++            useCustomSwitch = isCustomControls,
++        )
++    }
++
++    private fun observeOnLifecycle(
++        owner: LifecycleOwner,
++        context: Context,
++        onStyle: (ResolvedStyle?) -> Unit,
++    ) {
++        val appCtx = context.applicationContext
++        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
++        val observer = LifecycleEventObserver { _, event ->
++            if (event == Lifecycle.Event.ON_DESTROY) {
++                scope.cancel()
++            }
++        }
++        owner.lifecycle.addObserver(observer)
++        scope.launch {
++            PrismThemePublication.observe(appCtx).collectLatest { snap ->
++                onStyle(resolveStyle(context, snap))
++            }
++        }
++    }
++
++    @JvmStatic
++    fun attachActivity(
++        activity: Activity,
++        owner: LifecycleOwner,
++        appBar: AppBarLayout?,
++        collapsingToolbar: CollapsingToolbarLayout?,
++        toolbar: Toolbar?,
++    ) {
++        observeOnLifecycle(owner, activity) { style ->
++            if (style == null) return@observeOnLifecycle
++            applyActivityStyle(activity, appBar, collapsingToolbar, toolbar, style)
++        }
++    }
++
++    private fun applyActivityStyle(
++        activity: Activity,
++        appBar: AppBarLayout?,
++        collapsingToolbar: CollapsingToolbarLayout?,
++        toolbar: Toolbar?,
++        style: ResolvedStyle,
++    ) {
++        activity.window?.setBackgroundDrawable(ColorDrawable(style.background))
++        activity.findViewById<View?>(R.id.content_parent)?.setBackgroundColor(style.background)
++        activity.findViewById<View?>(R.id.content_frame)?.setBackgroundColor(style.background)
++        appBar?.setBackgroundColor(style.background)
++        appBar?.elevation = 0f
++        collapsingToolbar?.apply {
++            setBackgroundColor(style.background)
++            setContentScrimColor(style.background)
++            setStatusBarScrimColor(style.background)
++            setExpandedTitleColor(style.onSurface)
++            setCollapsedTitleTextColor(style.onSurface)
++            if (style.isAngularControls) {
++                val lightFace = Typeface.create("sans-serif-light", Typeface.NORMAL)
++                expandedTitleTypeface = lightFace
++                collapsedTitleTypeface = Typeface.create("sans-serif", Typeface.NORMAL)
++            }
++        }
++        toolbar?.let { tb ->
++            tb.setBackgroundColor(Color.TRANSPARENT)
++            tb.navigationIcon?.mutate()?.setTint(style.onSurface)
++            // Strip MD3E circular tonal container from navigation button if present.
++            for (i in 0 until tb.childCount) {
++                val child = tb.getChildAt(i)
++                if (child is ImageButton) {
++                    child.background = resolveSelectableBorderless(activity)
++                    child.imageTintList = ColorStateList.valueOf(style.onSurface)
++                }
++            }
++        }
++    }
++
++    @JvmStatic
++    fun attachFragment(fragment: Fragment, rootView: View) {
++        val ctx = fragment.context ?: return
++        val owner = runCatching { fragment.viewLifecycleOwner }.getOrDefault(fragment)
++        var currentStyle: ResolvedStyle? = null
++
++        val attachListener = object : RecyclerView.OnChildAttachStateChangeListener {
++            override fun onChildViewAttachedToWindow(view: View) {
++                val style = currentStyle ?: return
++                stylePreferenceItemView(view, style)
++            }
++
++            override fun onChildViewDetachedFromWindow(view: View) = Unit
++        }
++
++        fun ensureRecyclerHook(): RecyclerView? {
++            val rv = rootView.findViewById<RecyclerView?>(android.R.id.list)
++                ?: findFirstRecyclerView(rootView)
++            if (rv != null && rv.getTag(TAG_LISTENER_INSTALLED) != true) {
++                rv.addOnChildAttachStateChangeListener(attachListener)
++                rv.setTag(TAG_LISTENER_INSTALLED, true)
++            }
++            return rv
++        }
++
++        observeOnLifecycle(owner, ctx) { style ->
++            currentStyle = style
++            if (style == null) return@observeOnLifecycle
++            rootView.setBackgroundColor(style.background)
++            val rv = ensureRecyclerHook()
++            if (rv != null) {
++                rv.setBackgroundColor(style.background)
++                for (i in 0 until rv.childCount) {
++                    stylePreferenceItemView(rv.getChildAt(i), style)
++                }
++            }
++            // Also style any MainSwitchBar or Switch living outside RecyclerView (e.g. pinned header).
++            styleSwitchesRecursively(rootView, style)
++        }
++    }
++
++    private fun stylePreferenceItemView(itemView: View, style: ResolvedStyle) {
++        val ctx = itemView.context
++        if (style.isFlatCollection) {
++            // Preserve custom containers (like charts/heatmaps) that intentionally set their own
++            // non-preference backgrounds, while flattening standard MD3E grouped preference rows.
++            val titleView = itemView.findViewById<TextView?>(android.R.id.title)
++            val summaryView = itemView.findViewById<TextView?>(android.R.id.summary)
++            if (titleView != null || summaryView != null) {
++                itemView.background = if (itemView.isClickable || itemView.isFocusable) {
++                    resolveSelectableItemBackground(ctx)
++                } else {
++                    null
++                }
++            }
++        }
++
++        // Accent-tint PreferenceCategory headers.
++        val titleView = itemView.findViewById<TextView?>(android.R.id.title)
++        val summaryView = itemView.findViewById<TextView?>(android.R.id.summary)
++        val widgetFrame = itemView.findViewById<ViewGroup?>(android.R.id.widget_frame)
++        val isCategoryHeader = titleView != null &&
++            !itemView.isClickable &&
++            (summaryView == null || summaryView.visibility != View.VISIBLE) &&
++            (widgetFrame == null || widgetFrame.childCount == 0)
++        if (isCategoryHeader && titleView != null) {
++            titleView.setTextColor(style.primary)
++        }
++
++        styleSwitchesRecursively(itemView, style)
++    }
++
++    private fun styleSwitchesRecursively(view: View, style: ResolvedStyle) {
++        if (!style.useCustomSwitch) return
++        when (view) {
++            is SwitchCompat -> applySwitchCompatStyle(view, style)
++            is Switch -> applyPlatformSwitchStyle(view, style)
++            is ViewGroup -> {
++                for (i in 0 until view.childCount) {
++                    styleSwitchesRecursively(view.getChildAt(i), style)
++                }
++            }
++        }
++    }
++
++    private fun applyPlatformSwitchStyle(sw: Switch, style: ResolvedStyle) {
++        if (sw.getTag(TAG_PRISM_STYLE_APPLIED) == style) return
++        val density = sw.resources.displayMetrics.density
++        sw.trackDrawable = PrismSwitchTrackDrawable(style, density)
++        sw.thumbDrawable = PrismSwitchThumbDrawable(style, density)
++        sw.trackTintList = null
++        sw.thumbTintList = null
++        sw.showText = false
++        sw.setTag(TAG_PRISM_STYLE_APPLIED, style)
++    }
++
++    private fun applySwitchCompatStyle(sw: SwitchCompat, style: ResolvedStyle) {
++        if (sw.getTag(TAG_PRISM_STYLE_APPLIED) == style) return
++        val density = sw.resources.displayMetrics.density
++        sw.trackDrawable = PrismSwitchTrackDrawable(style, density)
++        sw.thumbDrawable = PrismSwitchThumbDrawable(style, density)
++        sw.trackTintList = null
++        sw.thumbTintList = null
++        sw.showText = false
++        sw.setTag(TAG_PRISM_STYLE_APPLIED, style)
++    }
++
++    private fun findFirstRecyclerView(view: View): RecyclerView? {
++        if (view is RecyclerView) return view
++        if (view is ViewGroup) {
++            for (i in 0 until view.childCount) {
++                findFirstRecyclerView(view.getChildAt(i))?.let { return it }
++            }
++        }
++        return null
++    }
++
++    private fun resolveSelectableItemBackground(context: Context): Drawable? {
++        val tv = TypedValue()
++        return if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) {
++            context.getDrawable(tv.resourceId)
++        } else {
++            null
++        }
++    }
++
++    private fun resolveSelectableBorderless(context: Context): Drawable? {
++        val tv = TypedValue()
++        return if (context.theme.resolveAttribute(
++                android.R.attr.selectableItemBackgroundBorderless, tv, true
++            )
++        ) {
++            context.getDrawable(tv.resourceId)
++        } else {
++            null
++        }
++    }
++
++    /** Parametric track drawable driven by Prism [SwitchRecipe]. */
++    private class PrismSwitchTrackDrawable(
++        private val style: ResolvedStyle,
++        private val density: Float,
++    ) : Drawable() {
++        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
++        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
++        private val rect = RectF()
++        private var checked = false
++        private var enabled = true
++
++        override fun getIntrinsicWidth(): Int = (style.switchRecipe.trackWidthDp * density).toInt()
++        override fun getIntrinsicHeight(): Int = (style.switchRecipe.trackHeightDp * density).toInt()
++
++        override fun isStateful(): Boolean = true
++
++        override fun onStateChange(state: IntArray): Boolean {
++            val nextChecked = state.contains(android.R.attr.state_checked)
++            val nextEnabled = state.contains(android.R.attr.state_enabled)
++            if (nextChecked != checked || nextEnabled != enabled) {
++                checked = nextChecked
++                enabled = nextEnabled
++                invalidateSelf()
++                return true
++            }
++            return false
++        }
++
++        override fun draw(canvas: Canvas) {
++            val r = style.switchRecipe
++            val b = bounds
++            val h = (r.trackHeightDp * density).coerceAtMost(b.height().toFloat())
++            val w = (r.trackWidthDp * density).coerceAtMost(b.width().toFloat())
++            val left = b.centerX() - w / 2f
++            val top = b.centerY() - h / 2f
++            val borderPx = r.borderWidthDp * density
++            val inset = borderPx / 2f
++            rect.set(left + inset, top + inset, left + w - inset, top + h - inset)
++
++            val cornerPx = if (r.cornerDp < 0f) h / 2f else r.cornerDp * density
++            val alphaMul = if (enabled) 1f else 0.42f
++
++            val bgColor = when {
++                checked -> style.primary
++                r.filledOffTrack -> ColorUtils.setAlphaComponent(style.onSurface, 40)
++                else -> Color.TRANSPARENT
++            }
++            if (Color.alpha(bgColor) > 0) {
++                fillPaint.color = applyAlpha(bgColor, alphaMul)
++                canvas.drawRoundRect(rect, cornerPx, cornerPx, fillPaint)
++            }
++            if (borderPx > 0f) {
++                val borderColor = if (checked) style.primary else style.onSurface
++                strokePaint.color = applyAlpha(borderColor, alphaMul)
++                strokePaint.strokeWidth = borderPx
++                canvas.drawRoundRect(rect, cornerPx, cornerPx, strokePaint)
++            }
++        }
++
++        override fun setAlpha(alpha: Int) {
++            fillPaint.alpha = alpha
++            strokePaint.alpha = alpha
++        }
++
++        override fun setColorFilter(colorFilter: ColorFilter?) {
++            fillPaint.colorFilter = colorFilter
++            strokePaint.colorFilter = colorFilter
++        }
++
++        @Deprecated("Deprecated in Java")
++        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
++    }
++
++    /** Parametric thumb drawable driven by Prism [SwitchRecipe]. */
++    private class PrismSwitchThumbDrawable(
++        private val style: ResolvedStyle,
++        private val density: Float,
++    ) : Drawable() {
++        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
++        private val rect = RectF()
++        private var checked = false
++        private var enabled = true
++
++        override fun getIntrinsicWidth(): Int {
++            val r = style.switchRecipe
++            return ((r.thumbWidthDp + r.trackPaddingDp * 2f) * density).toInt()
++        }
++
++        override fun getIntrinsicHeight(): Int = (style.switchRecipe.trackHeightDp * density).toInt()
++
++        override fun isStateful(): Boolean = true
++
++        override fun onStateChange(state: IntArray): Boolean {
++            val nextChecked = state.contains(android.R.attr.state_checked)
++            val nextEnabled = state.contains(android.R.attr.state_enabled)
++            if (nextChecked != checked || nextEnabled != enabled) {
++                checked = nextChecked
++                enabled = nextEnabled
++                invalidateSelf()
++                return true
++            }
++            return false
++        }
++
++        override fun draw(canvas: Canvas) {
++            val r = style.switchRecipe
++            val b = bounds
++            val tw = (if (checked) r.thumbWidthDp else r.thumbOffWidthDp) * density
++            val th = (if (checked) r.thumbHeightDp else r.thumbOffHeightDp) * density
++            val cx = b.centerX().toFloat()
++            val cy = b.centerY().toFloat()
++            rect.set(cx - tw / 2f, cy - th / 2f, cx + tw / 2f, cy + th / 2f)
++
++            val cornerPx = if (r.thumbCornerDp < 0f) minOf(tw, th) / 2f else r.thumbCornerDp * density
++            val alphaMul = if (enabled) 1f else 0.42f
++            val color = if (checked) {
++                if (ColorUtils.calculateLuminance(style.primary) > 0.5) Color.BLACK else Color.WHITE
++            } else {
++                style.onSurface
++            }
++            paint.color = applyAlpha(color, alphaMul)
++            canvas.drawRoundRect(rect, cornerPx, cornerPx, paint)
++        }
++
++        override fun setAlpha(alpha: Int) {
++            paint.alpha = alpha
++        }
++
++        override fun setColorFilter(colorFilter: ColorFilter?) {
++            paint.colorFilter = colorFilter
++        }
++
++        @Deprecated("Deprecated in Java")
++        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
++    }
++
++    private fun applyAlpha(color: Int, factor: Float): Int {
++        val a = (Color.alpha(color) * factor).toInt().coerceIn(0, 255)
++        return ColorUtils.setAlphaComponent(color, a)
++    }
++}
+diff --git a/src/com/android/settings/core/SettingsBaseActivity.java b/src/com/android/settings/core/SettingsBaseActivity.java
+index deed076c..a4efe55d 100644
+--- a/src/com/android/settings/core/SettingsBaseActivity.java
++++ b/src/com/android/settings/core/SettingsBaseActivity.java
+@@ -153,6 +153,8 @@ public class SettingsBaseActivity extends FragmentActivity implements CategoryHa
+             return;
+         }
+         setActionBar(toolbar);
++        PrismSettingsStyler.attachActivity(
++                this, this, mAppBarLayout, mCollapsingToolbarLayout, toolbar);
+ 
+         getToolbarDelegate().initToolbarButtonsContainer(findViewById(
+                 com.android.settingslib.collapsingtoolbar.R.id.toolbar_buttons_container));
+diff --git a/src/com/android/settings/core/gateway/SettingsGateway.java b/src/com/android/settings/core/gateway/SettingsGateway.java
+index 11956918..22462ff0 100644
+--- a/src/com/android/settings/core/gateway/SettingsGateway.java
++++ b/src/com/android/settings/core/gateway/SettingsGateway.java
+@@ -233,6 +233,7 @@ import com.android.settings.wifi.savedaccesspoints2.SavedAccessPointsWifiSetting
+ import com.android.settings.wifi.tether.WifiTetherSettings;
+ import com.voltage.settings.display.refreshrate.ScreenRefreshRateFragment;
+ 
++import com.android.settings.prism.PrismEngineHubFragment;
+ import com.power.hub.powerhub;
+ import com.power.hub.fragments.SmartPixels;
+ 
+@@ -455,6 +456,7 @@ public class SettingsGateway {
+             SafetyCenterFragment.class.getName(),
+             SafetyCenterQsFragment.class.getName(),
+             ScreenRefreshRateFragment.class.getName(),
++            PrismEngineHubFragment.class.getName(),
+             powerhub.class.getName(),
+             WifiTetherClientManager.class.getName(),
+             LiveDisplaySettings.class.getName(),
+diff --git a/src/com/android/settings/homepage/PrismTopLevelHomepageHost.kt b/src/com/android/settings/homepage/PrismTopLevelHomepageHost.kt
+new file mode 100644
+index 00000000..921cc50c
+--- /dev/null
++++ b/src/com/android/settings/homepage/PrismTopLevelHomepageHost.kt
+@@ -0,0 +1,331 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.settings.homepage
++
++import android.graphics.drawable.Drawable
++import android.provider.Settings
++import android.view.View
++import android.view.ViewGroup
++import android.view.WindowInsets
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.navigationBarsPadding
++import androidx.compose.foundation.layout.padding
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
++import androidx.compose.ui.graphics.nativeCanvas
++import androidx.compose.ui.platform.ComposeView
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.ViewCompositionStrategy
++import androidx.fragment.app.Fragment
++import androidx.fragment.app.FragmentManager
++import androidx.lifecycle.Lifecycle
++import androidx.lifecycle.LifecycleEventObserver
++import androidx.preference.Preference
++import androidx.preference.PreferenceCategory
++import androidx.preference.PreferenceGroup
++import androidx.preference.PreferenceScreen
++import com.android.settings.R
++import org.prismengine.core.BaselineMd3eArchetype
++import org.prismengine.core.CollectionRole
++import org.prismengine.core.ControlStyle
++import org.prismengine.core.NodeLabel
++import org.prismengine.core.PrismCollection
++import org.prismengine.core.PrismHost
++import org.prismengine.core.PrismNode
++import org.prismengine.core.PrismSection
++import org.prismengine.core.PrismShell
++import org.prismengine.runtime.PackSnapshot
++import org.prismengine.runtime.PrismThemePublication
++import org.prismengine.runtime.archetype
++
++/**
++ * Unified Prism Settings Homepage Host.
++ *
++ * All themes — including the default JustForPixel-ExpressiveLab MD3E baseline as well as
++ * Win10 Metro or any custom `.prism` pack — render through the exact same [PrismHost] pipeline
++ * with zero MD3E special-casing.
++ */
++object PrismTopLevelHomepageHost {
++
++    const val KEY_FREEFLOW_ENABLED = "aurora_settings_freeflow_enabled"
++    const val KEY_FORCE_HOST = "prism_settings_force_host"
++
++    @JvmStatic
++    fun attach(
++        activity: SettingsHomepageActivity,
++        container: ViewGroup,
++        mainFragmentProvider: () -> TopLevelSettings?,
++    ) {
++        val composeView = ComposeView(activity).apply {
++            visibility = View.GONE
++            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
++        }
++        container.addView(
++            composeView,
++            ViewGroup.LayoutParams(
++                ViewGroup.LayoutParams.MATCH_PARENT,
++                ViewGroup.LayoutParams.MATCH_PARENT,
++            ),
++        )
++        composeView.setContent {
++            PrismTopLevelOverlay(
++                activity = activity,
++                composeView = composeView,
++                mainFragmentProvider = mainFragmentProvider,
++            )
++        }
++    }
++}
++
++@Composable
++private fun PrismTopLevelOverlay(
++    activity: SettingsHomepageActivity,
++    composeView: ComposeView,
++    mainFragmentProvider: () -> TopLevelSettings?,
++) {
++    val updates = remember(activity.applicationContext) {
++        PrismThemePublication.observe(activity.applicationContext)
++    }
++    val snapshot by updates.collectAsState(initial = PackSnapshot())
++    val activeArchetype = remember(snapshot, activity.packageName) {
++        runCatching { snapshot.archetype(activity.packageName) }.getOrDefault(BaselineMd3eArchetype)
++    }
++
++    var refreshTick by remember { mutableIntStateOf(0) }
++    DisposableEffect(activity) {
++        val observer = LifecycleEventObserver { _, event ->
++            if (event == Lifecycle.Event.ON_RESUME || event == Lifecycle.Event.ON_START) {
++                refreshTick++
++            }
++        }
++        val fmCallback = object : FragmentManager.FragmentLifecycleCallbacks() {
++            override fun onFragmentResumed(fm: FragmentManager, f: Fragment) {
++                if (f is TopLevelSettings) refreshTick++
++            }
++        }
++        activity.lifecycle.addObserver(observer)
++        activity.supportFragmentManager.registerFragmentLifecycleCallbacks(fmCallback, false)
++        onDispose {
++            activity.lifecycle.removeObserver(observer)
++            activity.supportFragmentManager.unregisterFragmentLifecycleCallbacks(fmCallback)
++        }
++    }
++
++    val freeflowEnabled = remember(refreshTick) {
++        Settings.Secure.getInt(
++            activity.contentResolver,
++            PrismTopLevelHomepageHost.KEY_FREEFLOW_ENABLED,
++            1,
++        ) != 0
++    }
++    val active = freeflowEnabled
++
++    LaunchedEffect(active) {
++        composeView.visibility = if (active) View.VISIBLE else View.GONE
++        activity.findViewById<View?>(R.id.app_bar)?.visibility =
++            if (active) View.GONE else View.VISIBLE
++        activity.findViewById<View?>(R.id.main_content_scrollable_container)?.visibility =
++            if (active) View.GONE else View.VISIBLE
++    }
++    DisposableEffect(Unit) {
++        onDispose {
++            activity.findViewById<View?>(R.id.app_bar)?.visibility = View.VISIBLE
++            activity.findViewById<View?>(R.id.main_content_scrollable_container)?.visibility =
++                View.VISIBLE
++        }
++    }
++    if (!active) return
++
++    val statusBarTopPx = remember(refreshTick) {
++        val rootInsets = activity.window.decorView.rootWindowInsets
++        val insetTop = rootInsets?.getInsets(
++            WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()
++        )?.top ?: 0
++        if (insetTop > 0) {
++            insetTop
++        } else {
++            val resId = activity.resources.getIdentifier("status_bar_height", "dimen", "android")
++            if (resId > 0) activity.resources.getDimensionPixelSize(resId) else 0
++        }
++    }
++    val statusBarTopDp = with(LocalDensity.current) { statusBarTopPx.toDp() }
++
++    val hideMd3eIcons = activeArchetype.recipe.controls == ControlStyle.AngularFlat
++    val fragment = mainFragmentProvider()
++    val screen = fragment?.preferenceScreen
++    val sections = remember(screen, refreshTick, hideMd3eIcons) {
++        buildFourTabHomepageSections(activity, fragment, screen, includeIcons = !hideMd3eIcons)
++    }
++    if (sections.isEmpty()) return
++
++    var selectedSection by remember { mutableStateOf(sections.first().id) }
++    val effectiveSelected =
++        if (sections.any { it.id == selectedSection }) selectedSection else sections.first().id
++
++    val searchAction = remember(activity) {
++        PrismNode.Action(
++            label = NodeLabel(
++                id = "search",
++                title = activity.getString(R.string.search_settings),
++                icon = "search",
++            ),
++            invoke = {
++                activity.findViewById<View?>(R.id.search_action_bar)?.performClick()
++            },
++        )
++    }
++    val shell = PrismShell(
++        title = activity.getString(R.string.settings_label),
++        sections = sections,
++        selectedSection = effectiveSelected,
++        onSelectSection = { selectedSection = it },
++        commands = listOf(searchAction),
++    )
++    Box(
++        modifier = Modifier
++            .fillMaxSize()
++            .background(MaterialTheme.colorScheme.background)
++            .padding(top = statusBarTopDp)
++            .navigationBarsPadding(),
++    ) {
++        PrismHost(shell = shell, archetype = activeArchetype)
++    }
++}
++
++@Composable
++private fun DrawableIcon(drawable: Drawable) {
++    Canvas(modifier = Modifier.fillMaxSize()) {
++        drawIntoCanvas { canvas ->
++            drawable.setBounds(0, 0, size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1))
++            drawable.draw(canvas.nativeCanvas)
++        }
++    }
++}
++
++private fun preferenceIconSlot(pref: Preference): (@Composable () -> Unit)? {
++    val drawable = pref.icon ?: return null
++    val copied = drawable.constantState?.newDrawable()?.mutate() ?: drawable
++    return { DrawableIcon(copied) }
++}
++
++private enum class FreeFlowBucket(
++    val id: String,
++    val titleZh: String,
++    val titleEn: String,
++    val iconToken: String,
++) {
++    CONNECT("sec_connect", "连接", "Connect", "wifi"),
++    PERSONALIZE("sec_personalize", "外观", "Style", "palette"),
++    SYSTEM("sec_system", "系统", "System", "tune"),
++    DEVICE("sec_device", "设备", "Device", "smartphone"),
++}
++
++private fun classifyBucket(pref: Preference): FreeFlowBucket {
++    val key = pref.key.orEmpty().lowercase()
++    return when {
++        key.contains("network") || key.contains("connected") || key.contains("bluetooth") ||
++            key.contains("proxy") || key.contains("zerotier") || key.contains("wifi") ->
++            FreeFlowBucket.CONNECT
++
++        key.contains("prism") || key.contains("powerhub") || key.contains("display") ||
++            key.contains("wallpaper") || key.contains("sound") || key.contains("notification") ||
++            key.contains("theme") || key.contains("accessibility") ->
++            FreeFlowBucket.PERSONALIZE
++
++        key.contains("battery") || key.contains("storage") || key.contains("about") ||
++            key.contains("device") || key.contains("memory") || key.contains("emergency") ||
++            key.contains("safety") ->
++            FreeFlowBucket.DEVICE
++
++        else -> FreeFlowBucket.SYSTEM
++    }
++}
++
++private fun buildFourTabHomepageSections(
++    activity: SettingsHomepageActivity,
++    fragment: TopLevelSettings?,
++    screen: PreferenceScreen?,
++    includeIcons: Boolean = true,
++): List<PrismSection> {
++    if (fragment == null || screen == null) return emptyList()
++    val isZh = activity.resources.configuration.locales[0]?.language == "zh"
++    val buckets = linkedMapOf<FreeFlowBucket, MutableList<PrismNode>>()
++    FreeFlowBucket.entries.forEach { buckets[it] = mutableListOf() }
++
++    fun toNode(pref: Preference, index: Int): PrismNode? {
++        val title = pref.title?.toString()?.takeIf { it.isNotBlank() } ?: return null
++        val rawSummary = pref.summary?.toString()?.takeIf { it.isNotBlank() }
++        val summary = rawSummary?.takeUnless { it.equals(title, ignoreCase = true) }
++        val key = pref.key?.takeIf { it.isNotBlank() } ?: "pref-$index-$title"
++        return PrismNode.Action(
++            label = NodeLabel(
++                id = key,
++                title = title,
++                subtitle = summary,
++            ),
++            invoke = { triggerPreference(fragment, pref) },
++            liveTile = null,
++            enabled = pref.isEnabled,
++            iconContent = if (includeIcons) preferenceIconSlot(pref) else null,
++        )
++    }
++
++    var idx = 0
++    fun collect(group: PreferenceGroup) {
++        for (i in 0 until group.preferenceCount) {
++            val pref = group.getPreference(i)
++            if (!pref.isVisible) continue
++            if (pref is PreferenceCategory || pref is PreferenceGroup) {
++                collect(pref)
++                continue
++            }
++            val node = toNode(pref, idx++) ?: continue
++            buckets[classifyBucket(pref)]?.add(node)
++        }
++    }
++    collect(screen)
++
++    return FreeFlowBucket.entries.mapNotNull { bucket ->
++        val nodes = buckets[bucket].orEmpty()
++        if (nodes.isEmpty()) return@mapNotNull null
++        val label = if (isZh) bucket.titleZh else bucket.titleEn
++        PrismSection(
++            id = bucket.id,
++            title = label,
++            icon = bucket.iconToken,
++            collections = listOf(
++                PrismCollection(
++                    id = "${bucket.id}_primary",
++                    title = null,
++                    nodes = nodes,
++                    role = CollectionRole.PrimaryControls,
++                )
++            ),
++        )
++    }
++}
++
++private fun triggerPreference(fragment: TopLevelSettings, pref: Preference) {
++    val clickListener = pref.onPreferenceClickListener
++    if (clickListener != null && clickListener.onPreferenceClick(pref)) {
++        return
++    }
++    if (fragment.onPreferenceTreeClick(pref)) {
++        return
++    }
++    pref.intent?.let { intent ->
++        runCatching { fragment.requireContext().startActivity(intent) }
++    }
++}
+diff --git a/src/com/android/settings/homepage/SettingsHomepageActivity.java b/src/com/android/settings/homepage/SettingsHomepageActivity.java
+index e4292032..b4609145 100644
+--- a/src/com/android/settings/homepage/SettingsHomepageActivity.java
++++ b/src/com/android/settings/homepage/SettingsHomepageActivity.java
+@@ -296,6 +296,13 @@ public class SettingsHomepageActivity extends FragmentActivity implements
+             return fragment;
+         }, R.id.main_content);
+ 
++        if (!mIsTwoPane) {
++            PrismTopLevelHomepageHost.attach(
++                    this,
++                    findViewById(R.id.settings_homepage_container),
++                    () -> mMainFragment);
++        }
++
+         // Launch the intent of the embedded deep link
+         if (isEmbeddedDeepLink) {
+             launchDeepLinkIntentToRight();
+diff --git a/src/com/android/settings/prism/PrismEngineHubFragment.kt b/src/com/android/settings/prism/PrismEngineHubFragment.kt
+new file mode 100644
+index 00000000..ba83117e
+--- /dev/null
++++ b/src/com/android/settings/prism/PrismEngineHubFragment.kt
+@@ -0,0 +1,716 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.settings.prism
++
++import android.content.ComponentName
++import android.content.Context
++import android.content.Intent
++import android.os.Bundle
++import android.provider.Settings
++import android.view.LayoutInflater
++import android.view.View
++import android.view.ViewGroup
++import android.widget.Toast
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.Spring
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.spring
++import androidx.compose.foundation.BorderStroke
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.interaction.collectIsPressedAsState
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.outlined.Animation
++import androidx.compose.material.icons.outlined.DashboardCustomize
++import androidx.compose.material.icons.outlined.Fingerprint
++import androidx.compose.material.icons.outlined.LockClock
++import androidx.compose.material.icons.outlined.Palette
++import androidx.compose.material.icons.outlined.Tune
++import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Switch
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.graphics.vector.ImageVector
++import androidx.compose.ui.platform.ComposeView
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.ViewCompositionStrategy
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
++import androidx.fragment.app.Fragment
++import com.android.settings.R
++import com.android.settings.homepage.PrismTopLevelHomepageHost
++import com.android.settingslib.spa.framework.theme.LocalPrismSpaAppearance
++import com.android.settingslib.spa.framework.theme.LocalPrismSpaArchetype
++import com.android.settingslib.spa.framework.theme.SettingsTheme
++import kotlinx.coroutines.delay
++import org.prismengine.core.BaselineMd3eArchetype
++import org.prismengine.core.ControlRecipe
++import org.prismengine.core.ControlStyle
++import org.prismengine.core.ParametricSwitch
++import org.prismengine.runtime.PackSnapshot
++import org.prismengine.runtime.PrismThemePublication
++
++/**
++ * AxionOS / RisingOS-inspired Prism Engine Hub embedded directly inside Settings.
++ *
++ * Groups all 6 Prism Studio modules into a clean Bento dashboard with a live active-theme hero
++ * banner, spring press micro-interactions, and automatic adaptation to the active `.prism` theme.
++ */
++class PrismEngineHubFragment : Fragment() {
++
++    override fun onResume() {
++        super.onResume()
++        activity?.title = getString(R.string.prism_engine_hub_title)
++    }
++
++    override fun onCreateView(
++        inflater: LayoutInflater,
++        container: ViewGroup?,
++        savedInstanceState: Bundle?,
++    ): View = ComposeView(requireContext()).apply {
++        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
++        setContent {
++            SettingsTheme {
++                PrismEngineHubScreen()
++            }
++        }
++    }
++}
++
++private data class StudioTileSpec(
++    val title: String,
++    val subtitle: String,
++    val icon: ImageVector,
++    val accentTint: Color,
++    val onClick: () -> Unit,
++)
++
++private fun launchStudioActivity(
++    context: Context,
++    action: String,
++    className: String,
++    extraKey: String? = null,
++    extraValue: String? = null,
++) {
++    val intent = Intent(action).apply {
++        component = ComponentName("org.prismengine.studio", className)
++        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
++        if (extraKey != null && extraValue != null) {
++            putExtra(extraKey, extraValue)
++        }
++    }
++    runCatching { context.startActivity(intent) }.onFailure {
++        Toast.makeText(
++            context,
++            context.getString(R.string.prism_studio_unavailable),
++            Toast.LENGTH_SHORT,
++        ).show()
++    }
++}
++
++@Composable
++private fun PrismEngineHubScreen() {
++    val ctx = LocalContext.current
++    val isZh = remember(ctx) {
++        ctx.resources.configuration.locales[0]?.language?.startsWith("zh") == true
++    }
++    val updates = remember(ctx.applicationContext) {
++        PrismThemePublication.observe(ctx.applicationContext)
++    }
++    val snapshot by updates.collectAsState(initial = PackSnapshot())
++    val appearance = LocalPrismSpaAppearance.current
++    val archetype = LocalPrismSpaArchetype.current
++    val isFlat = (appearance?.corner ?: BaselineMd3eArchetype.appearance.corner) <= 2f ||
++        archetype.recipe.collection != org.prismengine.core.CollectionTopology.GroupedCards
++    val useCustomControls = archetype.recipe.controls != ControlStyle.Expressive
++    val cardCorner = if (isFlat) 0.dp else ((appearance?.corner ?: 24f).coerceIn(8f, 28f)).dp
++    val iconBadgeShape = if (isFlat) RoundedCornerShape(0.dp) else CircleShape
++    val colors = MaterialTheme.colorScheme
++
++    val activePackName = snapshot.pack?.manifest?.name?.takeIf { it.isNotBlank() }
++        ?: if (isZh) "MD3 Expressive 默认基线" else "MD3 Expressive Baseline"
++    val activePackId = snapshot.pack?.manifest?.id ?: BaselineMd3eArchetype.ID
++
++    var followSystemColors by remember {
++        mutableStateOf(
++            Settings.Secure.getInt(ctx.contentResolver, "prism_follow_system_colors", 1) != 0
++        )
++    }
++    var freeflowHomepage by remember {
++        mutableStateOf(
++            Settings.Secure.getInt(
++                ctx.contentResolver,
++                PrismTopLevelHomepageHost.KEY_FREEFLOW_ENABLED,
++                1,
++            ) != 0
++        )
++    }
++
++    val appearanceTiles = listOf(
++        StudioTileSpec(
++            title = if (isZh) "主题包工坊" else "Theme Packs",
++            subtitle = if (isZh) "切换、导入与预览 .prism 主题" else "Switch, import & preview .prism packs",
++            icon = Icons.Outlined.Palette,
++            accentTint = colors.primaryContainer,
++            onClick = {
++                launchStudioActivity(
++                    ctx,
++                    "org.nextaosp.action.PRISM_STUDIO",
++                    "org.prismengine.studio.StudioActivity",
++                )
++            },
++        ),
++        StudioTileSpec(
++            title = if (isZh) "外观与交互" else "Appearance",
++            subtitle = if (isZh) "平滑圆角、谷歌蓝、导航条与音量条" else "Corners, palette, nav bar & volume",
++            icon = Icons.Outlined.Tune,
++            accentTint = colors.secondaryContainer,
++            onClick = {
++                launchStudioActivity(
++                    ctx,
++                    "org.nextaosp.action.APPEARANCE_STUDIO",
++                    "org.prismengine.studio.AppearanceStudioActivity",
++                    "section",
++                    "corners",
++                )
++            },
++        ),
++    )
++
++    val systemUiTiles = listOf(
++        StudioTileSpec(
++            title = if (isZh) "锁屏画廊" else "Lockscreen",
++            subtitle = if (isZh) "时钟样式、AOD 壁纸与助手角" else "Clock styles, AOD wallpaper & corners",
++            icon = Icons.Outlined.LockClock,
++            accentTint = colors.tertiaryContainer,
++            onClick = {
++                launchStudioActivity(
++                    ctx,
++                    "org.auroraaosp.action.LOCKSCREEN_STUDIO",
++                    "org.prismengine.studio.LockscreenStudioActivity",
++                    "section",
++                    "aod",
++                )
++            },
++        ),
++        StudioTileSpec(
++            title = if (isZh) "控制中心" else "Quick Settings",
++            subtitle = if (isZh) "面板风格、材质与磁贴排版" else "Panel style, material & tile layout",
++            icon = Icons.Outlined.DashboardCustomize,
++            accentTint = colors.primaryContainer,
++            onClick = {
++                launchStudioActivity(
++                    ctx,
++                    "org.auroraaosp.action.QS_STUDIO",
++                    "org.prismengine.studio.QsStudioActivity",
++                )
++            },
++        ),
++    )
++
++    val udfpsTile = StudioTileSpec(
++        title = if (isZh) "指纹图标工坊" else "Fingerprint Icon",
++        subtitle = if (isZh) "屏下指纹图标样式与解锁光效" else "UDFPS icon style & unlock animation",
++        icon = Icons.Outlined.Fingerprint,
++        accentTint = colors.secondaryContainer,
++        onClick = {
++            launchStudioActivity(
++                ctx,
++                "org.nextaosp.action.UDFPS_STUDIO",
++                "org.prismengine.studio.UdfpsStudioActivity",
++            )
++        },
++    )
++
++    val motionTile = StudioTileSpec(
++        title = if (isZh) "动效与多任务工坊" else "Motion & Recents Dock",
++        subtitle = if (isZh) "PixelMotion 物理弹簧、应用过渡与多任务 Dock" else "PixelMotion springs, transitions & Overview Dock",
++        icon = Icons.Outlined.Animation,
++        accentTint = colors.tertiaryContainer,
++        onClick = {
++            launchStudioActivity(
++                ctx,
++                "org.nextaosp.action.MOTION_STUDIO",
++                "org.prismengine.studio.MotionStudioActivity",
++                "tab",
++                "motion",
++            )
++        },
++    )
++
++    LazyColumn(
++        modifier = Modifier
++            .fillMaxSize()
++            .background(if (isFlat) colors.background else colors.surfaceContainer),
++        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
++        verticalArrangement = Arrangement.spacedBy(12.dp),
++    ) {
++        // 1. AxionOS / RisingOS Hero Banner
++        item(key = "hero") {
++            StaggeredItem(index = 0) {
++                PrismHeroCard(
++                    title = activePackName,
++                    subtitle = if (isZh) {
++                        "当前激活主题 · $activePackId"
++                    } else {
++                        "Active pack · $activePackId"
++                    },
++                    actionLabel = if (isZh) "打开主题工坊" else "Open Studio",
++                    cornerDp = cardCorner,
++                    isFlat = isFlat,
++                    onClick = {
++                        launchStudioActivity(
++                            ctx,
++                            "org.nextaosp.action.PRISM_STUDIO",
++                            "org.prismengine.studio.StudioActivity",
++                        )
++                    },
++                )
++            }
++        }
++
++        // 2. Appearance & Style
++        item(key = "cat_appearance") {
++            HubCategoryHeader(if (isZh) "外观与风格" else "Appearance & Style")
++        }
++        item(key = "grid_appearance") {
++            StaggeredItem(index = 1) {
++                Row(
++                    modifier = Modifier.fillMaxWidth(),
++                    horizontalArrangement = Arrangement.spacedBy(10.dp),
++                ) {
++                    appearanceTiles.forEach { tile ->
++                        BentoTileCard(
++                            spec = tile,
++                            cornerDp = cardCorner,
++                            iconBadgeShape = iconBadgeShape,
++                            isFlat = isFlat,
++                            modifier = Modifier.weight(1f),
++                        )
++                    }
++                }
++            }
++        }
++
++        // 3. System UI
++        item(key = "cat_sysui") {
++            HubCategoryHeader(if (isZh) "系统界面" else "System UI")
++        }
++        item(key = "grid_sysui") {
++            StaggeredItem(index = 2) {
++                Row(
++                    modifier = Modifier.fillMaxWidth(),
++                    horizontalArrangement = Arrangement.spacedBy(10.dp),
++                ) {
++                    systemUiTiles.forEach { tile ->
++                        BentoTileCard(
++                            spec = tile,
++                            cornerDp = cardCorner,
++                            iconBadgeShape = iconBadgeShape,
++                            isFlat = isFlat,
++                            modifier = Modifier.weight(1f),
++                        )
++                    }
++                }
++            }
++        }
++        item(key = "wide_udfps") {
++            StaggeredItem(index = 3) {
++                WideFeatureCard(
++                    spec = udfpsTile,
++                    cornerDp = cardCorner,
++                    iconBadgeShape = iconBadgeShape,
++                    isFlat = isFlat,
++                )
++            }
++        }
++
++        // 4. Motion & Fluidity
++        item(key = "cat_motion") {
++            HubCategoryHeader(if (isZh) "动效与多任务" else "Motion & Fluidity")
++        }
++        item(key = "wide_motion") {
++            StaggeredItem(index = 4) {
++                WideFeatureCard(
++                    spec = motionTile,
++                    cornerDp = cardCorner,
++                    iconBadgeShape = iconBadgeShape,
++                    isFlat = isFlat,
++                )
++            }
++        }
++
++        // 5. Engine Quick Controls
++        item(key = "cat_engine") {
++            HubCategoryHeader(if (isZh) "引擎选项" else "Engine Preferences")
++        }
++        item(key = "engine_toggles") {
++            StaggeredItem(index = 5) {
++                Surface(
++                    modifier = Modifier.fillMaxWidth(),
++                    shape = RoundedCornerShape(cardCorner),
++                    color = if (isFlat) colors.background else colors.surfaceBright,
++                    border = if (isFlat) BorderStroke(1.dp, colors.outlineVariant) else null,
++                ) {
++                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
++                        EngineToggleRow(
++                            title = if (isZh) "跟随系统动态取色" else "Follow system colors",
++                            subtitle = if (isZh) {
++                                "在主题包内优先融合系统壁纸 Monet 强调色"
++                            } else {
++                                "Blend system wallpaper Monet accent into active pack"
++                            },
++                            checked = followSystemColors,
++                            isNonDefault = useCustomControls,
++                            archetypeControls = archetype.recipe.controls,
++                            switchRecipe = archetype.recipe.controlRecipe?.switch
++                                ?: ControlRecipe.fromStyle(archetype.recipe.controls).switch,
++                            onCheckedChange = { next ->
++                                followSystemColors = next
++                                Settings.Secure.putInt(
++                                    ctx.contentResolver,
++                                    "prism_follow_system_colors",
++                                    if (next) 1 else 0,
++                                )
++                            },
++                        )
++                        EngineToggleRow(
++                            title = if (isZh) "MistOS 自由流设置首页" else "MistOS FreeFlow homepage",
++                            subtitle = if (isZh) {
++                                "启用 4 标签悬浮胶囊底栏与物理弹簧切换动效"
++                            } else {
++                                "4-tab floating capsule bar with spring transitions"
++                            },
++                            checked = freeflowHomepage,
++                            isNonDefault = useCustomControls,
++                            archetypeControls = archetype.recipe.controls,
++                            switchRecipe = archetype.recipe.controlRecipe?.switch
++                                ?: ControlRecipe.fromStyle(archetype.recipe.controls).switch,
++                            onCheckedChange = { next ->
++                                freeflowHomepage = next
++                                Settings.Secure.putInt(
++                                    ctx.contentResolver,
++                                    PrismTopLevelHomepageHost.KEY_FREEFLOW_ENABLED,
++                                    if (next) 1 else 0,
++                                )
++                            },
++                        )
++                    }
++                }
++            }
++        }
++
++        item(key = "bottom_spacer") {
++            Spacer(Modifier.height(24.dp))
++        }
++    }
++}
++
++@Composable
++private fun StaggeredItem(index: Int, content: @Composable () -> Unit) {
++    content()
++}
++
++@Composable
++private fun HubCategoryHeader(title: String) {
++    Text(
++        text = title,
++        style = MaterialTheme.typography.labelLarge,
++        fontWeight = FontWeight.SemiBold,
++        color = MaterialTheme.colorScheme.primary,
++        modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp),
++    )
++}
++
++@Composable
++private fun PrismHeroCard(
++    title: String,
++    subtitle: String,
++    actionLabel: String,
++    cornerDp: androidx.compose.ui.unit.Dp,
++    isFlat: Boolean,
++    onClick: () -> Unit,
++) {
++    val interaction = remember { MutableInteractionSource() }
++    val pressed by interaction.collectIsPressedAsState()
++    val scale by animateFloatAsState(
++        targetValue = if (pressed) 0.975f else 1f,
++        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
++        label = "heroScale",
++    )
++    val colors = MaterialTheme.colorScheme
++    Surface(
++        modifier = Modifier
++            .fillMaxWidth()
++            .graphicsLayer {
++                scaleX = scale
++                scaleY = scale
++            }
++            .clip(RoundedCornerShape(cornerDp))
++            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
++        shape = RoundedCornerShape(cornerDp),
++        color = if (isFlat) colors.primary else colors.primaryContainer,
++        border = if (isFlat) BorderStroke(1.dp, colors.primary) else null,
++    ) {
++        Column(modifier = Modifier.padding(20.dp)) {
++            Row(
++                verticalAlignment = Alignment.CenterVertically,
++                horizontalArrangement = Arrangement.SpaceBetween,
++                modifier = Modifier.fillMaxWidth(),
++            ) {
++                Column(modifier = Modifier.weight(1f)) {
++                    Text(
++                        text = title,
++                        style = MaterialTheme.typography.headlineSmall,
++                        fontWeight = if (isFlat) FontWeight.Light else FontWeight.SemiBold,
++                        color = if (isFlat) colors.onPrimary else colors.onPrimaryContainer,
++                        maxLines = 1,
++                        overflow = TextOverflow.Ellipsis,
++                    )
++                    Spacer(Modifier.height(4.dp))
++                    Text(
++                        text = subtitle,
++                        style = MaterialTheme.typography.bodySmall,
++                        color = (if (isFlat) colors.onPrimary else colors.onPrimaryContainer)
++                            .copy(alpha = 0.82f),
++                        maxLines = 1,
++                        overflow = TextOverflow.Ellipsis,
++                    )
++                }
++                Spacer(Modifier.width(12.dp))
++                Icon(
++                    imageVector = Icons.Outlined.Palette,
++                    contentDescription = null,
++                    tint = if (isFlat) colors.onPrimary else colors.onPrimaryContainer,
++                    modifier = Modifier.size(32.dp),
++                )
++            }
++            Spacer(Modifier.height(14.dp))
++            Surface(
++                shape = RoundedCornerShape(if (isFlat) 0.dp else 999.dp),
++                color = if (isFlat) colors.onPrimary.copy(alpha = 0.16f) else colors.primary,
++            ) {
++                Text(
++                    text = actionLabel,
++                    style = MaterialTheme.typography.labelLarge,
++                    color = colors.onPrimary,
++                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
++                )
++            }
++        }
++    }
++}
++
++@Composable
++private fun BentoTileCard(
++    spec: StudioTileSpec,
++    cornerDp: androidx.compose.ui.unit.Dp,
++    iconBadgeShape: androidx.compose.ui.graphics.Shape,
++    isFlat: Boolean,
++    modifier: Modifier = Modifier,
++) {
++    val interaction = remember { MutableInteractionSource() }
++    val pressed by interaction.collectIsPressedAsState()
++    val scale by animateFloatAsState(
++        targetValue = if (pressed) 0.965f else 1f,
++        animationSpec = spring(dampingRatio = 0.65f, stiffness = 520f),
++        label = "bentoScale",
++    )
++    val colors = MaterialTheme.colorScheme
++    Surface(
++        modifier = modifier
++            .graphicsLayer {
++                scaleX = scale
++                scaleY = scale
++            }
++            .clip(RoundedCornerShape(cornerDp))
++            .clickable(interactionSource = interaction, indication = null, onClick = spec.onClick),
++        shape = RoundedCornerShape(cornerDp),
++        color = if (isFlat) colors.background else colors.surfaceBright,
++        border = if (isFlat) BorderStroke(1.dp, colors.outlineVariant) else null,
++    ) {
++        Column(modifier = Modifier.padding(16.dp)) {
++            Box(
++                modifier = Modifier
++                    .size(40.dp)
++                    .clip(iconBadgeShape)
++                    .background(if (isFlat) colors.primary.copy(alpha = 0.12f) else spec.accentTint),
++                contentAlignment = Alignment.Center,
++            ) {
++                Icon(
++                    imageVector = spec.icon,
++                    contentDescription = null,
++                    tint = if (isFlat) colors.primary else colors.onSecondaryContainer,
++                    modifier = Modifier.size(22.dp),
++                )
++            }
++            Spacer(Modifier.height(14.dp))
++            Text(
++                text = spec.title,
++                style = MaterialTheme.typography.titleMedium,
++                fontWeight = FontWeight.Medium,
++                color = colors.onSurface,
++                maxLines = 1,
++                overflow = TextOverflow.Ellipsis,
++            )
++            Spacer(Modifier.height(4.dp))
++            Text(
++                text = spec.subtitle,
++                style = MaterialTheme.typography.bodySmall,
++                color = colors.onSurfaceVariant,
++                maxLines = 2,
++                overflow = TextOverflow.Ellipsis,
++            )
++        }
++    }
++}
++
++@Composable
++private fun WideFeatureCard(
++    spec: StudioTileSpec,
++    cornerDp: androidx.compose.ui.unit.Dp,
++    iconBadgeShape: androidx.compose.ui.graphics.Shape,
++    isFlat: Boolean,
++) {
++    val interaction = remember { MutableInteractionSource() }
++    val pressed by interaction.collectIsPressedAsState()
++    val scale by animateFloatAsState(
++        targetValue = if (pressed) 0.975f else 1f,
++        animationSpec = spring(dampingRatio = 0.65f, stiffness = 520f),
++        label = "wideScale",
++    )
++    val colors = MaterialTheme.colorScheme
++    Surface(
++        modifier = Modifier
++            .fillMaxWidth()
++            .graphicsLayer {
++                scaleX = scale
++                scaleY = scale
++            }
++            .clip(RoundedCornerShape(cornerDp))
++            .clickable(interactionSource = interaction, indication = null, onClick = spec.onClick),
++        shape = RoundedCornerShape(cornerDp),
++        color = if (isFlat) colors.background else colors.surfaceBright,
++        border = if (isFlat) BorderStroke(1.dp, colors.outlineVariant) else null,
++    ) {
++        Row(
++            modifier = Modifier.padding(16.dp),
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            Box(
++                modifier = Modifier
++                    .size(44.dp)
++                    .clip(iconBadgeShape)
++                    .background(if (isFlat) colors.primary.copy(alpha = 0.12f) else spec.accentTint),
++                contentAlignment = Alignment.Center,
++            ) {
++                Icon(
++                    imageVector = spec.icon,
++                    contentDescription = null,
++                    tint = if (isFlat) colors.primary else colors.onSecondaryContainer,
++                    modifier = Modifier.size(24.dp),
++                )
++            }
++            Spacer(Modifier.width(14.dp))
++            Column(modifier = Modifier.weight(1f)) {
++                Text(
++                    text = spec.title,
++                    style = MaterialTheme.typography.titleMedium,
++                    fontWeight = FontWeight.Medium,
++                    color = colors.onSurface,
++                    maxLines = 1,
++                    overflow = TextOverflow.Ellipsis,
++                )
++                Spacer(Modifier.height(2.dp))
++                Text(
++                    text = spec.subtitle,
++                    style = MaterialTheme.typography.bodySmall,
++                    color = colors.onSurfaceVariant,
++                    maxLines = 2,
++                    overflow = TextOverflow.Ellipsis,
++                )
++            }
++        }
++    }
++}
++
++@Composable
++private fun EngineToggleRow(
++    title: String,
++    subtitle: String,
++    checked: Boolean,
++    isNonDefault: Boolean,
++    archetypeControls: ControlStyle,
++    switchRecipe: org.prismengine.core.SwitchRecipe,
++    onCheckedChange: (Boolean) -> Unit,
++) {
++    Row(
++        modifier = Modifier
++            .fillMaxWidth()
++            .clickable { onCheckedChange(!checked) }
++            .padding(horizontal = 16.dp, vertical = 14.dp),
++        verticalAlignment = Alignment.CenterVertically,
++    ) {
++        Column(modifier = Modifier.weight(1f)) {
++            Text(
++                text = title,
++                style = MaterialTheme.typography.titleSmall,
++                color = MaterialTheme.colorScheme.onSurface,
++            )
++            Spacer(Modifier.height(2.dp))
++            Text(
++                text = subtitle,
++                style = MaterialTheme.typography.bodySmall,
++                color = MaterialTheme.colorScheme.onSurfaceVariant,
++            )
++        }
++        Spacer(Modifier.width(12.dp))
++        if (isNonDefault) {
++            ParametricSwitch(
++                checked = checked,
++                enabled = true,
++                recipe = switchRecipe,
++            )
++            if (archetypeControls == ControlStyle.AngularFlat) {
++                Spacer(Modifier.width(8.dp))
++                val isZh = java.util.Locale.getDefault().language.startsWith("zh")
++                Text(
++                    text = if (checked) (if (isZh) "开" else "On") else (if (isZh) "关" else "Off"),
++                    style = MaterialTheme.typography.labelMedium,
++                    color = MaterialTheme.colorScheme.onSurface,
++                )
++            }
++        } else {
++            Switch(checked = checked, onCheckedChange = onCheckedChange)
++        }
++    }
++}

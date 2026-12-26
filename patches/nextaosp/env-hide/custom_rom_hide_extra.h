@@ -6,6 +6,7 @@
 #pragma once
 
 #define CUSTOM_ROM_HIDE_EXTRA_ARTIFACT_PREFIXES \
+    PE("android.axion."), \
     PE("com.libremobileos."),
 
 #define CUSTOM_ROM_HIDE_EXTRA_KEYWORDS \
@@ -31,16 +32,21 @@
     "/system_ext/etc/permissions/OplusEsimSwitcher.xml", \
     "/system_ext/etc/permissions/OplusMemc.xml", \
     "/system_ext/etc/permissions/VoltageSetupWizard.xml", \
+    "/system_ext/etc/permissions/privapp-permissions-aurora-autobackup.xml", \
+    "/system_ext/etc/permissions/privapp-permissions-aurora-proxy.xml", \
+    "/system_ext/etc/permissions/privapp-permissions-axsandbox.xml", \
     "/system_ext/etc/permissions/privapp-permissions-dolby.xml", \
     "/system_ext/etc/permissions/privapp_allowlist_com.libremobileos.freeform.xml", \
     "/system_ext/etc/permissions/privapp_allowlist_com.libremobileos.sidebar.xml", \
     "/system_ext/etc/permissions/privapp_whitelist_com.voltage.gamespace.xml", \
+    "/system_ext/etc/permissions/privapp_whitelist_com.voltage.updater.xml", \
     "/system_ext/etc/permissions/privapp_whitelist_com.voltageos.faceunlock.xml", \
     "/system_ext/etc/sysconfig/hiddenapi-whitelist-com.voltageos.faceunlock.xml", \
     "/vendor/etc/init/vendor.lineage.health-service.default.rc", \
     "/vendor/etc/init/vendor.lineage.livedisplay-service.oplus.rc", \
     "/vendor/etc/init/vendor.lineage.powershare-service.oplus.rc", \
     "/vendor/etc/init/vendor.lineage.touch-service.oplus.rc", \
+    "/vendor/etc/vintf/manifest/aurora_zt_retention.xml", \
     "/vendor/etc/vintf/manifest/vendor.lineage.health-service.default.xml", \
     "/vendor/etc/vintf/manifest/vendor.lineage.livedisplay-service.oplus-pa.xml", \
     "/vendor/etc/vintf/manifest/vendor.lineage.livedisplay-service.sysfs-se.xml", \
@@ -55,9 +61,12 @@
     "/product/etc/sysconfig/com.android.deskclock_allowlist.xml", \
     "/product/etc/sysconfig/com.android.messaging.allowlist.xml", \
     "/system/etc/permissions/privapp-permissions-appbackup.xml", \
+    "/system/etc/vintf/compatibility_matrix.device.xml", \
     "/system_ext/etc/permissions/privapp-permissions-custom.xml", \
     "/system_ext/etc/permissions/privapp_whitelist_com.android.launcher3-ext.xml", \
-    "/system_ext/etc/sysconfig/preinstalled-packages-platform-dolby.xml",
+    "/system_ext/etc/sysconfig/preinstalled-packages-platform-dolby.xml", \
+    "/system_ext/etc/sysconfig/sysconfig-aurora-autobackup.xml", \
+    "/system_ext/etc/sysconfig/sysconfig-aurora-proxy.xml",
 
 #define CUSTOM_ROM_HIDE_EXTRA_EMPTY_PROPS \
-    /* none */
+    "org.nextaosp.version",

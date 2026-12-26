@@ -16,14 +16,20 @@ import android.widget.LinearLayout;
 
 import com.android.launcher3.pixelmotion.PrismMotionConfig;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 
 /**
  * Capsule dock view rendered in Overview, parameterized by Prism `system.motion.v1`
- * (`recentsDock.iconSizeDp`, `cornerRadiusDp`, `useGlass`, `edgeMode`).
+ * (`recentsDock.iconSizeDp`, `cornerRadiusDp`, `useGlass`, `edgeMode`, `dockFlightMs`,
+ * `dockIconStaggerMs`, `shuffleEntranceOrder`).
  */
 public final class OverviewDockView extends LinearLayout {
     private int mEdge = DockEdge.EDGE_BOTTOM;
+    private int[] mStaggerOrder = new int[0];
+    private final Random mRandom = new Random();
 
     public OverviewDockView(Context context) {
         super(context);
@@ -90,6 +96,14 @@ public final class OverviewDockView extends LinearLayout {
             iconView.setOnClickListener(v -> DockFreeformLauncher.launch(getContext(), entry.launchIntent));
             addView(iconView);
         }
+        int count = getChildCount();
+        mStaggerOrder = new int[count];
+        List<Integer> slots = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) slots.add(i);
+        if (cfg.shuffleEntranceOrder && count > 1) {
+            Collections.shuffle(slots, mRandom);
+        }
+        for (int i = 0; i < count; i++) mStaggerOrder[i] = slots.get(i);
     }
 
     public int getEdge() {
@@ -107,5 +121,29 @@ public final class OverviewDockView extends LinearLayout {
         setTranslationY(outY * (1f - eased));
         setAlpha(Math.max(0f, Math.min(1f, clamped * 1.4f)));
         setVisibility(clamped > 0.01f ? View.VISIBLE : View.INVISIBLE);
+
+        // Per-icon staggered flight overshoot (v2.6 default 15ms stagger across 450ms flight)
+        int count = getChildCount();
+        if (count > 0 && cfg.dockIconStaggerMs > 0 && cfg.dockFlightMs > 0) {
+            float staggerFrac = Math.min(0.45f,
+                    (float) cfg.dockIconStaggerMs / (float) cfg.dockFlightMs);
+            float iconTravel = 18f * density;
+            for (int i = 0; i < count; i++) {
+                View child = getChildAt(i);
+                int slot = i < mStaggerOrder.length ? mStaggerOrder[i] : i;
+                float start = Math.min(0.6f, slot * staggerFrac);
+                float local = start >= 1f ? 1f
+                        : Math.max(0f, Math.min(1f, (clamped - start) / Math.max(0.05f, 1f - start)));
+                float localEased = cfg.entryCurve.getInterpolation(local);
+                if (DockEdge.isVerticalBar(mEdge)) {
+                    child.setTranslationX(iconTravel * (1f - localEased));
+                    child.setTranslationY(0f);
+                } else {
+                    child.setTranslationX(0f);
+                    child.setTranslationY(iconTravel * (1f - localEased));
+                }
+                child.setAlpha(Math.max(0f, Math.min(1f, local * 1.6f)));
+            }
+        }
     }
 }

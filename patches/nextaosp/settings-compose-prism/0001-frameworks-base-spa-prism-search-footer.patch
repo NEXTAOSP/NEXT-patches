@@ -1,0 +1,673 @@
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/PrismSpaCompat.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/PrismSpaCompat.kt
+index 2dd33dd01..9b414e296 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/PrismSpaCompat.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/PrismSpaCompat.kt
+@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
+ import org.prismengine.core.BaselineMd3eArchetype
+ import org.prismengine.core.CollectionRole
+ import org.prismengine.core.CollectionTopology
++import org.prismengine.core.ControlRecipe
+ import org.prismengine.core.ControlStyle
+ import org.prismengine.core.LiveTileMeta
+ import org.prismengine.core.NodeLabel
+@@ -33,6 +34,7 @@ import org.prismengine.core.PrismNode
+ import org.prismengine.core.PrismSection
+ import org.prismengine.core.PrismShell
+ import org.prismengine.core.ShellTopology
++import org.prismengine.core.SwitchRecipe
+ import org.prismengine.core.TileSpan
+ 
+ val LocalPrismSpaAppearance = compositionLocalOf<PrismAppearance?> { null }
+@@ -47,20 +49,45 @@ val LocalPrismSpaForceHost = compositionLocalOf { false }
+ 
+ internal val LocalPrismSpaCollector = compositionLocalOf<PrismSpaCollector?> { null }
+ 
++/**
++ * Spa Compose pages are styled in place via [isPrismNonDefaultActive] rather than captured into
++ * a 0dp box and re-rendered inside [PrismHost], so LazyColumn lists (e.g. All apps), search bars,
++ * and custom composables work with 100% fidelity under every `.prism` pack.
++ */
+ internal fun shouldDelegateSpaToPrismHost(
+     archetype: PrismArchetype,
+     packId: String? = null,
+     forceHost: Boolean = false,
+-): Boolean {
+-    if (forceHost) return true
+-    if (archetype === BaselineMd3eArchetype) return false
+-    if (packId != null && packId != BaselineMd3eArchetype.ID) return true
+-    val recipe = archetype.recipe
+-    return (recipe.shell != ShellTopology.BottomBar && recipe.shell != ShellTopology.FloatingCapsule) ||
+-        recipe.collection != CollectionTopology.GroupedCards ||
++): Boolean = false
++
++/**
++ * Pure recipe-driven Prism helpers (zero MD3E pack-ID special-casing):
++ * every theme — including the default MD3E baseline — flows through the exact same recipe checks.
++ */
++@Composable
++internal fun isPrismNonDefaultActive(): Boolean {
++    val recipe = LocalPrismSpaArchetype.current.recipe
++    return recipe.collection != CollectionTopology.GroupedCards ||
+         recipe.controls != ControlStyle.Expressive
+ }
+ 
++@Composable
++internal fun isPrismFlatCollection(): Boolean {
++    val archetype = LocalPrismSpaArchetype.current
++    val corner = LocalPrismSpaAppearance.current?.corner ?: BaselineMd3eArchetype.appearance.corner
++    return archetype.recipe.collection != CollectionTopology.GroupedCards || corner <= 2f
++}
++
++@Composable
++internal fun isPrismAngularControls(): Boolean =
++    LocalPrismSpaArchetype.current.recipe.controls == ControlStyle.AngularFlat
++
++@Composable
++internal fun currentPrismSwitchRecipe(): SwitchRecipe {
++    val recipe = LocalPrismSpaArchetype.current.recipe
++    return recipe.controlRecipe?.switch ?: ControlRecipe.fromStyle(recipe.controls).switch
++}
++
+ @Stable
+ internal class PrismSpaCollector {
+     var sections by mutableStateOf<List<PrismSection>>(emptyList())
+@@ -76,6 +103,7 @@ internal class PrismSpaCollector {
+     private val sliderFinishedCallbacks = HashMap<String, () -> Unit>()
+ 
+     private var defaultTitle: String = ""
++    private var inFrame: Boolean = false
+     private val pendingSections = mutableListOf<SectionDraft>()
+     private var currentSection: SectionDraft? = null
+     private var currentCollection: CollectionDraft? = null
+@@ -96,6 +124,7 @@ internal class PrismSpaCollector {
+     )
+ 
+     fun beginFrame(defaultSectionTitle: String) {
++        inFrame = true
+         defaultTitle = defaultSectionTitle
+         pendingSections.clear()
+         currentSection = null
+@@ -122,7 +151,13 @@ internal class PrismSpaCollector {
+         subtitle: String? = null,
+         enabled: Boolean = true,
+         onClick: (() -> Unit)? = null,
++        iconContent: (@Composable () -> Unit)? = null,
+     ) {
++        val cleanSubtitle = subtitle?.takeIf { it.isNotBlank() }
++        if (!inFrame) {
++            updateActionInPlace(title, cleanSubtitle, enabled, onClick, iconContent)
++            return
++        }
+         val col = ensureCollection(CollectionRole.PrimaryControls)
+         val id = nextNodeId(col.id)
+         if (onClick != null) {
+@@ -134,10 +169,11 @@ internal class PrismSpaCollector {
+             label = NodeLabel(
+                 id = id,
+                 title = title,
+-                subtitle = subtitle?.takeIf { it.isNotBlank() },
++                subtitle = cleanSubtitle,
+             ),
+             invoke = { actionCallbacks[id]?.invoke() },
+             enabled = enabled && onClick != null,
++            iconContent = iconContent,
+         )
+     }
+ 
+@@ -149,7 +185,13 @@ internal class PrismSpaCollector {
+         onCheckedChange: ((Boolean) -> Unit)?,
+         onSecondaryDetail: (() -> Unit)? = null,
+         preferredSpan: TileSpan? = null,
++        iconContent: (@Composable () -> Unit)? = null,
+     ) {
++        val cleanSubtitle = subtitle?.takeIf { it.isNotBlank() }
++        if (!inFrame) {
++            updateToggleInPlace(title, cleanSubtitle, checked, enabled, onCheckedChange, onSecondaryDetail)
++            return
++        }
+         val col = ensureCollection(CollectionRole.PrimaryControls)
+         val id = nextNodeId(col.id)
+         if (onCheckedChange != null) {
+@@ -166,7 +208,7 @@ internal class PrismSpaCollector {
+             label = NodeLabel(
+                 id = id,
+                 title = title,
+-                subtitle = subtitle?.takeIf { it.isNotBlank() },
++                subtitle = cleanSubtitle,
+             ),
+             checked = checked,
+             onChange = { next -> toggleCallbacks[id]?.invoke(next) },
+@@ -177,9 +219,115 @@ internal class PrismSpaCollector {
+                 null
+             },
+             enabled = enabled && onCheckedChange != null,
++            iconContent = iconContent,
+         )
+     }
+ 
++    private fun updateActionInPlace(
++        title: String,
++        subtitle: String?,
++        enabled: Boolean,
++        onClick: (() -> Unit)?,
++        iconContent: (@Composable () -> Unit)?,
++    ) {
++        var changed = false
++        val updated = sections.map { sec ->
++            var secChanged = false
++            val newCols = sec.collections.map { col ->
++                var colChanged = false
++                val newNodes = col.nodes.map { node ->
++                    if (node is PrismNode.Action && node.label.title == title) {
++                        val id = node.label.id
++                        if (onClick != null) actionCallbacks[id] = onClick else actionCallbacks.remove(id)
++                        val nextEnabled = enabled && onClick != null
++                        if (node.label.subtitle != subtitle || node.enabled != nextEnabled) {
++                            colChanged = true
++                            PrismNode.Action(
++                                label = NodeLabel(
++                                    id = node.label.id,
++                                    title = node.label.title,
++                                    subtitle = subtitle,
++                                    icon = node.label.icon,
++                                ),
++                                invoke = node.invoke,
++                                value = node.value,
++                                liveTile = node.liveTile,
++                                enabled = nextEnabled,
++                                iconContent = iconContent ?: node.iconContent,
++                            )
++                        } else node
++                    } else node
++                }
++                if (colChanged) {
++                    secChanged = true
++                    col.copy(nodes = newNodes)
++                } else col
++            }
++            if (secChanged) {
++                changed = true
++                sec.copy(collections = newCols)
++            } else sec
++        }
++        if (changed) {
++            lastFingerprint = computeFingerprint(updated)
++            sections = updated
++        }
++    }
++
++    private fun updateToggleInPlace(
++        title: String,
++        subtitle: String?,
++        checked: Boolean,
++        enabled: Boolean,
++        onCheckedChange: ((Boolean) -> Unit)?,
++        onSecondaryDetail: (() -> Unit)?,
++    ) {
++        var changed = false
++        val updated = sections.map { sec ->
++            var secChanged = false
++            val newCols = sec.collections.map { col ->
++                var colChanged = false
++                val newNodes = col.nodes.map { node ->
++                    if (node is PrismNode.Toggle && node.label.title == title) {
++                        val id = node.label.id
++                        if (onCheckedChange != null) toggleCallbacks[id] = onCheckedChange else toggleCallbacks.remove(id)
++                        if (onSecondaryDetail != null) secondaryCallbacks[id] = onSecondaryDetail else secondaryCallbacks.remove(id)
++                        val nextEnabled = enabled && onCheckedChange != null
++                        if (node.checked != checked || node.label.subtitle != subtitle || node.enabled != nextEnabled) {
++                            colChanged = true
++                            PrismNode.Toggle(
++                                label = NodeLabel(
++                                    id = node.label.id,
++                                    title = node.label.title,
++                                    subtitle = subtitle,
++                                    icon = node.label.icon,
++                                ),
++                                checked = checked,
++                                onChange = node.onChange,
++                                liveTile = node.liveTile,
++                                onSecondaryDetail = node.onSecondaryDetail,
++                                enabled = nextEnabled,
++                                iconContent = node.iconContent,
++                            )
++                        } else node
++                    } else node
++                }
++                if (colChanged) {
++                    secChanged = true
++                    col.copy(nodes = newNodes)
++                } else col
++            }
++            if (secChanged) {
++                changed = true
++                sec.copy(collections = newCols)
++            } else sec
++        }
++        if (changed) {
++            lastFingerprint = computeFingerprint(updated)
++            sections = updated
++        }
++    }
++
+     fun addSlider(
+         title: String,
+         value: Float,
+@@ -232,6 +380,7 @@ internal class PrismSpaCollector {
+     }
+ 
+     fun commitFrame() {
++        inFrame = false
+         val built = pendingSections.mapNotNull { sec ->
+             val cols = sec.collections.mapNotNull { col ->
+                 if (col.nodes.isEmpty()) {
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/SettingsTheme.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/SettingsTheme.kt
+index b5eda7ccb..a87ea8299 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/SettingsTheme.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/SettingsTheme.kt
+@@ -16,16 +16,25 @@
+ 
+ package com.android.settingslib.spa.framework.theme
+ 
++import android.database.ContentObserver
++import android.os.Handler
++import android.os.Looper
+ import android.provider.Settings
+ import androidx.compose.foundation.isSystemInDarkTheme
++import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material3.LocalContentColor
+ import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Shapes
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
+ import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.unit.dp
+ import com.android.settingslib.spa.framework.common.SpaEnvironmentFactory
+ import org.prismengine.core.BaselineMd3eArchetype
+ import org.prismengine.core.applyPrismFonts
+@@ -50,7 +59,25 @@ fun SettingsTheme(content: @Composable () -> Unit) {
+     val slice = remember(pack, context.packageName) {
+         pack?.resolveForApp(context.packageName)
+     }
+-    val forceHost = remember(context) {
++    var settingsTick by remember { mutableIntStateOf(0) }
++    DisposableEffect(context) {
++        val cr = context.contentResolver
++        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
++            override fun onChange(selfChange: Boolean) {
++                settingsTick++
++            }
++        }
++        runCatching {
++            cr.registerContentObserver(
++                Settings.Secure.getUriFor("prism_settings_force_host"), false, observer
++            )
++            cr.registerContentObserver(
++                Settings.Secure.getUriFor("prism_follow_system_colors"), false, observer
++            )
++        }
++        onDispose { runCatching { cr.unregisterContentObserver(observer) } }
++    }
++    val forceHost = remember(context, settingsTick) {
+         runCatching {
+             Settings.Secure.getInt(context.contentResolver, "prism_settings_force_host", 0) != 0
+         }.getOrDefault(false)
+@@ -61,7 +88,7 @@ fun SettingsTheme(content: @Composable () -> Unit) {
+     val isBaselinePack = pack == null || pack.manifest.id == BaselineMd3eArchetype.ID
+     val archetype = if (forceHost && isBaselinePack) BaselineMd3eArchetype else resolvedArchetype
+     val baseColorScheme = materialColorScheme(isDarkTheme)
+-    val followHostColors = remember(context) {
++    val followHostColors = remember(context, settingsTick) {
+         runCatching {
+             Settings.Secure.getInt(context.contentResolver, "prism_follow_system_colors", 1) != 0
+         }.getOrDefault(true)
+@@ -91,9 +118,22 @@ fun SettingsTheme(content: @Composable () -> Unit) {
+         baseTypography
+     }
+ 
++    val activeCorner = (slice?.appearance?.corner ?: BaselineMd3eArchetype.appearance.corner)
++        .coerceAtLeast(0f)
++    val effectiveShapes = remember(activeCorner) {
++        Shapes(
++            extraSmall = RoundedCornerShape((activeCorner * 0.25f).dp),
++            small = RoundedCornerShape((activeCorner * 0.5f).dp),
++            medium = RoundedCornerShape((activeCorner * 0.75f).dp),
++            large = RoundedCornerShape(activeCorner.dp),
++            extraLarge = RoundedCornerShape(activeCorner.dp),
++        )
++    }
++
+     MaterialTheme(
+         colorScheme = effectiveColorScheme,
+         typography = effectiveTypography,
++        shapes = effectiveShapes,
+     ) {
+         CompositionLocalProvider(
+             LocalPrismSpaAppearance provides slice?.appearance,
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/preference/BaseLayout.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/preference/BaseLayout.kt
+index f0d509d78..0d2edcaae 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/preference/BaseLayout.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/preference/BaseLayout.kt
+@@ -42,6 +42,7 @@ import com.android.settingslib.spa.framework.theme.SettingsShape
+ import com.android.settingslib.spa.framework.theme.SettingsSize
+ import com.android.settingslib.spa.framework.theme.SettingsSpace
+ import com.android.settingslib.spa.framework.theme.SettingsTheme
++import com.android.settingslib.spa.framework.theme.isPrismFlatCollection
+ import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
+ import com.android.settingslib.spa.widget.ui.LocalIsInCategory
+ import com.android.settingslib.spa.widget.ui.SettingsTitle
+@@ -60,6 +61,7 @@ internal fun BaseLayout(
+     widget: @Composable () -> Unit = {},
+ ) {
+     val surfaceBright = MaterialTheme.colorScheme.surfaceBright
++    val useExpressiveCards = isSpaExpressiveEnabled && !isPrismFlatCollection()
+     Row(
+         modifier =
+             modifier
+@@ -68,7 +70,7 @@ internal fun BaseLayout(
+                 .thenIf(isSpaExpressiveEnabled) {
+                     Modifier.heightIn(min = SettingsDimension.preferenceMinHeight)
+                 }
+-                .thenIf(isSpaExpressiveEnabled && LocalIsInCategory.current) {
++                .thenIf(useExpressiveCards && LocalIsInCategory.current) {
+                     Modifier.highlightBackground(
+                         originalColor = surfaceBright,
+                         shape = SettingsShape.CornerExtraSmall2,
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/Actions.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/Actions.kt
+index c51c52f4b..bfb658e3f 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/Actions.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/Actions.kt
+@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.tooling.preview.Preview
+ import com.android.settingslib.spa.framework.compose.LocalNavController
+ import com.android.settingslib.spa.framework.theme.SettingsTheme
++import com.android.settingslib.spa.framework.theme.isPrismNonDefaultActive
+ import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
+ 
+ /** Action that navigates back to last page. */
+@@ -52,7 +53,7 @@ internal fun CollapseAction(onClick: () -> Unit) {
+ @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+ @Composable
+ private fun BackAction(contentDescription: String, onClick: () -> Unit) {
+-    if (isSpaExpressiveEnabled) {
++    if (isSpaExpressiveEnabled && !isPrismNonDefaultActive()) {
+         FilledTonalIconButton(
+             onClick = onClick, shape = IconButtonDefaults.smallRoundShape,
+             colors = IconButtonDefaults.filledTonalIconButtonColors(
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/CustomizedAppBar.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/CustomizedAppBar.kt
+index de992e670..1ebf3f0a1 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/CustomizedAppBar.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/CustomizedAppBar.kt
+@@ -77,6 +77,7 @@ import androidx.compose.ui.semantics.heading
+ import androidx.compose.ui.semantics.isTraversalGroup
+ import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.Constraints
+ import androidx.compose.ui.unit.Density
+@@ -85,6 +86,8 @@ import androidx.compose.ui.unit.Velocity
+ import androidx.compose.ui.unit.dp
+ import com.android.settingslib.spa.framework.theme.SettingsDimension
+ import com.android.settingslib.spa.framework.theme.SettingsSpace
++import com.android.settingslib.spa.framework.theme.isPrismAngularControls
++import com.android.settingslib.spa.framework.theme.isPrismNonDefaultActive
+ import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
+ import com.android.settingslib.spa.framework.theme.settingsBackground
+ import kotlin.math.abs
+@@ -139,6 +142,7 @@ internal fun CustomizedLargeTopAppBar(
+     actions: @Composable RowScope.() -> Unit = {},
+     scrollBehavior: TopAppBarScrollBehavior? = null,
+ ) {
++    val angularControls = isPrismAngularControls()
+     TwoRowsTopAppBar(
+         title = {
+             Title(
+@@ -148,12 +152,16 @@ internal fun CustomizedLargeTopAppBar(
+                     if (isSpaExpressiveEnabled) 0.dp else SettingsDimension.itemPaddingAround,
+             )
+         },
+-        titleTextStyle =
+-            if (isSpaExpressiveEnabled) MaterialTheme.typography.displaySmallEmphasized
+-            else MaterialTheme.typography.displaySmall,
+-        smallTitleTextStyle =
+-            if (isSpaExpressiveEnabled) MaterialTheme.typography.titleLargeEmphasized
+-            else MaterialTheme.typography.titleLarge,
++        titleTextStyle = when {
++            angularControls -> MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Light)
++            isSpaExpressiveEnabled -> MaterialTheme.typography.displaySmallEmphasized
++            else -> MaterialTheme.typography.displaySmall
++        },
++        smallTitleTextStyle = when {
++            angularControls -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal)
++            isSpaExpressiveEnabled -> MaterialTheme.typography.titleLargeEmphasized
++            else -> MaterialTheme.typography.titleLarge
++        },
+         titleBottomPadding = LargeTitleBottomPadding,
+         smallTitle = {
+             Title(
+@@ -188,7 +196,15 @@ private fun Title(title: String, maxLines: Int = Int.MAX_VALUE, paddingStart: Dp
+ 
+ @Composable
+ private fun topAppBarColors() =
+-    if (isSpaExpressiveEnabled) {
++    if (isPrismNonDefaultActive()) {
++        TopAppBarColors(
++            containerColor = MaterialTheme.colorScheme.background,
++            scrolledContainerColor = MaterialTheme.colorScheme.background,
++            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
++            titleContentColor = MaterialTheme.colorScheme.onSurface,
++            actionIconContentColor = MaterialTheme.colorScheme.primary,
++        )
++    } else if (isSpaExpressiveEnabled) {
+         TopAppBarColors(
+             containerColor = MaterialTheme.colorScheme.surfaceContainer,
+             scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+@@ -371,7 +387,7 @@ private fun TwoRowsTopAppBar(
+     // visible when collapsed.
+     val heightOffsetLimit = pinnedHeightPx - maxHeightPx.floatValue
+     scrollBehavior?.state?.heightOffsetLimit = heightOffsetLimit
+-    if (isSpaExpressiveEnabled) {
++    if (isSpaExpressiveEnabled && !isPrismAngularControls()) {
+         var hasCollapsedInitially by rememberSaveable(heightOffsetLimit) { mutableStateOf(false) }
+         LaunchedEffect(heightOffsetLimit) {
+             if (!hasCollapsedInitially) {
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/SearchScaffold.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/SearchScaffold.kt
+index 9d04897a0..dafeb1de0 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/SearchScaffold.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/SearchScaffold.kt
+@@ -64,6 +64,7 @@ import com.android.settingslib.spa.framework.compose.hideKeyboardAction
+ import com.android.settingslib.spa.framework.compose.horizontalValues
+ import com.android.settingslib.spa.framework.theme.SettingsOpacity
+ import com.android.settingslib.spa.framework.theme.SettingsTheme
++import com.android.settingslib.spa.framework.theme.isPrismNonDefaultActive
+ import com.android.settingslib.spa.framework.theme.settingsBackground
+ import com.android.settingslib.spa.widget.preference.Preference
+ import com.android.settingslib.spa.widget.preference.PreferenceModel
+@@ -84,6 +85,11 @@ fun SearchScaffold(
+     val viewModel: SearchScaffoldViewModel = viewModel()
+ 
+     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
++    val containerColor = if (isPrismNonDefaultActive()) {
++        MaterialTheme.colorScheme.background
++    } else {
++        MaterialTheme.colorScheme.settingsBackground
++    }
+     Scaffold(
+         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+         topBar = {
+@@ -97,7 +103,7 @@ fun SearchScaffold(
+                 searchState = viewModel.searchState,
+             )
+         },
+-        containerColor = MaterialTheme.colorScheme.settingsBackground,
++        containerColor = containerColor,
+         contentWindowInsets = WindowInsets.safeDrawing,
+     ) { paddingValues ->
+         Box(
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/SettingsScaffold.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/SettingsScaffold.kt
+index 2b24ee382..56119533a 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/SettingsScaffold.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/SettingsScaffold.kt
+@@ -37,6 +37,7 @@ import com.android.settingslib.spa.framework.compose.getActivity
+ import com.android.settingslib.spa.framework.compose.horizontalValues
+ import com.android.settingslib.spa.framework.compose.verticalValues
+ import com.android.settingslib.spa.framework.theme.SettingsTheme
++import com.android.settingslib.spa.framework.theme.isPrismNonDefaultActive
+ import com.android.settingslib.spa.framework.theme.settingsBackground
+ import com.android.settingslib.spa.widget.preference.Preference
+ import com.android.settingslib.spa.widget.preference.PreferenceModel
+@@ -55,10 +56,16 @@ fun SettingsScaffold(
+     ActivityTitle(title)
+     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+ 
++    val containerColor = if (isPrismNonDefaultActive()) {
++        MaterialTheme.colorScheme.background
++    } else {
++        MaterialTheme.colorScheme.settingsBackground
++    }
++
+     Scaffold(
+         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+         topBar = { SettingsTopAppBar(title, scrollBehavior, isFirstLayerPageWhenEmbedded, actions) },
+-        containerColor = MaterialTheme.colorScheme.settingsBackground,
++        containerColor = containerColor,
+         contentWindowInsets = WindowInsets.safeDrawing,
+     ) { paddingValues ->
+         Box(Modifier.padding(paddingValues.horizontalValues())) {
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Category.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Category.kt
+index 450de14e7..d0016c3ca 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Category.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Category.kt
+@@ -44,6 +44,7 @@ import com.android.settingslib.spa.framework.theme.SettingsDimension
+ import com.android.settingslib.spa.framework.theme.SettingsShape
+ import com.android.settingslib.spa.framework.theme.SettingsSpace
+ import com.android.settingslib.spa.framework.theme.SettingsTheme
++import com.android.settingslib.spa.framework.theme.isPrismFlatCollection
+ import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
+ import com.android.settingslib.spa.widget.preference.Preference
+ import com.android.settingslib.spa.widget.preference.PreferenceModel
+@@ -97,9 +98,10 @@ fun Category(
+         return
+     }
+     var displayTitle by remember { mutableStateOf(false) }
++    val useExpressiveCards = isSpaExpressiveEnabled && !isPrismFlatCollection()
+     Column(
+         modifier =
+-            Modifier.thenIf(isSpaExpressiveEnabled && displayTitle) {
++            Modifier.thenIf(useExpressiveCards && displayTitle) {
+                 Modifier.padding(
+                     horizontal = SettingsSpace.small1,
+                     vertical = SettingsSpace.extraSmall4,
+@@ -113,11 +115,11 @@ fun Category(
+                     .onGloballyPositioned { coordinates ->
+                         displayTitle = coordinates.size.height > 0
+                     }
+-                    .thenIf(isSpaExpressiveEnabled) {
++                    .thenIf(useExpressiveCards) {
+                         Modifier.fillMaxWidth().clip(SettingsShape.CornerLarge2)
+                     },
+             verticalArrangement =
+-                if (isSpaExpressiveEnabled) Arrangement.spacedBy(SettingsSpace.extraSmall1)
++                if (useExpressiveCards) Arrangement.spacedBy(SettingsSpace.extraSmall1)
+                 else Arrangement.Top,
+             content = { CompositionLocalProvider(LocalIsInCategory provides true) { content() } },
+         )
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Switch.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Switch.kt
+index 8619f31ab..03801dc90 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Switch.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Switch.kt
+@@ -17,19 +17,33 @@
+ package com.android.settingslib.spa.widget.ui
+ 
+ import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.interaction.collectIsPressedAsState
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.selection.toggleable
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.Check
+ import androidx.compose.material.icons.filled.Close
+ import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Switch
+ import androidx.compose.material3.SwitchDefaults
++import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
++import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.unit.dp
+ import com.android.settingslib.spa.framework.compose.contentDescription
++import com.android.settingslib.spa.framework.theme.currentPrismSwitchRecipe
++import com.android.settingslib.spa.framework.theme.isPrismAngularControls
++import com.android.settingslib.spa.framework.theme.isPrismNonDefaultActive
+ import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
+ import com.android.settingslib.spa.framework.util.wrapOnSwitchWithLog
++import org.prismengine.core.ParametricSwitch
+ 
+ @Composable
+ internal fun SettingsSwitch(
+@@ -39,6 +53,53 @@ internal fun SettingsSwitch(
+     onCheckedChange: ((newChecked: Boolean) -> Unit)? = null,
+     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+ ) {
++    if (isPrismNonDefaultActive()) {
++        val isChecked = checked == true
++        val isEnabled = checked != null && changeable()
++        val wrappedOnChange = wrapOnSwitchWithLog(onCheckedChange)
++        val pressed by interactionSource.collectIsPressedAsState()
++        val switchModifier = if (wrappedOnChange != null && checked != null) {
++            Modifier
++                .contentDescription(contentDescription)
++                .toggleable(
++                    value = isChecked,
++                    enabled = isEnabled,
++                    role = Role.Switch,
++                    interactionSource = interactionSource,
++                    indication = null,
++                    onValueChange = wrappedOnChange,
++                )
++        } else {
++            Modifier.contentDescription(contentDescription)
++        }
++        Row(
++            modifier = switchModifier,
++            verticalAlignment = Alignment.CenterVertically,
++            horizontalArrangement = Arrangement.spacedBy(8.dp),
++        ) {
++            ParametricSwitch(
++                checked = isChecked,
++                enabled = isEnabled,
++                recipe = currentPrismSwitchRecipe(),
++                pressed = pressed,
++            )
++            if (isPrismAngularControls()) {
++                val isZh = java.util.Locale.getDefault().language.startsWith("zh")
++                val label = if (isChecked) {
++                    if (isZh) "开" else "On"
++                } else {
++                    if (isZh) "关" else "Off"
++                }
++                Text(
++                    text = label,
++                    style = MaterialTheme.typography.labelMedium,
++                    color = MaterialTheme.colorScheme.onSurface,
++                    maxLines = 1,
++                )
++            }
++        }
++        return
++    }
+     if (checked != null) {
+         Switch(
+             checked = checked,

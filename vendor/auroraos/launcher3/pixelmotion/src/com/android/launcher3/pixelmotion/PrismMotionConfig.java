@@ -167,7 +167,8 @@ public final class PrismMotionConfig {
                 450, 375, 16,
                 MotionCurve.a11Aggressive(),
                 MotionCurve.a10ExaggeratedBase(),
-                MotionCurve.a10ExaggeratedBase());
+                MotionCurve.a10ExaggeratedBase(),
+                true, true);
 
         public final boolean enabled;
         public final int a10TotalMs;
@@ -180,11 +181,14 @@ public final class PrismMotionConfig {
         public final Interpolator positionCurve;
         public final Interpolator scaleCurve;
         public final Interpolator cropCurve;
+        public final boolean openContentScaleEnabled;
+        public final boolean openContentSourceSquare;
 
         Opening(boolean enabled, int a10TotalMs, float fallbackDurationScale,
                 ZoneTiming lowerOrNearCenter, ZoneTiming upper,
                 int scaleMs, int cropRadiusMs, int startAdvanceMs,
-                Interpolator positionCurve, Interpolator scaleCurve, Interpolator cropCurve) {
+                Interpolator positionCurve, Interpolator scaleCurve, Interpolator cropCurve,
+                boolean openContentScaleEnabled, boolean openContentSourceSquare) {
             this.enabled = enabled;
             this.a10TotalMs = clampInt(a10TotalMs, 80, 1200);
             this.fallbackDurationScale = clamp(fallbackDurationScale, 0.4f, 2.5f, 1.27f);
@@ -196,6 +200,8 @@ public final class PrismMotionConfig {
             this.positionCurve = positionCurve;
             this.scaleCurve = scaleCurve;
             this.cropCurve = cropCurve;
+            this.openContentScaleEnabled = openContentScaleEnabled;
+            this.openContentSourceSquare = openContentSourceSquare;
         }
 
         static Opening parse(@Nullable JSONObject o) {
@@ -211,7 +217,9 @@ public final class PrismMotionConfig {
                     o.optInt("startAdvanceMs", DEFAULT.startAdvanceMs),
                     compileCurve(o.optJSONObject("positionCurve"), DEFAULT.positionCurve),
                     compileCurve(o.optJSONObject("scaleCurve"), DEFAULT.scaleCurve),
-                    compileCurve(o.optJSONObject("cropCurve"), DEFAULT.cropCurve));
+                    compileCurve(o.optJSONObject("cropCurve"), DEFAULT.cropCurve),
+                    o.optBoolean("openContentScaleEnabled", DEFAULT.openContentScaleEnabled),
+                    o.optBoolean("openContentSourceSquare", DEFAULT.openContentSourceSquare));
         }
     }
 
@@ -287,18 +295,31 @@ public final class PrismMotionConfig {
     }
 
     public static final class WorkspaceShift {
-        public static final WorkspaceShift DEFAULT = new WorkspaceShift(true, 24f, 15, 320);
+        public static final WorkspaceShift DEFAULT = new WorkspaceShift(
+                true, 24f, 15, 320, 22f, 60f, 1.8f, 10f, true);
 
         public final boolean enabled;
         public final float dipDistanceDp;
         public final int staggerMs;
         public final int durationMs;
+        public final float minDipDp;
+        public final float maxVelocityDipDp;
+        public final float hotseatBoostMultiplier;
+        public final float hotseatMinExtraDp;
+        public final boolean interruptOnPageDrag;
 
-        WorkspaceShift(boolean enabled, float dipDistanceDp, int staggerMs, int durationMs) {
+        WorkspaceShift(boolean enabled, float dipDistanceDp, int staggerMs, int durationMs,
+                float minDipDp, float maxVelocityDipDp, float hotseatBoostMultiplier,
+                float hotseatMinExtraDp, boolean interruptOnPageDrag) {
             this.enabled = enabled;
             this.dipDistanceDp = clamp(dipDistanceDp, 0f, 96f, 24f);
             this.staggerMs = clampInt(staggerMs, 0, 120);
             this.durationMs = clampInt(durationMs, 80, 1000);
+            this.minDipDp = clamp(minDipDp, 0f, 60f, 22f);
+            this.maxVelocityDipDp = clamp(maxVelocityDipDp, 0f, 120f, 60f);
+            this.hotseatBoostMultiplier = clamp(hotseatBoostMultiplier, 1.0f, 2.5f, 1.8f);
+            this.hotseatMinExtraDp = clamp(hotseatMinExtraDp, 0f, 32f, 10f);
+            this.interruptOnPageDrag = interruptOnPageDrag;
         }
 
         static WorkspaceShift parse(@Nullable JSONObject o) {
@@ -307,7 +328,38 @@ public final class PrismMotionConfig {
                     o.optBoolean("enabled", DEFAULT.enabled),
                     clamp(o.optDouble("dipDistanceDp", DEFAULT.dipDistanceDp), 0f, 96f, 24f),
                     o.optInt("staggerMs", DEFAULT.staggerMs),
-                    o.optInt("durationMs", DEFAULT.durationMs));
+                    o.optInt("durationMs", DEFAULT.durationMs),
+                    clamp(o.optDouble("minDipDp", DEFAULT.minDipDp), 0f, 60f, 22f),
+                    clamp(o.optDouble("maxVelocityDipDp", DEFAULT.maxVelocityDipDp), 0f, 120f, 60f),
+                    clamp(o.optDouble("hotseatBoostMultiplier", DEFAULT.hotseatBoostMultiplier), 1.0f, 2.5f, 1.8f),
+                    clamp(o.optDouble("hotseatMinExtraDp", DEFAULT.hotseatMinExtraDp), 0f, 32f, 10f),
+                    o.optBoolean("interruptOnPageDrag", DEFAULT.interruptOnPageDrag));
+        }
+    }
+
+    public static final class WallpaperZoom {
+        public static final WallpaperZoom DEFAULT = new WallpaperZoom(
+                true, 450, 1.0f, MotionCurve.cubic(0.2f, 0f, 0f, 1f));
+
+        public final boolean enabled;
+        public final int openingDurationMs;
+        public final float zoomScale;
+        public final Interpolator curve;
+
+        WallpaperZoom(boolean enabled, int openingDurationMs, float zoomScale, Interpolator curve) {
+            this.enabled = enabled;
+            this.openingDurationMs = clampInt(openingDurationMs, 100, 1000);
+            this.zoomScale = clamp(zoomScale, 0.5f, 1.5f, 1.0f);
+            this.curve = curve;
+        }
+
+        static WallpaperZoom parse(@Nullable JSONObject o) {
+            if (o == null) return DEFAULT;
+            return new WallpaperZoom(
+                    o.optBoolean("enabled", DEFAULT.enabled),
+                    o.optInt("openingDurationMs", DEFAULT.openingDurationMs),
+                    clamp(o.optDouble("zoomScale", DEFAULT.zoomScale), 0.5f, 1.5f, 1.0f),
+                    compileCurve(o.optJSONObject("curve"), DEFAULT.curve));
         }
     }
 
@@ -340,7 +392,8 @@ public final class PrismMotionConfig {
     public static final class RecentsDock {
         public static final RecentsDock DEFAULT = new RecentsDock(
                 true, "auto", 5, 52, 28, 1.2f,
-                createOverviewOvershoot(1.2f), true, 1.0f, true, true);
+                createOverviewOvershoot(1.2f), true, 1.0f, true, true,
+                450, 15, 450, 0.6f, true);
 
         public final boolean enabled;
         public final String edgeMode;
@@ -353,11 +406,17 @@ public final class PrismMotionConfig {
         public final float cardScale;
         public final boolean floatLaunchEnabled;
         public final boolean useGlass;
+        public final int dockFlightMs;
+        public final int dockIconStaggerMs;
+        public final int cardEntryTotalMs;
+        public final float cardExtendRatio;
+        public final boolean shuffleEntranceOrder;
 
         RecentsDock(boolean enabled, String edgeMode, int maxIcons, int iconSizeDp,
                 int cornerRadiusDp, float entryOvershoot, Interpolator entryCurve,
                 boolean fitTaskAboveShelf, float cardScale, boolean floatLaunchEnabled,
-                boolean useGlass) {
+                boolean useGlass, int dockFlightMs, int dockIconStaggerMs,
+                int cardEntryTotalMs, float cardExtendRatio, boolean shuffleEntranceOrder) {
             this.enabled = enabled;
             this.edgeMode = ("bottom".equals(edgeMode) || "right".equals(edgeMode)) ? edgeMode : "auto";
             this.maxIcons = clampInt(maxIcons, 3, 8);
@@ -369,6 +428,11 @@ public final class PrismMotionConfig {
             this.cardScale = clamp(cardScale, 0.7f, 1.15f, 1.0f);
             this.floatLaunchEnabled = floatLaunchEnabled;
             this.useGlass = useGlass;
+            this.dockFlightMs = clampInt(dockFlightMs, 150, 900);
+            this.dockIconStaggerMs = clampInt(dockIconStaggerMs, 0, 60);
+            this.cardEntryTotalMs = clampInt(cardEntryTotalMs, 150, 900);
+            this.cardExtendRatio = clamp(cardExtendRatio, 0.3f, 0.85f, 0.6f);
+            this.shuffleEntranceOrder = shuffleEntranceOrder;
         }
 
         static RecentsDock parse(@Nullable JSONObject o) {
@@ -386,7 +450,12 @@ public final class PrismMotionConfig {
                     o.optBoolean("fitTaskAboveShelf", DEFAULT.fitTaskAboveShelf),
                     clamp(o.optDouble("cardScale", DEFAULT.cardScale), 0.7f, 1.15f, 1.0f),
                     o.optBoolean("floatLaunchEnabled", DEFAULT.floatLaunchEnabled),
-                    o.optBoolean("useGlass", DEFAULT.useGlass));
+                    o.optBoolean("useGlass", DEFAULT.useGlass),
+                    o.optInt("dockFlightMs", DEFAULT.dockFlightMs),
+                    o.optInt("dockIconStaggerMs", DEFAULT.dockIconStaggerMs),
+                    o.optInt("cardEntryTotalMs", DEFAULT.cardEntryTotalMs),
+                    clamp(o.optDouble("cardExtendRatio", DEFAULT.cardExtendRatio), 0.3f, 0.85f, 0.6f),
+                    o.optBoolean("shuffleEntranceOrder", DEFAULT.shuffleEntranceOrder));
         }
     }
 
@@ -425,7 +494,8 @@ public final class PrismMotionConfig {
         public static final Snapshot DEFAULT = new Snapshot(
                 false, "pixel_a10",
                 Opening.DEFAULT, HomeLanding.DEFAULT, WorkspaceShift.DEFAULT,
-                PageRecoil.DEFAULT, RecentsDock.DEFAULT, SplashLayers.DEFAULT);
+                PageRecoil.DEFAULT, RecentsDock.DEFAULT, SplashLayers.DEFAULT,
+                WallpaperZoom.DEFAULT);
 
         public final boolean fromPack;
         public final String preset;
@@ -435,10 +505,12 @@ public final class PrismMotionConfig {
         public final PageRecoil pageRecoil;
         public final RecentsDock recentsDock;
         public final SplashLayers splashLayers;
+        public final WallpaperZoom wallpaperZoom;
 
         Snapshot(boolean fromPack, String preset, Opening opening, HomeLanding homeLanding,
                 WorkspaceShift workspaceShift, PageRecoil pageRecoil,
-                RecentsDock recentsDock, SplashLayers splashLayers) {
+                RecentsDock recentsDock, SplashLayers splashLayers,
+                WallpaperZoom wallpaperZoom) {
             this.fromPack = fromPack;
             this.preset = preset;
             this.opening = opening;
@@ -447,6 +519,7 @@ public final class PrismMotionConfig {
             this.pageRecoil = pageRecoil;
             this.recentsDock = recentsDock;
             this.splashLayers = splashLayers;
+            this.wallpaperZoom = wallpaperZoom;
         }
 
         static Snapshot parse(JSONObject o) {
@@ -458,7 +531,8 @@ public final class PrismMotionConfig {
                     WorkspaceShift.parse(o.optJSONObject("workspaceShift")),
                     PageRecoil.parse(o.optJSONObject("pageRecoil")),
                     RecentsDock.parse(o.optJSONObject("recentsDock")),
-                    SplashLayers.parse(o.optJSONObject("splashLayers")));
+                    SplashLayers.parse(o.optJSONObject("splashLayers")),
+                    WallpaperZoom.parse(o.optJSONObject("wallpaperZoom")));
         }
     }
 

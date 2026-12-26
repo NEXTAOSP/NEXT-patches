@@ -1,614 +1,829 @@
-// SPDX-License-Identifier: Apache-2.0
+/*
+ * Copyright (C) 2026 NEXTAOSP
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package org.auroraaosp.proxy.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.WindowInsetsController
+import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.isSystemInDarkTheme
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.auroraaosp.proxy.model.ProfileItem
-import org.auroraaosp.proxy.service.ProfileSyncScheduler
-import org.prismengine.core.*
-import org.prismengine.runtime.archetype
+import org.auroraaosp.proxy.ActiveVpnInfo
+import org.auroraaosp.proxy.AppEntry
+import org.auroraaosp.proxy.InstallSourceRule
+import org.auroraaosp.proxy.InstallerApp
+import org.auroraaosp.proxy.ProxyPolicyStore
+import org.auroraaosp.proxy.ProxyRouteMode
+import org.auroraaosp.proxy.service.ZeroTierJoinScheduler
+
+private enum class ProxyMainTab(val title: String) {
+    PROXY("代理与防火墙"),
+    ZEROTIER("ZeroTier"),
+    ACCOUNT("账户恢复"),
+}
+
+private enum class AppFilter(val title: String) {
+    ALL("全部"),
+    CONFIGURED("已配置"),
+    VPN_HIDDEN("VPN 隐藏"),
+    FIREWALL("防火墙受限"),
+}
 
 class ProxyActivity : ComponentActivity() {
-    private lateinit var model: ProxyViewModel
+    private var targetUidState = mutableIntStateOf(-1)
+    private var initialTabState = mutableStateOf(ProxyMainTab.PROXY)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        ProfileSyncScheduler.schedule(this)
-        enableEdgeToEdge()
-        model = ViewModelProvider(this)[ProxyViewModel::class.java]
+        handleIncomingIntent(intent)
+        ZeroTierJoinScheduler.ensureScheduled(this)
+
         setContent {
-            val state by model.state.collectAsStateWithLifecycle()
-            AuroraProxyApp(model, state)
+            val dark = isSystemInDarkTheme()
+            SideEffect {
+                window.insetsController?.let { controller ->
+                    val lightMask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                    controller.setSystemBarsAppearance(if (dark) 0 else lightMask, lightMask)
+                }
+            }
+            val colors = if (dark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
+            MaterialTheme(colorScheme = colors) {
+                ProxyControlScreen(
+                    targetUid = targetUidState.intValue,
+                    requestedTab = initialTabState.value,
+                    onRequestPhonePermission = {
+                        if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+                            requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE), 1001)
+                        }
+                    },
+                )
+            }
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        model.onForegroundChanged(true)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
     }
 
-    override fun onStop() {
-        model.onForegroundChanged(false)
-        super.onStop()
+    private fun handleIncomingIntent(intent: Intent?) {
+        targetUidState.intValue = intent?.getIntExtra(Intent.EXTRA_UID, -1) ?: -1
+        when (intent?.action) {
+            "org.auroraaosp.proxy.ACTION_ZEROTIER" -> initialTabState.value = ProxyMainTab.ZEROTIER
+            "org.auroraaosp.proxy.ACTION_ACCOUNT" -> initialTabState.value = ProxyMainTab.ACCOUNT
+            else -> if (targetUidState.intValue > 0) initialTabState.value = ProxyMainTab.PROXY
+        }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AuroraProxyApp(model: ProxyViewModel, state: ProxyUiState) {
+private fun ProxyControlScreen(
+    targetUid: Int,
+    requestedTab: ProxyMainTab,
+    onRequestPhonePermission: () -> Unit,
+) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val packageName = context.packageName
-    val archetype = remember(state.themeSnapshot.pack, packageName) {
-        state.themeSnapshot.archetype(packageName)
+    var activeTab by rememberSaveable { mutableStateOf(requestedTab) }
+    LaunchedEffect(requestedTab) {
+        activeTab = requestedTab
+    }
+    var overrideEnabled by remember { mutableStateOf(ProxyPolicyStore.isOverrideEnabled(context)) }
+    var defaultRestrictNew by remember {
+        mutableStateOf(ProxyPolicyStore.getDefaultRestrictNewApps(context))
+    }
+    var cleartextPolicy by remember {
+        mutableIntStateOf(ProxyPolicyStore.getCleartextPolicy(context))
+    }
+    var activeVpn by remember { mutableStateOf(ActiveVpnInfo(active = false)) }
+    var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedFilter by remember { mutableStateOf(AppFilter.ALL) }
+    var showSystemApps by remember { mutableStateOf(false) }
+    var showGlobalSettings by remember { mutableStateOf(false) }
+    var expandedPkg by remember { mutableStateOf<String?>(null) }
+    var reloadNonce by remember { mutableIntStateOf(0) }
+    var installAutoEnabled by remember {
+        mutableStateOf(ProxyPolicyStore.isInstallAutoEnabled(context))
+    }
+    var installRules by remember { mutableStateOf(ProxyPolicyStore.loadInstallRules(context)) }
+    var showSourcePicker by remember { mutableStateOf(false) }
+    var installerApps by remember { mutableStateOf<List<InstallerApp>>(emptyList()) }
+    var sourceQuery by remember { mutableStateOf("") }
+
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(reloadNonce) {
+        val vpn = withContext(Dispatchers.IO) { ProxyPolicyStore.getActiveVpnInfo(context) }
+        val loaded = withContext(Dispatchers.IO) { ProxyPolicyStore.loadApps(context, vpn) }
+        activeVpn = vpn
+        apps = loaded
     }
 
-    val phonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) {
-        if (context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-            phonePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
-        }
-    }
-
-    var selectedSection by rememberSaveable { mutableStateOf("dashboard") }
-    var overlay by remember { mutableStateOf<PrismOverlay?>(null) }
-    val dismiss: () -> Unit = remember { { overlay = null } }
-
-    // Custom multi-line dialogs (YAML editor / Subscription URL import / ZeroTier)
-    var editingProfile by remember { mutableStateOf<Pair<ProfileItem, String>?>(null) }
-    var showUrlDialog by remember { mutableStateOf(false) }
-    var showAddZeroTierDialog by remember { mutableStateOf(false) }
-    var showRestoreZtIdentityDialog by remember { mutableStateOf(false) }
-
-    // File pickers for local YAML import & JSON backup export/import
-    val importYamlLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            coroutineScope.launch {
-                val text = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    }.getOrDefault("")
-                }
-                if (text.isNotBlank()) model.importRawProfile("导入文件", text)
-            }
-        }
-    }
-    val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) {
-            coroutineScope.launch {
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        val json = model.exportBackupJson()
-                        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json) }
-                    }
-                }
-            }
-        }
-    }
-    val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            coroutineScope.launch {
-                val text = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    }.getOrDefault("")
-                }
-                if (text.isNotBlank()) model.importBackupJson(text)
+    LaunchedEffect(showSourcePicker) {
+        if (showSourcePicker && installerApps.isEmpty()) {
+            installerApps = withContext(Dispatchers.IO) {
+                ProxyPolicyStore.loadInstallerApps(context)
             }
         }
     }
 
-    // 1. Dashboard Section
-    val dashboardSection = PrismSection(
-        id = "dashboard",
-        title = "仪表盘",
-        icon = "◈",
-        collections = listOf(
-            PrismCollection(
-                "hero", null,
-                listOf(
-                    PrismNode.Custom(NodeLabel("hero", "代理状态")) {
-                        DashboardHeroCard(state = state, onToggle = model::toggleProxy)
-                    },
-                ),
-            ),
-            PrismCollection(
-                "traffic", "实时流量与资源",
-                listOf(
-                    PrismNode.Custom(NodeLabel("speed-chart", "实时速率")) {
-                        TrafficSpeedChartCard(
-                            samples = state.trafficHistory,
-                            totalUp = state.totalUpload,
-                            totalDown = state.totalDownload,
-                            memoryBytes = state.memoryBytes,
-                        )
-                    },
-                ),
-            ),
-            PrismCollection(
-                "mode", "出站模式",
-                listOf(
-                    PrismNode.Custom(NodeLabel("outbound-mode", "出站模式")) {
-                        OutboundModeCard(
-                            currentMode = state.settings.mode,
-                            onSelectMode = model::switchMode,
-                        )
-                    },
-                ),
-            ),
-            PrismCollection(
-                "quick", "快捷操作",
-                buildList {
-                    add(
-                        PrismNode.Toggle(
-                            NodeLabel(
-                                "quick-zt",
-                                "ZeroTier 虚拟组网",
-                                buildString {
-                                    append(state.zeroTierStatus.stateLabel)
-                                    val ip = state.zeroTierStatus.ipv4Addresses.firstOrNull()
-                                    if (ip != null) append(" · $ip")
-                                    else if (state.zeroTierStatus.nodeIdHex.isNotBlank()) append(" · ${state.zeroTierStatus.nodeIdHex}")
-                                },
-                                "❖",
-                            ),
-                            checked = state.zeroTierStatus.isActive,
-                            onChange = { model.toggleZeroTier() },
-                            onSecondaryDetail = { selectedSection = "apps" },
-                            liveTile = LiveTileMeta(TileSpan.Banner),
-                        )
-                    )
-                    add(
-                        PrismNode.Action(
-                            NodeLabel("ip-check", "网络与出口 IP 检测", state.externalIpInfo.ifBlank { "点击检测当前出口 IP 与归属地" }, "◎"),
-                            invoke = { model.checkExternalIp() },
-                            enabled = !state.checkingIp,
-                            liveTile = LiveTileMeta(TileSpan.Banner),
-                        )
-                    )
-                    state.groups.firstOrNull()?.let { primaryGroup ->
-                        add(
-                            PrismNode.Action(
-                                NodeLabel("quick-group", "当前主策略组：${primaryGroup.name}", "当前节点：${primaryGroup.now}", "⇄"),
-                                invoke = { selectedSection = "proxies" },
-                                liveTile = LiveTileMeta(TileSpan.Wide),
-                            )
-                        )
-                    }
-                    state.toast?.let { msg ->
-                        add(
-                            PrismNode.Action(
-                                NodeLabel("toast", "最近提示", msg, "ℹ"),
-                                invoke = { model.clearToast() },
-                                liveTile = LiveTileMeta(TileSpan.Banner),
-                            )
-                        )
-                    }
-                },
-            ),
-        ),
-    )
-
-    // 2. Proxies Section
-    val proxiesSection = PrismSection(
-        id = "proxies",
-        title = "代理",
-        icon = "⇄",
-        collections = listOf(
-            PrismCollection(
-                "proxies-board", "策略组与节点",
-                listOf(
-                    PrismNode.Custom(NodeLabel("proxies", "节点列表")) {
-                        ProxiesBoard(
-                            state = state,
-                            onSelectGroup = model::selectGroupTab,
-                            onSelectNode = model::selectProxyNode,
-                            onTestGroup = model::testGroupDelay,
-                            onTestNode = model::testSingleNodeDelay,
-                            onUpdateProvider = model::updateProvider,
-                        )
-                    },
-                ),
-            ),
-        ),
-    )
-
-    // 3. Profiles & FlClash Overrides Section
-    val profilesSection = PrismSection(
-        id = "profiles",
-        title = "配置",
-        icon = "▤",
-        collections = listOf(
-            PrismCollection(
-                "profile-sync", "订阅同步",
-                listOf(
-                    PrismNode.Action(
-                        NodeLabel(
-                            "sync-all-profiles",
-                            "同步全部订阅",
-                            "每小时自动检测一次；同步失败只报错，不会关闭代理或清除现有配置",
-                            "↻",
-                        ),
-                        invoke = model::syncAllProfiles,
-                    ),
-                ),
-            ),
-            PrismCollection(
-                "profile-list", "已导入订阅与配置",
-                listOf(
-                    PrismNode.Custom(NodeLabel("profiles", "配置列表")) {
-                        ProfilesBoard(
-                            profiles = state.profiles,
-                            activeProfileId = state.activeProfileId,
-                            onSelect = model::selectProfile,
-                            onRefresh = model::refreshProfile,
-                            onEdit = { item ->
-                                coroutineScope.launch {
-                                    val text = model.readProfileText(item.id)
-                                    editingProfile = item to text
-                                }
-                            },
-                            onDelete = model::deleteProfile,
-                        )
-                    },
-                ),
-            ),
-            PrismCollection(
-                "profile-import", "导入配置",
-                listOf(
-                    PrismNode.Action(
-                        NodeLabel("add-url", "添加订阅链接 (URL)", "支持 Clash YAML 与 V2Ray/Base64 订阅", "＋"),
-                        invoke = { showUrlDialog = true },
-                    ),
-                    PrismNode.Action(
-                        NodeLabel("add-clip", "从剪贴板导入", "自动识别订阅链接或 YAML 文本", "↧"),
-                        invoke = model::importFromClipboard,
-                    ),
-                    PrismNode.Action(
-                        NodeLabel("add-file", "导入本地 YAML 文件", "从系统文件管理器选择 .yaml / .yml", "◫"),
-                        invoke = { importYamlLauncher.launch(arrayOf("*/*")) },
-                    ),
-                ),
-                role = CollectionRole.Commands,
-            ),
-            PrismCollection(
-                "flclash-override", "FlClash 覆写 (Override)",
-                listOf(
-                    PrismNode.Action(
-                        NodeLabel("ov-prepend", "前置规则覆写", "已配置 ${state.settings.prependRules.size} 条（每行一条规则）", "↑"),
-                        invoke = {
-                            overlay = PrismOverlay.TextInput(
-                                "前置规则（换行分隔）",
-                                state.settings.prependRules.joinToString("\n"),
-                                onSave = { raw ->
-                                    val rules = raw.lines().map { it.trim() }.filter { it.isNotBlank() }
-                                    model.updateSettings { it.copy(prependRules = rules) }
-                                    dismiss()
-                                },
-                                onDismiss = dismiss,
-                            )
-                        },
-                    ),
-                    PrismNode.Action(
-                        NodeLabel("ov-append", "后置规则覆写", "已配置 ${state.settings.appendRules.size} 条（插入在 MATCH 之前）", "↓"),
-                        invoke = {
-                            overlay = PrismOverlay.TextInput(
-                                "后置规则（换行分隔）",
-                                state.settings.appendRules.joinToString("\n"),
-                                onSave = { raw ->
-                                    val rules = raw.lines().map { it.trim() }.filter { it.isNotBlank() }
-                                    model.updateSettings { it.copy(appendRules = rules) }
-                                    dismiss()
-                                },
-                                onDismiss = dismiss,
-                            )
-                        },
-                    ),
-                    PrismNode.Action(
-                        NodeLabel("ov-disable", "禁用规则列表", "已禁用 ${state.settings.disabledRules.size} 条规则", "⊘"),
-                        invoke = {
-                            overlay = PrismOverlay.TextInput(
-                                "禁用规则（精确匹配，换行分隔）",
-                                state.settings.disabledRules.joinToString("\n"),
-                                onSave = { raw ->
-                                    val rules = raw.lines().map { it.trim() }.filter { it.isNotBlank() }
-                                    model.updateSettings { it.copy(disabledRules = rules) }
-                                    dismiss()
-                                },
-                                onDismiss = dismiss,
-                            )
-                        },
-                    ),
-                    PrismNode.Action(
-                        NodeLabel("ov-yaml", "YAML 深度合并覆写", if (state.settings.yamlMerge.isBlank()) "未配置" else "已配置 ${state.settings.yamlMerge.lines().size} 行", "≡"),
-                        invoke = {
-                            overlay = PrismOverlay.TextInput(
-                                "YAML Merge 覆写片段",
-                                state.settings.yamlMerge,
-                                onSave = { raw ->
-                                    model.updateSettings { it.copy(yamlMerge = raw) }
-                                    dismiss()
-                                },
-                                onDismiss = dismiss,
-                            )
-                        },
-                    ),
-                    PrismNode.Action(
-                        NodeLabel("ov-preview", "编译校验并预览生效配置", "验证当前配置 + 覆写后的完整 Mihomo YAML", "◈"),
-                        invoke = {
-                            model.previewCompiledProfile { compiled ->
-                                overlay = PrismOverlay.Dialog("生效配置预览（前 4000 字符）", compiled.take(4000), dismiss)
-                            }
-                        },
-                    ),
-                ),
-            ),
-        ),
-    )
-
-    // 4. Per-App & ZeroTier & Connections & Logs Section
-    val appsTrafficSection = PrismSection(
-        id = "apps",
-        title = "组网与流量",
-        icon = "◎",
-        collections = listOf(
-            PrismCollection(
-                "apps-traffic", null,
-                listOf(
-                    PrismNode.Custom(NodeLabel("apps-board", "分应用、ZeroTier 与流量")) {
-                        AppsAndTrafficBoard(
-                            state = state,
-                            onSetAppPolicyMode = model::setAppPolicyMode,
-                            onSetAppAction = model::setAppAction,
-                            onApplyAppPolicy = model::applyAppPolicyNow,
-                            onCloseConnection = model::closeConnection,
-                            onCloseAllConnections = model::closeAllConnections,
-                            onClearLogs = model::clearLogs,
-                            onToggleZeroTier = model::toggleZeroTier,
-                            onConnectZeroTier = model::connectZeroTierNetwork,
-                            onDisconnectZeroTier = model::disconnectZeroTier,
-                            onAddZeroTierClick = { showAddZeroTierDialog = true },
-                            onDeleteZeroTier = model::deleteZeroTierNetwork,
-                            onToggleZeroTierAllowGlobal = model::toggleZeroTierAllowGlobal,
-                            onProbeZeroTier = model::probeZeroTierRoute,
-                            onCopyText = model::copyToClipboard,
-                            onBackupZeroTierIdentity = model::backupZeroTierIdentityToClipboard,
-                            onRestoreZeroTierIdentityClick = { showRestoreZtIdentityDialog = true },
-                            onToggleZeroTierAutoBypass = { enabled -> model.updateZeroTierSettings { it.copy(autoBypassInProxy = enabled) } },
-                            onToggleZeroTierAutoBoot = { enabled -> model.updateZeroTierSettings { it.copy(autoConnectOnBoot = enabled) } },
-                        )
-                    },
-                ),
-            ),
-        ),
-    )
-
-    // 5. ZeroTier account server section
-    val accountSection = PrismSection(
-        id = "account",
-        title = "账户",
-        icon = "☁",
-        collections = listOf(
-            PrismCollection(
-                "zt-account", "ZeroTier 账户与恢复",
-                listOf(
-                    PrismNode.Custom(NodeLabel("zt-account-panel", "ZeroTier 账户")) {
-                        ZeroTierAccountPanel(
-                            state = state,
-                            onDetect = model::accountDetectAndJoin,
-                            onRegister = model::accountRegister,
-                            onLogin = model::accountLogin,
-                            onRestore = model::accountRestore,
-                            onLogout = model::accountLogout,
-                            onDeleteDevice = model::accountDeleteDevice,
-                        )
-                    },
-                ),
-            ),
-        ),
-    )
-
-    // 6. Settings & Tools Section (pure PrismNode collections)
-    val settingsSection = PrismSection(
-        id = "settings",
-        title = "设置",
-        icon = "≡",
-        collections = buildSettingsCollections(
-            state = state,
-            model = model,
-            dismiss = dismiss,
-            showOverlay = { overlay = it },
-            onExportBackup = { exportBackupLauncher.launch("aurora-proxy-backup.json") },
-            onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
-        ),
-    )
-
-    PrismHost(
-        shell = PrismShell(
-            title = "Aurora 代理",
-            sections = listOf(dashboardSection, proxiesSection, profilesSection, appsTrafficSection, accountSection, settingsSection),
-            selectedSection = selectedSection,
-            onSelectSection = { selectedSection = it },
-            commands = listOf(
-                PrismNode.Action(
-                    NodeLabel("cmd-toggle", if (state.status.isRunning) "停止代理" else "启动代理", icon = if (state.status.isRunning) "■" else "▶"),
-                    invoke = model::toggleProxy,
-                    enabled = !state.busy,
-                ),
-                PrismNode.Action(
-                    NodeLabel("cmd-add", "导入订阅", icon = "＋"),
-                    invoke = { showUrlDialog = true },
-                ),
-                PrismNode.Action(
-                    NodeLabel("cmd-refresh", "刷新状态", icon = "↻"),
-                    invoke = { model.refreshDaemonStatus(syncRuntime = true) },
-                ),
-            ),
-            overlay = overlay,
-        ),
-        archetype = archetype,
-    )
-
-    // Subscription URL Import Dialog
-    if (showUrlDialog) {
-        var nameInput by remember { mutableStateOf("") }
-        var urlInput by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showUrlDialog = false },
-            title = { Text("添加订阅链接") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
-                        label = { Text("名称（可选）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = urlInput,
-                        onValueChange = { urlInput = it },
-                        label = { Text("订阅 URL (http/https)") },
-                        maxLines = 4,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    showUrlDialog = false
-                    model.importSubscriptionUrl(nameInput, urlInput)
-                }) { Text("导入") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showUrlDialog = false }) { Text("取消") }
-            },
-        )
+    LaunchedEffect(targetUid, apps) {
+        if (targetUid > 0 && apps.isNotEmpty()) {
+            val match = apps.firstOrNull { it.uid == targetUid }
+            if (match != null) {
+                if (match.isSystem) showSystemApps = true
+                expandedPkg = match.packageName
+            }
+        }
     }
 
-    // Multi-line YAML Editor Dialog
-    editingProfile?.let { (profile, initialText) ->
-        var text by remember(profile.id) { mutableStateOf(initialText) }
-        AlertDialog(
-            onDismissRequest = { editingProfile = null },
-            title = { Text("编辑配置：${profile.name}") },
-            text = {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 420.dp),
-                    maxLines = 24,
+    val filteredApps = remember(apps, searchQuery, selectedFilter, showSystemApps) {
+        val q = searchQuery.trim().lowercase()
+        apps.filter { app ->
+            if (!showSystemApps && app.isSystem &&
+                app.routeMode == ProxyRouteMode.FOLLOW_VPN &&
+                !app.vpnHidden &&
+                !app.firewall.isRestricted
+            ) {
+                return@filter false
+            }
+            if (q.isNotEmpty() &&
+                !app.label.lowercase().contains(q) &&
+                !app.packageName.lowercase().contains(q)
+            ) {
+                return@filter false
+            }
+            when (selectedFilter) {
+                AppFilter.ALL -> true
+                AppFilter.CONFIGURED ->
+                    app.routeMode != ProxyRouteMode.FOLLOW_VPN || app.vpnHidden || app.firewall.isRestricted
+                AppFilter.VPN_HIDDEN -> app.vpnHidden
+                AppFilter.FIREWALL -> app.firewall.isRestricted
+            }
+        }
+    }
+
+    LaunchedEffect(targetUid, filteredApps) {
+        if (targetUid > 0) {
+            val idx = filteredApps.indexOfFirst { it.uid == targetUid }
+            if (idx >= 0) {
+                listState.animateScrollToItem(idx + 2)
+            }
+        }
+    }
+
+    fun updateInstallRules(transform: (List<InstallSourceRule>) -> List<InstallSourceRule>) {
+        val updated = transform(installRules)
+        installRules = updated
+        ProxyPolicyStore.saveInstallRules(context, updated)
+    }
+
+    fun installSourceLabel(sourcePackage: String): String =
+        apps.firstOrNull { it.packageName == sourcePackage }?.label
+            ?: installerApps.firstOrNull { it.packageName == sourcePackage }?.label
+            ?: sourcePackage
+
+    val forceProxyCount = apps.count { it.routeMode == ProxyRouteMode.FORCE_PROXY }
+    val forceDirectCount = apps.count { it.routeMode == ProxyRouteMode.FORCE_DIRECT }
+    val vpnHiddenCount = apps.count { it.vpnHidden }
+    val firewallBlockedCount = apps.count { it.firewall.isRestricted }
+
+    Scaffold(
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = { Text("NEXTAOSP 网络中心") },
+                    actions = {
+                        if (activeTab == ProxyMainTab.PROXY) {
+                            AssistChip(
+                                onClick = { showGlobalSettings = !showGlobalSettings },
+                                label = { Text(if (showGlobalSettings) "收起全局" else "全局安全") },
+                            )
+                            Spacer(Modifier.padding(end = 8.dp))
+                        }
+                    },
                 )
-            },
-            confirmButton = {
-                Button(onClick = {
-                    model.saveProfileText(profile.id, text)
-                    editingProfile = null
-                }) { Text("保存") }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingProfile = null }) { Text("取消") }
-            },
-        )
+                PrimaryTabRow(selectedTabIndex = activeTab.ordinal) {
+                    ProxyMainTab.entries.forEach { tab ->
+                        Tab(
+                            selected = activeTab == tab,
+                            onClick = { activeTab = tab },
+                            text = { Text(tab.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        when (activeTab) {
+            ProxyMainTab.ZEROTIER -> ZeroTierTabScreen(modifier = Modifier.padding(padding))
+            ProxyMainTab.ACCOUNT -> ZeroTierAccountTabScreen(
+                onRequestPhonePermission = onRequestPhonePermission,
+                modifier = Modifier.padding(padding),
+            )
+            ProxyMainTab.PROXY -> LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "header_status") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (overrideEnabled && activeVpn.active) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                    ),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "系统级透明代理接管",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = if (activeVpn.active) {
+                                        val name = activeVpn.appLabel ?: activeVpn.packageName ?: "外部 VPN"
+                                        val iface = activeVpn.interfaceName?.let { " ($it)" }.orEmpty()
+                                        "当前活跃 VPN：$name$iface · 切换分流立即生效"
+                                    } else {
+                                        "未检测到活跃 VPN，请先开启 FlClash / sing-box 等客户端"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            Switch(
+                                checked = overrideEnabled,
+                                onCheckedChange = { checked ->
+                                    overrideEnabled = checked
+                                    ProxyPolicyStore.setOverrideEnabled(context, checked)
+                                },
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "强制代理 $forceProxyCount · 强制直连 $forceDirectCount · VPN 隐藏 $vpnHiddenCount · 防火墙受限 $firewallBlockedCount",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
+
+            if (showGlobalSettings) {
+                item(key = "global_security") {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = "全局网络安全（VoltageOS 防火墙）",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("新安装应用默认禁止联网", style = MaterialTheme.typography.bodyMedium)
+                                Switch(
+                                    checked = defaultRestrictNew,
+                                    onCheckedChange = { checked ->
+                                        defaultRestrictNew = checked
+                                        ProxyPolicyStore.setDefaultRestrictNewApps(context, checked)
+                                    },
+                                )
+                            }
+                            Text("全局明文流量限制", style = MaterialTheme.typography.bodySmall)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(-1 to "关闭", 1 to "仅记录", 2 to "阻断非 TLS").forEach { (value, label) ->
+                                    FilterChip(
+                                        selected = cleartextPolicy == value,
+                                        onClick = {
+                                            cleartextPolicy = value
+                                            ProxyPolicyStore.setCleartextPolicy(context, value)
+                                        },
+                                        label = { Text(label) },
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider()
+
+                            Text(
+                                text = "按安装来源自动配置新应用",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("启用安装来源规则", style = MaterialTheme.typography.bodyMedium)
+                                Switch(
+                                    checked = installAutoEnabled,
+                                    onCheckedChange = { checked ->
+                                        installAutoEnabled = checked
+                                        ProxyPolicyStore.setInstallAutoEnabled(context, checked)
+                                    },
+                                )
+                            }
+                            Text(
+                                text = "仅对之后新安装的应用生效；应用更新和已安装应用不会被追溯修改。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            installRules.forEach { rule ->
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = installSourceLabel(rule.sourcePackage),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = rule.sourcePackage,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                updateInstallRules { rules ->
+                                                    rules.filterNot {
+                                                        it.sourcePackage == rule.sourcePackage
+                                                    }
+                                                }
+                                            },
+                                        ) {
+                                            Text("移除")
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text("隐藏 VPN", style = MaterialTheme.typography.bodySmall)
+                                        Switch(
+                                            checked = rule.hideVpn,
+                                            onCheckedChange = { checked ->
+                                                updateInstallRules { rules ->
+                                                    rules.map {
+                                                        if (it.sourcePackage == rule.sourcePackage) {
+                                                            it.copy(hideVpn = checked)
+                                                        } else {
+                                                            it
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    }
+                                    Text("代理分流", style = MaterialTheme.typography.labelSmall)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf(
+                                            ProxyRouteMode.FOLLOW_VPN to "跟随 VPN",
+                                            ProxyRouteMode.FORCE_PROXY to "强制代理",
+                                            ProxyRouteMode.FORCE_DIRECT to "强制直连",
+                                        ).forEach { (mode, label) ->
+                                            FilterChip(
+                                                selected = rule.routeMode == mode,
+                                                onClick = {
+                                                    updateInstallRules { rules ->
+                                                        rules.map {
+                                                            if (it.sourcePackage == rule.sourcePackage) {
+                                                                it.copy(routeMode = mode)
+                                                            } else {
+                                                                it
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                label = { Text(label) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            OutlinedButton(onClick = { showSourcePicker = true }) {
+                                Text("添加安装来源")
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "search_and_filters") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("搜索应用名称或包名") },
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        AppFilter.entries.forEach { filter ->
+                            FilterChip(
+                                selected = selectedFilter == filter,
+                                onClick = { selectedFilter = filter },
+                                label = { Text(filter.title) },
+                            )
+                        }
+                        FilterChip(
+                            selected = showSystemApps,
+                            onClick = { showSystemApps = !showSystemApps },
+                            label = { Text("系统应用") },
+                        )
+                    }
+                }
+            }
+
+            items(items = filteredApps, key = { it.packageName }) { app ->
+                val expanded = expandedPkg == app.packageName
+                AppPolicyCard(
+                    app = app,
+                    expanded = expanded,
+                    onToggleExpand = {
+                        expandedPkg = if (expanded) null else app.packageName
+                    },
+                    onRouteModeChanged = { newMode ->
+                        ProxyPolicyStore.setAppRouteMode(context, app.packageName, newMode)
+                        apps = apps.map {
+                            if (it.packageName == app.packageName) it.copy(routeMode = newMode) else it
+                        }
+                    },
+                    onVpnHideChanged = { hidden ->
+                        ProxyPolicyStore.setAppVpnHidden(context, app.packageName, hidden)
+                        apps = apps.map {
+                            if (it.packageName == app.packageName) it.copy(vpnHidden = hidden) else it
+                        }
+                    },
+                    onRestartApp = {
+                        val ok = ProxyPolicyStore.forceStopApp(context, app.packageName)
+                        Toast.makeText(
+                            context,
+                            if (ok) "已停止 ${app.label}，下次启动网卡层 VPN 隐藏生效" else "停止失败",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    onFirewallBitChanged = { bit, enabled ->
+                        ProxyPolicyStore.updateFirewallBit(context, app.uid, bit, enabled)
+                        reloadNonce++
+                    },
+                )
+            }
+        }
+        }
     }
 
-    // Add ZeroTier Network Dialog
-    if (showAddZeroTierDialog) {
-        var nwidInput by remember { mutableStateOf("") }
-        var nameInput by remember { mutableStateOf("") }
-        var allowGlobal by remember { mutableStateOf(false) }
+    if (showSourcePicker) {
+        val filteredInstallers = installerApps.filter { candidate ->
+            val q = sourceQuery.trim().lowercase()
+            q.isEmpty() ||
+                candidate.label.lowercase().contains(q) ||
+                candidate.packageName.lowercase().contains(q)
+        }
         AlertDialog(
-            onDismissRequest = { showAddZeroTierDialog = false },
-            title = { Text("添加 ZeroTier 网络") },
+            onDismissRequest = {
+                showSourcePicker = false
+                sourceQuery = ""
+            },
+            title = { Text("选择安装来源") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = nwidInput,
-                        onValueChange = { nwidInput = it },
-                        label = { Text("16 位 Network ID") },
+                        value = sourceQuery,
+                        onValueChange = { sourceQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("搜索来源应用") },
                     )
-                    OutlinedTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
-                        label = { Text("备注名称（可选）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("允许全局路由 (Allow Global)", modifier = Modifier.weight(1f))
-                        Switch(checked = allowGlobal, onCheckedChange = { allowGlobal = it })
+                    if (filteredInstallers.isEmpty()) {
+                        Text("没有匹配的应用", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                            items(filteredInstallers, key = { it.packageName }) { candidate ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            if (installRules.none {
+                                                    it.sourcePackage == candidate.packageName
+                                                }) {
+                                                updateInstallRules { rules ->
+                                                    rules + InstallSourceRule(
+                                                        sourcePackage = candidate.packageName,
+                                                        hideVpn = true,
+                                                        routeMode = ProxyRouteMode.FOLLOW_VPN,
+                                                    )
+                                                }
+                                            }
+                                            showSourcePicker = false
+                                            sourceQuery = ""
+                                        }
+                                        .padding(vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = candidate.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Text(
+                                        text = candidate.packageName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    showAddZeroTierDialog = false
-                    model.addZeroTierNetwork(nwidInput, nameInput, allowGlobal)
-                }) { Text("保存") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddZeroTierDialog = false }) { Text("取消") }
+                TextButton(
+                    onClick = {
+                        showSourcePicker = false
+                        sourceQuery = ""
+                    },
+                ) { Text("关闭") }
             },
         )
     }
+}
 
-    // Restore ZeroTier Identity Secret Dialog
-    if (showRestoreZtIdentityDialog) {
-        var secretInput by remember { mutableStateOf("") }
-        var replaceExisting by remember { mutableStateOf(true) }
-        AlertDialog(
-            onDismissRequest = { showRestoreZtIdentityDialog = false },
-            title = { Text("导入 ZeroTier 节点身份 (identity.secret)") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = secretInput,
-                        onValueChange = { secretInput = it },
-                        label = { Text("粘贴 270 字符身份密钥") },
-                        maxLines = 5,
-                        modifier = Modifier.fillMaxWidth(),
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppPolicyCard(
+    app: AppEntry,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onRouteModeChanged: (ProxyRouteMode) -> Unit,
+    onVpnHideChanged: (Boolean) -> Unit,
+    onRestartApp: () -> Unit,
+    onFirewallBitChanged: (Int, Boolean) -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggleExpand),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = app.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("替换已有节点身份", modifier = Modifier.weight(1f))
-                        Switch(checked = replaceExisting, onCheckedChange = { replaceExisting = it })
+                    Text(
+                        text = "${app.packageName} · UID ${app.uid}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            val badges = buildList {
+                if (app.isProtectedDirect) add("系统保护·直连")
+                when (app.routeMode) {
+                    ProxyRouteMode.FORCE_PROXY -> add("强制代理")
+                    ProxyRouteMode.FORCE_DIRECT -> add("强制直连")
+                    ProxyRouteMode.FOLLOW_VPN -> Unit
+                }
+                if (app.vpnHidden) add("VPN 隐藏")
+                if (app.firewall.rejectAll) add("已禁网")
+                else if (app.firewall.isVpnOnly) add("仅限 VPN")
+                else if (app.firewall.isRestricted) add("部分限网")
+            }
+            if (badges.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = badges.joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            if (expanded) {
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(10.dp))
+
+                Text("代理分流（切换立即生效）", style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.height(6.dp))
+                if (app.isProtectedDirect) {
+                    Text(
+                        text = "VPN 客户端自身或 ZeroTier 互联组件已由系统保护，始终直连以防回环。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            ProxyRouteMode.FOLLOW_VPN to "跟随 VPN",
+                            ProxyRouteMode.FORCE_PROXY to "强制代理",
+                            ProxyRouteMode.FORCE_DIRECT to "强制直连",
+                        ).forEach { (mode, label) ->
+                            FilterChip(
+                                selected = app.routeMode == mode,
+                                onClick = { onRouteModeChanged(mode) },
+                                label = { Text(label) },
+                            )
+                        }
                     }
                 }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    showRestoreZtIdentityDialog = false
-                    model.restoreZeroTierIdentity(secretInput, replaceExisting)
-                }) { Text("导入") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRestoreZtIdentityDialog = false }) { Text("取消") }
-            },
-        )
+
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("逐应用 VPN 隐藏", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            text = "隐藏 TRANSPORT_VPN / tun0 接口与路由（框架层立即生效）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = app.vpnHidden,
+                        onCheckedChange = onVpnHideChanged,
+                    )
+                }
+                if (app.vpnHidden) {
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedButton(onClick = onRestartApp) {
+                        Text("停止应用（使底层网卡隐藏立即生效）")
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Text("系统防火墙（VoltageOS）", style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    FilterChip(
+                        selected = !app.firewall.rejectAll,
+                        onClick = {
+                            onFirewallBitChanged(
+                                ProxyPolicyStore.POLICY_REJECT_ALL,
+                                !app.firewall.rejectAll,
+                            )
+                        },
+                        label = { Text(if (app.firewall.rejectAll) "联网：已禁" else "联网：允许") },
+                    )
+                    FilterChip(
+                        selected = !app.firewall.rejectWifi,
+                        onClick = {
+                            onFirewallBitChanged(
+                                ProxyPolicyStore.POLICY_REJECT_WIFI,
+                                !app.firewall.rejectWifi,
+                            )
+                        },
+                        label = { Text(if (app.firewall.rejectWifi) "Wi-Fi：禁" else "Wi-Fi") },
+                    )
+                    FilterChip(
+                        selected = !app.firewall.rejectCellular,
+                        onClick = {
+                            onFirewallBitChanged(
+                                ProxyPolicyStore.POLICY_REJECT_CELLULAR,
+                                !app.firewall.rejectCellular,
+                            )
+                        },
+                        label = { Text(if (app.firewall.rejectCellular) "流量：禁" else "流量") },
+                    )
+                    FilterChip(
+                        selected = !app.firewall.rejectVpn,
+                        onClick = {
+                            onFirewallBitChanged(
+                                ProxyPolicyStore.POLICY_REJECT_VPN,
+                                !app.firewall.rejectVpn,
+                            )
+                        },
+                        label = { Text(if (app.firewall.rejectVpn) "VPN：禁" else "VPN") },
+                    )
+                    FilterChip(
+                        selected = !app.firewall.rejectMeteredBackground,
+                        onClick = {
+                            onFirewallBitChanged(
+                                ProxyPolicyStore.POLICY_REJECT_METERED_BACKGROUND,
+                                !app.firewall.rejectMeteredBackground,
+                            )
+                        },
+                        label = { Text(if (app.firewall.rejectMeteredBackground) "后台：禁" else "后台") },
+                    )
+                }
+            }
+        }
     }
 }

@@ -333,9 +333,30 @@ private fun AppearanceStudioRoot(
                                         AppearanceStudioActivity.KEY_PRISM_FOLLOW_SYSTEM_COLORS,
                                         if (enabled) 0 else 1,
                                     )
+                                    val raw = Settings.Secure.getString(
+                                        context.contentResolver,
+                                        Settings.Secure.THEME_CUSTOMIZATION_OVERLAY_PACKAGES,
+                                    )
+                                    val obj = runCatching { org.json.JSONObject(raw ?: "{}") }
+                                        .getOrDefault(org.json.JSONObject())
+                                    if (enabled) {
+                                        obj.put("android.theme.customization.system_palette", "1A73E8")
+                                        obj.put("android.theme.customization.accent_color", "1A73E8")
+                                        obj.put("android.theme.customization.color_source", "preset")
+                                        obj.put("android.theme.customization.theme_style", "TONAL_SPOT")
+                                    } else {
+                                        obj.remove("android.theme.customization.system_palette")
+                                        obj.remove("android.theme.customization.accent_color")
+                                        obj.put("android.theme.customization.color_source", "home_wallpaper")
+                                    }
+                                    Settings.Secure.putString(
+                                        context.contentResolver,
+                                        Settings.Secure.THEME_CUSTOMIZATION_OVERLAY_PACKAGES,
+                                        obj.toString(),
+                                    )
                                 }
                                 statusMessage = if (enabled) {
-                                    "已启用固定谷歌蓝经典配色（关闭壁纸动态取色）"
+                                    "已启用固定谷歌蓝经典配色（#1A73E8，关闭壁纸动态取色）"
                                 } else {
                                     "已恢复系统 Monet 壁纸动态配色"
                                 }

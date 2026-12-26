@@ -1,0 +1,1474 @@
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/PrismSplashLayers.java b/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/PrismSplashLayers.java
+index f0af3f646..c97a4b264 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/PrismSplashLayers.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/startingsurface/PrismSplashLayers.java
+@@ -8,6 +8,8 @@ import android.annotation.Nullable;
+ import android.content.Context;
+ import android.content.pm.ActivityInfo;
+ import android.content.pm.PackageManager;
++import android.graphics.Bitmap;
++import android.graphics.Canvas;
+ import android.graphics.Color;
+ import android.graphics.drawable.AdaptiveIconDrawable;
+ import android.graphics.drawable.ColorDrawable;
+@@ -92,10 +94,14 @@ public final class PrismSplashLayers {
+                 try {
+                     bgColor = Color.parseColor(cfg.customBackgroundColor);
+                 } catch (IllegalArgumentException ignored) {
+-                    bgColor = extractBackgroundColor(adaptive.getBackground());
++                    bgColor = extractBackgroundColor(adaptive.getBackground(), true);
+                 }
+             } else {
+-                bgColor = extractBackgroundColor(adaptive.getBackground());
++                bgColor = extractBackgroundColor(
++                        adaptive.getBackground(), !"solid".equals(cfg.backgroundMode));
++            }
++            if (Color.alpha(bgColor) == 0) {
++                return null;
+             }
+             return new ResolvedLayer(bgColor, fg, cfg.foregroundScale);
+         } catch (Throwable t) {
+@@ -104,11 +110,61 @@ public final class PrismSplashLayers {
+         }
+     }
+ 
+-    private static int extractBackgroundColor(@Nullable Drawable bg) {
++    /**
++     * Extracts background color from an adaptive icon background drawable.
++     * Uses exact color for {@link ColorDrawable}, or 8x8x8 quantized dominant histogram
++     * sampling on a 24x24 raster when {@code allowQuantize} is true.
++     */
++    private static int extractBackgroundColor(@Nullable Drawable bg, boolean allowQuantize) {
++        if (bg == null) return Color.TRANSPARENT;
+         if (bg instanceof ColorDrawable) {
+             return ((ColorDrawable) bg).getColor();
+         }
+-        return Color.TRANSPARENT;
++        if (!allowQuantize) {
++            return Color.TRANSPARENT;
++        }
++        final int size = 24;
++        Bitmap bmp = null;
++        try {
++            bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
++            Canvas canvas = new Canvas(bmp);
++            bg.setBounds(0, 0, size, size);
++            bg.draw(canvas);
++            int[] pixels = new int[size * size];
++            bmp.getPixels(pixels, 0, size, 0, 0, size, size);
++            int[] counts = new int[512];
++            long[] sumR = new long[512];
++            long[] sumG = new long[512];
++            long[] sumB = new long[512];
++            int bestBucket = -1;
++            int bestCount = 0;
++            for (int px : pixels) {
++                if (Color.alpha(px) < 200) continue;
++                int r = Color.red(px);
++                int g = Color.green(px);
++                int b = Color.blue(px);
++                int bucket = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
++                int c = ++counts[bucket];
++                sumR[bucket] += r;
++                sumG[bucket] += g;
++                sumB[bucket] += b;
++                if (c > bestCount) {
++                    bestCount = c;
++                    bestBucket = bucket;
++                }
++            }
++            if (bestBucket < 0 || bestCount == 0) {
++                return Color.TRANSPARENT;
++            }
++            return Color.rgb(
++                    (int) (sumR[bestBucket] / bestCount),
++                    (int) (sumG[bestBucket] / bestCount),
++                    (int) (sumB[bestBucket] / bestCount));
++        } catch (Throwable ignored) {
++            return Color.TRANSPARENT;
++        } finally {
++            if (bmp != null) bmp.recycle();
++        }
+     }
+ 
+     @Nullable
+diff --git a/packages/SystemUI/res/values-zh-rCN/prism_motion_strings.xml b/packages/SystemUI/res/values-zh-rCN/prism_motion_strings.xml
+new file mode 100644
+index 000000000..0e6c7b2fb
+--- /dev/null
++++ b/packages/SystemUI/res/values-zh-rCN/prism_motion_strings.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SPDX-License-Identifier: Apache-2.0 -->
++<resources>
++    <string name="quick_settings_network_mode_label">网络模式</string>
++</resources>
+diff --git a/packages/SystemUI/res/values/prism_motion_strings.xml b/packages/SystemUI/res/values/prism_motion_strings.xml
+new file mode 100644
+index 000000000..74c2778c4
+--- /dev/null
++++ b/packages/SystemUI/res/values/prism_motion_strings.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- SPDX-License-Identifier: Apache-2.0 -->
++<resources>
++    <string name="quick_settings_network_mode_label">Network mode</string>
++</resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/BackPanel.kt b/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/BackPanel.kt
+index 6e7077d31..499816bd0 100644
+--- a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/BackPanel.kt
++++ b/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/BackPanel.kt
+@@ -13,6 +13,7 @@ import androidx.dynamicanimation.animation.SpringAnimation
+ import androidx.dynamicanimation.animation.SpringForce
+ import com.android.internal.util.LatencyTracker
+ import com.android.systemui.navigationbar.gestural.BackPanelController.DelayedOnAnimationEndListener
++import com.android.systemui.prism.PrismSystemTheme
+ 
+ private const val TAG = "BackPanel"
+ private const val DEBUG = false
+@@ -490,27 +491,42 @@ class BackPanel(context: Context, private val latencyTracker: LatencyTracker) :
+ 
+         canvas.scale(scale.pos, scale.pos, scalePivotX, 0f)
+ 
+-        val arrowBackground =
+-            arrowBackgroundRect
+-                .apply {
+-                    left = 0f
+-                    top = -halfHeight
+-                    right = backgroundWidth
+-                    bottom = halfHeight
+-                }
+-                .toPathWithRoundCorners(
+-                    topLeft = edgeCorner,
+-                    bottomLeft = edgeCorner,
+-                    topRight = farCorner,
+-                    bottomRight = farCorner,
+-                )
+-        canvas.drawPath(
+-            arrowBackground,
+-            arrowBackgroundPaint.apply { alpha = (255 * backgroundAlpha.pos).toInt() },
+-        )
++        val prismArrow = if (PrismSystemTheme.isActive()) {
++            PrismSystemTheme.navigation()?.backArrow?.takeIf { it.style != "stock" }
++        } else null
++
++        if (prismArrow == null) {
++            val arrowBackground =
++                arrowBackgroundRect
++                    .apply {
++                        left = 0f
++                        top = -halfHeight
++                        right = backgroundWidth
++                        bottom = halfHeight
++                    }
++                    .toPathWithRoundCorners(
++                        topLeft = edgeCorner,
++                        bottomLeft = edgeCorner,
++                        topRight = farCorner,
++                        bottomRight = farCorner,
++                    )
++            canvas.drawPath(
++                arrowBackground,
++                arrowBackgroundPaint.apply { alpha = (255 * backgroundAlpha.pos).toInt() },
++            )
++        }
+ 
+-        val dx = arrowLength.pos
+-        val dy = arrowHeight.pos
++        val density = resources.displayMetrics.density
++        val dx = if (prismArrow != null) {
++            arrowLength.pos * (prismArrow.arrowLengthDp / 18f)
++        } else {
++            arrowLength.pos
++        }
++        val dy = if (prismArrow != null) {
++            arrowHeight.pos * (prismArrow.arrowLengthDp / 18f)
++        } else {
++            arrowHeight.pos
++        }
+ 
+         // How far the arrow bounding box should be from the edge of the screen. Measured from
+         // either the tip or the back of the arrow, whichever is closer
+@@ -529,12 +545,24 @@ class BackPanel(context: Context, private val latencyTracker: LatencyTracker) :
+         }
+ 
+         val arrowPath = calculateArrowPath(dx = dx, dy = dy)
++        val savedStroke = arrowPaint.strokeWidth
++        val savedColor = arrowPaint.color
+         val arrowPaint =
+-            arrowPaint.apply { alpha = (255 * min(arrowAlpha.pos, backgroundAlpha.pos)).toInt() }
++            arrowPaint.apply {
++                alpha = (255 * min(arrowAlpha.pos, backgroundAlpha.pos)).toInt()
++                if (prismArrow != null) {
++                    strokeWidth = prismArrow.strokeWidthDp * density
++                    prismArrow.customColor?.let { color = it }
++                }
++            }
+         if (isLeftPanel) {
+             canvas.scale(-1f, 1f, dx / 2f, dy / 2f);
+         }
+         canvas.drawPath(arrowPath, arrowPaint)
++        if (prismArrow != null) {
++            arrowPaint.strokeWidth = savedStroke
++            arrowPaint.color = savedColor
++        }
+         canvas.restore()
+ 
+         if (trackingBackArrowLatency) {
+diff --git a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/NavigationHandle.java b/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/NavigationHandle.java
+index e1c285c28..9ad4dc9e1 100644
+--- a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/NavigationHandle.java
++++ b/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/NavigationHandle.java
+@@ -33,6 +33,7 @@ import android.view.animation.Interpolator;
+ import com.android.app.animation.Interpolators;
+ import com.android.settingslib.Utils;
+ import com.android.systemui.navigationbar.views.buttons.ButtonInterface;
++import com.android.systemui.prism.PrismSystemTheme;
+ import com.android.systemui.res.R;
+ 
+ public class NavigationHandle extends View implements ButtonInterface {
+@@ -119,6 +120,21 @@ public class NavigationHandle extends View implements ButtonInterface {
+         float width = getWidth() + additionalWidth;
+         float x = -additionalWidth;
+         float y = navHeight - mBottom - height + (additionalHeight / 2);
++
++        PrismSystemTheme.Navigation nav = PrismSystemTheme.INSTANCE.isActive()
++                ? PrismSystemTheme.INSTANCE.navigation() : null;
++        if (nav != null && !"stock".equals(nav.getGesturePill().getStyle())) {
++            PrismSystemTheme.GesturePill pill = nav.getGesturePill();
++            float density = getResources().getDisplayMetrics().density;
++            float targetW = pill.getWidthDp() * density + additionalWidth;
++            float targetH = pill.getHeightDp() * density + additionalHeight;
++            float targetBottom = pill.getBottomMarginDp() * density;
++            x = (getWidth() - targetW) * 0.5f;
++            width = x + targetW;
++            height = targetH;
++            y = Math.max(0f, navHeight - targetBottom - height + (additionalHeight / 2));
++        }
++
+         float adjustedRadius = height / 2;
+         canvas.drawRoundRect(x, y, width, y + height, adjustedRadius, adjustedRadius, mPaint);
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismAodWallpaperController.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismAodWallpaperController.kt
+index 6b8a05498..c352772c6 100644
+--- a/packages/SystemUI/src/com/android/systemui/prism/PrismAodWallpaperController.kt
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismAodWallpaperController.kt
+@@ -142,6 +142,7 @@ object PrismAodWallpaperController {
+             android.os.UserHandle.USER_CURRENT,
+         )
+         val timeoutMs = when {
++            userSec == 0 -> 0L
+             userSec in 3..60 -> userSec * 1000L
+             else -> PrismSystemTheme.ambientAod()?.timeoutMs?.toLong() ?: DEFAULT_TIMEOUT_MS
+         }
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismAssistCornerOverlay.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismAssistCornerOverlay.kt
+new file mode 100644
+index 000000000..e214d9cac
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismAssistCornerOverlay.kt
+@@ -0,0 +1,115 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.systemui.prism
++
++import android.animation.ValueAnimator
++import android.content.Context
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.Paint
++import android.graphics.RectF
++import android.os.UserHandle
++import android.provider.Settings
++import android.view.View
++import android.view.animation.OvershootInterpolator
++
++/**
++ * Clean Apache-2.0 Android 10 Assistant Corner Hints overlay (`system.navigation.v1` ->
++ * `assistCorners`). Draws subtle curved corner arcs at the bottom-left and bottom-right of the
++ * lockscreen or home screen, respecting the system assistant corner gesture setting.
++ */
++class PrismAssistCornerOverlay(context: Context) : View(context) {
++
++    private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
++        style = Paint.Style.STROKE
++        strokeCap = Paint.Cap.ROUND
++        color = Color.WHITE
++    }
++    private val leftRect = RectF()
++    private val rightRect = RectF()
++    private var revealProgress = 0f
++    private var animator: ValueAnimator? = null
++    private var darkIntensity = 0f
++
++    init {
++        isClickable = false
++        isFocusable = false
++        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
++    }
++
++    fun setDarkIntensity(intensity: Float) {
++        val clamped = intensity.coerceIn(0f, 1f)
++        if (darkIntensity != clamped) {
++            darkIntensity = clamped
++            val channel = ((1f - clamped) * 255f).toInt().coerceIn(0, 255)
++            arcPaint.color = Color.argb(210, channel, channel, channel)
++            invalidate()
++        }
++    }
++
++    fun updateVisibility(onLockscreen: Boolean, onHome: Boolean, systemHidden: Boolean) {
++        val cfg = if (PrismSystemTheme.isActive()) {
++            PrismSystemTheme.navigation()?.assistCorners
++        } else null
++        val assistGestureEnabled = Settings.Secure.getIntForUser(
++            context.contentResolver,
++            "assist_touch_gesture_enabled",
++            1,
++            UserHandle.USER_CURRENT,
++        ) != 0
++        val shouldShow = cfg != null && cfg.enabled && assistGestureEnabled && !systemHidden &&
++            ((onLockscreen && cfg.showOnLockscreen) || (onHome && cfg.showOnHome))
++
++        if (!shouldShow) {
++            animateTo(0f, cfg?.animDurationMs ?: 240)
++            return
++        }
++        visibility = VISIBLE
++        animateTo(1f, cfg.animDurationMs)
++    }
++
++    private fun animateTo(target: Float, durationMs: Int) {
++        animator?.cancel()
++        if (revealProgress == target) {
++            if (target == 0f) visibility = GONE
++            return
++        }
++        animator = ValueAnimator.ofFloat(revealProgress, target).apply {
++            duration = durationMs.toLong().coerceIn(120L, 800L)
++            interpolator = OvershootInterpolator(1.35f)
++            addUpdateListener {
++                revealProgress = (it.animatedValue as Float).coerceIn(0f, 1.2f)
++                invalidate()
++                if (target == 0f && revealProgress <= 0.01f) {
++                    visibility = GONE
++                }
++            }
++            start()
++        }
++    }
++
++    override fun onDraw(canvas: Canvas) {
++        super.onDraw(canvas)
++        if (revealProgress <= 0.01f) return
++        val cfg = PrismSystemTheme.navigation()?.assistCorners ?: return
++        val density = resources.displayMetrics.density
++        val stroke = cfg.strokeWidthDp * density
++        val radius = (cfg.arcLengthDp * density * 0.72f).coerceAtLeast(16f * density)
++        val inset = stroke * 1.5f + 8f * density
++        val sweep = (42f * revealProgress.coerceIn(0f, 1.15f))
++
++        arcPaint.strokeWidth = stroke
++        arcPaint.alpha = (210f * revealProgress.coerceIn(0f, 1f)).toInt()
++
++        val w = width.toFloat()
++        val h = height.toFloat()
++        if (w <= 0f || h <= 0f) return
++
++        // Bottom-left arc
++        leftRect.set(inset, h - inset - radius * 2f, inset + radius * 2f, h - inset)
++        canvas.drawArc(leftRect, 135f - sweep * 0.5f, sweep, false, arcPaint)
++
++        // Bottom-right arc
++        rightRect.set(w - inset - radius * 2f, h - inset - radius * 2f, w - inset, h - inset)
++        canvas.drawArc(rightRect, 45f - sweep * 0.5f, sweep, false, arcPaint)
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismCapsulePath.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismCapsulePath.kt
+new file mode 100644
+index 000000000..76a9c14cc
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismCapsulePath.kt
+@@ -0,0 +1,125 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.systemui.prism
++
++import android.content.Context
++import android.graphics.Outline
++import android.graphics.Path
++import android.graphics.RectF
++import android.view.View
++import android.view.ViewOutlineProvider
++import kotlin.math.min
++
++/**
++ * Shared Kyant Capsule G2 continuous-curvature rounded-rect path generator for SystemUI surfaces
++ * (notifications, QS tiles, sliders, dialogs, volume panel, and Prism liquid glass clipping).
++ *
++ * Reads `system.corners.v1` (`/data/system/prism/active/corners.json`) via [PrismSystemTheme].
++ */
++object PrismCapsulePath {
++
++    enum class Surface {
++        NOTIFICATION,
++        QS_TILE,
++        SLIDER,
++        DIALOG,
++        RECENTS_CARD,
++    }
++
++    @JvmStatic
++    fun isEnabled(): Boolean = PrismSystemTheme.isActive() && (PrismSystemTheme.corners()?.enabled == true)
++
++    @JvmStatic
++    fun radiusPx(context: Context, surface: Surface, fallbackPx: Float): Float {
++        val cfg = PrismSystemTheme.corners() ?: return fallbackPx
++        if (!PrismSystemTheme.isActive() || !cfg.enabled) return fallbackPx
++        val dp = when (surface) {
++            Surface.NOTIFICATION -> cfg.notificationRadiusDp ?: cfg.systemRadiusDp
++            Surface.QS_TILE -> cfg.qsTileRadiusDp ?: cfg.systemRadiusDp
++            Surface.SLIDER -> cfg.sliderRadiusDp ?: cfg.systemRadiusDp
++            Surface.DIALOG -> cfg.dialogRadiusDp ?: cfg.systemRadiusDp
++            Surface.RECENTS_CARD -> cfg.recentsCardRadiusDp ?: cfg.systemRadiusDp
++        }
++        return dp * context.resources.displayMetrics.density
++    }
++
++    /**
++     * Builds a G2 continuous-curvature rounded rectangle path (Kyant Capsule approximation)
++     * inside [bounds] with corner [radiusPx] and curvature extension [extension] (default 0.5286651).
++     */
++    @JvmStatic
++    fun buildPath(
++        bounds: RectF,
++        radiusPx: Float,
++        extension: Float = 0.5286651f,
++        profile: String = "capsule_g2",
++        out: Path = Path(),
++    ): Path {
++        out.reset()
++        val w = bounds.width()
++        val h = bounds.height()
++        if (w <= 0f || h <= 0f) return out
++        val r = radiusPx.coerceIn(0f, min(w, h) * 0.5f)
++        if (r <= 0.5f) {
++            out.addRect(bounds, Path.Direction.CW)
++            return out
++        }
++        if (profile == "circular") {
++            out.addRoundRect(bounds, r, r, Path.Direction.CW)
++            return out
++        }
++        val ext = if (profile == "squircle") 0.68f else extension.coerceIn(0.2f, 0.8f)
++        val maxSpan = min(w, h) * 0.5f
++        val p = min(r * (1f + ext), maxSpan)
++        val c1 = p * 0.55228475f
++        val c2 = r * 0.14f
++
++        val l = bounds.left
++        val t = bounds.top
++        val ri = bounds.right
++        val b = bounds.bottom
++
++        out.moveTo(l + p, t)
++        // Top edge -> top-right corner
++        out.lineTo(ri - p, t)
++        out.cubicTo(ri - p + c1, t, ri - c2, t + c2, ri, t + p)
++        // Right edge -> bottom-right corner
++        out.lineTo(ri, b - p)
++        out.cubicTo(ri, b - p + c1, ri - c2, b - c2, ri - p, b)
++        // Bottom edge -> bottom-left corner
++        out.lineTo(l + p, b)
++        out.cubicTo(l + p - c1, b, l + c2, b - c2, l, b - p)
++        // Left edge -> top-left corner
++        out.lineTo(l, t + p)
++        out.cubicTo(l, t + p - c1, l + c2, t + c2, l + p, t)
++        out.close()
++        return out
++    }
++
++    /**
++     * Applies a Prism Capsule G2 outline to [view] when `system.corners.v1` is active.
++     */
++    @JvmStatic
++    fun applyOutline(view: View, surface: Surface) {
++        val cfg = PrismSystemTheme.corners() ?: return
++        if (!PrismSystemTheme.isActive() || !cfg.enabled) return
++        val radius = radiusPx(view.context, surface, 0f)
++        view.clipToOutline = true
++        view.outlineProvider = object : ViewOutlineProvider() {
++            private val path = Path()
++            private val rect = RectF()
++            override fun getOutline(v: View, outline: Outline) {
++                val w = v.width.toFloat()
++                val h = v.height.toFloat()
++                if (w <= 0f || h <= 0f) return
++                if (cfg.profile == "circular" || radius <= 0.5f) {
++                    outline.setRoundRect(0, 0, v.width, v.height, radius)
++                } else {
++                    rect.set(0f, 0f, w, h)
++                    buildPath(rect, radius, cfg.capsuleExtension, cfg.profile, path)
++                    outline.setPath(path)
++                }
++            }
++        }
++        view.invalidateOutline()
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismClassicIconOverlay.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismClassicIconOverlay.kt
+new file mode 100644
+index 000000000..638ab399a
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismClassicIconOverlay.kt
+@@ -0,0 +1,126 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.systemui.prism
++
++import android.graphics.Canvas
++import android.graphics.ColorFilter
++import android.graphics.Paint
++import android.graphics.PixelFormat
++import android.graphics.RectF
++import android.graphics.drawable.Drawable
++
++/**
++ * Runtime resolver for Prism `system.status_icons.v1` (`status_icons.json`) and
++ * `system.qs_panel.v1` (`tileIconStyle`).
++ *
++ * Supplies clean Apache-2.0 programmatic vector renderers for classic A10 vertical battery
++ * and icon scale/style queries without relying on Smali patching.
++ */
++object PrismClassicIconOverlay {
++
++    @JvmStatic
++    fun isClassicStatusIconsEnabled(): Boolean {
++        if (!PrismSystemTheme.isActive()) return false
++        val s = PrismSystemTheme.statusIcons() ?: return false
++        return s.style != "stock"
++    }
++
++    @JvmStatic
++    fun statusIconScale(): Float {
++        if (!PrismSystemTheme.isActive()) return 1f
++        return PrismSystemTheme.statusIcons()?.iconScale ?: 1f
++    }
++
++    @JvmStatic
++    fun isClassicVerticalBattery(): Boolean {
++        if (!PrismSystemTheme.isActive()) return false
++        val s = PrismSystemTheme.statusIcons() ?: return false
++        return s.style != "stock" && s.batteryStyle == "classic_a10_vertical"
++    }
++
++    @JvmStatic
++    fun isClassicA11TileIcons(): Boolean {
++        if (!PrismSystemTheme.isActive()) return false
++        return PrismSystemTheme.qsPanel()?.tileIconStyle == "classic_a11"
++    }
++
++    /** Clean Apache-2.0 Android 10 vertical battery vector drawable. */
++    class ClassicVerticalBatteryDrawable(
++        private val level: Int,
++        private val charging: Boolean,
++        private val tintColor: Int,
++    ) : Drawable() {
++        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
++            style = Paint.Style.STROKE
++            color = tintColor
++        }
++        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
++            style = Paint.Style.FILL
++            color = tintColor
++        }
++        private val bodyRect = RectF()
++        private val fillRect = RectF()
++
++        override fun draw(canvas: Canvas) {
++            val b = bounds
++            val w = b.width().toFloat()
++            val h = b.height().toFloat()
++            if (w <= 0f || h <= 0f) return
++            val capH = h * 0.10f
++            val capW = w * 0.42f
++            val stroke = (w * 0.12f).coerceAtLeast(1.5f)
++            strokePaint.strokeWidth = stroke
++
++            // Top terminal cap
++            canvas.drawRoundRect(
++                b.left + (w - capW) * 0.5f,
++                b.top.toFloat(),
++                b.left + (w + capW) * 0.5f,
++                b.top + capH,
++                stroke * 0.5f,
++                stroke * 0.5f,
++                fillPaint,
++            )
++
++            // Main body outline
++            bodyRect.set(
++                b.left + stroke * 0.5f,
++                b.top + capH + stroke * 0.5f,
++                b.right - stroke * 0.5f,
++                b.bottom - stroke * 0.5f,
++            )
++            val corner = w * 0.12f
++            canvas.drawRoundRect(bodyRect, corner, corner, strokePaint)
++
++            // Level fill
++            val clamped = level.coerceIn(0, 100) / 100f
++            val innerTop = bodyRect.top + stroke * 0.7f
++            val innerBottom = bodyRect.bottom - stroke * 0.7f
++            val fillH = (innerBottom - innerTop) * clamped
++            if (fillH > 0.5f) {
++                fillRect.set(
++                    bodyRect.left + stroke * 0.7f,
++                    innerBottom - fillH,
++                    bodyRect.right - stroke * 0.7f,
++                    innerBottom,
++                )
++                canvas.drawRoundRect(fillRect, corner * 0.4f, corner * 0.4f, fillPaint)
++            }
++            if (charging) {
++                fillPaint.alpha = 255
++            }
++        }
++
++        override fun setAlpha(alpha: Int) {
++            strokePaint.alpha = alpha
++            fillPaint.alpha = alpha
++        }
++
++        override fun setColorFilter(colorFilter: ColorFilter?) {
++            strokePaint.colorFilter = colorFilter
++            fillPaint.colorFilter = colorFilter
++        }
++
++        @Deprecated("Deprecated in Java")
++        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismClassicLockscreenClock.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismClassicLockscreenClock.kt
+new file mode 100644
+index 000000000..32ccd4305
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismClassicLockscreenClock.kt
+@@ -0,0 +1,125 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.systemui.prism
++
++import android.bluetooth.BluetoothAdapter
++import android.bluetooth.BluetoothDevice
++import android.bluetooth.BluetoothManager
++import android.bluetooth.BluetoothProfile
++import android.content.Context
++import android.graphics.Color
++import android.graphics.Typeface
++import android.text.format.DateFormat
++import android.util.TypedValue
++import android.view.Gravity
++import android.view.View
++import android.widget.LinearLayout
++import android.widget.TextView
++import java.text.SimpleDateFormat
++import java.util.Date
++import java.util.Locale
++
++/**
++ * Clean Apache-2.0 Android 10/11 classic single-line centered lockscreen clock and inline
++ * summary (date + connected Bluetooth headset battery) driven by Prism `system.lockscreen.v1`
++ * (`clock.classic`).
++ */
++class PrismClassicLockscreenClock(context: Context) : LinearLayout(context) {
++
++    private val timeView = TextView(context).apply {
++        setTextColor(Color.WHITE)
++        gravity = Gravity.CENTER
++        typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
++        includeFontPadding = false
++    }
++
++    private val dateView = TextView(context).apply {
++        setTextColor(Color.WHITE)
++        gravity = Gravity.CENTER
++        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
++        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
++    }
++
++    private val summaryView = TextView(context).apply {
++        setTextColor(Color.argb(230, 255, 255, 255))
++        gravity = Gravity.CENTER
++        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
++        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
++        visibility = View.GONE
++    }
++
++    init {
++        orientation = VERTICAL
++        gravity = Gravity.CENTER_HORIZONTAL
++        addView(timeView)
++        addView(dateView)
++        addView(summaryView)
++        refresh()
++    }
++
++    fun refresh(weatherSummary: String? = null) {
++        val cfg = if (PrismSystemTheme.isActive()) {
++            PrismSystemTheme.classicLockscreenClock()
++        } else null
++        if (cfg == null || !cfg.enabled) {
++            visibility = View.GONE
++            return
++        }
++        visibility = View.VISIBLE
++        val density = resources.displayMetrics.density
++        val shadowColor = Color.argb((cfg.shadowAlpha * 255f).toInt().coerceIn(0, 255), 0, 0, 0)
++
++        timeView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, cfg.fontSizeDp)
++        timeView.setShadowLayer(cfg.shadowRadiusPx, 0f, 1.5f, shadowColor)
++        dateView.setShadowLayer(cfg.shadowRadiusPx * 0.7f, 0f, 1f, shadowColor)
++        summaryView.setShadowLayer(cfg.shadowRadiusPx * 0.7f, 0f, 1f, shadowColor)
++
++        val dateLp = (dateView.layoutParams as? LayoutParams)
++            ?: LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
++        dateLp.topMargin = (cfg.dateSpacingDp * density).toInt()
++        dateView.layoutParams = dateLp
++
++        val now = Date()
++        val timePattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
++        timeView.text = SimpleDateFormat(timePattern, Locale.getDefault()).format(now)
++        val datePattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEMMMd")
++        dateView.text = SimpleDateFormat(datePattern, Locale.getDefault()).format(now)
++
++        val parts = mutableListOf<String>()
++        if (cfg.inlineWeatherSummary && !weatherSummary.isNullOrBlank()) {
++            parts += weatherSummary.trim()
++        }
++        if (cfg.inlineHeadsetBattery) {
++            resolveConnectedHeadsetBattery(context)?.let { parts += it }
++        }
++        if (parts.isEmpty()) {
++            summaryView.visibility = View.GONE
++        } else {
++            summaryView.text = parts.joinToString("  ·  ")
++            summaryView.visibility = View.VISIBLE
++        }
++    }
++
++    companion object {
++        @JvmStatic
++        fun isClassicClockEnabled(): Boolean =
++            PrismSystemTheme.isActive() && (PrismSystemTheme.classicLockscreenClock()?.enabled == true)
++
++        private fun resolveConnectedHeadsetBattery(context: Context): String? {
++            return runCatching {
++                val mgr = context.getSystemService(BluetoothManager::class.java) ?: return null
++                val adapter: BluetoothAdapter = mgr.adapter ?: return null
++                if (!adapter.isEnabled) return null
++                val bonded = adapter.bondedDevices ?: return null
++                for (device in bonded) {
++                    if (!device.isConnected) continue
++                    val level = device.batteryLevel
++                    if (level in 0..100) {
++                        val name = device.alias ?: device.name ?: continue
++                        return "$name $level%"
++                    }
++                }
++                null
++            }.getOrNull()
++        }
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/prism/PrismSystemTheme.kt b/packages/SystemUI/src/com/android/systemui/prism/PrismSystemTheme.kt
+index 66618c855..b26f0f224 100644
+--- a/packages/SystemUI/src/com/android/systemui/prism/PrismSystemTheme.kt
++++ b/packages/SystemUI/src/com/android/systemui/prism/PrismSystemTheme.kt
+@@ -46,10 +46,27 @@ object PrismSystemTheme {
+     }
+ 
+     data class Udfps(
++        val enabled: Boolean = true,
+         val icon: File? = null,
+         val frames: List<File> = emptyList(),
+         val frameDurationMs: Int = 33,
+         val sizeDp: Int = 64,
++        val tintMode: String = "system",
++        val tintColor: Int? = null,
++        val alpha: Float = 1.0f,
++        val aodAlpha: Float = 0.65f,
++        val showOnAod: Boolean = true,
++        val rotationDeg: Float = 0f,
++        val offsetXDp: Float = 0f,
++        val offsetYDp: Float = 0f,
++        val scaleType: String = "fitCenter",
++        val cornerRadiusDp: Float = 0f,
++        val pulseEnabled: Boolean = false,
++        val loopAnimation: Boolean = true,
++        val backgroundColor: Int? = null,
++        val backgroundAlpha: Float = 0f,
++        val strokeColor: Int? = null,
++        val strokeWidthDp: Float = 0f,
+     )
+ 
+     data class HapticStep(val primitive: Int, val scale: Float, val delayMs: Int)
+@@ -82,6 +99,79 @@ object PrismSystemTheme {
+         val cosTouchWiden: Boolean = true,
+         val activeColor: Int? = null,
+         val inactiveColor: Int? = null,
++        val portraitOffsetDp: Int = 0,
++        val portraitLengthDp: Int = 254,
++    )
++
++    data class Corners(
++        val enabled: Boolean = false,
++        val profile: String = "capsule_g2",
++        val systemRadiusDp: Int = 8,
++        val launcherIconRadiusDp: Int? = null,
++        val searchBarRadiusDp: Int? = null,
++        val notificationRadiusDp: Int? = null,
++        val qsTileRadiusDp: Int? = null,
++        val sliderRadiusDp: Int? = null,
++        val dialogRadiusDp: Int? = null,
++        val recentsCardRadiusDp: Int? = null,
++        val capsuleExtension: Float = 0.5286651f,
++    )
++
++    data class GesturePill(
++        val style: String = "stock",
++        val widthDp: Float = 72f,
++        val heightDp: Float = 2f,
++        val bottomMarginDp: Float = 6f,
++        val drawWindowHeightDp: Float = 16f,
++        val minimalInset1px: Boolean = false,
++    )
++
++    data class BackArrow(
++        val style: String = "stock",
++        val strokeWidthDp: Float = 2.5f,
++        val arrowLengthDp: Float = 18f,
++        val springStiffness: Float = 1500f,
++        val springDamping: Float = 0.75f,
++        val customColor: Int? = null,
++    )
++
++    data class AssistCorners(
++        val enabled: Boolean = false,
++        val showOnLockscreen: Boolean = true,
++        val showOnHome: Boolean = true,
++        val arcLengthDp: Float = 44f,
++        val strokeWidthDp: Float = 3f,
++        val animDurationMs: Int = 360,
++    )
++
++    data class Navigation(
++        val gesturePill: GesturePill = GesturePill(),
++        val backArrow: BackArrow = BackArrow(),
++        val assistCorners: AssistCorners = AssistCorners(),
++    )
++
++    data class StatusIcons(
++        val style: String = "stock",
++        val applyWifi: Boolean = true,
++        val applySignal: Boolean = true,
++        val applySystemStatus: Boolean = true,
++        val batteryStyle: String = "stock",
++        val iconScale: Float = 1.0f,
++    )
++
++    data class QsPanel(
++        val tileIconStyle: String = "stock",
++    )
++
++    data class ClassicLockscreenClock(
++        val enabled: Boolean = false,
++        val fontSizeDp: Float = 44f,
++        val centerYFraction: Float = 0.36f,
++        val dateSpacingDp: Float = 12f,
++        val shadowRadiusPx: Float = 5f,
++        val shadowAlpha: Float = 0.45f,
++        val inlineWeatherSummary: Boolean = true,
++        val inlineHeadsetBattery: Boolean = true,
+     )
+ 
+     data class PowerMenu(
+@@ -108,6 +198,11 @@ object PrismSystemTheme {
+     private var cachedSplashLayers: SplashLayers? = null
+     private var cachedVolumePanel: VolumePanel? = null
+     private var cachedPowerMenu: PowerMenu? = null
++    private var cachedCorners: Corners? = null
++    private var cachedNavigation: Navigation? = null
++    private var cachedStatusIcons: StatusIcons? = null
++    private var cachedQsPanel: QsPanel? = null
++    private var cachedClassicClock: ClassicLockscreenClock? = null
+ 
+     /** True when a Prism snapshot is staged and no safety fallback is armed. */
+     fun isActive(): Boolean = !safeModeFlag.exists() && generationFile.isFile
+@@ -158,6 +253,36 @@ object PrismSystemTheme {
+         return cachedPowerMenu
+     }
+ 
++    @Synchronized
++    fun corners(): Corners? {
++        refreshIfNeeded()
++        return cachedCorners
++    }
++
++    @Synchronized
++    fun navigation(): Navigation? {
++        refreshIfNeeded()
++        return cachedNavigation
++    }
++
++    @Synchronized
++    fun statusIcons(): StatusIcons? {
++        refreshIfNeeded()
++        return cachedStatusIcons
++    }
++
++    @Synchronized
++    fun qsPanel(): QsPanel? {
++        refreshIfNeeded()
++        return cachedQsPanel
++    }
++
++    @Synchronized
++    fun classicLockscreenClock(): ClassicLockscreenClock? {
++        refreshIfNeeded()
++        return cachedClassicClock
++    }
++
+     private fun refreshIfNeeded() {
+         val now = SystemClock.uptimeMillis()
+         if (cachedGeneration != Long.MIN_VALUE && now - lastGenerationCheck < GENERATION_POLL_MS) {
+@@ -173,6 +298,11 @@ object PrismSystemTheme {
+         readMotion()
+         cachedVolumePanel = readVolumePanel()
+         cachedPowerMenu = readPowerMenu()
++        cachedCorners = readCorners()
++        cachedNavigation = readNavigation()
++        cachedStatusIcons = readStatusIcons()
++        cachedQsPanel = readQsPanel()
++        cachedClassicClock = readClassicClock()
+     }
+ 
+     /** The bridge stores pack-relative paths; the staged file keeps only the basename. */
+@@ -214,9 +344,15 @@ object PrismSystemTheme {
+         )
+     }
+ 
++    private fun parseColorOrNull(value: String?): Int? {
++        if (value.isNullOrBlank()) return null
++        return runCatching { android.graphics.Color.parseColor(value.trim()) }.getOrNull()
++    }
++
+     private fun readUdfps(): Udfps? {
+         val dir = File(ACTIVE, "udfps")
+         val root = readJson(dir, "config.json") ?: return null
++        if (!root.optBoolean("enabled", true)) return null
+         val frames =
+             root.optJSONArray("animationFrames")?.let { array ->
+                 (0 until array.length()).mapNotNull { index ->
+@@ -225,11 +361,34 @@ object PrismSystemTheme {
+             } ?: emptyList()
+         val icon = stagedFile(dir, root.optString("icon"))
+         if (icon == null && frames.isEmpty()) return null
++        val tintMode = root.optString("tintMode", "system").lowercase().let {
++            if (it in setOf("none", "system", "custom")) it else "system"
++        }
++        val scaleType = root.optString("scaleType", "fitCenter").let {
++            if (it in setOf("fitCenter", "centerCrop", "fill")) it else "fitCenter"
++        }
+         return Udfps(
++            enabled = true,
+             icon = icon,
+             frames = frames.take(48),
+             frameDurationMs = root.optInt("frameDurationMs", 33).coerceIn(16, 250),
+-            sizeDp = root.optInt("sizeDp", 64).coerceIn(36, 128),
++            sizeDp = root.optInt("sizeDp", 64).coerceIn(32, 144),
++            tintMode = tintMode,
++            tintColor = parseColorOrNull(root.optString("tintColor", null)),
++            alpha = root.optDouble("alpha", 1.0).toFloat().coerceIn(0.05f, 1.0f),
++            aodAlpha = root.optDouble("aodAlpha", 0.65).toFloat().coerceIn(0.0f, 1.0f),
++            showOnAod = root.optBoolean("showOnAod", true),
++            rotationDeg = root.optDouble("rotationDeg", 0.0).toFloat().coerceIn(-180f, 180f),
++            offsetXDp = root.optDouble("offsetXDp", 0.0).toFloat().coerceIn(-32f, 32f),
++            offsetYDp = root.optDouble("offsetYDp", 0.0).toFloat().coerceIn(-32f, 32f),
++            scaleType = scaleType,
++            cornerRadiusDp = root.optDouble("cornerRadiusDp", 0.0).toFloat().coerceIn(0f, 72f),
++            pulseEnabled = root.optBoolean("pulseEnabled", false),
++            loopAnimation = root.optBoolean("loopAnimation", true),
++            backgroundColor = parseColorOrNull(root.optString("backgroundColor", null)),
++            backgroundAlpha = root.optDouble("backgroundAlpha", 0.0).toFloat().coerceIn(0f, 1f),
++            strokeColor = parseColorOrNull(root.optString("strokeColor", null)),
++            strokeWidthDp = root.optDouble("strokeWidthDp", 0.0).toFloat().coerceIn(0f, 6f),
+         )
+     }
+ 
+@@ -330,6 +489,115 @@ object PrismSystemTheme {
+             cosTouchWiden = obj.optBoolean("cos_touch_widen", true),
+             activeColor = parseOptionalColor(obj, "active_color"),
+             inactiveColor = parseOptionalColor(obj, "inactive_color"),
++            portraitOffsetDp = obj.optInt("portraitOffsetDp",
++                obj.optInt("portrait_offset_dp", 0)).coerceIn(-300, 300),
++            portraitLengthDp = obj.optInt("portraitLengthDp",
++                obj.optInt("portrait_length_dp", 254)).coerceIn(120, 420),
++        )
++    }
++
++    private fun readCorners(): Corners? {
++        val activeDir = File(ACTIVE)
++        val o = readJson(activeDir, "corners.json")
++            ?: readJson(File(activeDir, "system"), "corners.json")
++            ?: return null
++        fun optNullableInt(key: String): Int? =
++            if (!o.has(key) || o.isNull(key)) null else o.optInt(key).coerceIn(0, 64)
++        return Corners(
++            enabled = o.optBoolean("enabled", false),
++            profile = o.optString("profile", "capsule_g2"),
++            systemRadiusDp = o.optInt("systemRadiusDp", 8).coerceIn(0, 64),
++            launcherIconRadiusDp = optNullableInt("launcherIconRadiusDp"),
++            searchBarRadiusDp = optNullableInt("searchBarRadiusDp"),
++            notificationRadiusDp = optNullableInt("notificationRadiusDp"),
++            qsTileRadiusDp = optNullableInt("qsTileRadiusDp"),
++            sliderRadiusDp = optNullableInt("sliderRadiusDp"),
++            dialogRadiusDp = optNullableInt("dialogRadiusDp"),
++            recentsCardRadiusDp = optNullableInt("recentsCardRadiusDp"),
++            capsuleExtension = o.optDouble("capsuleExtension", 0.5286651)
++                .toFloat().coerceIn(0.2f, 0.8f),
++        )
++    }
++
++    private fun readNavigation(): Navigation? {
++        val activeDir = File(ACTIVE)
++        val o = readJson(activeDir, "navigation.json")
++            ?: readJson(File(activeDir, "system"), "navigation.json")
++            ?: return null
++        val pill = o.optJSONObject("gesturePill")?.let { p ->
++            GesturePill(
++                style = p.optString("style", "stock"),
++                widthDp = p.optDouble("widthDp", 72.0).toFloat().coerceIn(36f, 160f),
++                heightDp = p.optDouble("heightDp", 2.0).toFloat().coerceIn(1f, 6f),
++                bottomMarginDp = p.optDouble("bottomMarginDp", 6.0).toFloat().coerceIn(2f, 20f),
++                drawWindowHeightDp = p.optDouble("drawWindowHeightDp", 16.0).toFloat().coerceIn(8f, 32f),
++                minimalInset1px = p.optBoolean("minimalInset1px", false),
++            )
++        } ?: GesturePill()
++        val arrow = o.optJSONObject("backArrow")?.let { a ->
++            BackArrow(
++                style = a.optString("style", "stock"),
++                strokeWidthDp = a.optDouble("strokeWidthDp", 2.5).toFloat().coerceIn(1f, 5f),
++                arrowLengthDp = a.optDouble("arrowLengthDp", 18.0).toFloat().coerceIn(10f, 32f),
++                springStiffness = a.optDouble("springStiffness", 1500.0).toFloat().coerceIn(200f, 3000f),
++                springDamping = a.optDouble("springDamping", 0.75).toFloat().coerceIn(0.3f, 1.2f),
++                customColor = parseColorOrNull(if (a.isNull("customColor")) null else a.optString("customColor", null)),
++            )
++        } ?: BackArrow()
++        val assist = o.optJSONObject("assistCorners")?.let { c ->
++            AssistCorners(
++                enabled = c.optBoolean("enabled", false),
++                showOnLockscreen = c.optBoolean("showOnLockscreen", true),
++                showOnHome = c.optBoolean("showOnHome", true),
++                arcLengthDp = c.optDouble("arcLengthDp", 44.0).toFloat().coerceIn(20f, 80f),
++                strokeWidthDp = c.optDouble("strokeWidthDp", 3.0).toFloat().coerceIn(1.5f, 6f),
++                animDurationMs = c.optInt("animDurationMs", 360).coerceIn(120, 800),
++            )
++        } ?: AssistCorners()
++        return Navigation(gesturePill = pill, backArrow = arrow, assistCorners = assist)
++    }
++
++    private fun readStatusIcons(): StatusIcons? {
++        val activeDir = File(ACTIVE)
++        val o = readJson(activeDir, "status_icons.json")
++            ?: readJson(File(activeDir, "system"), "status_icons.json")
++            ?: return null
++        return StatusIcons(
++            style = o.optString("style", "stock"),
++            applyWifi = o.optBoolean("applyWifi", true),
++            applySignal = o.optBoolean("applySignal", true),
++            applySystemStatus = o.optBoolean("applySystemStatus", true),
++            batteryStyle = o.optString("batteryStyle", "stock"),
++            iconScale = o.optDouble("iconScale", 1.0).toFloat().coerceIn(0.8f, 1.25f),
++        )
++    }
++
++    private fun readQsPanel(): QsPanel? {
++        val activeDir = File(ACTIVE)
++        val o = readJson(activeDir, "qs_panel.json")
++            ?: readJson(File(activeDir, "system"), "qs_panel.json")
++            ?: return null
++        return QsPanel(
++            tileIconStyle = o.optString("tileIconStyle", "stock"),
++        )
++    }
++
++    private fun readClassicClock(): ClassicLockscreenClock? {
++        val activeDir = File(ACTIVE)
++        val root = readJson(activeDir, "lockscreen.json")
++            ?: readJson(File(activeDir, "system"), "lockscreen.json")
++            ?: return null
++        val clock = root.optJSONObject("clock") ?: return null
++        val c = clock.optJSONObject("classic") ?: return null
++        return ClassicLockscreenClock(
++            enabled = c.optBoolean("enabled", false),
++            fontSizeDp = c.optDouble("fontSizeDp", 44.0).toFloat().coerceIn(28f, 72f),
++            centerYFraction = c.optDouble("centerYFraction", 0.36).toFloat().coerceIn(0.18f, 0.55f),
++            dateSpacingDp = c.optDouble("dateSpacingDp", 12.0).toFloat().coerceIn(0f, 32f),
++            shadowRadiusPx = c.optDouble("shadowRadiusPx", 5.0).toFloat().coerceIn(0f, 16f),
++            shadowAlpha = c.optDouble("shadowAlpha", 0.45).toFloat().coerceIn(0f, 1f),
++            inlineWeatherSummary = c.optBoolean("inlineWeatherSummary", true),
++            inlineHeadsetBattery = c.optBoolean("inlineHeadsetBattery", true),
+         )
+     }
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/dagger/voltage/VoltageModule.kt b/packages/SystemUI/src/com/android/systemui/qs/dagger/voltage/VoltageModule.kt
+index e11914f77..816e03306 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/dagger/voltage/VoltageModule.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/dagger/voltage/VoltageModule.kt
+@@ -30,6 +30,7 @@ import com.android.systemui.qs.tiles.FPSInfoTile
+ import com.android.systemui.qs.tiles.AmbientDisplayTile
+ import com.android.systemui.qs.tiles.AODTile
+ import com.android.systemui.qs.tiles.CaffeineTile
++import com.android.systemui.qs.tiles.NetworkModeTile
+ import com.android.systemui.qs.tiles.NotificationSuppressTile
+ import com.android.systemui.qs.tiles.AnimationScaleTile
+ import com.android.systemui.qs.tiles.CompassTile
+@@ -68,6 +69,12 @@ interface VoltageModule {
+     @StringKey(CaffeineTile.TILE_SPEC)
+     fun bindCaffeineTile(caffeineTile: CaffeineTile): QSTileImpl<*>
+ 
++    /** Inject NetworkModeTile into tileMap in QSModule */
++    @Binds
++    @IntoMap
++    @StringKey(NetworkModeTile.TILE_SPEC)
++    fun bindNetworkModeTile(networkModeTile: NetworkModeTile): QSTileImpl<*>
++
+     /** Inject NotificationSuppressTile into tileMap in QSModule */
+     @Binds
+     @IntoMap
+@@ -300,6 +307,21 @@ interface VoltageModule {
+             )
+         }
+ 
++        @Provides
++        @IntoMap
++        @StringKey(NetworkModeTile.TILE_SPEC)
++        fun provideNetworkModeConfig(uiEventLogger: QsEventLogger): QSTileConfig {
++            return QSTileConfig(
++                tileSpec = TileSpec.create(NetworkModeTile.TILE_SPEC),
++                uiConfig = QSTileUIConfig.Resource(
++                    iconRes = R.drawable.ic_qs_data_switch_1,
++                    labelRes = R.string.quick_settings_network_mode_label
++                ),
++                instanceId = uiEventLogger.getNewInstanceId(),
++                category = TileCategory.CONNECTIVITY
++            )
++        }
++
+        @Provides
+         @IntoMap
+         @StringKey(NotificationSuppressTile.TILE_SPEC)
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/tiles/NetworkModeTile.kt b/packages/SystemUI/src/com/android/systemui/qs/tiles/NetworkModeTile.kt
+new file mode 100644
+index 000000000..a6df5d8bc
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/tiles/NetworkModeTile.kt
+@@ -0,0 +1,256 @@
++// SPDX-License-Identifier: Apache-2.0
++package com.android.systemui.qs.tiles
++
++import android.content.Context
++import android.content.Intent
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.ColorFilter
++import android.graphics.Paint
++import android.graphics.PixelFormat
++import android.graphics.RectF
++import android.graphics.Typeface
++import android.graphics.drawable.Drawable
++import android.os.Handler
++import android.os.Looper
++import android.provider.Settings
++import android.service.quicksettings.Tile
++import android.telephony.SubscriptionManager
++import android.telephony.TelephonyManager
++import com.android.internal.logging.MetricsLogger
++import com.android.systemui.animation.Expandable
++import com.android.systemui.dagger.qualifiers.Background
++import com.android.systemui.dagger.qualifiers.Main
++import com.android.systemui.plugins.ActivityStarter
++import com.android.systemui.plugins.FalsingManager
++import com.android.systemui.plugins.qs.QSTile.BooleanState
++import com.android.systemui.plugins.qs.QSTile.Icon
++import com.android.systemui.plugins.statusbar.StatusBarStateController
++import com.android.systemui.qs.QSHost
++import com.android.systemui.qs.QsEventLogger
++import com.android.systemui.qs.logging.QSLogger
++import com.android.systemui.qs.tileimpl.QSTileImpl
++import com.android.systemui.res.R
++import javax.inject.Inject
++
++/**
++ * Native SystemUI Network Mode QS Tile (NEXTAOSP / PixelMotionSuite v2.6).
++ *
++ * Displays the live cellular generation badge (`2G`, `3G`, `4G`, `4G+`, `5G`, `5G+`) directly
++ * on the tile icon even while connected to Wi-Fi. Tapping cycles the preferred cellular mode
++ * on the active default data subscription; long-pressing opens network settings.
++ */
++class NetworkModeTile @Inject constructor(
++    host: QSHost,
++    uiEventLogger: QsEventLogger,
++    @Background private val backgroundLooper: Looper,
++    @Main private val mainHandler: Handler,
++    falsingManager: FalsingManager,
++    metricsLogger: MetricsLogger,
++    statusBarStateController: StatusBarStateController,
++    activityStarter: ActivityStarter,
++    qsLogger: QSLogger,
++) : QSTileImpl<BooleanState>(
++    host, uiEventLogger, backgroundLooper, mainHandler, falsingManager, metricsLogger,
++    statusBarStateController, activityStarter, qsLogger
++) {
++
++    companion object {
++        const val TILE_SPEC = "network_mode"
++
++        private const val BITMASK_2G: Long =
++            TelephonyManager.NETWORK_TYPE_BITMASK_GSM or
++                TelephonyManager.NETWORK_TYPE_BITMASK_GPRS or
++                TelephonyManager.NETWORK_TYPE_BITMASK_EDGE or
++                TelephonyManager.NETWORK_TYPE_BITMASK_CDMA or
++                TelephonyManager.NETWORK_TYPE_BITMASK_1xRTT
++
++        private const val BITMASK_3G: Long =
++            TelephonyManager.NETWORK_TYPE_BITMASK_UMTS or
++                TelephonyManager.NETWORK_TYPE_BITMASK_HSDPA or
++                TelephonyManager.NETWORK_TYPE_BITMASK_HSUPA or
++                TelephonyManager.NETWORK_TYPE_BITMASK_HSPA or
++                TelephonyManager.NETWORK_TYPE_BITMASK_HSPAP or
++                TelephonyManager.NETWORK_TYPE_BITMASK_TD_SCDMA or
++                TelephonyManager.NETWORK_TYPE_BITMASK_EVDO_0 or
++                TelephonyManager.NETWORK_TYPE_BITMASK_EVDO_A or
++                TelephonyManager.NETWORK_TYPE_BITMASK_EVDO_B
++
++        private const val BITMASK_4G: Long =
++            TelephonyManager.NETWORK_TYPE_BITMASK_LTE or
++                TelephonyManager.NETWORK_TYPE_BITMASK_LTE_CA
++
++        private const val BITMASK_5G: Long = TelephonyManager.NETWORK_TYPE_BITMASK_NR
++
++        private val MODE_5G_AUTO = BITMASK_5G or BITMASK_4G or BITMASK_3G or BITMASK_2G
++        private val MODE_4G_AUTO = BITMASK_4G or BITMASK_3G or BITMASK_2G
++        private val MODE_4G_ONLY = BITMASK_4G
++        private val MODE_3G_AUTO = BITMASK_3G or BITMASK_2G
++    }
++
++    private val telephony: TelephonyManager? =
++        mContext.getSystemService(TelephonyManager::class.java)
++
++    override fun isAvailable(): Boolean = telephony != null
++
++    override fun newTileState(): BooleanState = BooleanState().apply {
++        handlesLongClick = true
++    }
++
++    override fun handleClick(expandable: Expandable?) {
++        val tm = activeDataTelephony() ?: return
++        val current = runCatching {
++            tm.getAllowedNetworkTypesForReason(TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER)
++        }.getOrDefault(MODE_5G_AUTO)
++
++        val next = when {
++            (current and BITMASK_5G) != 0L -> MODE_4G_AUTO
++            (current and BITMASK_4G) != 0L && (current and BITMASK_3G) != 0L -> MODE_4G_ONLY
++            (current and BITMASK_4G) != 0L -> MODE_3G_AUTO
++            else -> MODE_5G_AUTO
++        }
++        runCatching {
++            tm.setAllowedNetworkTypesForReason(
++                TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER,
++                next,
++            )
++        }
++        refreshState()
++    }
++
++    override fun handleUpdateState(state: BooleanState, arg: Any?) {
++        val tm = activeDataTelephony()
++        val liveBadge = resolveLiveBadge(tm)
++        val allowedLabel = resolveAllowedModeLabel(tm)
++
++        state.value = tm != null && tm.simState == TelephonyManager.SIM_STATE_READY
++        state.label = mContext.getString(R.string.quick_settings_network_mode_label)
++        state.secondaryLabel = allowedLabel
++        state.state = if (state.value) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
++        state.icon = TextBadgeIcon(liveBadge)
++        state.contentDescription = "${state.label}: $liveBadge ($allowedLabel)"
++    }
++
++    override fun getLongClickIntent(): Intent =
++        Intent(Settings.ACTION_NETWORK_OPERATOR_SETTINGS)
++
++    override fun getTileLabel(): CharSequence =
++        mContext.getString(R.string.quick_settings_network_mode_label)
++
++    private fun activeDataTelephony(): TelephonyManager? {
++        val base = telephony ?: return null
++        val subId = SubscriptionManager.getDefaultDataSubscriptionId()
++        return if (SubscriptionManager.isValidSubscriptionId(subId)) {
++            base.createForSubscriptionId(subId)
++        } else {
++            base
++        }
++    }
++
++    private fun resolveLiveBadge(tm: TelephonyManager?): String {
++        if (tm == null) return "--"
++        val dataType = runCatching { tm.dataNetworkType }.getOrDefault(TelephonyManager.NETWORK_TYPE_UNKNOWN)
++        return when (dataType) {
++            TelephonyManager.NETWORK_TYPE_NR -> "5G"
++            TelephonyManager.NETWORK_TYPE_LTE_CA -> "4G+"
++            TelephonyManager.NETWORK_TYPE_LTE -> "4G"
++            TelephonyManager.NETWORK_TYPE_HSPAP,
++            TelephonyManager.NETWORK_TYPE_HSPA,
++            TelephonyManager.NETWORK_TYPE_HSDPA,
++            TelephonyManager.NETWORK_TYPE_HSUPA,
++            TelephonyManager.NETWORK_TYPE_UMTS,
++            TelephonyManager.NETWORK_TYPE_TD_SCDMA,
++            TelephonyManager.NETWORK_TYPE_EVDO_0,
++            TelephonyManager.NETWORK_TYPE_EVDO_A,
++            TelephonyManager.NETWORK_TYPE_EVDO_B -> "3G"
++            TelephonyManager.NETWORK_TYPE_GSM,
++            TelephonyManager.NETWORK_TYPE_GPRS,
++            TelephonyManager.NETWORK_TYPE_EDGE,
++            TelephonyManager.NETWORK_TYPE_CDMA,
++            TelephonyManager.NETWORK_TYPE_1xRTT -> "2G"
++            else -> {
++                val allowed = runCatching {
++                    tm.getAllowedNetworkTypesForReason(
++                        TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER
++                    )
++                }.getOrDefault(MODE_5G_AUTO)
++                when {
++                    (allowed and BITMASK_5G) != 0L -> "5G"
++                    (allowed and BITMASK_4G) != 0L -> "4G"
++                    (allowed and BITMASK_3G) != 0L -> "3G"
++                    else -> "2G"
++                }
++            }
++        }
++    }
++
++    private fun resolveAllowedModeLabel(tm: TelephonyManager?): String {
++        if (tm == null) return ""
++        val allowed = runCatching {
++            tm.getAllowedNetworkTypesForReason(TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_USER)
++        }.getOrDefault(MODE_5G_AUTO)
++        return when {
++            (allowed and BITMASK_5G) != 0L -> "5G/4G/3G"
++            (allowed and BITMASK_4G) != 0L && (allowed and BITMASK_3G) == 0L -> "4G Only"
++            (allowed and BITMASK_4G) != 0L -> "4G/3G/2G"
++            (allowed and BITMASK_3G) != 0L -> "3G/2G"
++            else -> "2G"
++        }
++    }
++
++    private class TextBadgeIcon(private val badge: String) : Icon() {
++        override fun getDrawable(context: Context): Drawable = BadgeDrawable(context, badge)
++
++        override fun equals(other: Any?): Boolean =
++            other is TextBadgeIcon && other.badge == badge
++
++        override fun hashCode(): Int = badge.hashCode()
++    }
++
++    private class BadgeDrawable(context: Context, private val badge: String) : Drawable() {
++        private val density = context.resources.displayMetrics.density
++        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
++            style = Paint.Style.STROKE
++            strokeWidth = 1.6f * density
++            color = Color.WHITE
++        }
++        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
++            color = Color.WHITE
++            textAlign = Paint.Align.CENTER
++            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
++        }
++        private val rect = RectF()
++
++        override fun getIntrinsicWidth(): Int = (24f * density).toInt()
++        override fun getIntrinsicHeight(): Int = (24f * density).toInt()
++
++        override fun draw(canvas: Canvas) {
++            val b = bounds
++            val w = b.width().toFloat()
++            val h = b.height().toFloat()
++            if (w <= 0f || h <= 0f) return
++            val pad = borderPaint.strokeWidth
++            rect.set(b.left + pad, b.top + pad * 1.6f, b.right - pad, b.bottom - pad * 1.6f)
++            val radius = 4f * density
++            canvas.drawRoundRect(rect, radius, radius, borderPaint)
++
++            textPaint.textSize = (if (badge.length >= 3) 9.5f else 11.5f) * density
++            val fm = textPaint.fontMetrics
++            val baseline = rect.centerY() - (fm.ascent + fm.descent) * 0.5f
++            canvas.drawText(badge, rect.centerX(), baseline, textPaint)
++        }
++
++        override fun setAlpha(alpha: Int) {
++            borderPaint.alpha = alpha
++            textPaint.alpha = alpha
++        }
++
++        override fun setColorFilter(colorFilter: ColorFilter?) {
++            borderPaint.colorFilter = colorFilter
++            textPaint.colorFilter = colorFilter
++        }
++
++        @Deprecated("Deprecated in Java")
++        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/volume/dialog/VolumeDialog.kt b/packages/SystemUI/src/com/android/systemui/volume/dialog/VolumeDialog.kt
+index 1726ace3d..b82088f6c 100644
+--- a/packages/SystemUI/src/com/android/systemui/volume/dialog/VolumeDialog.kt
++++ b/packages/SystemUI/src/com/android/systemui/volume/dialog/VolumeDialog.kt
+@@ -33,6 +33,8 @@ import androidx.activity.ComponentDialog
+ import com.android.app.tracing.coroutines.coroutineScopeTraced
+ import com.android.systemui.dagger.qualifiers.Application
+ import com.android.systemui.lifecycle.repeatWhenAttached
++import com.android.systemui.prism.PrismCapsulePath
++import com.android.systemui.prism.PrismSystemTheme
+ import com.android.systemui.res.R
+ import com.android.systemui.volume.Events
+ import com.android.systemui.volume.StyledVolumePanelLooks
+@@ -109,6 +111,32 @@ constructor(
+             )
+             win.setGravity(Gravity.TOP or side)
+         }
++        applyPrismPortraitGeometry(win)
++    }
++
++    private fun applyPrismPortraitGeometry(win: android.view.Window) {
++        if (!isVolumeDialogVertical) return
++        val vp = PrismSystemTheme.volumePanel() ?: return
++        val density = context.resources.displayMetrics.density
++        val attrs = win.attributes
++        val offsetPx = kotlin.math.round(vp.portraitOffsetDp * density).toInt()
++        if (attrs.y != offsetPx) {
++            attrs.y = offsetPx
++            win.attributes = attrs
++        }
++        findViewById<View>(R.id.volume_dialog)?.let { root ->
++            PrismCapsulePath.applyOutline(root, PrismCapsulePath.Surface.DIALOG)
++            if (vp.portraitLengthDp != 254) {
++                val lp = root.layoutParams
++                if (lp != null) {
++                    val targetHeight = kotlin.math.round(vp.portraitLengthDp * density).toInt()
++                    if (lp.height != targetHeight && targetHeight > 0) {
++                        lp.height = targetHeight
++                        root.layoutParams = lp
++                    }
++                }
++            }
++        }
+     }
+ 
+     private val cardLayout: Int? =

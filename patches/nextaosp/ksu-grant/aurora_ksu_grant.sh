@@ -85,6 +85,14 @@ staged_ksud_family() {
 }
 
 read_manager_pkg() {
+  for p in \
+    "$(getprop persist.sys.aurora.ksu.manager_pkg)" \
+    "$(getprop sys.aurora.ksu.manager_pkg)"; do
+    if looks_like_pkg "$p"; then
+      echo "$p"
+      return 0
+    fi
+  done
   for f in \
     "$MANAGER_FILE" \
     /data/system/users/0/aurora_ksu_manager_pkg \
@@ -94,14 +102,6 @@ read_manager_pkg() {
     v="$(tr -d ' \t\r\n' < "$f" 2>/dev/null || true)"
     if looks_like_pkg "$v"; then
       echo "$v"
-      return 0
-    fi
-  done
-  for p in \
-    "$(getprop persist.sys.aurora.ksu.manager_pkg)" \
-    "$(getprop sys.aurora.ksu.manager_pkg)"; do
-    if looks_like_pkg "$p"; then
-      echo "$p"
       return 0
     fi
   done

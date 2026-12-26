@@ -55,6 +55,17 @@ SERIES=(
   "packages/apps/Powerhub|keybox/0006-powerhub-duck-rkp-local-keybox-ui.patch"
   "external/rust/crates/openssl|keybox/0007-external-rust-openssl-visibility-for-keystore2.patch"
   "frameworks/base|zerotier/0001-frameworks-base-zerotier-route-bridge.patch"
+  "packages/apps/Launcher3|pixel-motion-prism/0001-launcher3-prism-motion-studio-entries.patch"
+  "packages/apps/Settings|pixel-motion-prism/0002-settings-prism-appearance-studio-entries.patch"
+  "packages/apps/Powerhub|pixel-motion-prism/0003-powerhub-prism-motion-studio-entries.patch"
+  "packages/apps/Launcher3|pixel-motion-prism/0004-launcher3-pixelmotion-v26-hooks-and-corners.patch"
+  "frameworks/base|pixel-motion-prism/0005-frameworks-base-pixelmotion-v26-prism-consumers.patch"
+  "frameworks/base|oled-burnin-care/0001-frameworks-base-oled-burnin-care.patch"
+  "packages/apps/Settings|oled-burnin-care/0002-settings-oled-burnin-care.patch"
+  "frameworks/base|thermal-runaway-guard/0001-frameworks-base-thermal-runaway-guard.patch"
+  "packages/apps/Settings|thermal-runaway-guard/0002-settings-thermal-runaway-guard.patch"
+  "frameworks/base|settings-compose-prism/0001-frameworks-base-spa-prism-search-footer.patch"
+  "packages/apps/Settings|settings-compose-prism/0002-settings-compose-freeflow-homepage-and-prism-bridge.patch"
 )
 
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT

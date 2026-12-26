@@ -1,5 +1,5 @@
 {
-  "shell": "bottom_bar",
+  "shell": "floating_capsule",
   "collection": "grouped_cards",
   "controls": "expressive",
   "slots": {

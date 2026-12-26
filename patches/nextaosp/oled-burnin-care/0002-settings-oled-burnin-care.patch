@@ -1,0 +1,1530 @@
+diff --git a/res/xml/display_settings.xml b/res/xml/display_settings.xml
+index 737fcac..2bccb59 100644
+--- a/res/xml/display_settings.xml
++++ b/res/xml/display_settings.xml
+@@ -73,6 +73,13 @@
+             settings:controller="com.android.settings.display.AmbientDisplayAlwaysOnPreferenceScreenController"
+             settings:userRestriction="no_ambient_display" />
+ 
++        <Preference
++            android:key="aurora_oled_burnin_care_entry"
++            android:title="@string/aurora_oled_burnin_care_title"
++            android:summary="@string/aurora_oled_burnin_care_summary"
++            android:fragment="com.android.settings.display.AuroraOledBurnInCareSettings"
++            settings:controller="com.android.settings.display.AuroraOledBurnInCareEntryController" />
++
+         <com.android.settingslib.RestrictedPreference
+             android:fragment="com.android.settings.display.FoldLockBehaviorSettings"
+             android:key="fold_lock_behavior"
+diff --git a/res/layout/aurora_oled_heatmap_preview.xml b/res/layout/aurora_oled_heatmap_preview.xml
+new file mode 100644
+--- /dev/null
++++ b/res/layout/aurora_oled_heatmap_preview.xml
+@@ -0,0 +1,82 @@
++<?xml version="1.0" encoding="utf-8"?>
++<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:orientation="vertical"
++    android:paddingStart="?android:attr/listPreferredItemPaddingStart"
++    android:paddingEnd="?android:attr/listPreferredItemPaddingEnd"
++    android:paddingTop="12dp"
++    android:paddingBottom="12dp">
++
++    <TextView
++        android:id="@+id/oled_heatmap_title"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:text="@string/aurora_oled_burnin_care_heatmap_title"
++        android:textAppearance="?android:attr/textAppearanceListItem" />
++
++    <LinearLayout
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_marginTop="12dp"
++        android:gravity="center_vertical"
++        android:orientation="horizontal">
++
++        <com.android.settings.display.AuroraOledHeatmapView
++            android:id="@+id/oled_heatmap_canvas"
++            android:layout_width="96dp"
++            android:layout_height="212dp" />
++
++        <LinearLayout
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_weight="1"
++            android:layout_marginStart="16dp"
++            android:orientation="vertical">
++
++            <TextView
++                android:id="@+id/oled_heatmap_telemetry"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:textAppearance="?android:attr/textAppearanceListItemSecondary"
++                android:textColor="?android:attr/textColorSecondary"
++                android:lineSpacingMultiplier="1.25" />
++
++            <TextView
++                android:id="@+id/oled_heatmap_sensor_warning"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="8dp"
++                android:text="@string/aurora_oled_burnin_care_no_sensors"
++                android:textAppearance="?android:attr/textAppearanceSmall"
++                android:textColor="?android:attr/colorError"
++                android:visibility="gone" />
++
++            <LinearLayout
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:layout_marginTop="12dp"
++                android:orientation="horizontal">
++
++                <TextView
++                    android:layout_width="wrap_content"
++                    android:layout_height="wrap_content"
++                    android:text="@string/aurora_oled_burnin_care_heatmap_legend_low"
++                    android:textAppearance="?android:attr/textAppearanceSmall"
++                    android:textColor="?android:attr/textColorSecondary" />
++
++                <View
++                    android:layout_width="0dp"
++                    android:layout_height="1dp"
++                    android:layout_weight="1" />
++
++                <TextView
++                    android:layout_width="wrap_content"
++                    android:layout_height="wrap_content"
++                    android:text="@string/aurora_oled_burnin_care_heatmap_legend_high"
++                    android:textAppearance="?android:attr/textAppearanceSmall"
++                    android:textColor="?android:attr/textColorSecondary" />
++            </LinearLayout>
++        </LinearLayout>
++    </LinearLayout>
++</LinearLayout>
+diff --git a/res/values/aurora_oled_burnin_care.xml b/res/values/aurora_oled_burnin_care.xml
+new file mode 100644
+--- /dev/null
++++ b/res/values/aurora_oled_burnin_care.xml
+@@ -0,0 +1,48 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="aurora_oled_burnin_care_title">OLED burn-in care</string>
++    <string name="aurora_oled_burnin_care_summary">Face-down AOD pixel wear equalization and retention refresh</string>
++    <string name="aurora_oled_burnin_care_enabled_title">Enable OLED burn-in care</string>
++    <string name="aurora_oled_burnin_care_enabled_summary">Automatically run maintenance when placed flat face-down during AOD pause, stopping instantly when picked up</string>
++    <string name="aurora_oled_burnin_care_mode_title">Maintenance mode</string>
++    <string-array name="aurora_oled_burnin_care_mode_entries">
++        <item>Adaptive inverse heatmap (recommended)</item>
++        <item>Transient retention refresh</item>
++    </string-array>
++    <string-array name="aurora_oled_burnin_care_mode_values" translatable="false">
++        <item>0</item>
++        <item>1</item>
++    </string-array>
++    <string name="aurora_oled_burnin_care_guardrails_category">Safety guardrails</string>
++    <string name="aurora_oled_burnin_care_require_charging_title">Only while charging</string>
++    <string name="aurora_oled_burnin_care_require_charging_summary">Prevent standby battery drain by running only when plugged in</string>
++    <string name="aurora_oled_burnin_care_min_battery_title">Minimum battery level</string>
++    <string name="aurora_oled_burnin_care_min_battery_summary">Allow maintenance above %1$d%% battery when not charging</string>
++    <string name="aurora_oled_burnin_care_min_battery_disabled">Disabled while charging-only is enabled</string>
++    <string name="aurora_oled_burnin_care_min_battery_low" translatable="false">30%</string>
++    <string name="aurora_oled_burnin_care_min_battery_high" translatable="false">95%</string>
++    <string name="aurora_oled_burnin_care_daily_limit_title">Daily runtime limit</string>
++    <string name="aurora_oled_burnin_care_daily_limit_summary">Up to %1$d minutes per day (single session capped at 10 min)</string>
++    <string name="aurora_oled_burnin_care_daily_limit_low" translatable="false">5m</string>
++    <string name="aurora_oled_burnin_care_daily_limit_high" translatable="false">60m</string>
++    <string name="aurora_oled_burnin_care_brightness_title">Maximum maintenance brightness</string>
++    <string name="aurora_oled_burnin_care_brightness_summary">Cap brightness at %1$d%% to limit heat and overall wear</string>
++    <string name="aurora_oled_burnin_care_brightness_low" translatable="false">20%</string>
++    <string name="aurora_oled_burnin_care_brightness_high" translatable="false">60%</string>
++    <string name="aurora_oled_burnin_care_status_category">Wear heatmap &amp; telemetry</string>
++    <string name="aurora_oled_burnin_care_heatmap_title">Cumulative wear heatmap</string>
++    <string name="aurora_oled_burnin_care_heatmap_empty">No samples collected yet. Enable OLED burn-in care to accumulate low-resolution wear statistics.</string>
++    <string name="aurora_oled_burnin_care_heatmap_legend_low">Lower wear</string>
++    <string name="aurora_oled_burnin_care_heatmap_legend_high">Higher wear</string>
++    <string name="aurora_oled_burnin_care_telemetry_format">State: %1$s · Today: %2$d min %3$d s · Samples: %4$d\nWear spread: %5$d%% · Last stop: %6$s</string>
++    <string name="aurora_oled_burnin_care_no_sensors">Proximity or accelerometer sensor unavailable; automatic face-down trigger disabled.</string>
++    <string name="aurora_oled_burnin_care_reset_title">Reset cumulative wear heatmap</string>
++    <string name="aurora_oled_burnin_care_reset_summary">Clear stored stress statistics and today\'s runtime counter</string>
++    <string name="aurora_oled_burnin_care_reset_dialog_title">Reset wear heatmap?</string>
++    <string name="aurora_oled_burnin_care_reset_dialog_message">This clears the accumulated low-resolution RGB stress matrix and resets today\'s runtime counter.</string>
++    <string name="aurora_oled_burnin_care_reset_confirm">Reset</string>
++    <string name="aurora_oled_burnin_care_footer">OLED burn-in is irreversible organic subpixel aging. Adaptive inverse equalization gently balances less-worn areas against static UI hotspots to reduce visible contrast differences; it does not repair aged emitters. Zero screenshots are stored—only an abstract low-resolution RGB wear matrix is kept, and secure/DRM windows are skipped. Maintenance requires flat face-down stillness (10 s) to avoid pocket activation and aborts above 40°C or instantly on pickup.</string>
++    <string name="aurora_oled_burnin_care_entry_off">Off</string>
++    <string name="aurora_oled_burnin_care_entry_adaptive">On · Adaptive inverse heatmap</string>
++    <string name="aurora_oled_burnin_care_entry_refresh">On · Transient retention refresh</string>
++</resources>
+diff --git a/res/values-zh-rCN/aurora_oled_burnin_care.xml b/res/values-zh-rCN/aurora_oled_burnin_care.xml
+new file mode 100644
+--- /dev/null
++++ b/res/values-zh-rCN/aurora_oled_burnin_care.xml
+@@ -0,0 +1,38 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="aurora_oled_burnin_care_title">OLED 护屏与防烧屏维护</string>
++    <string name="aurora_oled_burnin_care_summary">息屏扣放时自适应反色均衡与暂态残影刷新</string>
++    <string name="aurora_oled_burnin_care_enabled_title">启用 OLED 护屏维护</string>
++    <string name="aurora_oled_burnin_care_enabled_summary">AOD 扣放熄屏且平放静止时自动运行维护，拿起或唤醒时瞬间退出</string>
++    <string name="aurora_oled_burnin_care_mode_title">维护模式</string>
++    <string-array name="aurora_oled_burnin_care_mode_entries">
++        <item>自适应反色均衡（推荐）</item>
++        <item>暂态残影刷新</item>
++    </string-array>
++    <string name="aurora_oled_burnin_care_guardrails_category">安全护栏</string>
++    <string name="aurora_oled_burnin_care_require_charging_title">仅充电时运行</string>
++    <string name="aurora_oled_burnin_care_require_charging_summary">仅在接入电源时触发，避免待机掉电</string>
++    <string name="aurora_oled_burnin_care_min_battery_title">最低电量阈值</string>
++    <string name="aurora_oled_burnin_care_min_battery_summary">未充电时电量高于 %1$d%% 才允许运行</string>
++    <string name="aurora_oled_burnin_care_min_battery_disabled">开启「仅充电时运行」时无需配置</string>
++    <string name="aurora_oled_burnin_care_daily_limit_title">每日累计时长上限</string>
++    <string name="aurora_oled_burnin_care_daily_limit_summary">每日最多运行 %1$d 分钟（单次上限 10 分钟）</string>
++    <string name="aurora_oled_burnin_care_brightness_title">最高维护亮度</string>
++    <string name="aurora_oled_burnin_care_brightness_summary">将维护画面亮度封顶在 %1$d%%，控制温升与整体损耗</string>
++    <string name="aurora_oled_burnin_care_status_category">老化热力图与状态</string>
++    <string name="aurora_oled_burnin_care_heatmap_title">累计发光热力图</string>
++    <string name="aurora_oled_burnin_care_heatmap_empty">暂无采样数据。开启护屏维护后将自动统计低分辨率发光负载。</string>
++    <string name="aurora_oled_burnin_care_heatmap_legend_low">老化较轻</string>
++    <string name="aurora_oled_burnin_care_heatmap_legend_high">老化较重</string>
++    <string name="aurora_oled_burnin_care_telemetry_format">状态：%1$s · 今日已运行：%2$d 分 %3$d 秒 · 采样：%4$d 次\n老化差异：%5$d%% · 上次中止：%6$s</string>
++    <string name="aurora_oled_burnin_care_no_sensors">未检测到可用的距离或加速度传感器，自动扣放触发已禁用。</string>
++    <string name="aurora_oled_burnin_care_reset_title">重置累计热力图</string>
++    <string name="aurora_oled_burnin_care_reset_summary">清空已累计的发光负载矩阵与今日运行计时</string>
++    <string name="aurora_oled_burnin_care_reset_dialog_title">重置累计热力图？</string>
++    <string name="aurora_oled_burnin_care_reset_dialog_message">此操作将清空已累计的低分辨率 RGB 发光负载数据，并归零今日运行统计。</string>
++    <string name="aurora_oled_burnin_care_reset_confirm">重置</string>
++    <string name="aurora_oled_burnin_care_footer">OLED 烧屏本质是有机发光子像素的不可逆老化。自适应反色均衡通过轻度补偿平时较暗区域，缩小与高亮静态 UI 之间的亮度差，而非修复已老化像素。系统不会保存任何原始截图，仅保留低分辨率抽象 RGB 负载矩阵，并自动跳过敏感/DRM 窗口。维护需平扣静止 10 秒防口袋误触，超 40°C 或拿起手机时立即停止。</string>
++    <string name="aurora_oled_burnin_care_entry_off">关闭</string>
++    <string name="aurora_oled_burnin_care_entry_adaptive">已开启 · 自适应反色均衡</string>
++    <string name="aurora_oled_burnin_care_entry_refresh">已开启 · 暂态残影刷新</string>
++</resources>
+diff --git a/res/xml/aurora_oled_burnin_care_settings.xml b/res/xml/aurora_oled_burnin_care_settings.xml
+new file mode 100644
+--- /dev/null
++++ b/res/xml/aurora_oled_burnin_care_settings.xml
+@@ -0,0 +1,87 @@
++<?xml version="1.0" encoding="utf-8"?>
++<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:settings="http://schemas.android.com/apk/res-auto"
++    android:title="@string/aurora_oled_burnin_care_title">
++
++    <SwitchPreferenceCompat
++        android:key="aurora_oled_burnin_care_enabled"
++        android:title="@string/aurora_oled_burnin_care_enabled_title"
++        android:summary="@string/aurora_oled_burnin_care_enabled_summary"
++        android:persistent="false"
++        settings:controller="com.android.settings.display.AuroraOledBurnInCareEnabledController" />
++
++    <ListPreference
++        android:key="aurora_oled_burnin_care_mode"
++        android:title="@string/aurora_oled_burnin_care_mode_title"
++        android:entries="@array/aurora_oled_burnin_care_mode_entries"
++        android:entryValues="@array/aurora_oled_burnin_care_mode_values"
++        android:persistent="false"
++        settings:controller="com.android.settings.display.AuroraOledBurnInCareModeController" />
++
++    <PreferenceCategory
++        android:key="aurora_oled_burnin_care_guardrails"
++        android:title="@string/aurora_oled_burnin_care_guardrails_category">
++
++        <SwitchPreferenceCompat
++            android:key="aurora_oled_burnin_care_require_charging"
++            android:title="@string/aurora_oled_burnin_care_require_charging_title"
++            android:summary="@string/aurora_oled_burnin_care_require_charging_summary"
++            android:persistent="false"
++            settings:controller="com.android.settings.display.AuroraOledBurnInCareChargingController" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_oled_burnin_care_min_battery"
++            android:title="@string/aurora_oled_burnin_care_min_battery_title"
++            android:min="30"
++            android:max="95"
++            android:persistent="false"
++            settings:seekBarIncrement="5"
++            settings:textStart="@string/aurora_oled_burnin_care_min_battery_low"
++            settings:textEnd="@string/aurora_oled_burnin_care_min_battery_high"
++            settings:controller="com.android.settings.display.AuroraOledBurnInCareMinBatteryController" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_oled_burnin_care_max_daily_min"
++            android:title="@string/aurora_oled_burnin_care_daily_limit_title"
++            android:min="5"
++            android:max="60"
++            android:persistent="false"
++            settings:seekBarIncrement="5"
++            settings:textStart="@string/aurora_oled_burnin_care_daily_limit_low"
++            settings:textEnd="@string/aurora_oled_burnin_care_daily_limit_high"
++            settings:controller="com.android.settings.display.AuroraOledBurnInCareDailyLimitController" />
++
++        <com.android.settingslib.widget.SliderPreference
++            android:key="aurora_oled_burnin_care_max_brightness"
++            android:title="@string/aurora_oled_burnin_care_brightness_title"
++            android:min="20"
++            android:max="60"
++            android:persistent="false"
++            settings:seekBarIncrement="5"
++            settings:textStart="@string/aurora_oled_burnin_care_brightness_low"
++            settings:textEnd="@string/aurora_oled_burnin_care_brightness_high"
++            settings:controller="com.android.settings.display.AuroraOledBurnInCareBrightnessController" />
++    </PreferenceCategory>
++
++    <PreferenceCategory
++        android:key="aurora_oled_burnin_care_status_group"
++        android:title="@string/aurora_oled_burnin_care_status_category">
++
++        <com.android.settings.display.AuroraOledHeatmapPreference
++            android:key="aurora_oled_burnin_care_heatmap"
++            android:persistent="false"
++            android:selectable="false" />
++
++        <Preference
++            android:key="aurora_oled_burnin_care_reset"
++            android:title="@string/aurora_oled_burnin_care_reset_title"
++            android:summary="@string/aurora_oled_burnin_care_reset_summary"
++            android:persistent="false" />
++    </PreferenceCategory>
++
++    <com.android.settingslib.widget.FooterPreference
++        android:key="aurora_oled_burnin_care_footer"
++        android:title="@string/aurora_oled_burnin_care_footer"
++        android:selectable="false"
++        settings:searchable="false" />
++</PreferenceScreen>
+diff --git a/src/com/android/settings/display/AuroraOledBurnInCareBrightnessController.java b/src/com/android/settings/display/AuroraOledBurnInCareBrightnessController.java
+new file mode 100644
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraOledBurnInCareBrightnessController.java
+@@ -0,0 +1,115 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.Context;
++
++import androidx.annotation.NonNull;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceScreen;
++
++import com.android.settings.R;
++import com.android.settings.core.SliderPreferenceController;
++import com.android.settingslib.core.lifecycle.LifecycleObserver;
++import com.android.settingslib.core.lifecycle.events.OnStart;
++import com.android.settingslib.core.lifecycle.events.OnStop;
++import com.android.settingslib.widget.SliderPreference;
++
++/** Configures maximum display brightness cap (20% - 60%) during maintenance runs. */
++public class AuroraOledBurnInCareBrightnessController extends SliderPreferenceController
++        implements LifecycleObserver, OnStart, OnStop {
++
++    private SliderPreference mPreference;
++    private final AuroraOledBurnInCareHelper mObserver;
++
++    public AuroraOledBurnInCareBrightnessController(
++            @NonNull Context context, @NonNull String key) {
++        super(context, key);
++        mObserver = new AuroraOledBurnInCareHelper(context, () -> {
++            if (mPreference != null) updateState(mPreference);
++        });
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_display;
++    }
++
++    @Override
++    public void displayPreference(PreferenceScreen screen) {
++        super.displayPreference(screen);
++        mPreference = screen.findPreference(getPreferenceKey());
++        if (mPreference != null) {
++            mPreference.setMin(getMin());
++            mPreference.setMax(getMax());
++            mPreference.setSliderIncrement(5);
++            mPreference.setHapticFeedbackMode(SliderPreference.HAPTIC_FEEDBACK_MODE_ON_ENDS);
++        }
++    }
++
++    @Override
++    public void onStart() {
++        mObserver.register();
++    }
++
++    @Override
++    public void onStop() {
++        mObserver.unregister();
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        super.updateState(preference);
++        preference.setEnabled(AuroraOledBurnInCareHelper.isEnabled(mContext));
++        final int percent = AuroraOledBurnInCareHelper.getMaxBrightnessPercent(mContext);
++        preference.setSummary(
++                mContext.getString(R.string.aurora_oled_burnin_care_brightness_summary, percent));
++        if (preference instanceof SliderPreference slider) {
++            slider.setSliderStateDescription(percent + "%");
++        }
++    }
++
++    @Override
++    public int getSliderPosition() {
++        return AuroraOledBurnInCareHelper.getMaxBrightnessPercent(mContext);
++    }
++
++    @Override
++    public boolean setSliderPosition(int position) {
++        final boolean saved = AuroraOledBurnInCareHelper.setMaxBrightnessPercent(
++                mContext, position);
++        if (saved && mPreference != null) {
++            updateState(mPreference);
++        }
++        return saved;
++    }
++
++    @Override
++    public int getMin() {
++        return AuroraOledBurnInCareHelper.MIN_BRIGHTNESS_PERCENT;
++    }
++
++    @Override
++    public int getMax() {
++        return AuroraOledBurnInCareHelper.MAX_BRIGHTNESS_PERCENT;
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraOledBurnInCareChargingController.java b/src/com/android/settings/display/AuroraOledBurnInCareChargingController.java
+new file mode 100644
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraOledBurnInCareChargingController.java
+@@ -0,0 +1,86 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.Context;
++
++import androidx.annotation.NonNull;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceScreen;
++
++import com.android.settings.R;
++import com.android.settings.core.TogglePreferenceController;
++import com.android.settingslib.core.lifecycle.LifecycleObserver;
++import com.android.settingslib.core.lifecycle.events.OnStart;
++import com.android.settingslib.core.lifecycle.events.OnStop;
++
++/** Toggles whether OLED Burn-In Care requires the device to be charging. */
++public class AuroraOledBurnInCareChargingController extends TogglePreferenceController
++        implements LifecycleObserver, OnStart, OnStop {
++
++    private Preference mPreference;
++    private final AuroraOledBurnInCareHelper mObserver;
++
++    public AuroraOledBurnInCareChargingController(@NonNull Context context, @NonNull String key) {
++        super(context, key);
++        mObserver = new AuroraOledBurnInCareHelper(context, () -> {
++            if (mPreference != null) updateState(mPreference);
++        });
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_display;
++    }
++
++    @Override
++    public void displayPreference(PreferenceScreen screen) {
++        super.displayPreference(screen);
++        mPreference = screen.findPreference(getPreferenceKey());
++    }
++
++    @Override
++    public void onStart() {
++        mObserver.register();
++    }
++
++    @Override
++    public void onStop() {
++        mObserver.unregister();
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        super.updateState(preference);
++        preference.setEnabled(AuroraOledBurnInCareHelper.isEnabled(mContext));
++    }
++
++    @Override
++    public boolean isChecked() {
++        return AuroraOledBurnInCareHelper.isRequireCharging(mContext);
++    }
++
++    @Override
++    public boolean setChecked(boolean isChecked) {
++        return AuroraOledBurnInCareHelper.setRequireCharging(mContext, isChecked);
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraOledBurnInCareDailyLimitController.java b/src/com/android/settings/display/AuroraOledBurnInCareDailyLimitController.java
+new file mode 100644
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraOledBurnInCareDailyLimitController.java
+@@ -0,0 +1,114 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.Context;
++
++import androidx.annotation.NonNull;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceScreen;
++
++import com.android.settings.R;
++import com.android.settings.core.SliderPreferenceController;
++import com.android.settingslib.core.lifecycle.LifecycleObserver;
++import com.android.settingslib.core.lifecycle.events.OnStart;
++import com.android.settingslib.core.lifecycle.events.OnStop;
++import com.android.settingslib.widget.SliderPreference;
++
++/** Configures maximum daily runtime cap (5 - 60 minutes) for OLED Burn-In Care. */
++public class AuroraOledBurnInCareDailyLimitController extends SliderPreferenceController
++        implements LifecycleObserver, OnStart, OnStop {
++
++    private SliderPreference mPreference;
++    private final AuroraOledBurnInCareHelper mObserver;
++
++    public AuroraOledBurnInCareDailyLimitController(
++            @NonNull Context context, @NonNull String key) {
++        super(context, key);
++        mObserver = new AuroraOledBurnInCareHelper(context, () -> {
++            if (mPreference != null) updateState(mPreference);
++        });
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_display;
++    }
++
++    @Override
++    public void displayPreference(PreferenceScreen screen) {
++        super.displayPreference(screen);
++        mPreference = screen.findPreference(getPreferenceKey());
++        if (mPreference != null) {
++            mPreference.setMin(getMin());
++            mPreference.setMax(getMax());
++            mPreference.setSliderIncrement(5);
++            mPreference.setHapticFeedbackMode(SliderPreference.HAPTIC_FEEDBACK_MODE_ON_ENDS);
++        }
++    }
++
++    @Override
++    public void onStart() {
++        mObserver.register();
++    }
++
++    @Override
++    public void onStop() {
++        mObserver.unregister();
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        super.updateState(preference);
++        preference.setEnabled(AuroraOledBurnInCareHelper.isEnabled(mContext));
++        final int minutes = AuroraOledBurnInCareHelper.getMaxDailyMinutes(mContext);
++        preference.setSummary(
++                mContext.getString(R.string.aurora_oled_burnin_care_daily_limit_summary, minutes));
++        if (preference instanceof SliderPreference slider) {
++            slider.setSliderStateDescription(minutes + " min");
++        }
++    }
++
++    @Override
++    public int getSliderPosition() {
++        return AuroraOledBurnInCareHelper.getMaxDailyMinutes(mContext);
++    }
++
++    @Override
++    public boolean setSliderPosition(int position) {
++        final boolean saved = AuroraOledBurnInCareHelper.setMaxDailyMinutes(mContext, position);
++        if (saved && mPreference != null) {
++            updateState(mPreference);
++        }
++        return saved;
++    }
++
++    @Override
++    public int getMin() {
++        return AuroraOledBurnInCareHelper.MIN_DAILY_MINUTES;
++    }
++
++    @Override
++    public int getMax() {
++        return AuroraOledBurnInCareHelper.MAX_DAILY_MINUTES;
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraOledBurnInCareEnabledController.java b/src/com/android/settings/display/AuroraOledBurnInCareEnabledController.java
+new file mode 100644
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraOledBurnInCareEnabledController.java
+@@ -0,0 +1,52 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.Context;
++
++import androidx.annotation.NonNull;
++
++import com.android.settings.R;
++import com.android.settings.core.TogglePreferenceController;
++
++/** Master toggle for OLED Burn-In Care (default off). */
++public class AuroraOledBurnInCareEnabledController extends TogglePreferenceController {
++
++    public AuroraOledBurnInCareEnabledController(@NonNull Context context, @NonNull String key) {
++        super(context, key);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_display;
++    }
++
++    @Override
++    public boolean isChecked() {
++        return AuroraOledBurnInCareHelper.isEnabled(mContext);
++    }
++
++    @Override
++    public boolean setChecked(boolean isChecked) {
++        return AuroraOledBurnInCareHelper.setEnabled(mContext, isChecked);
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraOledBurnInCareEntryController.java b/src/com/android/settings/display/AuroraOledBurnInCareEntryController.java
+new file mode 100644
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraOledBurnInCareEntryController.java
+@@ -0,0 +1,48 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.Context;
++
++import androidx.annotation.NonNull;
++
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++
++/** Displays OLED Burn-In Care summary on the Display Settings page. */
++public class AuroraOledBurnInCareEntryController extends BasePreferenceController {
++
++    public AuroraOledBurnInCareEntryController(@NonNull Context context, @NonNull String key) {
++        super(context, key);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public CharSequence getSummary() {
++        if (!AuroraOledBurnInCareHelper.isEnabled(mContext)) {
++            return mContext.getText(R.string.aurora_oled_burnin_care_entry_off);
++        }
++        final int mode = AuroraOledBurnInCareHelper.getMode(mContext);
++        return mContext.getText(mode == AuroraOledBurnInCareHelper.MODE_TRANSIENT_REFRESH
++                ? R.string.aurora_oled_burnin_care_entry_refresh
++                : R.string.aurora_oled_burnin_care_entry_adaptive);
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraOledBurnInCareHelper.java b/src/com/android/settings/display/AuroraOledBurnInCareHelper.java
+new file mode 100644
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraOledBurnInCareHelper.java
+@@ -0,0 +1,236 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.ContentResolver;
++import android.content.Context;
++import android.database.ContentObserver;
++import android.hardware.Sensor;
++import android.hardware.SensorManager;
++import android.os.Handler;
++import android.os.Looper;
++import android.provider.Settings;
++import android.util.Base64;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++
++import org.json.JSONObject;
++
++import java.util.List;
++
++/** Shared Settings.Secure helper, telemetry parser, and observer for OLED Burn-In Care. */
++final class AuroraOledBurnInCareHelper extends ContentObserver {
++    static final String KEY_ENABLED = "aurora_oled_burnin_care_enabled";
++    static final String KEY_MODE = "aurora_oled_burnin_care_mode";
++    static final String KEY_REQUIRE_CHARGING = "aurora_oled_burnin_care_require_charging";
++    static final String KEY_MIN_BATTERY = "aurora_oled_burnin_care_min_battery";
++    static final String KEY_MAX_DAILY_MIN = "aurora_oled_burnin_care_max_daily_min";
++    static final String KEY_MAX_BRIGHTNESS = "aurora_oled_burnin_care_max_brightness";
++    static final String KEY_RESET_NONCE = "aurora_oled_burnin_care_reset_nonce";
++    static final String KEY_STATUS_JSON = "aurora_oled_burnin_care_status";
++    static final String KEY_PREVIEW_B64 = "aurora_oled_burnin_care_preview";
++
++    static final int MODE_ADAPTIVE_INVERSE = 0;
++    static final int MODE_TRANSIENT_REFRESH = 1;
++
++    static final int MIN_BATTERY_FLOOR = 30;
++    static final int MIN_BATTERY_CEIL = 95;
++    static final int DEFAULT_MIN_BATTERY = 60;
++
++    static final int MIN_DAILY_MINUTES = 5;
++    static final int MAX_DAILY_MINUTES = 60;
++    static final int DEFAULT_DAILY_MINUTES = 20;
++
++    static final int MIN_BRIGHTNESS_PERCENT = 20;
++    static final int MAX_BRIGHTNESS_PERCENT = 60;
++    static final int DEFAULT_BRIGHTNESS_PERCENT = 40;
++
++    static final int PREVIEW_W = 18;
++    static final int PREVIEW_H = 40;
++    static final int PREVIEW_BYTES = PREVIEW_W * PREVIEW_H * 3;
++
++    static final class Status {
++        final String state;
++        final int todaySec;
++        final long samples;
++        final String lastStop;
++        final double spread;
++        final boolean sensorOk;
++
++        Status(String state, int todaySec, long samples, String lastStop,
++                double spread, boolean sensorOk) {
++            this.state = state;
++            this.todaySec = todaySec;
++            this.samples = samples;
++            this.lastStop = lastStop;
++            this.spread = spread;
++            this.sensorOk = sensorOk;
++        }
++    }
++
++    private final ContentResolver mResolver;
++    private final Runnable mCallback;
++
++    AuroraOledBurnInCareHelper(@NonNull Context context, @NonNull Runnable callback) {
++        super(new Handler(Looper.getMainLooper()));
++        mResolver = context.getContentResolver();
++        mCallback = callback;
++    }
++
++    void register() {
++        for (String key : List.of(
++                KEY_ENABLED,
++                KEY_MODE,
++                KEY_REQUIRE_CHARGING,
++                KEY_MIN_BATTERY,
++                KEY_MAX_DAILY_MIN,
++                KEY_MAX_BRIGHTNESS,
++                KEY_STATUS_JSON,
++                KEY_PREVIEW_B64)) {
++            mResolver.registerContentObserver(Settings.Secure.getUriFor(key), false, this);
++        }
++    }
++
++    void unregister() {
++        mResolver.unregisterContentObserver(this);
++    }
++
++    @Override
++    public void onChange(boolean selfChange) {
++        mCallback.run();
++    }
++
++    static boolean isEnabled(@NonNull Context context) {
++        return Settings.Secure.getInt(context.getContentResolver(), KEY_ENABLED, 0) == 1;
++    }
++
++    static boolean setEnabled(@NonNull Context context, boolean enabled) {
++        return Settings.Secure.putInt(context.getContentResolver(), KEY_ENABLED, enabled ? 1 : 0);
++    }
++
++    static int getMode(@NonNull Context context) {
++        final int raw = Settings.Secure.getInt(
++                context.getContentResolver(), KEY_MODE, MODE_ADAPTIVE_INVERSE);
++        return raw == MODE_TRANSIENT_REFRESH ? MODE_TRANSIENT_REFRESH : MODE_ADAPTIVE_INVERSE;
++    }
++
++    static boolean setMode(@NonNull Context context, int mode) {
++        final int clamped = mode == MODE_TRANSIENT_REFRESH
++                ? MODE_TRANSIENT_REFRESH : MODE_ADAPTIVE_INVERSE;
++        return Settings.Secure.putInt(context.getContentResolver(), KEY_MODE, clamped);
++    }
++
++    static boolean isRequireCharging(@NonNull Context context) {
++        return Settings.Secure.getInt(context.getContentResolver(), KEY_REQUIRE_CHARGING, 1) == 1;
++    }
++
++    static boolean setRequireCharging(@NonNull Context context, boolean requireCharging) {
++        return Settings.Secure.putInt(
++                context.getContentResolver(), KEY_REQUIRE_CHARGING, requireCharging ? 1 : 0);
++    }
++
++    static int getMinBattery(@NonNull Context context) {
++        final int raw = Settings.Secure.getInt(
++                context.getContentResolver(), KEY_MIN_BATTERY, DEFAULT_MIN_BATTERY);
++        return clamp(raw, MIN_BATTERY_FLOOR, MIN_BATTERY_CEIL);
++    }
++
++    static boolean setMinBattery(@NonNull Context context, int value) {
++        return Settings.Secure.putInt(
++                context.getContentResolver(),
++                KEY_MIN_BATTERY,
++                clamp(value, MIN_BATTERY_FLOOR, MIN_BATTERY_CEIL));
++    }
++
++    static int getMaxDailyMinutes(@NonNull Context context) {
++        final int raw = Settings.Secure.getInt(
++                context.getContentResolver(), KEY_MAX_DAILY_MIN, DEFAULT_DAILY_MINUTES);
++        return clamp(raw, MIN_DAILY_MINUTES, MAX_DAILY_MINUTES);
++    }
++
++    static boolean setMaxDailyMinutes(@NonNull Context context, int value) {
++        return Settings.Secure.putInt(
++                context.getContentResolver(),
++                KEY_MAX_DAILY_MIN,
++                clamp(value, MIN_DAILY_MINUTES, MAX_DAILY_MINUTES));
++    }
++
++    static int getMaxBrightnessPercent(@NonNull Context context) {
++        final int raw = Settings.Secure.getInt(
++                context.getContentResolver(), KEY_MAX_BRIGHTNESS, DEFAULT_BRIGHTNESS_PERCENT);
++        return clamp(raw, MIN_BRIGHTNESS_PERCENT, MAX_BRIGHTNESS_PERCENT);
++    }
++
++    static boolean setMaxBrightnessPercent(@NonNull Context context, int value) {
++        return Settings.Secure.putInt(
++                context.getContentResolver(),
++                KEY_MAX_BRIGHTNESS,
++                clamp(value, MIN_BRIGHTNESS_PERCENT, MAX_BRIGHTNESS_PERCENT));
++    }
++
++    static void requestReset(@NonNull Context context) {
++        Settings.Secure.putLong(
++                context.getContentResolver(), KEY_RESET_NONCE, System.currentTimeMillis());
++    }
++
++    static boolean hasRequiredSensors(@NonNull Context context) {
++        final SensorManager sm = context.getSystemService(SensorManager.class);
++        if (sm == null) return false;
++        return sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
++                && sm.getDefaultSensor(Sensor.TYPE_PROXIMITY) != null;
++    }
++
++    @NonNull
++    static Status readStatus(@NonNull Context context) {
++        final boolean sensorOk = hasRequiredSensors(context);
++        final String raw = Settings.Secure.getString(
++                context.getContentResolver(), KEY_STATUS_JSON);
++        if (raw == null || raw.isEmpty()) {
++            return new Status("IDLE", 0, 0L, "none", 0.0, sensorOk);
++        }
++        try {
++            final JSONObject obj = new JSONObject(raw);
++            return new Status(
++                    obj.optString("state", "IDLE"),
++                    Math.max(0, obj.optInt("todaySec", 0)),
++                    Math.max(0L, obj.optLong("samples", 0L)),
++                    obj.optString("lastStop", "none"),
++                    Math.max(0.0, obj.optDouble("spread", 0.0)),
++                    obj.optBoolean("sensorOk", sensorOk));
++        } catch (Throwable ignored) {
++            return new Status("IDLE", 0, 0L, "none", 0.0, sensorOk);
++        }
++    }
++
++    @Nullable
++    static byte[] readPreviewBytes(@NonNull Context context) {
++        final String b64 = Settings.Secure.getString(
++                context.getContentResolver(), KEY_PREVIEW_B64);
++        if (b64 == null || b64.isEmpty()) return null;
++        try {
++            final byte[] decoded = Base64.decode(b64, Base64.DEFAULT);
++            return decoded.length == PREVIEW_BYTES ? decoded : null;
++        } catch (IllegalArgumentException ignored) {
++            return null;
++        }
++    }
++
++    private static int clamp(int value, int min, int max) {
++        return Math.max(min, Math.min(max, value));
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraOledBurnInCareMinBatteryController.java b/src/com/android/settings/display/AuroraOledBurnInCareMinBatteryController.java
+new file mode 100644
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraOledBurnInCareMinBatteryController.java
+@@ -0,0 +1,117 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.Context;
++
++import androidx.annotation.NonNull;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceScreen;
++
++import com.android.settings.R;
++import com.android.settings.core.SliderPreferenceController;
++import com.android.settingslib.core.lifecycle.LifecycleObserver;
++import com.android.settingslib.core.lifecycle.events.OnStart;
++import com.android.settingslib.core.lifecycle.events.OnStop;
++import com.android.settingslib.widget.SliderPreference;
++
++/** Configures minimum battery threshold when running without a charger. */
++public class AuroraOledBurnInCareMinBatteryController extends SliderPreferenceController
++        implements LifecycleObserver, OnStart, OnStop {
++
++    private SliderPreference mPreference;
++    private final AuroraOledBurnInCareHelper mObserver;
++
++    public AuroraOledBurnInCareMinBatteryController(
++            @NonNull Context context, @NonNull String key) {
++        super(context, key);
++        mObserver = new AuroraOledBurnInCareHelper(context, () -> {
++            if (mPreference != null) updateState(mPreference);
++        });
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_display;
++    }
++
++    @Override
++    public void displayPreference(PreferenceScreen screen) {
++        super.displayPreference(screen);
++        mPreference = screen.findPreference(getPreferenceKey());
++        if (mPreference != null) {
++            mPreference.setMin(getMin());
++            mPreference.setMax(getMax());
++            mPreference.setSliderIncrement(5);
++            mPreference.setHapticFeedbackMode(SliderPreference.HAPTIC_FEEDBACK_MODE_ON_ENDS);
++        }
++    }
++
++    @Override
++    public void onStart() {
++        mObserver.register();
++    }
++
++    @Override
++    public void onStop() {
++        mObserver.unregister();
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        super.updateState(preference);
++        final boolean enabled = AuroraOledBurnInCareHelper.isEnabled(mContext)
++                && !AuroraOledBurnInCareHelper.isRequireCharging(mContext);
++        preference.setEnabled(enabled);
++        final int value = AuroraOledBurnInCareHelper.getMinBattery(mContext);
++        preference.setSummary(enabled
++                ? mContext.getString(R.string.aurora_oled_burnin_care_min_battery_summary, value)
++                : mContext.getText(R.string.aurora_oled_burnin_care_min_battery_disabled));
++        if (preference instanceof SliderPreference slider) {
++            slider.setSliderStateDescription(value + "%");
++        }
++    }
++
++    @Override
++    public int getSliderPosition() {
++        return AuroraOledBurnInCareHelper.getMinBattery(mContext);
++    }
++
++    @Override
++    public boolean setSliderPosition(int position) {
++        final boolean saved = AuroraOledBurnInCareHelper.setMinBattery(mContext, position);
++        if (saved && mPreference != null) {
++            updateState(mPreference);
++        }
++        return saved;
++    }
++
++    @Override
++    public int getMin() {
++        return AuroraOledBurnInCareHelper.MIN_BATTERY_FLOOR;
++    }
++
++    @Override
++    public int getMax() {
++        return AuroraOledBurnInCareHelper.MIN_BATTERY_CEIL;
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraOledBurnInCareModeController.java b/src/com/android/settings/display/AuroraOledBurnInCareModeController.java
+new file mode 100644
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraOledBurnInCareModeController.java
+@@ -0,0 +1,96 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.Context;
++
++import androidx.annotation.NonNull;
++import androidx.preference.ListPreference;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceScreen;
++
++import com.android.settings.R;
++import com.android.settings.core.BasePreferenceController;
++import com.android.settingslib.core.lifecycle.LifecycleObserver;
++import com.android.settingslib.core.lifecycle.events.OnStart;
++import com.android.settingslib.core.lifecycle.events.OnStop;
++
++/** Selects between Adaptive Inverse Heatmap and Transient Retention Refresh modes. */
++public class AuroraOledBurnInCareModeController extends BasePreferenceController
++        implements Preference.OnPreferenceChangeListener, LifecycleObserver, OnStart, OnStop {
++
++    private ListPreference mPreference;
++    private final AuroraOledBurnInCareHelper mObserver;
++
++    public AuroraOledBurnInCareModeController(@NonNull Context context, @NonNull String key) {
++        super(context, key);
++        mObserver = new AuroraOledBurnInCareHelper(context, () -> {
++            if (mPreference != null) updateState(mPreference);
++        });
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return AVAILABLE;
++    }
++
++    @Override
++    public void displayPreference(PreferenceScreen screen) {
++        super.displayPreference(screen);
++        mPreference = screen.findPreference(getPreferenceKey());
++    }
++
++    @Override
++    public void onStart() {
++        mObserver.register();
++    }
++
++    @Override
++    public void onStop() {
++        mObserver.unregister();
++    }
++
++    @Override
++    public void updateState(Preference preference) {
++        super.updateState(preference);
++        final boolean enabled = AuroraOledBurnInCareHelper.isEnabled(mContext);
++        preference.setEnabled(enabled);
++        final int mode = AuroraOledBurnInCareHelper.getMode(mContext);
++        if (preference instanceof ListPreference listPref) {
++            listPref.setValue(String.valueOf(mode));
++            final CharSequence[] entries = mContext.getResources()
++                    .getTextArray(R.array.aurora_oled_burnin_care_mode_entries);
++            if (mode >= 0 && mode < entries.length) {
++                listPref.setSummary(entries[mode]);
++            }
++        }
++    }
++
++    @Override
++    public boolean onPreferenceChange(Preference preference, Object newValue) {
++        try {
++            final int mode = Integer.parseInt(String.valueOf(newValue));
++            final boolean saved = AuroraOledBurnInCareHelper.setMode(mContext, mode);
++            if (saved && mPreference != null) {
++                updateState(mPreference);
++            }
++            return saved;
++        } catch (NumberFormatException ignored) {
++            return false;
++        }
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraOledBurnInCareSettings.java b/src/com/android/settings/display/AuroraOledBurnInCareSettings.java
+new file mode 100644
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraOledBurnInCareSettings.java
+@@ -0,0 +1,101 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.app.AlertDialog;
++import android.app.settings.SettingsEnums;
++import android.os.Bundle;
++
++import androidx.preference.Preference;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++
++/** Settings subpage for OLED Burn-In Care controls, safety guardrails, and heatmap preview. */
++public class AuroraOledBurnInCareSettings extends DashboardFragment {
++    private static final String TAG = "AuroraOledBurnInCareSettings";
++    private static final String KEY_HEATMAP = "aurora_oled_burnin_care_heatmap";
++    private static final String KEY_RESET = "aurora_oled_burnin_care_reset";
++
++    private AuroraOledBurnInCareHelper mObserver;
++    private AuroraOledHeatmapPreference mHeatmapPref;
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.DISPLAY;
++    }
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.aurora_oled_burnin_care_settings;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return TAG;
++    }
++
++    @Override
++    public void onCreate(Bundle icicle) {
++        super.onCreate(icicle);
++        mHeatmapPref = findPreference(KEY_HEATMAP);
++        final Preference resetPref = findPreference(KEY_RESET);
++        if (resetPref != null) {
++            resetPref.setOnPreferenceClickListener(pref -> {
++                showResetConfirmationDialog();
++                return true;
++            });
++        }
++        mObserver = new AuroraOledBurnInCareHelper(requireContext(), this::refreshHeatmap);
++    }
++
++    @Override
++    public void onStart() {
++        super.onStart();
++        if (mObserver != null) {
++            mObserver.register();
++        }
++        refreshHeatmap();
++    }
++
++    @Override
++    public void onStop() {
++        if (mObserver != null) {
++            mObserver.unregister();
++        }
++        super.onStop();
++    }
++
++    private void refreshHeatmap() {
++        if (mHeatmapPref != null && isAdded()) {
++            mHeatmapPref.refresh();
++        }
++    }
++
++    private void showResetConfirmationDialog() {
++        if (!isAdded()) return;
++        new AlertDialog.Builder(requireContext())
++                .setTitle(R.string.aurora_oled_burnin_care_reset_dialog_title)
++                .setMessage(R.string.aurora_oled_burnin_care_reset_dialog_message)
++                .setNegativeButton(android.R.string.cancel, null)
++                .setPositiveButton(R.string.aurora_oled_burnin_care_reset_confirm, (d, w) -> {
++                    AuroraOledBurnInCareHelper.requestReset(requireContext());
++                    refreshHeatmap();
++                })
++                .show();
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraOledHeatmapPreference.java b/src/com/android/settings/display/AuroraOledHeatmapPreference.java
+new file mode 100644
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraOledHeatmapPreference.java
+@@ -0,0 +1,79 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.Context;
++import android.util.AttributeSet;
++import android.view.View;
++import android.widget.TextView;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.preference.Preference;
++import androidx.preference.PreferenceViewHolder;
++
++import com.android.settings.R;
++
++/** Custom preference showing the live cumulative OLED wear heatmap and runtime telemetry. */
++public class AuroraOledHeatmapPreference extends Preference {
++    private AuroraOledHeatmapView mHeatmapView;
++    private TextView mTelemetryView;
++    private TextView mSensorWarningView;
++
++    public AuroraOledHeatmapPreference(@NonNull Context context, @Nullable AttributeSet attrs) {
++        super(context, attrs);
++        setLayoutResource(R.layout.aurora_oled_heatmap_preview);
++    }
++
++    @Override
++    public void onBindViewHolder(@NonNull PreferenceViewHolder holder) {
++        super.onBindViewHolder(holder);
++        mHeatmapView = (AuroraOledHeatmapView) holder.findViewById(R.id.oled_heatmap_canvas);
++        mTelemetryView = (TextView) holder.findViewById(R.id.oled_heatmap_telemetry);
++        mSensorWarningView = (TextView) holder.findViewById(R.id.oled_heatmap_sensor_warning);
++        refresh();
++    }
++
++    public void refresh() {
++        if (mHeatmapView == null || mTelemetryView == null) return;
++        final Context ctx = getContext();
++        final AuroraOledBurnInCareHelper.Status status =
++                AuroraOledBurnInCareHelper.readStatus(ctx);
++        final byte[] preview = AuroraOledBurnInCareHelper.readPreviewBytes(ctx);
++        mHeatmapView.setPreviewBytes(status.samples > 0 ? preview : null);
++
++        if (status.samples == 0 && status.todaySec == 0) {
++            mTelemetryView.setText(R.string.aurora_oled_burnin_care_heatmap_empty);
++        } else {
++            final int mins = status.todaySec / 60;
++            final int secs = status.todaySec % 60;
++            final int spreadPct = (int) Math.round(status.spread * 100.0);
++            mTelemetryView.setText(ctx.getString(
++                    R.string.aurora_oled_burnin_care_telemetry_format,
++                    status.state,
++                    mins,
++                    secs,
++                    status.samples,
++                    spreadPct,
++                    status.lastStop));
++        }
++
++        if (mSensorWarningView != null) {
++            mSensorWarningView.setVisibility(status.sensorOk ? View.GONE : View.VISIBLE);
++        }
++    }
++}
+diff --git a/src/com/android/settings/display/AuroraOledHeatmapView.java b/src/com/android/settings/display/AuroraOledHeatmapView.java
+new file mode 100644
+--- /dev/null
++++ b/src/com/android/settings/display/AuroraOledHeatmapView.java
+@@ -0,0 +1,138 @@
++/*
++ * Copyright (C) 2026 AuroraAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.settings.display;
++
++import android.content.Context;
++import android.graphics.Bitmap;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.Paint;
++import android.graphics.Path;
++import android.graphics.RectF;
++import android.util.AttributeSet;
++import android.view.View;
++
++import androidx.annotation.Nullable;
++
++/** Renders the abstract 18x40x3 cumulative OLED wear heatmap inside a rounded phone silhouette. */
++public class AuroraOledHeatmapView extends View {
++    private final Paint mBitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
++    private final Paint mBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private final Paint mBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++    private final RectF mBounds = new RectF();
++    private final Path mClipPath = new Path();
++
++    private Bitmap mHeatmapBitmap;
++
++    public AuroraOledHeatmapView(Context context) {
++        this(context, null);
++    }
++
++    public AuroraOledHeatmapView(Context context, @Nullable AttributeSet attrs) {
++        this(context, attrs, 0);
++    }
++
++    public AuroraOledHeatmapView(Context context, @Nullable AttributeSet attrs, int defStyleAttr) {
++        super(context, attrs, defStyleAttr);
++        mBgPaint.setColor(Color.rgb(24, 28, 36));
++        mBorderPaint.setStyle(Paint.Style.STROKE);
++        mBorderPaint.setStrokeWidth(3f);
++        mBorderPaint.setColor(Color.argb(90, 180, 195, 220));
++    }
++
++    public void setPreviewBytes(@Nullable byte[] rgbGrid) {
++        if (mHeatmapBitmap != null) {
++            mHeatmapBitmap.recycle();
++            mHeatmapBitmap = null;
++        }
++        if (rgbGrid != null && rgbGrid.length == AuroraOledBurnInCareHelper.PREVIEW_BYTES) {
++            final int w = AuroraOledBurnInCareHelper.PREVIEW_W;
++            final int h = AuroraOledBurnInCareHelper.PREVIEW_H;
++            final int[] pixels = new int[w * h];
++            boolean hasNonZero = false;
++            for (int i = 0; i < w * h; i++) {
++                final int r = rgbGrid[i * 3] & 0xFF;
++                final int g = rgbGrid[i * 3 + 1] & 0xFF;
++                final int b = rgbGrid[i * 3 + 2] & 0xFF;
++                final int intensity = Math.max(r, Math.max(g, b));
++                if (intensity > 0) hasNonZero = true;
++                pixels[i] = mapThermalColor(intensity / 255f);
++            }
++            if (hasNonZero) {
++                mHeatmapBitmap = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888);
++            }
++        }
++        invalidate();
++    }
++
++    @Override
++    protected void onDetachedFromWindow() {
++        super.onDetachedFromWindow();
++        if (mHeatmapBitmap != null) {
++            mHeatmapBitmap.recycle();
++            mHeatmapBitmap = null;
++        }
++    }
++
++    @Override
++    protected void onDraw(Canvas canvas) {
++        super.onDraw(canvas);
++        final float pad = 2f;
++        mBounds.set(pad, pad, getWidth() - pad, getHeight() - pad);
++        final float radius = Math.min(mBounds.width(), mBounds.height()) * 0.14f;
++
++        mClipPath.reset();
++        mClipPath.addRoundRect(mBounds, radius, radius, Path.Direction.CW);
++
++        final int save = canvas.save();
++        canvas.clipPath(mClipPath);
++        canvas.drawRect(mBounds, mBgPaint);
++        if (mHeatmapBitmap != null && !mHeatmapBitmap.isRecycled()) {
++            canvas.drawBitmap(mHeatmapBitmap, null, mBounds, mBitmapPaint);
++        }
++        canvas.restoreToCount(save);
++        canvas.drawRoundRect(mBounds, radius, radius, mBorderPaint);
++    }
++
++    private static int mapThermalColor(float t) {
++        final float v = Math.max(0f, Math.min(1f, t));
++        final int r;
++        final int g;
++        final int b;
++        if (v < 0.33f) {
++            final float f = v / 0.33f;
++            r = lerp(22, 32, f);
++            g = lerp(34, 130, f);
++            b = lerp(68, 195, f);
++        } else if (v < 0.66f) {
++            final float f = (v - 0.33f) / 0.33f;
++            r = lerp(32, 235, f);
++            g = lerp(130, 190, f);
++            b = lerp(195, 48, f);
++        } else {
++            final float f = (v - 0.66f) / 0.34f;
++            r = lerp(235, 245, f);
++            g = lerp(190, 62, f);
++            b = lerp(48, 42, f);
++        }
++        return Color.rgb(r, g, b);
++    }
++
++    private static int lerp(int a, int b, float f) {
++        return Math.round(a + (b - a) * f);
++    }
++}

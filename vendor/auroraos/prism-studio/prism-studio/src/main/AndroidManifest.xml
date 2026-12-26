@@ -27,10 +27,11 @@
             android:writePermission="org.prismengine.permission.READ_ACTIVE_THEME" />
         <activity
             android:name=".StudioActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <action android:name="org.nextaosp.action.PRISM_STUDIO" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
         <activity

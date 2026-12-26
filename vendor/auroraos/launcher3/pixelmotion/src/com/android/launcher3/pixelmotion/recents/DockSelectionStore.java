@@ -10,6 +10,8 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.drawable.Drawable;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
@@ -27,6 +29,9 @@ import java.util.Set;
  */
 public final class DockSelectionStore {
     public static final String PREF_PINNED_PACKAGES = "pref_pixel_recents_dock_packages";
+    private static final String KEY_RECENTS_CUSTOM_APPS_ENABLED = "nextaosp_recents_custom_apps_enabled";
+    private static final String KEY_RECENTS_CUSTOM_APPS_LIST = "nextaosp_recents_custom_apps_list";
+    private static final long ROTATION_WINDOW_MS = 2000L;
 
     public static final class Entry {
         public final String packageName;
@@ -52,13 +57,34 @@ public final class DockSelectionStore {
         Set<String> seen = new LinkedHashSet<>();
         String selfPkg = context.getPackageName();
 
-        SharedPreferences prefs = context.getSharedPreferences(
-                LauncherFiles.SHARED_PREFERENCES_KEY, Context.MODE_PRIVATE);
-        String raw = prefs.getString(PREF_PINNED_PACKAGES, "");
+        boolean customEnabled = Settings.Secure.getInt(
+                context.getContentResolver(), KEY_RECENTS_CUSTOM_APPS_ENABLED, 0) != 0;
+        String raw = "";
+        if (customEnabled) {
+            raw = Settings.Secure.getString(
+                    context.getContentResolver(), KEY_RECENTS_CUSTOM_APPS_LIST);
+            if (raw == null) raw = "";
+        }
+        if (TextUtils.isEmpty(raw)) {
+            SharedPreferences prefs = context.getSharedPreferences(
+                    LauncherFiles.SHARED_PREFERENCES_KEY, Context.MODE_PRIVATE);
+            raw = prefs.getString(PREF_PINNED_PACKAGES, "");
+        }
         if (!TextUtils.isEmpty(raw)) {
+            List<String> ordered = new ArrayList<>();
             for (String token : raw.split(",")) {
                 String pkg = token.trim();
-                if (pkg.isEmpty() || pkg.equals(selfPkg) || !seen.add(pkg)) continue;
+                if (!pkg.isEmpty() && !pkg.equals(selfPkg) && !ordered.contains(pkg)) {
+                    ordered.add(pkg);
+                }
+            }
+            int size = ordered.size();
+            int start = (customEnabled && size > maxIcons)
+                    ? (int) ((SystemClock.uptimeMillis() / ROTATION_WINDOW_MS) % size)
+                    : 0;
+            for (int i = 0; i < size; i++) {
+                String pkg = ordered.get((start + i) % size);
+                if (!seen.add(pkg)) continue;
                 Entry entry = resolvePackage(pm, pkg);
                 if (entry != null) {
                     result.add(entry);

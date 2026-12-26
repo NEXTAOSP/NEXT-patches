@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |----|------|
-| 状态 | **M1 已完成并编通**（`AuroraPrismStudio`、`Launcher3QuickStep`、`Settings`/`Powerhub` 均零报错通过，补丁已归档至 `patches/nextaosp/pixel-motion-prism/`；真机未验收）；M2–M5 待实施 |
+| 状态 | **M1–M5 源码已全量接入 `source-voltageos/` 并导出重放补丁**（M1 已编通；M2–M5 待统一编译门禁与真机验收，补丁已归档至 `patches/nextaosp/pixel-motion-prism/` 并登记 `SERIES`） |
 | 日期 | 2026-12-25 |
 | 目标基线 | `source-voltageos/`（NEXTAOSP 6.4 / VoltageOS 17 / Android 17 / API 37） |
 | 上游参考 | `PoweredBySaintDiana/PixelMotionSuite` **v2.6**（commit `2b80581432f8af9ed84dfc97a20f8bbc8779187d`，2026-12-10；本地参考源 `reference/upstreams/pixelmotionsuite/` 当前为 v2.3.16，实施前同步至 v2.6） |
