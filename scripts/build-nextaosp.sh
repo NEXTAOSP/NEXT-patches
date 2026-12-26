@@ -44,7 +44,6 @@ SERIES=(
   "frameworks/base|env-hide/0003-frameworks-base-env-hide-policy-and-hide-dev-status.patch"
   "packages/apps/Powerhub|env-hide/0004-powerhub-env-hide-and-dev-status-ui.patch"
   "frameworks/base|env-hide/0005-frameworks-base-clean-hide-applist.patch"
-  "kernel/nubia/sm8650|kernel/0001-kernel-hide-getpriority-prio-user-uid-probe.patch"
   "system/security|keybox/0003a-system-security-keystore2-postprocessor-fallback.patch"
   "system/security|keybox/0003b-system-security-keystore2-keep-keymint-error.patch"
   "system/security|keybox/0003c-system-security-keystore2-rkp-timing-sidechannel.patch"
@@ -55,6 +54,7 @@ SERIES=(
   "packages/apps/Powerhub|keybox/0002-powerhub-community-keybox-and-auto-update-ui.patch"
   "packages/apps/Powerhub|keybox/0006-powerhub-duck-rkp-local-keybox-ui.patch"
   "external/rust/crates/openssl|keybox/0007-external-rust-openssl-visibility-for-keystore2.patch"
+  "frameworks/base|zerotier/0001-frameworks-base-zerotier-route-bridge.patch"
 )
 
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT

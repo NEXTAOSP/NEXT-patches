@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Aurora Backup</string>
-    <string name="app_subtitle">Scheduled directory push over the system ZeroTier network</string>
+    <string name="app_subtitle">Scheduled app, system data and directory push over ZeroTier</string>
 
     <string name="section_zerotier">ZeroTier network</string>
     <string name="zt_checking">Checking aurorazt0…</string>
@@ -57,12 +57,12 @@
     <string name="toast_save_failed">Could not save settings: %1$s</string>
     <string name="toast_running">A backup is already running.</string>
     <string name="toast_started">Backup started.</string>
-    <string name="toast_not_configured">Fill in and save the host and at least one directory first.</string>
+    <string name="toast_not_configured">Fill in and save the host and at least one backup target first.</string>
 
     <string name="err_no_host">Enter the host address.</string>
     <string name="err_bad_port">The port must be between 1 and 65535.</string>
     <string name="err_no_token">Enter the access token.</string>
-    <string name="err_no_dirs">Add at least one directory.</string>
+    <string name="err_no_dirs">Add at least one directory or enable app/system backup.</string>
     <string name="err_no_device">Enter a device name.</string>
     <string name="err_host_invalid">Enter only the address, without a scheme, path or port.</string>
     <string name="err_bad_token">The access token is not valid for this host.</string>
@@ -111,4 +111,24 @@
     <string name="notif_cancelled_title">Backup cancelled</string>
 
     <string name="open_app">Open Aurora Backup</string>
+
+    <string name="section_apps_system">Apps &amp; system data (.vbak)</string>
+    <string name="switch_backup_apps">Back up user apps (APK + CE/DE + external data)</string>
+    <string name="switch_exclude_cache">Exclude app cache directories</string>
+    <string name="switch_backup_system_data">Back up call logs, SMS and Wi-Fi passwords</string>
+    <string name="switch_backup_contacts_settings">Back up contacts (VCF) and system settings snapshot</string>
+    <string name="hint_archive_passphrase">Archive encryption passphrase (optional, AES-256-GCM)</string>
+    <string name="btn_select_apps">Select apps</string>
+    <string name="btn_manage_archives">Local restore manager</string>
+    <string name="apps_summary_all">All user-installed apps</string>
+    <string name="apps_summary_selected">%1$d apps selected</string>
+    <string name="dialog_select_apps_title">Select apps to back up</string>
+    <string name="dialog_select_all_default">All apps (default)</string>
+    <string name="dialog_ok">OK</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="err_no_app_backup_service">System app_data_backup service is unavailable.</string>
+    <string name="err_open_restore_manager">Local AppDataBackup manager was not found.</string>
+    <string name="toast_grant_all_files">Grant All Files Access so Aurora Backup can upload .vbak archives.</string>
+    <string name="tree_app_system_archives">AppDataBackup (.vbak)</string>
+    <string name="tree_contacts_settings">Contacts &amp; Settings</string>
 </resources>

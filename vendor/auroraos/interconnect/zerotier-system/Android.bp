@@ -21,7 +21,7 @@ cc_library_static {
 cc_library_static {
     name: "libaurora_zerotier_netd",
     srcs: ["netd_link.cpp"],
-    export_include_dirs: ["."],
+    export_include_dirs: [".", "upstream/include"],
     cppflags: ["-fexceptions"],
     header_libs: ["libbase_headers"],
     shared_libs: ["libbinder_ndk", "aurora_zerotier_route_bridge-ndk"],

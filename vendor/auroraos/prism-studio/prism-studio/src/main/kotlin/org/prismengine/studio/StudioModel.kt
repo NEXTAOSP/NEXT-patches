@@ -46,6 +46,9 @@ internal data class StudioState(
     val batteryBar: SystemBatteryBarSpec = SystemBatteryBarSpec(),
     val cutoutRing: SystemCutoutRingSpec = SystemCutoutRingSpec(),
     val dynamicBar: SystemDynamicBarSpec = SystemDynamicBarSpec(),
+    val corners: SystemCornersSpec = SystemCornersSpec(),
+    val navigation: SystemNavigationSpec = SystemNavigationSpec(),
+    val statusIcons: SystemStatusIconsSpec = SystemStatusIconsSpec(),
 )
 
 internal class StudioModel(private val app: Application) : AndroidViewModel(app) {
@@ -98,6 +101,9 @@ internal class StudioModel(private val app: Application) : AndroidViewModel(app)
                 batteryBar = systemBridge.readActiveBatteryBar(),
                 cutoutRing = systemBridge.readActiveCutoutRing(),
                 dynamicBar = systemBridge.readActiveDynamicBar(),
+                corners = systemBridge.readActiveCorners(),
+                navigation = systemBridge.readActiveNavigation(),
+                statusIcons = systemBridge.readActiveStatusIcons(),
             )
         }
     }
@@ -372,6 +378,9 @@ internal class StudioModel(private val app: Application) : AndroidViewModel(app)
                 "battery_bar" -> bridgeJson.encodeToJsonElement(SystemBatteryBarSpec.serializer(), state.batteryBar).jsonObject
                 "cutout_ring" -> bridgeJson.encodeToJsonElement(SystemCutoutRingSpec.serializer(), state.cutoutRing).jsonObject
                 "dynamic_bar" -> bridgeJson.encodeToJsonElement(SystemDynamicBarSpec.serializer(), state.dynamicBar).jsonObject
+                "corners" -> bridgeJson.encodeToJsonElement(SystemCornersSpec.serializer(), state.corners).jsonObject
+                "navigation" -> bridgeJson.encodeToJsonElement(SystemNavigationSpec.serializer(), state.navigation).jsonObject
+                "status_icons" -> bridgeJson.encodeToJsonElement(SystemStatusIconsSpec.serializer(), state.statusIcons).jsonObject
                 else -> null
             } ?: continue
             result = runCatching { result.withSystemDoc(doc, encoded) }.getOrDefault(result)
@@ -387,6 +396,9 @@ internal class StudioModel(private val app: Application) : AndroidViewModel(app)
         batteryBar = systemBridge.readActiveBatteryBar(),
         cutoutRing = systemBridge.readActiveCutoutRing(),
         dynamicBar = systemBridge.readActiveDynamicBar(),
+        corners = systemBridge.readActiveCorners(),
+        navigation = systemBridge.readActiveNavigation(),
+        statusIcons = systemBridge.readActiveStatusIcons(),
     )
 
     private fun publish(snapshot: PackSnapshot): PackSnapshot {

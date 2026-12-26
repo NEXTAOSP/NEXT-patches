@@ -20,6 +20,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.serialization.json.*
 import org.prismengine.core.*
+import org.prismengine.lockscreen.AuroraLockscreenContract
+import org.prismengine.qs.AuroraQsContract
 import org.prismengine.runtime.*
 import kotlin.math.roundToInt
 
@@ -88,7 +90,8 @@ private fun Studio(model: StudioModel, state: StudioState) {
     val active = snapshot.pack
     val name = active?.manifest?.name ?: "MD3 Expressive"
     val id = active?.manifest?.id ?: BaselineMd3eArchetype.ID
-    val packageName = LocalContext.current.packageName
+    val context = LocalContext.current
+    val packageName = context.packageName
     val archetype = remember(active, packageName) { snapshot.archetype(packageName) }
     var selected by rememberSaveable { mutableStateOf(model.section) }
     var overlay by remember { mutableStateOf<PrismOverlay?>(null) }
@@ -113,10 +116,72 @@ private fun Studio(model: StudioModel, state: StudioState) {
         NodeLabel("export", "导出 .prism", "保存当前主题包", "↥"),
         { export.launch("$id.prism") }, enabled = state.ready,
     )
+    val lockscreenStudioAction = PrismNode.Action(
+        NodeLabel("lockscreen-studio", "锁屏画廊 · Lockscreen Studio", "时钟、液态玻璃、4 槽位小组件、自定义签名与边缘光效", "✦"),
+        {
+            runCatching {
+                context.startActivity(AuroraLockscreenContract.createStudioIntent())
+            }
+        },
+        liveTile = LiveTileMeta(TileSpan.Banner),
+    )
+    val udfpsStudioAction = PrismNode.Action(
+        NodeLabel("udfps-studio", "指纹图标工坊 · UDFPS Studio", "自选图片、尺寸/圆角/着色/透明度/旋转/偏移/AOD/呼吸动效", "◎"),
+        {
+            runCatching {
+                context.startActivity(
+                    android.content.Intent("org.nextaosp.action.UDFPS_STUDIO")
+                        .setPackage(context.packageName),
+                )
+            }
+        },
+        liveTile = LiveTileMeta(TileSpan.Banner),
+    )
+    val qsStudioAction = PrismNode.Action(
+        NodeLabel("qs-studio", "控制中心工坊 · QS Studio", "MistOS 17 面板、RisingOS 混合网格小组件与 Prism 液态玻璃", "⊞"),
+        {
+            runCatching {
+                context.startActivity(
+                    AuroraQsContract.createStudioIntent()
+                        .setPackage(context.packageName),
+                )
+            }
+        },
+        liveTile = LiveTileMeta(TileSpan.Banner),
+    )
+    val motionStudioAction = PrismNode.Action(
+        NodeLabel("motion-studio", "动效与多任务工坊 · Motion Studio", "桌面开合曲线、内容缩放、壁纸景深、错落下沉、启动页分层与多任务 Dock", "✦"),
+        {
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(MotionStudioActivity.ACTION_MOTION_STUDIO)
+                        .setPackage(context.packageName),
+                )
+            }
+        },
+        liveTile = LiveTileMeta(TileSpan.Banner),
+    )
+    val appearanceStudioAction = PrismNode.Action(
+        NodeLabel("appearance-studio", "外观与交互工坊 · Appearance Studio", "Capsule G2 平滑圆角、图标形状、谷歌蓝经典配色、音量条几何与手势条", "▢"),
+        {
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(AppearanceStudioActivity.ACTION_APPEARANCE_STUDIO)
+                        .setPackage(context.packageName),
+                )
+            }
+        },
+        liveTile = LiveTileMeta(TileSpan.Banner),
+    )
     val diagnostic = snapshot.diagnostic
     val themes = PrismSection("themes", "主题", "◇", listOf(
         PrismCollection("active", "当前主题", buildList {
             add(PrismNode.Metric(NodeLabel("active", "正在使用", icon = "◈"), name, LiveTileMeta(TileSpan.Banner)))
+            add(lockscreenStudioAction)
+            add(udfpsStudioAction)
+            add(qsStudioAction)
+            add(motionStudioAction)
+            add(appearanceStudioAction)
             if (diagnostic != null) add(PrismNode.Action(NodeLabel("diagnostic", "已回退至默认主题", "查看错误报告", "﹗"),
                 { overlay = PrismOverlay.Dialog("主题无法加载", diagnostic, dismiss) }, liveTile = LiveTileMeta(TileSpan.Banner)))
             state.importReport?.let { report ->

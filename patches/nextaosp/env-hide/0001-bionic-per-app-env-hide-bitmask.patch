@@ -402,7 +402,7 @@ index 20434ac..ad605b0 100644
                 sx->stx_dev_major != DM_MAJOR) {
          char fd_path[512];
          if (resolve_fd_path(fd, fd_path, sizeof(fd_path))) {
-@@ -1244,6 +1395,18 @@ void custom_rom_hide_spoof_fd_statfs(int fd, struct statfs* sf) {
+@@ -1244,6 +1395,15 @@ void custom_rom_hide_spoof_fd_statfs(int fd, struct statfs* sf) {
              }
          }
      }
@@ -414,13 +414,11 @@ index 20434ac..ad605b0 100644
  }
 +
 +bool custom_rom_hide_should_hide_priority(int which, id_t who) {
-+    if (which != PRIO_USER) return false;
-+    if (!is_app_process()) return false;
-+    if (who == 0) return false;
-+    uid_t target_app_id = static_cast<uid_t>(who) % AID_USER_OFFSET;
-+    if (target_app_id < AID_APP_START) return false;
-+    uid_t self_app_id = getuid() % AID_USER_OFFSET;
-+    return target_app_id != self_app_id;
++    (void)which;
++    (void)who;
++    // Disabled: unconditional ESRCH spoofing triggers fgetpriority detectors
++    // (e.g. Chunqiu :fgp_probe / :fgetpriority_probe).
++    return false;
 +}
 diff --git a/libc/bionic/custom_rom_hide.h b/libc/bionic/custom_rom_hide.h
 index c8a4a39..c6391b4 100644
@@ -485,29 +483,6 @@ index 0000000..a8ba06c
 +
 +#define CUSTOM_ROM_HIDE_EXTRA_EMPTY_PROPS \
 +    /* none */
-diff --git a/libc/bionic/getpriority.cpp b/libc/bionic/getpriority.cpp
-index 7f0eb1c..9eeb167 100644
---- a/libc/bionic/getpriority.cpp
-+++ b/libc/bionic/getpriority.cpp
-@@ -26,11 +26,18 @@
-  * SUCH DAMAGE.
-  */
- 
-+#include <errno.h>
- #include <sys/resource.h>
- 
-+#include "custom_rom_hide.h"
-+
- extern "C" int __getpriority(int, id_t);
- 
- int getpriority(int which, id_t who) {
-+  if (custom_rom_hide_should_hide_priority(which, who)) {
-+    errno = ESRCH;
-+    return -1;
-+  }
-   int result = __getpriority(which, who);
-   return (result < 0) ? result : 20-result;
- }
 diff --git a/libc/libc.map.txt b/libc/libc.map.txt
 index b0633eb..6e52624 100644
 --- a/libc/libc.map.txt

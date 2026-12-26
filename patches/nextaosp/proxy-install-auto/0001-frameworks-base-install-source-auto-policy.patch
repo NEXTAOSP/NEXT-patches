@@ -1,0 +1,288 @@
+diff --git a/frameworks/base/core/java/android/provider/Settings.java b/frameworks/base/core/java/android/provider/Settings.java
+index face688..fca5d7d 100644
+--- a/frameworks/base/core/java/android/provider/Settings.java
++++ b/frameworks/base/core/java/android/provider/Settings.java
+@@ -15860,6 +15860,22 @@ public final class Settings {
+          */
+         public static final String NEXTAOSP_VPN_HIDE_PKGS =
+                 "nextaosp_vpn_hide_pkgs";
++
++        /**
++         * Whether NEXTAOSP's install-source auto proxy policy is enabled (0/1).
++         * @hide
++         */
++        public static final String NEXTAOSP_PROXY_INSTALL_AUTO_ENABLED =
++                "nextaosp_proxy_install_auto_enabled";
++
++        /**
++         * JSON array of install-source auto proxy rules, written by AuroraProxy.
++         * Each entry has source, hide_vpn and route fields.
++         * @hide
++         */
++        public static final String NEXTAOSP_PROXY_INSTALL_RULES =
++                "nextaosp_proxy_install_rules";
++
+         /**
+          * Aurora KeyMapper v2 JSON configuration.
+          * @hide
+diff --git a/frameworks/base/services/core/java/com/android/server/NextProxyInstallPolicy.java b/frameworks/base/services/core/java/com/android/server/NextProxyInstallPolicy.java
+new file mode 100644
+index 0000000..5b66c42
+--- /dev/null
++++ b/frameworks/base/services/core/java/com/android/server/NextProxyInstallPolicy.java
+@@ -0,0 +1,241 @@
++/*
++ * Copyright (C) 2026 NEXTAOSP
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server;
++
++import android.content.ContentResolver;
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.InstallSourceInfo;
++import android.content.pm.PackageManager;
++import android.os.Binder;
++import android.os.UserHandle;
++import android.provider.Settings;
++import android.text.TextUtils;
++import android.util.Log;
++
++import org.json.JSONArray;
++import org.json.JSONObject;
++
++import java.util.LinkedHashSet;
++import java.util.Set;
++
++/**
++ * Applies NEXTAOSP's install-source based proxy policy to newly installed user apps.
++ *
++ * <p>AuroraProxy writes the rules to {@link Settings.Secure} as a JSON array, for example:
++ * <pre>
++ * [{"source":"com.android.vending","hide_vpn":true,"route":"force_proxy"},
++ *  {"source":"com.coolapk.market","hide_vpn":true,"route":"force_direct"}]
++ * </pre>
++ * Rules are applied once, when a package is newly installed (not when it is replaced or
++ * updated). The package lists written here are the same ones the per-app UI edits, so the
++ * existing VPN policy refresh observers pick the change up.
++ */
++final class NextProxyInstallPolicy {
++    private static final String TAG = "NextProxyInstallPolicy";
++
++    private static final String ROUTE_FOLLOW_VPN = "follow_vpn";
++    private static final String ROUTE_FORCE_PROXY = "force_proxy";
++    private static final String ROUTE_FORCE_DIRECT = "force_direct";
++
++    // These packages implement the install UI rather than being the source the user
++    // chose. Prefer the initiating/originating package for a meaningful source.
++    private static final String[] GENERIC_INSTALLERS = {
++            "com.android.packageinstaller",
++            "com.google.android.packageinstaller",
++            "com.android.permissioncontroller",
++            "com.google.android.permissioncontroller",
++    };
++
++    private NextProxyInstallPolicy() {
++    }
++
++    /**
++     * Called from VpnManagerService for a newly installed package (not a replacement).
++     *
++     * @param context system context
++     * @param packageName newly installed package
++     * @param uid package UID, used to resolve the Android user
++     */
++    static void onPackageInstalled(Context context, String packageName, int uid) {
++        if (TextUtils.isEmpty(packageName) || uid < 0) {
++            return;
++        }
++
++        final int userId = UserHandle.getUserId(uid);
++        final long token = Binder.clearCallingIdentity();
++        try {
++            final ContentResolver resolver = context.getContentResolver();
++            if (Settings.Secure.getIntForUser(
++                    resolver, Settings.Secure.NEXTAOSP_PROXY_INSTALL_AUTO_ENABLED,
++                    0, userId) == 0) {
++                return;
++            }
++
++            final String rawRules = Settings.Secure.getStringForUser(
++                    resolver, Settings.Secure.NEXTAOSP_PROXY_INSTALL_RULES, userId);
++            if (TextUtils.isEmpty(rawRules)) {
++                return;
++            }
++
++            final Context userContext = context.createContextAsUser(UserHandle.of(userId), 0);
++            final PackageManager pm = userContext.getPackageManager();
++            final ApplicationInfo appInfo;
++            try {
++                appInfo = pm.getApplicationInfo(packageName, 0);
++            } catch (PackageManager.NameNotFoundException e) {
++                return;
++            }
++            if (appInfo.isSystemApp()) {
++                return;
++            }
++
++            final String sourcePackage;
++            try {
++                final InstallSourceInfo sourceInfo = pm.getInstallSourceInfo(packageName);
++                sourcePackage = resolveSourcePackage(sourceInfo);
++            } catch (PackageManager.NameNotFoundException e) {
++                return;
++            }
++            if (TextUtils.isEmpty(sourcePackage)) {
++                return;
++            }
++
++            final JSONObject rule = findRule(rawRules, sourcePackage);
++            if (rule == null) {
++                return;
++            }
++
++            final boolean hideVpn = rule.optBoolean("hide_vpn", false);
++            final String route = rule.optString("route", ROUTE_FOLLOW_VPN);
++            if (!ROUTE_FOLLOW_VPN.equals(route)
++                    && !ROUTE_FORCE_PROXY.equals(route)
++                    && !ROUTE_FORCE_DIRECT.equals(route)) {
++                Log.w(TAG, "Ignoring unknown route '" + route + "' for " + packageName);
++                return;
++            }
++
++            updatePkgList(resolver, Settings.Secure.NEXTAOSP_VPN_HIDE_PKGS, userId,
++                    packageName, hideVpn);
++            applyRoute(resolver, userId, packageName, route);
++        } catch (Exception e) {
++            Log.w(TAG, "Failed to apply install-source policy for " + packageName, e);
++        } finally {
++            Binder.restoreCallingIdentity(token);
++        }
++    }
++
++    private static String resolveSourcePackage(InstallSourceInfo info) {
++        final String installing = info.getInstallingPackageName();
++        final String initiating = info.getInitiatingPackageName();
++        final String originating = info.getOriginatingPackageName();
++
++        if (!TextUtils.isEmpty(installing) && !isGenericInstaller(installing)) {
++            return installing;
++        }
++        if (!TextUtils.isEmpty(initiating) && !isGenericInstaller(initiating)) {
++            return initiating;
++        }
++        if (!TextUtils.isEmpty(originating) && !isGenericInstaller(originating)) {
++            return originating;
++        }
++        if (!TextUtils.isEmpty(installing)) {
++            return installing;
++        }
++        if (!TextUtils.isEmpty(initiating)) {
++            return initiating;
++        }
++        return originating;
++    }
++
++    private static boolean isGenericInstaller(String packageName) {
++        for (String generic : GENERIC_INSTALLERS) {
++            if (generic.equals(packageName)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    private static JSONObject findRule(String rawRules, String sourcePackage) {
++        try {
++            final JSONArray rules = new JSONArray(rawRules);
++            for (int i = 0; i < rules.length(); i++) {
++                final JSONObject rule = rules.optJSONObject(i);
++                if (rule != null && sourcePackage.equals(rule.optString("source"))) {
++                    return rule;
++                }
++            }
++        } catch (Exception e) {
++            Log.w(TAG, "Invalid install-source policy JSON", e);
++        }
++        return null;
++    }
++
++    private static Set<String> parsePkgList(String raw) {
++        final Set<String> pkgs = new LinkedHashSet<>();
++        if (TextUtils.isEmpty(raw)) {
++            return pkgs;
++        }
++        for (String item : raw.split(",")) {
++            final String trimmed = item.trim();
++            if (!trimmed.isEmpty()) {
++                pkgs.add(trimmed);
++            }
++        }
++        return pkgs;
++    }
++
++    private static void updatePkgList(ContentResolver resolver, String key, int userId,
++            String packageName, boolean present) {
++        final String raw = Settings.Secure.getStringForUser(resolver, key, userId);
++        final Set<String> pkgs = parsePkgList(raw);
++        final boolean changed = present ? pkgs.add(packageName) : pkgs.remove(packageName);
++        if (changed) {
++            Settings.Secure.putStringForUser(resolver, key, TextUtils.join(",", pkgs), userId);
++        }
++    }
++
++    private static void applyRoute(ContentResolver resolver, int userId, String packageName,
++            String route) {
++        final Set<String> proxy = parsePkgList(Settings.Secure.getStringForUser(
++                resolver, Settings.Secure.NEXTAOSP_VPN_PROXY_FORCE_PROXY_PKGS, userId));
++        final Set<String> direct = parsePkgList(Settings.Secure.getStringForUser(
++                resolver, Settings.Secure.NEXTAOSP_VPN_PROXY_FORCE_DIRECT_PKGS, userId));
++
++        final boolean proxyChanged = proxy.remove(packageName);
++        final boolean directChanged = direct.remove(packageName);
++        boolean addProxy = false;
++        boolean addDirect = false;
++        if (ROUTE_FORCE_PROXY.equals(route)) {
++            addProxy = proxy.add(packageName);
++        } else if (ROUTE_FORCE_DIRECT.equals(route)) {
++            addDirect = direct.add(packageName);
++        }
++
++        if (proxyChanged || addProxy) {
++            Settings.Secure.putStringForUser(resolver,
++                    Settings.Secure.NEXTAOSP_VPN_PROXY_FORCE_PROXY_PKGS,
++                    TextUtils.join(",", proxy), userId);
++        }
++        if (directChanged || addDirect) {
++            Settings.Secure.putStringForUser(resolver,
++                    Settings.Secure.NEXTAOSP_VPN_PROXY_FORCE_DIRECT_PKGS,
++                    TextUtils.join(",", direct), userId);
++        }
++    }
++}
+diff --git a/frameworks/base/services/core/java/com/android/server/VpnManagerService.java b/frameworks/base/services/core/java/com/android/server/VpnManagerService.java
+index a68e765..8a99fce 100644
+--- a/frameworks/base/services/core/java/com/android/server/VpnManagerService.java
++++ b/frameworks/base/services/core/java/com/android/server/VpnManagerService.java
+@@ -981,6 +981,9 @@ public class VpnManagerService extends IVpnManager.Stub {
+             Log.wtf(TAG, "Invalid package in onPackageAdded: " + packageName + " | " + uid);
+             return;
+         }
++        if (!isReplacing) {
++            NextProxyInstallPolicy.onPackageInstalled(mContext, packageName, uid);
++        }
+ 
+         final int userId = UserHandle.getUserId(uid);
+         synchronized (mVpns) {

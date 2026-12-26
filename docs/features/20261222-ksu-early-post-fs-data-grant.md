@@ -124,3 +124,38 @@ VoltageOS 17 已内置 `backuptool` 的 user 构建 permissive 白名单：
   - [ ] 进程特征核查：春秋 4.6.2 实测 + `cat /proc/<app_pid>/status | grep -E 'PPid|Seccomp'`（确认 `PPid < 5000` 且 `Seccomp: 2`）。
   - [ ] 切换管理器 → `stage` 新包名并冷启 → 模块生效且 `/data/adb/modules` 保留。
   - [ ] 异常容错：删除 `/data/misc/auroraos/ksud` 或写错 KMI → 不卡开机，`status` 正确记录 `not_staged` / `late_load_fail`。
+
+
+## 6. 管理器识别与切换修复（2026-12-24）
+
+Powerhub 早加载页和 `aurora_ksu_grant.sh` 最初只查找固定文件名 `libksud.so`，并按包名 glob 取第一个匹配目录。核对上游源码后确认以下会造成“只认 ReSukiSU”的链路：
+
+1. **SukiSU Nova 改名 daemon**：Nova v3.0.0 的 manager APK 会按构建随机化 ksud 与 JNI 库名（`lib<random>.so`，见 SukiSU-Nova/SukiSU-Nova PR #1009），不再提供 `libksud.so`。原 UI 的 `hasLibKsud()` 因此把 Nova 判为“无 ksud”，管理器列表里看不到。
+2. **FinaSU 改装包使用 `libsud.so`**：FinaSU 官方 APK 仍使用 `libksud.so`，但已见改装包把 daemon 命名为 `libsud.so`（Shark-en #122）；固定名检测会漏检，stage 也会直接失败。
+3. **stage 失败留下旧加载器**：旧逻辑 stage 失败时不清除 `/data/misc/auroraos/ksud`。切换到新管理器时若 stage 失败，下一次冷启仍会用**上一个管理器**的 ksud + 新包名执行 late-load，实际加载的仍是旧管理器的模块；表现就是“选谁都没用，只有原来的管理器正常”。
+4. **stale `/data/app` 目录**：按包名 glob 取第一个 `lib/arm64` 可能在管理器更新后选到旧版本目录，ksud 与管理器 UAPI 不一致。
+
+本次修改：
+
+- `KsuEarlyLoadFragment`：保留常规 `libksud.so` 检测，增加 `libsud.so`；对已知管理器包（ReSukiSU/BakaSU、SukiSU Ultra/Nova、FinaSU、KernelSU、SuperManager）直接列入候选，由脚本解析实际 daemon；移除“没有候选时列出全部用户应用”的兜底，避免把非管理器应用显示为“已识别”；选择时把当前 `ApplicationInfo.nativeLibraryDir` 写入 `/data/misc/auroraos/manager_lib`。
+- `aurora_ksu_grant.sh`：stage 优先使用 `manager_lib` 指定的当前 native 目录，否则在 `/data/app` 中选**最新**匹配目录；先在目录内找 `libksud.so`/`libsud.so`，再按 `userspace/ksud/src` 标记找随机命名的 ksud，最后才用 ≥1 MiB 的最大 `.so` 兜底；成功时记录 `/data/misc/auroraos/staged_pkg`。
+- stage 失败会删除已暂存 ksud 与 `staged_pkg`，不再把旧加载器留给下一次启动。
+- 早加载前校验 `staged_pkg` 与当前 `manager_pkg` 一致；不一致时拒绝加载并记 `stale_staged`，Powerhub 状态页显示为早加载失败。旧版本没有 `staged_pkg` 时，从已暂存 ksud 内的管理器包名（如 `me.yuki.fina`、`com.sukisu.nova`、`com.resukisu.resukisu`）推断归属，同样拒绝选错加载器。
+- 重复操作改用 `stage`/`stage2`、`clear`/`clear2` 交替写属性，避免 `set("")` 后立即 `set("stage")` 被属性服务合并时漏触发 init 的 property trigger；rc 同时保留原值触发以兼容手动 setprop。
+- Powerhub 读取管理器包名时增加 `/data/misc/auroraos/manager_pkg` 文件回退。
+
+验证（2026-12-24，静态/脚本级）：
+
+- `sh -n` 通过；用临时 `/data/app` 目录模拟 Nova 随机名、FinaSU `libsud.so`、ReSukiSU `libksud.so` 与 `manager_lib` 精确目录，均解析到正确 daemon。
+- 真机切换（Nova/FinaSU/ReSukiSU × cerro/waffle）待连接设备后验收；若 FinaSU 模块已 loaded 但管理器首页仍无驱动，优先检查 APK 签名是否被改装（官方签名固定为 `me.yuki.fina` 发布密钥），以及 UI 是否有 `late_load_fail` / `stale_staged`。
+
+### 真机排查命令
+
+```sh
+getprop sys.aurora.ksu.grant.status
+getprop persist.sys.aurora.ksu.manager_pkg
+cat /data/misc/auroraos/staged_pkg
+cat /data/misc/auroraos/manager_lib
+cat /data/adb/ksu/log/late-load.out
+logcat -s aurora_ksu_grant
+```

@@ -28,14 +28,19 @@ import org.prismengine.runtime.PrismPack
 import org.prismengine.runtime.PrismSystemConfig
 import org.prismengine.runtime.SystemAodSpec
 import org.prismengine.runtime.SystemAudioSpec
+import org.prismengine.runtime.SystemUdfpsSpec
 import org.prismengine.runtime.SystemBatteryBarSpec
 import org.prismengine.runtime.SystemBootAnimationSpec
 import org.prismengine.runtime.SystemClockWidgetSpec
+import org.prismengine.runtime.SystemCornersSpec
 import org.prismengine.runtime.SystemCutoutRingSpec
 import org.prismengine.runtime.SystemDynamicBarSpec
 import org.prismengine.runtime.SystemGlassSpec
+import org.prismengine.runtime.SystemLockscreenSpec
 import org.prismengine.runtime.SystemMotionSpec
+import org.prismengine.runtime.SystemNavigationSpec
 import org.prismengine.runtime.SystemPowerMenuSpec
+import org.prismengine.runtime.SystemStatusIconsSpec
 import org.prismengine.runtime.SystemVolumePanelSpec
 import org.prismengine.runtime.SystemNotificationsSpec
 import org.prismengine.runtime.SystemQsPanelSpec
@@ -170,6 +175,168 @@ class PrismSystemBridge(private val context: Context) {
 
     fun writeActiveNotifications(spec: SystemNotificationsSpec): Boolean =
         writeActiveJson("notifications.json", json.encodeToString(spec))
+
+    fun readActiveCorners(): SystemCornersSpec {
+        val root = resolveWritableRoot(mutableListOf()) ?: return SystemCornersSpec()
+        val file = File(File(root, ACTIVE_SUBDIR), "corners.json")
+        if (!file.isFile) return SystemCornersSpec()
+        return runCatching {
+            json.decodeFromString(SystemCornersSpec.serializer(), file.readText())
+        }.getOrDefault(SystemCornersSpec())
+    }
+
+    fun writeActiveCorners(spec: SystemCornersSpec): Boolean =
+        writeActiveJson("corners.json", json.encodeToString(spec))
+
+    fun readActiveNavigation(): SystemNavigationSpec {
+        val root = resolveWritableRoot(mutableListOf()) ?: return SystemNavigationSpec()
+        val file = File(File(root, ACTIVE_SUBDIR), "navigation.json")
+        if (!file.isFile) return SystemNavigationSpec()
+        return runCatching {
+            json.decodeFromString(SystemNavigationSpec.serializer(), file.readText())
+        }.getOrDefault(SystemNavigationSpec())
+    }
+
+    fun writeActiveNavigation(spec: SystemNavigationSpec): Boolean =
+        writeActiveJson("navigation.json", json.encodeToString(spec))
+
+    fun readActiveStatusIcons(): SystemStatusIconsSpec {
+        val root = resolveWritableRoot(mutableListOf()) ?: return SystemStatusIconsSpec()
+        val file = File(File(root, ACTIVE_SUBDIR), "status_icons.json")
+        if (!file.isFile) return SystemStatusIconsSpec()
+        return runCatching {
+            json.decodeFromString(SystemStatusIconsSpec.serializer(), file.readText())
+        }.getOrDefault(SystemStatusIconsSpec())
+    }
+
+    fun writeActiveStatusIcons(spec: SystemStatusIconsSpec): Boolean =
+        writeActiveJson("status_icons.json", json.encodeToString(spec))
+
+    fun readActiveLockscreen(): SystemLockscreenSpec {
+        val root = resolveWritableRoot(mutableListOf()) ?: return SystemLockscreenSpec()
+        val file = File(File(root, ACTIVE_SUBDIR), "lockscreen.json")
+        if (!file.isFile) return SystemLockscreenSpec()
+        return runCatching {
+            json.decodeFromString(SystemLockscreenSpec.serializer(), file.readText())
+        }.getOrDefault(SystemLockscreenSpec())
+    }
+
+    fun writeActiveLockscreen(spec: SystemLockscreenSpec): Boolean =
+        writeActiveJson("lockscreen.json", json.encodeToString(spec))
+
+    fun readActiveUdfps(): SystemUdfpsSpec {
+        val root = resolveWritableRoot(mutableListOf()) ?: return SystemUdfpsSpec()
+        val file = File(File(root, "$ACTIVE_SUBDIR/udfps"), "config.json")
+        if (!file.isFile) return SystemUdfpsSpec()
+        return runCatching {
+            json.decodeFromString(SystemUdfpsSpec.serializer(), file.readText())
+        }.getOrDefault(SystemUdfpsSpec())
+    }
+
+    fun resolveActiveUdfpsImage(): File? {
+        val spec = readActiveUdfps()
+        val name = spec.icon?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: return null
+        val root = resolveWritableRoot(mutableListOf()) ?: return null
+        return File(File(root, "$ACTIVE_SUBDIR/udfps"), name).takeIf { it.isFile }
+    }
+
+    @Synchronized
+    fun writeActiveUdfps(spec: SystemUdfpsSpec): Boolean {
+        val warnings = mutableListOf<String>()
+        val root = resolveWritableRoot(warnings) ?: return false
+        val udfpsDir = mkdirWorldReadable(File(File(root, ACTIVE_SUBDIR), "udfps"))
+        val generation = nextGeneration()
+        val tmp = File(udfpsDir, ".config.json.tmp-$generation")
+        val target = File(udfpsDir, "config.json")
+        return runCatching {
+            writeWorldReadable(tmp, json.encodeToString(spec).toByteArray())
+            check(tmp.renameTo(target)) { "Failed to commit udfps/config.json" }
+            target.setReadable(true, false)
+            val activeDir = File(root, ACTIVE_SUBDIR)
+            writeWorldReadable(File(activeDir, GENERATION_FILE), generation.toString().toByteArray())
+            writeWorldReadable(File(root, GENERATION_FILE), generation.toString().toByteArray())
+            broadcastThemeChanged(generation)
+            true
+        }.getOrElse {
+            Log.w(TAG, "Failed to write udfps/config.json", it)
+            tmp.delete()
+            false
+        }
+    }
+
+    @Synchronized
+    fun saveCustomUdfpsImage(uri: android.net.Uri, maxDim: Int = 512): String? {
+        val warnings = mutableListOf<String>()
+        val root = resolveWritableRoot(warnings) ?: return null
+        val udfpsDir = mkdirWorldReadable(File(File(root, ACTIVE_SUBDIR), "udfps"))
+        val fileName = "custom_udfps_icon.png"
+        val outFile = File(udfpsDir, fileName)
+        return runCatching {
+            val rawBytes = appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: return null
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
+                sample *= 2
+            }
+            val decodeOpts = android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+            }
+            val decoded = android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
+                ?: return null
+            val scaled = if (decoded.width > maxDim || decoded.height > maxDim) {
+                val ratio = minOf(maxDim.toFloat() / decoded.width, maxDim.toFloat() / decoded.height)
+                android.graphics.Bitmap.createScaledBitmap(
+                    decoded,
+                    (decoded.width * ratio).toInt().coerceAtLeast(1),
+                    (decoded.height * ratio).toInt().coerceAtLeast(1),
+                    true,
+                ).also { if (it !== decoded) decoded.recycle() }
+            } else {
+                decoded
+            }
+            try {
+                val tmp = File(udfpsDir, ".$fileName.tmp")
+                tmp.outputStream().use { stream ->
+                    check(scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)) {
+                        "PNG compress failed"
+                    }
+                }
+                check(tmp.renameTo(outFile)) { "Failed to commit $fileName" }
+                outFile.setReadable(true, false)
+            } finally {
+                scaled.recycle()
+            }
+            fileName
+        }.getOrElse {
+            Log.w(TAG, "Failed to save custom UDFPS image", it)
+            null
+        }
+    }
+
+    @Synchronized
+    fun clearActiveUdfps(): Boolean {
+        val warnings = mutableListOf<String>()
+        val root = resolveWritableRoot(warnings) ?: return false
+        val udfpsDir = File(File(root, ACTIVE_SUBDIR), "udfps")
+        return runCatching {
+            File(udfpsDir, "config.json").delete()
+            File(udfpsDir, "custom_udfps_icon.png").delete()
+            val generation = nextGeneration()
+            val activeDir = File(root, ACTIVE_SUBDIR)
+            if (activeDir.isDirectory) {
+                writeWorldReadable(File(activeDir, GENERATION_FILE), generation.toString().toByteArray())
+            }
+            writeWorldReadable(File(root, GENERATION_FILE), generation.toString().toByteArray())
+            broadcastThemeChanged(generation)
+            true
+        }.getOrElse {
+            Log.w(TAG, "Failed to clear active UDFPS config", it)
+            false
+        }
+    }
 
     @Synchronized
     private fun writeActiveJson(fileName: String, content: String): Boolean {
@@ -467,6 +634,21 @@ class PrismSystemBridge(private val context: Context) {
                 }
             }
 
+            // 20. Global continuous corners (Capsule G2 / circular / squircle)
+            sys.corners?.let { corners ->
+                writeWorldReadable(File(tmpDir, "corners.json"), json.encodeToString(corners).toByteArray())
+            }
+
+            // 21. Navigation pill, back arrow & assist corners
+            sys.navigation?.let { nav ->
+                writeWorldReadable(File(tmpDir, "navigation.json"), json.encodeToString(nav).toByteArray())
+            }
+
+            // 22. Classic / custom status bar icon sets
+            sys.statusIcons?.let { statusIcons ->
+                writeWorldReadable(File(tmpDir, "status_icons.json"), json.encodeToString(statusIcons).toByteArray())
+            }
+
             writeWorldReadable(File(tmpDir, GENERATION_FILE), generation.toString().toByteArray())
 
             if (oldDir.exists()) oldDir.deleteRecursively()
@@ -497,13 +679,21 @@ class PrismSystemBridge(private val context: Context) {
         return runCatching {
             tempFile.writeBytes(bytes)
             ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                val result = fontManager.installCustomFont(pfd)
-                if (result != FontManager.RESULT_SUCCESS) {
-                    warnings += "FontManager.installCustomFont returned $result"
+                val method = FontManager::class.java.methods.firstOrNull {
+                    it.name == "installCustomFont" && it.parameterCount == 1
+                }
+                if (method == null) {
+                    warnings += "FontManager.installCustomFont unavailable on this ROM"
                     false
                 } else {
-                    prefs.edit().putBoolean(KEY_FONT_OVERRIDDEN, true).apply()
-                    true
+                    val result = method.invoke(fontManager, pfd) as? Int ?: -1
+                    if (result != FontManager.RESULT_SUCCESS) {
+                        warnings += "FontManager.installCustomFont returned $result"
+                        false
+                    } else {
+                        prefs.edit().putBoolean(KEY_FONT_OVERRIDDEN, true).apply()
+                        true
+                    }
                 }
             }
         }.getOrElse { failure ->
@@ -519,11 +709,18 @@ class PrismSystemBridge(private val context: Context) {
         if (!prefs.getBoolean(KEY_FONT_OVERRIDDEN, false)) return
         val fontManager = appContext.getSystemService(FontManager::class.java) ?: return
         runCatching {
-            val result = fontManager.clearCustomFont()
-            if (result == FontManager.RESULT_SUCCESS) {
+            val method = FontManager::class.java.methods.firstOrNull {
+                it.name == "clearCustomFont" && it.parameterCount == 0
+            }
+            if (method == null) {
                 prefs.edit().putBoolean(KEY_FONT_OVERRIDDEN, false).apply()
             } else {
-                warnings += "FontManager.clearCustomFont returned $result"
+                val result = method.invoke(fontManager) as? Int ?: -1
+                if (result == FontManager.RESULT_SUCCESS) {
+                    prefs.edit().putBoolean(KEY_FONT_OVERRIDDEN, false).apply()
+                } else {
+                    warnings += "FontManager.clearCustomFont returned $result"
+                }
             }
         }.onFailure { failure ->
             Log.w(TAG, "Failed to restore default font", failure)

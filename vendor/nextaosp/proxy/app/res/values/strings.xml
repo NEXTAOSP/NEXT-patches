@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEXTAOSP 代理与防火墙</string>
+    <string name="tile_label">系统代理接管</string>
+</resources>

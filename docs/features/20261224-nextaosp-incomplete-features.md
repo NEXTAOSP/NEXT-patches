@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |----|------|
-| 日期 | 2026-12-24 |
+| 日期 | 2026-12-24（2026-12-25 更新 P1/P4/M1/B4 进展） |
 | 核对基线 | `source-voltageos/`（VoltageOS 6.4 / Android 17，NEXTAOSP） |
 | 最新构建 | 2026-12-23 的 `nextaosp-6.4-waffle-20261223-0227-OFFICIAL.zip`、`nextaosp-6.4-cerro-20261223-0335-OFFICIAL.zip` |
 | 用途 | 后续移植、补齐、验收的缺口总表；同时收录“完全没有接”和“接了一半”的能力 |
@@ -13,9 +13,10 @@
 
 结论速览：
 
-- **PixelMotionSuite 是部分接入**：`system.motion.v1`、AOD 壁纸、启动页分层已在当前系统；Launcher3 Motion 和 Recents Dock 仍未迁（P1）。
-- 当前 `vendor/auroraos` 只纳入 Prism Engine、Prism Studio 和新的 AuroraProxy 三块；大量旧功能仍只在仓库里（M、L）。
-- 17 个补丁进自动 `SERIES`、34 个未进；KeyMapper v2 等已在源码中的改动没有对应补丁组；若干新增模块也不在 repo manifest（B）。
+- **PixelMotionSuite（P1）**：v2.6 设计方案与 **M1（Prism 契约扩展、`MotionStudioActivity` / `AppearanceStudioActivity` 及 Launcher3/Settings/Powerhub 全系统直达入口）已接入并编通**，补丁已归档至 `patches/nextaosp/pixel-motion-prism/`；底层消费端（M2–M5：Launcher3 动效/Recents Dock、Capsule 圆角、经典导航/图标/锁屏时钟）待实施。
+- **ZeroTier 与 AuroraBackup（P4 / M1）**：系统级 ZeroTier（`aurora_zerotier_system` + `aurora_zt_retention` + 新版 `AuroraProxy` 合并 ZeroTier/账户恢复）与升级版 `AuroraBackup`（支持 `.vbak` 应用/系统数据归档）均已在 `waffle` 编通，待真机验收；NectarLink/KDEConnect 仍未迁。
+- 当前 `vendor/auroraos` 已纳入 `prism-engine`、`prism-studio`、`proxy`、`autobackup`（外层仓库已回写同步消除 B4 漂移）；其余旧套件仍只在仓库里（M2–M11、L）。
+- 自动 `SERIES` 仅登记 18 个补丁，其余未进；KeyMapper v2 仍缺独立补丁组；若干新增本地目录不在 repo manifest（B）。
 
 ## 0. 口径与状态
 
@@ -37,20 +38,25 @@
 
 ### P1. PixelMotionSuite
 
-当前已经进入系统的部分：
+当前已经进入系统的部分（2026-12-25 更新）：
 
-- Prism `system.motion.v1` 契约、主题 `system/motion.json` 和暂存桥接已经存在。
-- **全屏 AOD 壁纸**：`PrismAodWallpaperController`、`WallpaperManagerService` 的 ambient 转发、Doze/Scrim 接入、Powerhub 的 AOD 开关组已进入当前源码；当前构建的 `SystemUI.apk` 中可以查到该类。
-- **启动页分层**：`PrismSplashLayers` 已挂在 `SplashscreenContentDrawer` 上；当前构建的 `SystemUI.apk` 中可以查到该类。它直接按 `ActivityInfo` 图标取前景/背景，是精简版 Prism 消费端，不是旧 Launcher `HomeSplashSender` 的跨进程方案。
+- **v2.6 全量设计文档**：已定稿 [20261225-pixelmotionsuite-v26-prism-design.md](20261225-pixelmotionsuite-v26-prism-design.md)。
+- **M1（契约 + Prism Studio 工坊 + 全系统入口）已接入并编通**：
+  - `SystemContracts.kt` / `PackIo.kt` / `PrismSystemBridge.kt` 已扩充 `system.motion.v1` / `volume_panel` / `qs_panel` / `lockscreen`，并新增 `system.corners.v1`、`system.navigation.v1`、`system.status_icons.v1`。
+  - `AuroraPrismStudio` 已内置 `MotionStudioActivity`（含原生 Compose `DockAppOrderScreen`）、`AppearanceStudioActivity`，并扩展 `LockscreenStudioActivity`（经典时钟/助手边角/AOD）与 `QsStudioActivity`（A11 磁贴图标）。
+  - `Launcher3`、`Settings`、`Powerhub` 共 18 处 Prism Studio 入口已挂接（含完整 `targetPackage` + `targetClass`）并归档至 `patches/nextaosp/pixel-motion-prism/`。
+- **全屏 AOD 壁纸**：`PrismAodWallpaperController`、`WallpaperManagerService` 的 ambient 转发、Doze/Scrim 接入、Powerhub 与 Lockscreen Studio 双向开关已编通 `SystemUI.apk`。
+- **启动页分层**：`PrismSplashLayers` 已挂在 `SplashscreenContentDrawer` 上并编通 `SystemUI.apk`（待 M2 升级为 Launcher 联动主色取层版）。
 
-缺失的部分：
+缺失的部分（M2–M5 消费端，待分阶段实施）：
 
-- **范围 1 桌面动效（Motion）**：Launcher3 侧的开合曲线、回桌锚定与过冲、15° 斜抛、自适应图标前后景、`workspaceShift`、`pageRecoil`、`PixelMotionPrefs` 等均未进入当前 Launcher3。`vendor/auroraos/launcher3/pixelmotion` 中仍有 23 个类，但当前 `Launcher3QuickStep.apk` 中没有 `PixelMotionConfig`、`OpeningTiming`、`HomeFling`、`PixelPageRecoil` 等类。
-- **范围 2 多任务 Dock / Recents Dock**：`RecentsDockHost`、`OverviewDockView`、`DockFreeformLauncher` 不在当前源码树中。
-- 因此 `system.motion.v1` 的 `opening`、`homeLanding`、`workspaceShift`、`pageRecoil`、`recentsDock` 目前只有主题声明和引擎契约，没有系统消费端。
-- 设置入口也不存在；旧的 `scripts/apply-aurora-pixel-motion.sh` 仍默认指向 `$ROOT/source`，并依赖旧开关体系，不能直接用于当前 `source-voltageos/`。
+- **M2（Launcher3 动效 + 多任务 Dock + 启动页分层升级）**：`OpeningTiming`、`OpeningContent`、`HomeFling`、`PixelWorkspaceShift`（含 `0–60dp` 下沉滑块）、A11 450ms 壁纸缩放、`PixelPageRecoil`、`RecentsDockHost`（竖底横右居中/15ms 错峰/卡片 270+180ms/小窗启动/自选排序）尚未接入 `Launcher3QuickStep`。
+- **M3（Capsule G2 平滑圆角 + 竖屏音量条 + 谷歌蓝配色）**：共享 `PrismCapsulePath`、竖屏音量条偏移/长度消费端与谷歌蓝经典色板切换逻辑尚未接入。
+- **M4（经典导航/状态栏/A11 磁贴图标 + 网络模式磁贴）**：`navigation.json`、`status_icons.json`、`qs_panel.tiles.iconStyle` 消费端与 SystemUI 原生 `NetworkModeTile` 尚未接入。
+- **M5（经典锁屏时钟与摘要 + 助手边角 + AOD 全参数化）**：`ClassicLockClockSpec`、`AssistCornersSpec` 消费端与 `PrismAodWallpaperController` 全参数联动尚未接入。
+- 旧的 `scripts/apply-aurora-pixel-motion.sh` 仍默认指向 `$ROOT/source`，M2 实施时需按 `source-voltageos/` 与当前 Prism 契约重写。
 
-依据：[PixelMotionSuite 总览](20261122-pixel-motion-suite.md)、[完整 Prism 接入设计](20261204-pixel-motion-suite-prism-integration.md)、[旧 apply 脚本](../../scripts/apply-aurora-pixel-motion.sh)。
+依据：[PixelMotionSuite v2.6 设计](20261225-pixelmotionsuite-v26-prism-design.md)、[PixelMotionSuite 总览](20261122-pixel-motion-suite.md)、[旧 Prism 接入设计](20261204-pixel-motion-suite-prism-integration.md)。
 
 ### P2. Prism 系统通道覆盖不完整
 
@@ -80,11 +86,8 @@
 
 ### P4. ZeroTier 账户与 Aurora 互联
 
-当前系统里有新的 `AuroraProxy` 透明代理 / 防火墙控制中心；但 ZeroTier 这一路没有接完整：
-
-- 旧工作区仓库的 `vendor/auroraos/proxy/app` 有 `account`、`data`、`model` 目录和 `ZeroTierAccountClient`、`AccountApiClient`、`AccountSecretStore` 等；当前 `source-voltageos/vendor/auroraos/proxy` 只有 UI 和 service，当前 `AuroraProxy.apk` 中检索不到这些类。
-- 当前源码树里没有 AuroraInterconnect 的 NectarLink、AuroraKDEConnect、系统 ZeroTier 守护服务和 retention HAL。
-- 账户服务端按文档已经部署，但文档记录“登录已有账号、退出/删除、开机自动恢复”仍未完成真机回归；同时这些客户端代码并不在当前构建里。
+- **2026-12-25 更新（ZeroTier 主干已接入并编通 `waffle`）**：`frameworks/base` 已接入 `ZeroTierRouteBridge`；`vendor/aurora-interconnect/zerotier/` 下 `aurora_zerotier_system`、`aurora_zt_retention` 及 SELinux 策略均已编通；新版 `AuroraProxy.apk` 已合入 **ZeroTier 组网** 与 **账户恢复** 页并补齐 VPN 直连白名单与预授权，且源码已回写至 `vendor/nextaosp/proxy/`。**待真机验收**（且设备树接线目前仅在 `waffle`，`cerro` 尚未接入）。
+- **仍缺失**：AuroraInterconnect 的 NectarLink 与 AuroraKDEConnect 仍未迁入当前源码树。
 
 依据：[ZeroTier 账户服务](20261211-zerotier-account-server.md)、[当前代理实现](../../source-voltageos/vendor/auroraos/proxy/Android.bp)、[旧代理实现中的账户目录](../../vendor/auroraos/proxy/app/src/main/kotlin/org/auroraaosp/proxy/account)。
 
@@ -92,7 +95,7 @@
 
 | ID | 能力 | 仓库里的实现/片段 | 当前系统状态 |
 |----|------|-------------------|--------------|
-| M1 | **AuroraBackup** | `vendor/auroraos/autobackup/{app,host}`、`product.mk`；手机 App + Go 主机备份端 | 当前源码树和镜像都没有 `AuroraBackup`；文档记录 Soong 目标待重试和真机未验收 [说明](20261210-aurora-autobackup.md) |
+| M1 | **AuroraBackup** | `vendor/auroraos/autobackup/{app,host}`、`product.mk`；手机 App + Go 主机备份端 | **2026-12-25 已接入并编通 `waffle`**（升级为 privileged `AuroraBackup.apk`，集成 Shinkai `.vbak` 应用/系统数据归档 + 联系人/设置快照 + SAF 目录推送，且源码已回写同步）；**待真机验收** [说明](20261210-aurora-autobackup.md) |
 | M2 | **AuroraDigitalHealth** | `vendor/auroraos/digitalhealth`，含 `AuroraDigitalHealth` 与 privileged 白名单 | 未拷贝进 `source-voltageos`，未加入 `PRODUCT_PACKAGES`；文档明确未随 ROM 编过 [说明](20261124-digital-health-purpose.md) |
 | M3 | **AuroraNativeComplements** | `vendor/auroraos/nativecomplements` | 当前构建没有 `AuroraNativeComplements`；文档还列有扇形菜单、迷你窗、贴边隐藏、通知/链接路由、游戏助手、Alive 场景等未移植子项 [说明](20261122-nativecomplements.md) |
 | M4 | **AviumUI 套件** | `vendor/auroraos/product/avium.mk`；AviumUseful、AviumSystemUIEX、FeatureSettings、AviumLyricBarCore、AviumLockscreenEdit、AviumFreeWindow、MoonOCR、MoonWidget、DepthWallpaperHelper、AuroraThermalProfiles 等 | 当前系统只带了 Avium 来源的 `Starmoment`、`Note`（另有独立的 CatShare）；上述主体模块均未接入，且源码需要按 Voltage17 重新整理 |
@@ -124,14 +127,18 @@
 
 ### B1. 补丁未登记到自动重放序列
 
-`scripts/build-nextaosp.sh` 的 `SERIES` 只登记了 17 个补丁文件，而 `patches/nextaosp` 中共有 51 个 `.patch`。以下 34 个未登记文件所在的组都没有被自动重放：
+`scripts/build-nextaosp.sh` 的 `SERIES` 只登记了 18 个补丁文件（2026-12-25 新增 `zerotier/0001`），而 `patches/nextaosp` 中共有 65 个 `.patch`（剩余 47 个未登记，含新归档的 `pixel-motion-prism/` 3 个与 `qs/` 6 个）。以下未登记组都没有被自动重放：
 
 - `0002-packageinstaller-silent-install-notif-fix.patch`
 - `branding/`（8 个）
 - `build-fixes/`（5 个）
 - `daily-qa/`（3 个）
+- `hide-applist-xposed/`（2 个，`scripts/apply-nextaosp-hide-applist-xposed.sh`，依赖已提交的 HideAppList 基础）
 - `ksu-grant/`（2 个）
+- `pixel-motion-prism/`（3 个，M1 全系统入口）
 - `proxy-firewall/`（1 个）
+- `proxy-install-auto/`（2 个）
+- `qs/`（6 个，Mist/Rising QS 与媒体着色器）
 - `udfps-prism/`（4 个）
 - `voltage-carryover/`（4 个）
 - `vpn-transparent-proxy/`（4 个）
@@ -152,14 +159,15 @@
 - `prebuilts/Starmoment`
 - `prebuilts/Note`
 - `vendor/auroraos/proxy`
+- `vendor/auroraos/autobackup`（2026-12-25 新增）
+- `vendor/aurora-interconnect/zerotier`（2026-12-25 新增）
 
 其中 `CatShare` 有自己的 `.git`，其余几个目录没有独立 `.git`（落在工作区源码树的本地拷贝中）。如果不把项目加到 manifest、NEXTAOSP 仓库或补丁链，重新 `repo sync` 后的构建可重放性需要重新确认。
 
-### B4. 工作区仓库与当前构建树的版本存在漂移
+### B4. 工作区仓库与当前构建树的版本漂移
 
-- `source-voltageos/vendor/auroraos/prism-studio` 比工作区副本多了 `LockscreenStudioActivity.kt`、`QsStudioActivity.kt`、`UdfpsStudioActivity.kt` 等新文件；反过来工作区 `vendor/auroraos/proxy` 是旧 Mihomo/账户版，当前 source 是新的透明代理/防火墙控制中心。
-- 因此不能按“工作区 `vendor/auroraos` 有什么就认为系统里有什么”来判断；本文也只把有源码或产物证据的状态记入缺口表。
-- 旧 `apply-aurora-pixel-motion.sh` 等脚本默认指向已不存在的 `source/`，需要按 `source-voltageos/` 与当前 Prism 配置重写后再生效。
+- **2026-12-25 更新**：已将 `source-voltageos/vendor/auroraos/{prism-engine,prism-studio,autobackup}` 同步回外层 `vendor/auroraos/`，新版 `AuroraProxy` 已归档至 `vendor/nextaosp/proxy/`，且 M1 系统入口补丁已归档至 `patches/nextaosp/pixel-motion-prism/`。
+- 仍需注意：旧 `vendor/auroraos/proxy` 仍保留历史 Mihomo/账户版参考；旧 `apply-aurora-pixel-motion.sh` 等脚本仍默认指向已不存在的 `source/`，M2 实施时需按 `source-voltageos/` 与当前 Prism 契约重写。
 
 ## 5. 明确不作为缺口处理的项目
 

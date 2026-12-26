@@ -1,0 +1,191 @@
+diff --git a/src/com/power/hub/fragments/HideAppListSettings.kt b/src/com/power/hub/fragments/HideAppListSettings.kt
+--- a/src/com/power/hub/fragments/HideAppListSettings.kt
++++ b/src/com/power/hub/fragments/HideAppListSettings.kt
+@@ -26,6 +26,7 @@
+ import androidx.fragment.app.Fragment
+ import com.android.internal.util.voltage.HideAppListUtils
+ import com.android.settings.R
++import com.google.android.material.materialswitch.MaterialSwitch
+ 
+ class HideAppListSettings : Fragment() {
+ 
+@@ -38,6 +39,7 @@
+     private lateinit var appsContainer: LinearLayout
+     private lateinit var emptyView: TextView
+     private lateinit var chooseAppsRow: View
++    private lateinit var autoXposedRow: View
+ 
+     @SuppressLint("QueryPermissionsNeeded")
+     override fun onCreate(savedInstanceState: Bundle?) {
+@@ -60,6 +62,7 @@
+         appsContainer = view.findViewById(R.id.apps_container)
+         emptyView = view.findViewById(R.id.apps_empty)
+         chooseAppsRow = view.findViewById(R.id.row_add)
++        autoXposedRow = view.findViewById(R.id.row_auto_xposed)
+ 
+         chooseAppsRow.setOnClickListener { showAppPicker() }
+ 
+@@ -93,7 +96,7 @@
+         refresh()
+     }
+ 
+-    private fun getHiddenPackages(): List<String> {
++    private fun getManualHiddenPackages(): List<String> {
+         val raw = Settings.Secure.getString(
+             requireContext().contentResolver,
+             Settings.Secure.HIDE_APPLIST,
+@@ -104,11 +107,20 @@
+         return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+     }
+ 
++    private fun getAutoXposedPackages(): Set<String> {
++        if (!HideAppListUtils.isAutoHideXposedEnabled(requireContext())) {
++            return emptySet()
++        }
++        return HideAppListUtils.getXposedModulePackages(requireContext())
++    }
++
+     private fun refresh() {
+         if (!isAdded) {
+             return
+         }
+-        val hidden = getHiddenPackages()
++        val manualHidden = getManualHiddenPackages()
++        val autoXposed = getAutoXposedPackages()
++        val hidden = (manualHidden + autoXposed).distinct()
+         heroSummary.setText(R.string.spoof_hidden_summary)
+         SpoofUi.bindStatusPill(
+             statusPill,
+@@ -127,10 +139,25 @@
+             getString(R.string.spoof_hidden_summary),
+         )
+ 
++        SpoofUi.bindSwitchRow(
++            autoXposedRow,
++            getString(R.string.spoof_hidden_auto_xposed_title),
++            getString(R.string.spoof_hidden_auto_xposed_summary),
++            HideAppListUtils.isAutoHideXposedEnabled(requireContext()),
++            true,
++        )
++        autoXposedRow.findViewById<MaterialSwitch>(R.id.row_switch)
++            .setOnCheckedChangeListener { _, isChecked ->
++                setAutoHideXposedEnabled(isChecked)
++                refresh()
++            }
++
+         appsContainer.removeAllViews()
+         emptyView.visibility = if (hidden.isEmpty()) View.VISIBLE else View.GONE
+ 
+         for (packageName in hidden) {
++            val autoOnly = autoXposed.contains(packageName) &&
++                    !manualHidden.contains(packageName)
+             val row = LayoutInflater.from(appsContainer.context)
+                 .inflate(R.layout.row_spoof_choice, appsContainer, false)
+             val icon = row.findViewById<ImageView>(R.id.row_icon)
+@@ -143,9 +170,17 @@
+             icon.imageTintList = null
+             icon.visibility = View.VISIBLE
+             title.text = SpoofUi.appLabel(requireContext(), packageName)
+-            summary.text = packageName
+-            delete.visibility = View.VISIBLE
+-            delete.setOnClickListener { showRemoveConfirm(packageName) }
++            summary.text = if (autoOnly) {
++                getString(R.string.spoof_hidden_auto_xposed_row_summary, packageName)
++            } else {
++                packageName
++            }
++            if (autoOnly) {
++                delete.visibility = View.GONE
++            } else {
++                delete.visibility = View.VISIBLE
++                delete.setOnClickListener { showRemoveConfirm(packageName) }
++            }
+             appsContainer.addView(row)
+         }
+     }
+@@ -160,7 +195,7 @@
+             REQ_PICK_APPS,
+             getString(R.string.spoof_app_picker_title),
+             SpoofAppAdapter.MODE_MULTI,
+-            ArrayList(getHiddenPackages()),
++            ArrayList(getManualHiddenPackages()),
+             ArrayList(protectedPackages),
+             false,
+             true,
+@@ -170,7 +205,7 @@
+ 
+     private fun applySelection(selection: List<String>) {
+         val selected = selection.toSet()
+-        val current = getHiddenPackages()
++        val current = getManualHiddenPackages()
+         for (packageName in selected) {
+             if (!current.contains(packageName)) {
+                 setHidden(packageName, true)
+@@ -198,6 +233,18 @@
+         try {
+             activityManager.forceStopPackage(packageName)
+         } catch (_: Exception) {
++        }
++    }
++
++    private fun setAutoHideXposedEnabled(enabled: Boolean) {
++        val resolver = requireContext().contentResolver
++        for (info in userInfos) {
++            Settings.Secure.putIntForUser(
++                resolver,
++                Settings.Secure.SPOOF_HIDE_APPLIST_AUTO_XPOSED_ENABLED,
++                if (enabled) 1 else 0,
++                info.id,
++            )
+         }
+     }
+ 
+diff --git a/res/layout/fragment_spoof_hidden.xml b/res/layout/fragment_spoof_hidden.xml
+--- a/res/layout/fragment_spoof_hidden.xml
++++ b/res/layout/fragment_spoof_hidden.xml
+@@ -70,6 +70,19 @@
+             android:layout_height="wrap_content"
+             android:layout_marginTop="12dp">
+ 
++            <include
++                android:id="@+id/row_auto_xposed"
++                layout="@layout/row_spoof_switch"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content" />
++        </LinearLayout>
++
++        <LinearLayout
++            style="@style/Widget.Powerhub.Spoof.Card"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:layout_marginTop="12dp">
++
+             <TextView
+                 style="@style/Widget.Powerhub.Spoof.Section"
+                 android:layout_width="match_parent"
+diff --git a/res/values/powerhub_strings.xml b/res/values/powerhub_strings.xml
+--- a/res/values/powerhub_strings.xml
++++ b/res/values/powerhub_strings.xml
+@@ -1044,6 +1044,9 @@
+     <string name="spoof_app_state_title">App state</string>
+     <string name="spoof_app_state_summary">Hide accessibility, isolate apps, and reveal real settings.</string>
+     <string name="spoof_hidden_title">Hidden apps</string>
++    <string name="spoof_hidden_auto_xposed_title">Auto-hide Xposed modules</string>
++    <string name="spoof_hidden_auto_xposed_summary">Automatically hide installed apps that declare Xposed module metadata.</string>
++    <string name="spoof_hidden_auto_xposed_row_summary">%1$s · Xposed module (auto-hidden)</string>
+     <string name="spoof_hidden_summary">Hide selected apps from app list checks.</string>
+ 
+     <string name="spoof_app_state_no_flags">No options enabled</string>
+diff --git a/res/values-zh/powerhub_strings.xml b/res/values-zh/powerhub_strings.xml
+--- a/res/values-zh/powerhub_strings.xml
++++ b/res/values-zh/powerhub_strings.xml
+@@ -953,6 +953,9 @@
+     <string name="spoof_app_state_title">应用管控</string>
+     <string name="spoof_app_state_summary">隐藏无障碍、隔离应用并显示真实设置。</string>
+     <string name="spoof_hidden_title">隐藏应用</string>
++    <string name="spoof_hidden_auto_xposed_title">自动隐藏 Xposed 模块</string>
++    <string name="spoof_hidden_auto_xposed_summary">自动识别已安装的 Xposed 模块，并在应用列表检查中隐藏。</string>
++    <string name="spoof_hidden_auto_xposed_row_summary">%1$s · Xposed 模块（自动隐藏）</string>
+     <string name="spoof_hidden_summary">在应用列表里隐藏选择的应用。</string>
+     <string name="spoof_app_state_no_flags">无已启用选项</string>
+     <string name="spoof_profiles_title">设备配置文件</string>

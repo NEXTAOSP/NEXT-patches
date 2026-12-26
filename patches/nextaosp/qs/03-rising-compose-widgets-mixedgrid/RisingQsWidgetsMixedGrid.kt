@@ -5,6 +5,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,10 +23,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +36,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.android.systemui.prism.LocalPrismInsideGlassCard
+import com.android.systemui.prism.prismSoftGlassTileFill
+import com.android.systemui.prism.rememberPrismQsGlassParams
 import org.prismengine.qs.AuroraQsContract
 
 /**
@@ -80,10 +86,6 @@ interface RisingQsWidgetActions {
 /**
  * Native Jetpack Compose rewrite of RisingOS `QsControlsView` designed as a first-class
  * `AxQsMixedGrid` control container.
- *
- * - Participates in `AxQsMixedGrid` span & drag-reorder (`1x1`, `2x1`, `2x2`, `4x1`, `4x2`)
- * - Supports optional `HorizontalPager` multi-page swiping with uniform height & dot indicator
- * - Inherits Prism liquid glass / frosted surface, corner radius, rim glow, and MistOS image fill
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -107,7 +109,6 @@ fun RisingQsMixedGridWidgetHost(
 
     if (prismStyle.config.widgetsPagerEnabled && pagedSpecs.size > 1) {
         val pagerState = rememberPagerState(pageCount = { pagedSpecs.size })
-        // Keep pager height consistent across pages to prevent layout jumps during horizontal swipe
         val uniformHeight = if (pagedSpecs.any { it.rowSpan >= 2 || it.id == "sliders" }) 136.dp else 74.dp
         Column(
             modifier = modifier
@@ -176,17 +177,21 @@ fun RisingQsWidgetCard(
                 cornerRadiusDp = prismStyle.config.widgetRadiusDp,
                 isActive = false,
                 activeImageBrush = null,
+                allowGlassBackdrop = true,
             )
             .padding(12.dp),
     ) {
-        when (spec.id) {
-            "media" -> MediaWidgetContent(state, prismStyle, actions, activeImageBrush, onHaptic)
-            "connectivity" -> ConnectivityWidgetContent(state, prismStyle, actions, activeImageBrush, onHaptic)
-            "weather" -> WeatherWidgetContent(state, actions, onHaptic)
-            "access" -> QuickAccessWidgetContent(state, prismStyle, actions, activeImageBrush, onHaptic)
-            "memory" -> MemoryWidgetContent(state, prismStyle, actions, activeImageBrush, onHaptic)
-            "sliders" -> SlidersWidgetContent(state, actions, onHaptic)
-            else -> WeatherWidgetContent(state, actions, onHaptic)
+        // Mark inner subtree as inside a glass card so sub-buttons never attach nested double blur.
+        CompositionLocalProvider(LocalPrismInsideGlassCard provides true) {
+            when (spec.id) {
+                "media" -> MediaWidgetContent(state, prismStyle, actions, activeImageBrush, onHaptic)
+                "connectivity" -> ConnectivityWidgetContent(state, prismStyle, actions, activeImageBrush, onHaptic)
+                "weather" -> WeatherWidgetContent(state, actions, onHaptic)
+                "access" -> QuickAccessWidgetContent(state, prismStyle, actions, activeImageBrush, onHaptic)
+                "memory" -> MemoryWidgetContent(state, prismStyle, actions, activeImageBrush, onHaptic)
+                "sliders" -> SlidersWidgetContent(state, actions, onHaptic)
+                else -> WeatherWidgetContent(state, actions, onHaptic)
+            }
         }
     }
 }
@@ -199,6 +204,8 @@ private fun MediaWidgetContent(
     activeImageBrush: Brush?,
     onHaptic: () -> Unit,
 ) {
+    val titleColor = prismQsContentColor(isActive = false)
+    val subColor = titleColor.copy(alpha = 0.72f)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -211,7 +218,7 @@ private fun MediaWidgetContent(
         Column {
             Text(
                 text = state.mediaTitle,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = titleColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -219,7 +226,7 @@ private fun MediaWidgetContent(
             )
             Text(
                 text = state.mediaArtist,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = subColor,
                 fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -307,6 +314,8 @@ private fun WeatherWidgetContent(
     actions: RisingQsWidgetActions,
     onHaptic: () -> Unit,
 ) {
+    val titleColor = prismQsContentColor(isActive = false)
+    val subColor = titleColor.copy(alpha = 0.72f)
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -320,7 +329,7 @@ private fun WeatherWidgetContent(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = state.weatherTemp,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = titleColor,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
             )
@@ -329,7 +338,7 @@ private fun WeatherWidgetContent(
                     append(state.weatherCondition)
                     if (state.weatherCity.isNotBlank()) append(" · ${state.weatherCity}")
                 },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = subColor,
                 fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -374,6 +383,8 @@ private fun MemoryWidgetContent(
     activeImageBrush: Brush?,
     onHaptic: () -> Unit,
 ) {
+    val titleColor = prismQsContentColor(isActive = false)
+    val subColor = titleColor.copy(alpha = 0.72f)
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -387,13 +398,13 @@ private fun MemoryWidgetContent(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "内存状态",
-                color = MaterialTheme.colorScheme.onSurface,
+                color = titleColor,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
                 text = state.ramUsedLabel,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = subColor,
                 fontSize = 11.sp,
             )
         }
@@ -409,6 +420,7 @@ private fun SlidersWidgetContent(
     actions: RisingQsWidgetActions,
     onHaptic: () -> Unit,
 ) {
+    val fg = prismQsContentColor(isActive = false)
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.SpaceEvenly,
@@ -418,11 +430,7 @@ private fun SlidersWidgetContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = "☀",
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 13.sp,
-            )
+            Text(text = "☀", color = fg, fontSize = 13.sp)
             Slider(
                 value = state.brightnessFraction.coerceIn(0f, 1f),
                 onValueChange = { actions.onBrightnessChange(it) },
@@ -435,11 +443,7 @@ private fun SlidersWidgetContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = "♪",
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 13.sp,
-            )
+            Text(text = "♪", color = fg, fontSize = 13.sp)
             Slider(
                 value = state.volumeFraction.coerceIn(0f, 1f),
                 onValueChange = { actions.onVolumeChange(it) },
@@ -460,6 +464,8 @@ private fun WidgetChipCell(
     onClick: () -> Unit,
 ) {
     val radius = if (active) prismStyle.config.tileRadiusActiveDp else prismStyle.config.tileRadiusInactiveDp
+    val hasImg = active && prismStyle.config.imageFillEnabled && activeImageBrush != null
+    val fg = prismQsContentColor(isActive = active, hasImageFill = hasImg)
     Box(
         modifier = modifier
             .prismQsSurface(
@@ -467,6 +473,7 @@ private fun WidgetChipCell(
                 cornerRadiusDp = (radius - 4).coerceAtLeast(10),
                 isActive = active,
                 activeImageBrush = activeImageBrush,
+                allowGlassBackdrop = false,
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp),
@@ -474,7 +481,7 @@ private fun WidgetChipCell(
     ) {
         Text(
             text = label,
-            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            color = fg,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
@@ -492,18 +499,24 @@ private fun WidgetPillButton(
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(999.dp)
+    val glassParams = rememberPrismQsGlassParams()
+    val isDark = isSystemInDarkTheme()
+    val hasImg = active && prismStyle.config.imageFillEnabled && activeImageBrush != null
+    val fg = prismQsContentColor(isActive = active, hasImageFill = hasImg)
+    val bgColor = when {
+        active && glassParams != null ->
+            prismSoftGlassTileFill(MaterialTheme.colorScheme.primary, isActive = true, isDark = isDark)
+        active -> MaterialTheme.colorScheme.primary
+        glassParams != null ->
+            if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+    }
     Box(
         modifier = Modifier
             .clip(shape)
             .then(
-                if (active && activeImageBrush != null) {
-                    Modifier.background(activeImageBrush)
-                } else {
-                    Modifier.background(
-                        if (active) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
-                    )
-                },
+                if (hasImg) Modifier.background(activeImageBrush!!)
+                else Modifier.background(bgColor),
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -511,7 +524,7 @@ private fun WidgetPillButton(
     ) {
         Text(
             text = label,
-            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            color = fg,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
         )
@@ -524,6 +537,7 @@ fun RisingQsPagerIndicator(
     currentPage: Int,
     modifier: Modifier = Modifier,
 ) {
+    val fg = prismQsContentColor(isActive = false)
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -537,7 +551,7 @@ fun RisingQsPagerIndicator(
                     .clip(CircleShape)
                     .background(
                         if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f),
+                        else fg.copy(alpha = 0.30f),
                     ),
             )
         }

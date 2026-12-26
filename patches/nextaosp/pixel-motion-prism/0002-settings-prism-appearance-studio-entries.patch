@@ -1,0 +1,156 @@
+diff --git a/res/values-zh-rCN/prism_motion_strings.xml b/res/values-zh-rCN/prism_motion_strings.xml
+new file mode 100644
+index 00000000..387209e5
+--- /dev/null
++++ b/res/values-zh-rCN/prism_motion_strings.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="prism_display_appearance_title">系统平滑圆角与外观（Prism）</string>
++    <string name="prism_display_appearance_summary">Capsule G2 平滑圆角、谷歌蓝经典配色与图标几何设置</string>
++    <string name="prism_volume_appearance_title">竖屏音量条位置与长度（Prism）</string>
++    <string name="prism_volume_appearance_summary">调整竖屏音量条纵向偏移、滑块长度与外观样式</string>
++    <string name="prism_nav_appearance_title">手势导航条与返回箭头样式（Prism）</string>
++    <string name="prism_nav_appearance_summary">安卓 10 细条、1 像素最小底部占位与经典细线返回箭头</string>
++    <string name="prism_lockscreen_aod_title">经典锁屏时钟、助手边角与全屏息屏壁纸</string>
++    <string name="prism_lockscreen_aod_summary">在 Prism 工坊调节安卓 10 单行时钟、内联摘要与 10 秒全屏息屏壁纸</string>
++    <string name="prism_assist_corners_title">助手边角弧线提示（Prism）</string>
++    <string name="prism_assist_corners_summary">亮屏锁屏与桌面左右下角安卓 10 弧线提示与回弹动画</string>
++</resources>
+diff --git a/res/values/prism_motion_strings.xml b/res/values/prism_motion_strings.xml
+new file mode 100644
+index 00000000..b9e76291
+--- /dev/null
++++ b/res/values/prism_motion_strings.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="prism_display_appearance_title">System corners, palette &amp; appearance (Prism)</string>
++    <string name="prism_display_appearance_summary">Capsule G2 continuous rounding, Google Blue classic palette &amp; icon geometry</string>
++    <string name="prism_volume_appearance_title">Portrait volume bar position &amp; length (Prism)</string>
++    <string name="prism_volume_appearance_summary">Adjust portrait volume slider vertical offset, length and visual style</string>
++    <string name="prism_nav_appearance_title">Gesture pill &amp; back arrow style (Prism)</string>
++    <string name="prism_nav_appearance_summary">Android 10 slim gesture bar, 1px minimal inset &amp; classic back arrow</string>
++    <string name="prism_lockscreen_aod_title">Classic clock, assist corners &amp; AOD wallpaper</string>
++    <string name="prism_lockscreen_aod_summary">Configure A10 single-line lockscreen clock, inline summary &amp; fullscreen AOD wallpaper</string>
++    <string name="prism_assist_corners_title">Assistant corner hints (Prism)</string>
++    <string name="prism_assist_corners_summary">Android 10 bottom corner arcs on lockscreen &amp; home screen</string>
++</resources>
+diff --git a/res/xml/display_settings.xml b/res/xml/display_settings.xml
+index 7b73517a..78bd055b 100644
+--- a/res/xml/display_settings.xml
++++ b/res/xml/display_settings.xml
+@@ -269,5 +269,17 @@
+             android:key="vr_display_pref"
+             android:title="@string/display_vr_pref_title"
+             android:fragment="com.android.settings.display.VrDisplayPreferencePicker"/>
+-    </PreferenceCategory>
++    
++        <Preference
++            android:key="prism_display_appearance"
++            android:title="@string/prism_display_appearance_title"
++            android:summary="@string/prism_display_appearance_summary">
++            <intent
++                android:action="org.nextaosp.action.APPEARANCE_STUDIO"
++                android:targetPackage="org.prismengine.studio"
++                android:targetClass="org.prismengine.studio.AppearanceStudioActivity">
++                <extra android:name="section" android:value="corners" />
++            </intent>
++        </Preference>
++</PreferenceCategory>
+ </PreferenceScreen>
+diff --git a/res/xml/gesture_navigation_settings.xml b/res/xml/gesture_navigation_settings.xml
+index 460b13a9..d0760d83 100644
+--- a/res/xml/gesture_navigation_settings.xml
++++ b/res/xml/gesture_navigation_settings.xml
+@@ -91,6 +91,18 @@
+         android:summary="@string/navbar_gesture_tweaks_pref_summary"
+         android:fragment="com.android.settings.gestures.GestureTweaksSettings" />
+ 
++    <Preference
++        android:key="prism_nav_appearance"
++        android:title="@string/prism_nav_appearance_title"
++        android:summary="@string/prism_nav_appearance_summary">
++        <intent
++            android:action="org.nextaosp.action.APPEARANCE_STUDIO"
++            android:targetPackage="org.prismengine.studio"
++            android:targetClass="org.prismengine.studio.AppearanceStudioActivity">
++            <extra android:name="section" android:value="navigation" />
++        </intent>
++    </Preference>
++
+     <PreferenceCategory
+         android:persistent="false">
+ 
+diff --git a/res/xml/manage_assist.xml b/res/xml/manage_assist.xml
+index 3413876f..d43b1289 100644
+--- a/res/xml/manage_assist.xml
++++ b/res/xml/manage_assist.xml
+@@ -43,7 +43,19 @@
+         android:title="@string/assist_flash_title"
+         android:summary="@string/assist_flash_summary" />
+ 
+-    <com.android.settingslib.widget.FooterPreference
++    
++    <Preference
++        android:key="prism_assist_corners"
++        android:title="@string/prism_assist_corners_title"
++        android:summary="@string/prism_assist_corners_summary">
++        <intent
++            android:action="org.auroraaosp.action.LOCKSCREEN_STUDIO"
++            android:targetPackage="org.prismengine.studio"
++            android:targetClass="org.prismengine.studio.LockscreenStudioActivity">
++            <extra android:name="section" android:value="assist" />
++        </intent>
++    </Preference>
++<com.android.settingslib.widget.FooterPreference
+         android:key="manage_assist_footer"
+         android:title="@string/assist_footer"
+         settings:searchable="false"/>
+diff --git a/res/xml/security_lockscreen_settings.xml b/res/xml/security_lockscreen_settings.xml
+index b29eeb15..d3c2c399 100644
+--- a/res/xml/security_lockscreen_settings.xml
++++ b/res/xml/security_lockscreen_settings.xml
+@@ -160,7 +160,19 @@
+ 
+     </PreferenceCategory>
+ 
+-    <!-- Work profile settings are at the bottom with high order value to avoid users thinking that
++    
++    <Preference
++        android:key="prism_lockscreen_aod"
++        android:title="@string/prism_lockscreen_aod_title"
++        android:summary="@string/prism_lockscreen_aod_summary">
++        <intent
++            android:action="org.auroraaosp.action.LOCKSCREEN_STUDIO"
++            android:targetPackage="org.prismengine.studio"
++            android:targetClass="org.prismengine.studio.LockscreenStudioActivity">
++            <extra android:name="section" android:value="aod" />
++        </intent>
++    </Preference>
++<!-- Work profile settings are at the bottom with high order value to avoid users thinking that
+          any of the above settings (including dynamic) are specific to the work profile. -->
+     <PreferenceCategory
+         android:key="security_setting_lock_screen_notif_work_header"
+diff --git a/res/xml/sound_settings.xml b/res/xml/sound_settings.xml
+index 192e357b..16235eb8 100644
+--- a/res/xml/sound_settings.xml
++++ b/res/xml/sound_settings.xml
+@@ -148,6 +148,17 @@
+             android:title="@string/volume_panel_thin_bar_title"
+             android:summary="@string/volume_panel_thin_bar_summary"
+             android:defaultValue="false"/>
++        <Preference
++            android:key="prism_volume_appearance"
++            android:title="@string/prism_volume_appearance_title"
++            android:summary="@string/prism_volume_appearance_summary">
++            <intent
++                android:action="org.nextaosp.action.APPEARANCE_STUDIO"
++                android:targetPackage="org.prismengine.studio"
++                android:targetClass="org.prismengine.studio.AppearanceStudioActivity">
++                <extra android:name="section" android:value="volume" />
++            </intent>
++        </Preference>
+     </com.android.settingslib.widget.UntitledPreferenceCategory>
+ 
+     <!-- Sound patterns category -->

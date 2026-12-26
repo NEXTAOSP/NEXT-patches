@@ -9,6 +9,10 @@
         android:protectionLevel="signature|privileged" />
     <queries>
         <package android:name="com.android.launcher3" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
     <application
         android:allowBackup="false"
@@ -27,6 +31,57 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".LockscreenStudioActivity"
+            android:exported="true"
+            android:label="锁屏画廊"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="org.auroraaosp.action.LOCKSCREEN_STUDIO" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".UdfpsStudioActivity"
+            android:exported="true"
+            android:label="指纹图标工坊"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="org.nextaosp.action.UDFPS_STUDIO" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".QsStudioActivity"
+            android:exported="true"
+            android:label="控制中心工坊"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="org.auroraaosp.action.QS_STUDIO" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".MotionStudioActivity"
+            android:exported="true"
+            android:label="动效与多任务工坊"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="org.nextaosp.action.MOTION_STUDIO" />
+                <action android:name="org.nextaosp.action.RECENTS_DOCK_STUDIO" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".AppearanceStudioActivity"
+            android:exported="true"
+            android:label="外观与交互工坊"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="org.nextaosp.action.APPEARANCE_STUDIO" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
         <receiver

@@ -160,6 +160,80 @@
 
         <LinearLayout style="@style/Card">
 
+            <TextView style="@style/SectionTitle" android:text="@string/section_apps_system" />
+
+            <Switch
+                android:id="@+id/switch_backup_apps"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/switch_backup_apps" />
+
+            <TextView
+                android:id="@+id/text_apps_summary"
+                style="@style/HintText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/apps_summary_all" />
+
+            <Switch
+                android:id="@+id/switch_exclude_cache"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:checked="true"
+                android:text="@string/switch_exclude_cache" />
+
+            <Switch
+                android:id="@+id/switch_backup_system_data"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/switch_backup_system_data" />
+
+            <Switch
+                android:id="@+id/switch_backup_contacts_settings"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/switch_backup_contacts_settings" />
+
+            <EditText
+                android:id="@+id/edit_archive_passphrase"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:hint="@string/hint_archive_passphrase"
+                android:importantForAutofill="no"
+                android:inputType="textPassword"
+                android:maxLines="1"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="end"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btn_select_apps"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:text="@string/btn_select_apps" />
+
+                <Button
+                    android:id="@+id/btn_manage_archives"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:text="@string/btn_manage_archives" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout style="@style/Card">
+
             <TextView style="@style/SectionTitle" android:text="@string/section_dirs" />
 
             <TextView

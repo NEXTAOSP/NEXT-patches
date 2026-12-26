@@ -1,0 +1,83 @@
+From 11a01a3790bbc54150e633b813c17bdf96f1ea1a Mon Sep 17 00:00:00 2001
+From: Zabuka_zuzu <zuzu950444@gmail.com>
+Date: Fri, 30 Oct 2026 17:36:55 +0530
+Subject: [PATCH] SystemUI: Add optional image fill for active QS tiles and
+ sliders
+
+Let the user pick an image that replaces the primary color on active
+Mistify QS tiles, buttons and the filled part of the sliders. Inactive
+tiles keep their default colors and icons stay visible.
+
+The image is center-cropped to each tile, and stays upright on rotated
+vertical sliders. It is read from the uri in ax_qs_image_fill_uri when
+ax_qs_image_fill_enabled is set, cached by the settings repository and
+reloaded on every SystemUI start. If it can't be loaded the primary
+color is used.
+
+PlatformSlider gets an optional indicatorBrush for the filled part.
+
+diff --git a/packages/SystemUI/compose/core/src/com/android/compose/PlatformSlider.kt b/packages/SystemUI/compose/core/src/com/android/compose/PlatformSlider.kt
+index a25f8f299..2ed84f1a8 100644
+--- a/packages/SystemUI/compose/core/src/com/android/compose/PlatformSlider.kt
++++ b/packages/SystemUI/compose/core/src/com/android/compose/PlatformSlider.kt
+@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.geometry.CornerRadius
+ import androidx.compose.ui.geometry.RoundRect
++import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.Path
+ import androidx.compose.ui.graphics.drawscope.clipPath
+@@ -99,6 +100,7 @@ fun PlatformSlider(
+     icon: (@Composable (isDragging: Boolean) -> Unit)? = null,
+     label: (@Composable (isDragging: Boolean) -> Unit)? = null,
+     indicatorBackground: (@Composable (Modifier, Dp) -> Unit)? = null,
++    indicatorBrush: Brush? = null,
+ ) {
+     val sliderHeight: Dp = 64.dp
+     val thumbSize: Dp = sliderHeight
+@@ -138,6 +140,7 @@ fun PlatformSlider(
+                     label = label,
+                     icon = icon,
+                     indicatorBackground = indicatorBackground,
++                    indicatorBrush = indicatorBrush,
+                     modifier = Modifier.fillMaxSize(),
+                 )
+             },
+@@ -173,6 +176,7 @@ private fun Track(
+     icon: (@Composable (isDragging: Boolean) -> Unit)?,
+     label: (@Composable (isDragging: Boolean) -> Unit)?,
+     indicatorBackground: (@Composable (Modifier, Dp) -> Unit)?,
++    indicatorBrush: Brush?,
+     modifier: Modifier = Modifier,
+ ) {
+     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+@@ -189,6 +193,7 @@ private fun Track(
+                 draggingCornersRadiusIdle = sliderHeight / 2,
+                 isDragging = isDragging,
+                 indicatorBackground = indicatorBackground,
++                indicatorBrush = indicatorBrush,
+             )
+             if (icon != null) {
+                 Box(
+@@ -261,6 +266,7 @@ private fun TrackBackground(
+     draggingCornersRadiusIdle: Dp,
+     isDragging: Boolean,
+     indicatorBackground: (@Composable (Modifier, Dp) -> Unit)?,
++    indicatorBrush: Brush?,
+     modifier: Modifier = Modifier,
+ ) {
+     val indicatorRadiusDp: Dp by
+@@ -313,7 +319,11 @@ private fun TrackBackground(
+                             bottomLeftCornerRadius = trackCornerRadius,
+                         )
+                     )
+-                    drawPath(path = indicatorPath, color = indicatorColor)
++                    if (indicatorBrush != null) {
++                        drawPath(path = indicatorPath, brush = indicatorBrush)
++                    } else {
++                        drawPath(path = indicatorPath, color = indicatorColor)
++                    }
+                 }
+             }
+         }

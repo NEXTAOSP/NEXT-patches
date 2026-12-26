@@ -2,6 +2,7 @@
 package org.prismengine.runtime
 
 import kotlinx.serialization.Serializable
+import org.prismengine.core.choreography.ChoreographyRecipe
 
 /**
  * Optional system-level theme declarations compiled from `system/<domain>.json` entries inside
@@ -28,6 +29,10 @@ data class PrismSystemTheme(
     val clockWidget: SystemClockWidgetSpec? = null,
     val qsPanel: SystemQsPanelSpec? = null,
     val notifications: SystemNotificationsSpec? = null,
+    val choreography: ChoreographyRecipe? = null,
+    val corners: SystemCornersSpec? = null,
+    val navigation: SystemNavigationSpec? = null,
+    val statusIcons: SystemStatusIconsSpec? = null,
 ) {
     val isEmpty: Boolean
         get() = icons == null && audio == null && haptics == null &&
@@ -35,7 +40,8 @@ data class PrismSystemTheme(
             glass == null && motion == null && volumePanel == null && powerMenu == null &&
             batteryBar == null && cutoutRing == null && dynamicBar == null &&
             bootAnimation == null && aod == null && clockWidget == null &&
-            qsPanel == null && notifications == null
+            qsPanel == null && notifications == null && choreography == null &&
+            corners == null && navigation == null && statusIcons == null
 }
 
 @Serializable
@@ -105,11 +111,33 @@ data class SystemQsHeaderSpec(
 
 @Serializable
 data class SystemUdfpsSpec(
+    val enabled: Boolean = true,
     val icon: String? = null,
     val animationFrames: List<String> = emptyList(),
     val frameDurationMs: Int = 33,
     val motionFunction: String? = null,
     val sizeDp: Int = 64,
+    /** `"none"` (keep original colors), `"system"` (follow icon tint), or `"custom"`. */
+    val tintMode: String = "system",
+    /** Optional `#RRGGBB` / `#AARRGGBB` tint when [tintMode] is `"custom"`. */
+    val tintColor: String? = null,
+    val alpha: Float = 1.0f,
+    val aodAlpha: Float = 0.65f,
+    val showOnAod: Boolean = true,
+    val rotationDeg: Float = 0f,
+    val offsetXDp: Float = 0f,
+    val offsetYDp: Float = 0f,
+    /** `"fitCenter"`, `"centerCrop"`, or `"fill"`. */
+    val scaleType: String = "fitCenter",
+    val cornerRadiusDp: Float = 0f,
+    val pulseEnabled: Boolean = false,
+    val loopAnimation: Boolean = true,
+    /** Optional badge fill color behind the icon. */
+    val backgroundColor: String? = null,
+    val backgroundAlpha: Float = 0f,
+    /** Optional outer ring border color. */
+    val strokeColor: String? = null,
+    val strokeWidthDp: Float = 0f,
 )
 
 @Serializable
@@ -233,6 +261,10 @@ data class SystemVolumePanelSpec(
     val cosTouchWiden: Boolean = true,
     val activeColor: String? = null,
     val inactiveColor: String? = null,
+    /** Portrait volume bar vertical offset in dp (-300..300; negative = up, positive = down). */
+    val portraitOffsetDp: Int = 0,
+    /** Portrait volume slider length in dp (0 = system default, otherwise 120..420; default 254). */
+    val portraitLengthDp: Int = 254,
 )
 
 @Serializable
@@ -350,6 +382,18 @@ data class SystemClockWidgetSpec(
 )
 
 @Serializable
+data class ClassicLockClockSpec(
+    val enabled: Boolean = false,
+    val fontSizeDp: Int = 44,
+    val centerYFraction: Float = 0.36f,
+    val dateGapDp: Int = 12,
+    val shadowRadiusPx: Float = 5.0f,
+    val shadowAlpha: Float = 0.45f,
+    val inlineWeatherSummary: Boolean = true,
+    val inlineBluetoothBattery: Boolean = true,
+)
+
+@Serializable
 data class LockScreenClockSpec(
     /** Optional AOSP/plugin clock id; null keeps the user's current face. */
     val clockId: String? = null,
@@ -361,6 +405,8 @@ data class LockScreenClockSpec(
     val digitImages: Map<String, String> = emptyMap(),
     /** Optional decorative lockscreen accent sticker (`resources/<sha256>.(png|webp)`). */
     val accentImage: String? = null,
+    /** Android 10/11 classic single-line lockscreen clock & inline smartspace summary. */
+    val classicClock: ClassicLockClockSpec = ClassicLockClockSpec(),
 )
 
 @Serializable
@@ -415,6 +461,10 @@ data class OpeningZoneTimingSpec(
 @Serializable
 data class SystemOpeningMotionSpec(
     val enabled: Boolean = true,
+    /** When true, scales live app content with the opening window instead of cropping. */
+    val openContentScale: Boolean = true,
+    /** Initial content crop aspect mode: `square` or `window`. */
+    val contentStartAspect: String = "square",
     val a10TotalMs: Int = 450,
     val fallbackDurationScale: Float = 1.27f,
     val lowerOrNearCenter: OpeningZoneTimingSpec = OpeningZoneTimingSpec(250, 450, 25, 50),
@@ -425,6 +475,15 @@ data class SystemOpeningMotionSpec(
     val positionCurve: MotionCurveSpec = MotionCurveSpec(type = "cubic", x1 = 0.2f, y1 = 0f, x2 = 0f, y2 = 1f),
     val scaleCurve: MotionCurveSpec = MotionCurveSpec(type = "preset", name = "a10_exaggerated"),
     val cropCurve: MotionCurveSpec = MotionCurveSpec(type = "preset", name = "a10_exaggerated"),
+)
+
+@Serializable
+data class SystemWallpaperZoomSpec(
+    /** Enables Android 11-style 450ms wallpaper zoom-out on app launch and gesture return zoom-in. */
+    val enabled: Boolean = true,
+    val durationMs: Int = 450,
+    val zoomScale: Float = 1.0f,
+    val curve: MotionCurveSpec = MotionCurveSpec(type = "cubic", x1 = 0.2f, y1 = 0f, x2 = 0f, y2 = 1f),
 )
 
 @Serializable
@@ -452,6 +511,16 @@ data class SystemHomeLandingMotionSpec(
 data class SystemWorkspaceShiftSpec(
     val enabled: Boolean = true,
     val dipDistanceDp: Float = 24f,
+    /** Minimum baseline sink distance in dp (0..60, default 22) for gentle home returns. */
+    val minDipDp: Float = 22f,
+    /** High-velocity sink cap in dp (20..120, default 60). */
+    val maxVelocityDipDp: Float = 60f,
+    /** Extra multiplier when landing on a hotseat icon (1.0..2.5, default 1.8). */
+    val hotseatMultiplier: Float = 1.8f,
+    /** Additive hotseat dip bonus in dp (0..32, default 10). */
+    val hotseatBonusDp: Float = 10f,
+    /** Immediately finish closing icon & workspace dip when horizontal page swipe starts. */
+    val interruptOnHorizontalScroll: Boolean = true,
     val staggerMs: Int = 18,
     val durationMs: Int = 320,
     val curve: MotionCurveSpec = MotionCurveSpec(type = "cubic", x1 = 0.2f, y1 = 0f, x2 = 0f, y2 = 1f),
@@ -468,14 +537,21 @@ data class SystemPageRecoilSpec(
 @Serializable
 data class SystemRecentsDockSpec(
     val enabled: Boolean = true,
-    /** One of `auto` (portrait bottom / landscape right), `bottom`, `right`. */
+    /** One of `auto` (portrait bottom / landscape right), `bottom`, `right`, `left`, `top`. */
     val edgeMode: String = "auto",
-    val maxIcons: Int = 5,
+    val maxIcons: Int = 4,
     val iconSizeDp: Int = 52,
     val cornerRadiusDp: Int = 28,
+    val flightMs: Int = 450,
+    val iconStaggerMs: Int = 15,
+    val randomStaggerOrder: Boolean = true,
+    val cardTotalMs: Int = 450,
+    val cardExtendMs: Int = 270,
+    val cardReboundMs: Int = 180,
     val entryOvershoot: Float = 1.2f,
     val entryCurve: MotionCurveSpec = MotionCurveSpec(type = "preset", name = "a10_overview_overshoot"),
     val fitTaskAboveShelf: Boolean = true,
+    val landscapeCenterInGap: Boolean = true,
     val cardScale: Float = 1.0f,
     val floatLaunchEnabled: Boolean = true,
     val useGlass: Boolean = true,
@@ -534,6 +610,7 @@ data class SystemMotionSpec(
     /** Semantic preset hint: `pixel_a10`, `pixel_a11`, `stock`, `snappy`, `bouncy`, `custom`. */
     val preset: String = "pixel_a10",
     val opening: SystemOpeningMotionSpec = SystemOpeningMotionSpec(),
+    val wallpaperZoom: SystemWallpaperZoomSpec = SystemWallpaperZoomSpec(),
     val homeLanding: SystemHomeLandingMotionSpec = SystemHomeLandingMotionSpec(),
     val workspaceShift: SystemWorkspaceShiftSpec = SystemWorkspaceShiftSpec(),
     val pageRecoil: SystemPageRecoilSpec = SystemPageRecoilSpec(),
@@ -543,6 +620,79 @@ data class SystemMotionSpec(
     val fluidClock: SystemFluidClockMotionSpec = SystemFluidClockMotionSpec(),
 )
 
+/**
+ * Global continuous corner geometry (`system.corners.v1`, e.g. Kyant Capsule G2 profile).
+ * Nullable per-surface overrides inherit `systemRadiusDp` (`searchBarRadiusDp` inherits
+ * `launcherIconRadiusDp` first). Value `0` produces sharp square corners.
+ */
+@Serializable
+data class SystemCornersSpec(
+    val enabled: Boolean = false,
+    /** One of `capsule_g2`, `circular`, `squircle`. */
+    val profile: String = "capsule_g2",
+    val capsuleExtension: Float = 0.5286651f,
+    val systemRadiusDp: Int = 8,
+    val notificationRadiusDp: Int? = null,
+    val qsTileRadiusDp: Int? = null,
+    val sliderRadiusDp: Int? = null,
+    val dialogRadiusDp: Int? = null,
+    val recentsCardRadiusDp: Int? = null,
+    val launcherIconRadiusDp: Int? = null,
+    val searchBarRadiusDp: Int? = null,
+)
+
+@Serializable
+data class GesturePillSpec(
+    /** One of `stock`, `classic_a10`, `custom`. */
+    val style: String = "stock",
+    val widthDp: Int = 72,
+    val heightDp: Int = 2,
+    val bottomMarginDp: Int = 6,
+    val frameHeightDp: Int = 16,
+    val minimalInset: Boolean = true,
+)
+
+@Serializable
+data class BackArrowSpec(
+    /** One of `stock`, `classic_a10`, `custom`. */
+    val style: String = "stock",
+    val strokeWidthDp: Float = 2.0f,
+    val arrowLengthDp: Float = 10.0f,
+    val springStiffness: Float = 600.0f,
+    val springDamping: Float = 0.75f,
+    val accentColor: String? = null,
+)
+
+@Serializable
+data class AssistCornersSpec(
+    val enabled: Boolean = false,
+    val showOnLockscreen: Boolean = true,
+    val showOnHome: Boolean = true,
+    val followNavBarTint: Boolean = true,
+    val strokeWidthDp: Float = 3.0f,
+    val arcLengthDp: Float = 42.0f,
+    val color: String? = null,
+)
+
+@Serializable
+data class SystemNavigationSpec(
+    val gesturePill: GesturePillSpec = GesturePillSpec(),
+    val backArrow: BackArrowSpec = BackArrowSpec(),
+    val assistCorners: AssistCornersSpec = AssistCornersSpec(),
+)
+
+@Serializable
+data class SystemStatusIconsSpec(
+    /** One of `stock`, `classic_a10`, `custom`. */
+    val style: String = "stock",
+    /** One of `inherit`, `stock`, `classic_a10`, `custom`. */
+    val wifiStyle: String = "inherit",
+    val signalStyle: String = "inherit",
+    /** One of `inherit`, `stock`, `classic_a10`, `vertical`, `circle`. */
+    val batteryStyle: String = "inherit",
+    val applyToLockscreen: Boolean = true,
+    val applyToShade: Boolean = true,
+)
 
 @Serializable
 data class SystemQsTileSpec(
@@ -554,6 +704,8 @@ data class SystemQsTileSpec(
     val borderColor: String? = null,
     val borderWidthDp: Float = 0f,
     val showLabels: Boolean = true,
+    /** One of `stock`, `classic_a11`, `theme`. */
+    val iconStyle: String = "stock",
 )
 
 @Serializable
@@ -657,11 +809,16 @@ internal object SystemCapabilities {
     const val CLOCK_WIDGET = "system.clock_widget.v1"
     const val QS_PANEL = "system.qs_panel.v1"
     const val NOTIFICATIONS = "system.notifications.v1"
+    const val CHOREOGRAPHY = "system.choreography.v1"
+    const val CORNERS = "system.corners.v1"
+    const val NAVIGATION = "system.navigation.v1"
+    const val STATUS_ICONS = "system.status_icons.v1"
 
     val ALL = setOf(
         FONT, ICONS, AUDIO, HAPTICS, QS_HEADER, UDFPS, WALLPAPER, LOCKSCREEN, GLASS, MOTION,
         VOLUME_PANEL, POWER_MENU, BATTERY_BAR, CUTOUT_RING, DYNAMIC_BAR,
-        BOOT_ANIMATION, AOD, CLOCK_WIDGET, QS_PANEL, NOTIFICATIONS,
+        BOOT_ANIMATION, AOD, CLOCK_WIDGET, QS_PANEL, NOTIFICATIONS, CHOREOGRAPHY,
+        CORNERS, NAVIGATION, STATUS_ICONS,
     )
 
     val RESERVED = emptySet<String>()
@@ -676,7 +833,8 @@ internal object SystemCapabilities {
 internal val SYSTEM_DOCUMENTS = setOf(
     "icons", "audio", "haptics", "qs_header", "udfps", "wallpaper", "lockscreen", "glass", "motion",
     "volume_panel", "power_menu", "battery_bar", "cutout_ring", "dynamic_bar",
-    "bootanimation", "aod", "clock_widget", "qs_panel", "notifications",
+    "bootanimation", "aod", "clock_widget", "qs_panel", "notifications", "choreography",
+    "corners", "navigation", "status_icons",
 )
 
 private val IMAGE_RESOURCE_PATH = Regex("resources/[0-9a-f]{64}\\.(png|jpg|webp)")
@@ -780,7 +938,17 @@ internal fun compileSystemTheme(
             require(spec.animationFrames.size <= 48) { "udfps animationFrames limit exceeded" }
             spec.animationFrames.forEach { requireRes(it, ICON_RESOURCE_PATH, "udfps frame") }
             require(spec.frameDurationMs in 16..250) { "udfps frameDurationMs out of range" }
-            require(spec.sizeDp in 36..128) { "udfps sizeDp out of range" }
+            require(spec.sizeDp in 32..144) { "udfps sizeDp out of range" }
+            require(spec.tintMode in setOf("none", "system", "custom")) { "Invalid udfps tintMode: ${spec.tintMode}" }
+            require(spec.scaleType in setOf("fitCenter", "centerCrop", "fill")) { "Invalid udfps scaleType: ${spec.scaleType}" }
+            require(spec.alpha.isFinite() && spec.alpha in 0.05f..1.0f) { "udfps alpha out of range" }
+            require(spec.aodAlpha.isFinite() && spec.aodAlpha in 0.0f..1.0f) { "udfps aodAlpha out of range" }
+            require(spec.rotationDeg.isFinite() && spec.rotationDeg in -180f..180f) { "udfps rotationDeg out of range" }
+            require(spec.offsetXDp.isFinite() && spec.offsetXDp in -32f..32f) { "udfps offsetXDp out of range" }
+            require(spec.offsetYDp.isFinite() && spec.offsetYDp in -32f..32f) { "udfps offsetYDp out of range" }
+            require(spec.cornerRadiusDp.isFinite() && spec.cornerRadiusDp in 0f..72f) { "udfps cornerRadiusDp out of range" }
+            require(spec.backgroundAlpha.isFinite() && spec.backgroundAlpha in 0f..1f) { "udfps backgroundAlpha out of range" }
+            require(spec.strokeWidthDp.isFinite() && spec.strokeWidthDp in 0f..6f) { "udfps strokeWidthDp out of range" }
         }
     }
 
@@ -818,6 +986,18 @@ internal fun compileSystemTheme(
                     requireRes(path, ICON_RESOURCE_PATH, "lockscreen clock digit")
                 }
                 clock.accentImage?.let { requireRes(it, ICON_RESOURCE_PATH, "lockscreen accentImage") }
+                val cc = clock.classicClock
+                require(cc.fontSizeDp in 28..72) { "lockscreen classicClock.fontSizeDp out of range" }
+                require(cc.centerYFraction.isFinite() && cc.centerYFraction in 0.15f..0.55f) {
+                    "lockscreen classicClock.centerYFraction out of range"
+                }
+                require(cc.dateGapDp in 0..48) { "lockscreen classicClock.dateGapDp out of range" }
+                require(cc.shadowRadiusPx.isFinite() && cc.shadowRadiusPx in 0f..24f) {
+                    "lockscreen classicClock.shadowRadiusPx out of range"
+                }
+                require(cc.shadowAlpha.isFinite() && cc.shadowAlpha in 0f..1f) {
+                    "lockscreen classicClock.shadowAlpha out of range"
+                }
             }
         }
     }
@@ -877,6 +1057,10 @@ internal fun compileSystemTheme(
             require(spec.style in 0..4) { "volumePanel.style out of range" }
             require(spec.timeoutMs == 0 || spec.timeoutMs in 1500..10_000) { "volumePanel.timeoutMs out of range" }
             require(spec.cornerRadiusDp == 0 || spec.cornerRadiusDp in 4..36) { "volumePanel.cornerRadiusDp out of range" }
+            require(spec.portraitOffsetDp in -300..300) { "volumePanel.portraitOffsetDp out of range" }
+            require(spec.portraitLengthDp == 0 || spec.portraitLengthDp in 120..420) {
+                "volumePanel.portraitLengthDp out of range"
+            }
             spec.activeColor?.let { require(HEX_COLOR.matches(it)) { "Invalid volumePanel.activeColor: $it" } }
             spec.inactiveColor?.let { require(HEX_COLOR.matches(it)) { "Invalid volumePanel.inactiveColor: $it" } }
         }
@@ -1001,6 +1185,9 @@ internal fun compileSystemTheme(
             require(spec.tiles.borderWidthDp.isFinite() && spec.tiles.borderWidthDp in 0f..4f) {
                 "qs_panel.tiles.borderWidthDp out of range"
             }
+            require(spec.tiles.iconStyle in QS_TILE_ICON_STYLES) {
+                "qs_panel.tiles.iconStyle invalid: ${spec.tiles.iconStyle}"
+            }
             listOfNotNull(
                 spec.tiles.activeColor,
                 spec.tiles.inactiveColor,
@@ -1070,6 +1257,40 @@ internal fun compileSystemTheme(
         }
     }
 
+    val choreography = systemDocs["choreography"]?.let { obj ->
+        require(SystemCapabilities.CHOREOGRAPHY in capabilities) {
+            "system/choreography.json requires capability ${SystemCapabilities.CHOREOGRAPHY}"
+        }
+        PackJson.decodeStrict<ChoreographyContract>(obj).compile(resources)
+    }
+
+    val corners = systemDocs["corners"]?.let { obj ->
+        require(SystemCapabilities.CORNERS in capabilities) {
+            "system/corners.json requires capability ${SystemCapabilities.CORNERS}"
+        }
+        PackJson.decodeStrict<SystemCornersSpec>(obj).also { spec ->
+            validateCornersSpec(spec)
+        }
+    }
+
+    val navigation = systemDocs["navigation"]?.let { obj ->
+        require(SystemCapabilities.NAVIGATION in capabilities) {
+            "system/navigation.json requires capability ${SystemCapabilities.NAVIGATION}"
+        }
+        PackJson.decodeStrict<SystemNavigationSpec>(obj).also { spec ->
+            validateNavigationSpec(spec)
+        }
+    }
+
+    val statusIcons = systemDocs["status_icons"]?.let { obj ->
+        require(SystemCapabilities.STATUS_ICONS in capabilities) {
+            "system/status_icons.json requires capability ${SystemCapabilities.STATUS_ICONS}"
+        }
+        PackJson.decodeStrict<SystemStatusIconsSpec>(obj).also { spec ->
+            validateStatusIconsSpec(spec)
+        }
+    }
+
     return PrismSystemTheme(
         icons = icons,
         audio = audio,
@@ -1090,6 +1311,10 @@ internal fun compileSystemTheme(
         clockWidget = clockWidget,
         qsPanel = qsPanel,
         notifications = notifications,
+        choreography = choreography,
+        corners = corners,
+        navigation = navigation,
+        statusIcons = statusIcons,
     )
 }
 
@@ -1101,6 +1326,13 @@ private val CURVE_PRESETS = setOf(
 )
 private val DOCK_EDGE_MODES = setOf("auto", "bottom", "right", "left", "top")
 private val SPLASH_BG_MODES = setOf("dominant", "solid", "custom")
+private val CONTENT_ASPECT_MODES = setOf("square", "window")
+private val CORNER_PROFILES = setOf("capsule_g2", "circular", "squircle")
+private val NAV_STYLES = setOf("stock", "classic_a10", "custom")
+private val STATUS_ICON_STYLES = setOf("stock", "classic_a10", "custom")
+private val STATUS_SUB_STYLES = setOf("inherit", "stock", "classic_a10", "custom")
+private val BATTERY_ICON_STYLES = setOf("inherit", "stock", "classic_a10", "vertical", "circle")
+private val QS_TILE_ICON_STYLES = setOf("stock", "classic_a11", "theme")
 
 private fun validateMotionCurve(curve: MotionCurveSpec, label: String) {
     require(curve.type in CURVE_TYPES) { "$label invalid curve type: ${curve.type}" }
@@ -1137,6 +1369,7 @@ private fun validateMotionCurve(curve: MotionCurveSpec, label: String) {
 private fun validateMotionSpec(spec: SystemMotionSpec) {
     require(spec.preset in MOTION_PRESETS) { "Invalid motion preset: ${spec.preset}" }
     val op = spec.opening
+    require(op.contentStartAspect in CONTENT_ASPECT_MODES) { "opening.contentStartAspect invalid: ${op.contentStartAspect}" }
     require(op.a10TotalMs in 80..1200) { "opening.a10TotalMs out of range" }
     require(op.fallbackDurationScale.isFinite() && op.fallbackDurationScale in 0.4f..2.5f) {
         "opening.fallbackDurationScale out of range"
@@ -1153,6 +1386,11 @@ private fun validateMotionSpec(spec: SystemMotionSpec) {
     validateMotionCurve(op.positionCurve, "opening.positionCurve")
     validateMotionCurve(op.scaleCurve, "opening.scaleCurve")
     validateMotionCurve(op.cropCurve, "opening.cropCurve")
+
+    val wz = spec.wallpaperZoom
+    require(wz.durationMs in 80..1200) { "wallpaperZoom.durationMs out of range" }
+    require(wz.zoomScale.isFinite() && wz.zoomScale in 0.5f..2.0f) { "wallpaperZoom.zoomScale out of range" }
+    validateMotionCurve(wz.curve, "wallpaperZoom.curve")
 
     val hl = spec.homeLanding
     require(hl.stiffness.isFinite() && hl.stiffness in 50f..2000f) { "homeLanding.stiffness out of range" }
@@ -1179,6 +1417,10 @@ private fun validateMotionSpec(spec: SystemMotionSpec) {
 
     val ws = spec.workspaceShift
     require(ws.dipDistanceDp.isFinite() && ws.dipDistanceDp in 0f..96f) { "workspaceShift.dipDistanceDp out of range" }
+    require(ws.minDipDp.isFinite() && ws.minDipDp in 0f..60f) { "workspaceShift.minDipDp out of range" }
+    require(ws.maxVelocityDipDp.isFinite() && ws.maxVelocityDipDp in 20f..120f) { "workspaceShift.maxVelocityDipDp out of range" }
+    require(ws.hotseatMultiplier.isFinite() && ws.hotseatMultiplier in 1f..2.5f) { "workspaceShift.hotseatMultiplier out of range" }
+    require(ws.hotseatBonusDp.isFinite() && ws.hotseatBonusDp in 0f..32f) { "workspaceShift.hotseatBonusDp out of range" }
     require(ws.staggerMs in 0..120) { "workspaceShift.staggerMs out of range" }
     require(ws.durationMs in 80..1000) { "workspaceShift.durationMs out of range" }
     validateMotionCurve(ws.curve, "workspaceShift.curve")
@@ -1195,6 +1437,11 @@ private fun validateMotionSpec(spec: SystemMotionSpec) {
     require(rd.maxIcons in 3..8) { "recentsDock.maxIcons out of range" }
     require(rd.iconSizeDp in 36..72) { "recentsDock.iconSizeDp out of range" }
     require(rd.cornerRadiusDp in 0..48) { "recentsDock.cornerRadiusDp out of range" }
+    require(rd.flightMs in 120..1200) { "recentsDock.flightMs out of range" }
+    require(rd.iconStaggerMs in 0..80) { "recentsDock.iconStaggerMs out of range" }
+    require(rd.cardTotalMs in 120..1200) { "recentsDock.cardTotalMs out of range" }
+    require(rd.cardExtendMs in 60..1000) { "recentsDock.cardExtendMs out of range" }
+    require(rd.cardReboundMs in 40..800) { "recentsDock.cardReboundMs out of range" }
     require(rd.entryOvershoot.isFinite() && rd.entryOvershoot in 0f..3f) { "recentsDock.entryOvershoot out of range" }
     require(rd.cardScale.isFinite() && rd.cardScale in 0.7f..1.15f) { "recentsDock.cardScale out of range" }
     validateMotionCurve(rd.entryCurve, "recentsDock.entryCurve")
@@ -1215,4 +1462,68 @@ private fun validateMotionSpec(spec: SystemMotionSpec) {
         "splashLayers.foregroundScale out of range"
     }
     require(sp.lifetimeMs in 200..5000) { "splashLayers.lifetimeMs out of range" }
+}
+
+private fun validateCornersSpec(spec: SystemCornersSpec) {
+    require(spec.profile in CORNER_PROFILES) { "corners.profile invalid: ${spec.profile}" }
+    require(spec.capsuleExtension.isFinite() && spec.capsuleExtension in 0.1f..1.0f) {
+        "corners.capsuleExtension out of range"
+    }
+    require(spec.systemRadiusDp in 0..48) { "corners.systemRadiusDp out of range" }
+    listOf(
+        "notificationRadiusDp" to spec.notificationRadiusDp,
+        "qsTileRadiusDp" to spec.qsTileRadiusDp,
+        "sliderRadiusDp" to spec.sliderRadiusDp,
+        "dialogRadiusDp" to spec.dialogRadiusDp,
+        "recentsCardRadiusDp" to spec.recentsCardRadiusDp,
+        "launcherIconRadiusDp" to spec.launcherIconRadiusDp,
+        "searchBarRadiusDp" to spec.searchBarRadiusDp,
+    ).forEach { (name, value) ->
+        value?.let { require(it in 0..48) { "corners.$name out of range" } }
+    }
+}
+
+private fun validateNavigationSpec(spec: SystemNavigationSpec) {
+    val pill = spec.gesturePill
+    require(pill.style in NAV_STYLES) { "navigation.gesturePill.style invalid: ${pill.style}" }
+    require(pill.widthDp in 36..160) { "navigation.gesturePill.widthDp out of range" }
+    require(pill.heightDp in 1..8) { "navigation.gesturePill.heightDp out of range" }
+    require(pill.bottomMarginDp in 0..24) { "navigation.gesturePill.bottomMarginDp out of range" }
+    require(pill.frameHeightDp in 8..48) { "navigation.gesturePill.frameHeightDp out of range" }
+
+    val arrow = spec.backArrow
+    require(arrow.style in NAV_STYLES) { "navigation.backArrow.style invalid: ${arrow.style}" }
+    require(arrow.strokeWidthDp.isFinite() && arrow.strokeWidthDp in 1f..6f) {
+        "navigation.backArrow.strokeWidthDp out of range"
+    }
+    require(arrow.arrowLengthDp.isFinite() && arrow.arrowLengthDp in 6f..24f) {
+        "navigation.backArrow.arrowLengthDp out of range"
+    }
+    require(arrow.springStiffness.isFinite() && arrow.springStiffness in 100f..2000f) {
+        "navigation.backArrow.springStiffness out of range"
+    }
+    require(arrow.springDamping.isFinite() && arrow.springDamping in 0.2f..1.5f) {
+        "navigation.backArrow.springDamping out of range"
+    }
+    arrow.accentColor?.let {
+        require(Regex("#[0-9a-fA-F]{6,8}").matches(it)) { "Invalid navigation.backArrow.accentColor: $it" }
+    }
+
+    val assist = spec.assistCorners
+    require(assist.strokeWidthDp.isFinite() && assist.strokeWidthDp in 1f..8f) {
+        "navigation.assistCorners.strokeWidthDp out of range"
+    }
+    require(assist.arcLengthDp.isFinite() && assist.arcLengthDp in 16f..96f) {
+        "navigation.assistCorners.arcLengthDp out of range"
+    }
+    assist.color?.let {
+        require(Regex("#[0-9a-fA-F]{6,8}").matches(it)) { "Invalid navigation.assistCorners.color: $it" }
+    }
+}
+
+private fun validateStatusIconsSpec(spec: SystemStatusIconsSpec) {
+    require(spec.style in STATUS_ICON_STYLES) { "statusIcons.style invalid: ${spec.style}" }
+    require(spec.wifiStyle in STATUS_SUB_STYLES) { "statusIcons.wifiStyle invalid: ${spec.wifiStyle}" }
+    require(spec.signalStyle in STATUS_SUB_STYLES) { "statusIcons.signalStyle invalid: ${spec.signalStyle}" }
+    require(spec.batteryStyle in BATTERY_ICON_STYLES) { "statusIcons.batteryStyle invalid: ${spec.batteryStyle}" }
 }

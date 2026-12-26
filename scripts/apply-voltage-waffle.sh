@@ -174,10 +174,8 @@ fi
 grep -q 'voltage_waffle.mk' "$AP" || { echo "AndroidProducts.mk 登记失败" >&2; exit 1; }
 
 # Kernel env-hide: suppress -g<hash> / -dirty / + in uname -r (Chunqiu NativeCheck)
-# and hide getpriority(PRIO_USER, uid) cross-app probing.
 KERNEL_DIR="$SRC/kernel/oneplus/sm8650"
 KERNEL_DEFCONFIG="$KERNEL_DIR/arch/arm64/configs/vendor/oplus/pineapple_GKI.config"
-KERNEL_GETPRIO_PATCH="$ROOT/patches/nextaosp/kernel/0001-kernel-hide-getpriority-prio-user-uid-probe.patch"
 if [ -f "$KERNEL_DEFCONFIG" ] && ! grep -q '# CONFIG_LOCALVERSION_AUTO is not set' "$KERNEL_DEFCONFIG"; then
   printf '\n# NEXTAOSP env-hide: suppress -g<hash> / -dirty in uname -r (Chunqiu NativeCheck)\n# CONFIG_LOCALVERSION_AUTO is not set\nCONFIG_LOCALVERSION=""\n' >> "$KERNEL_DEFCONFIG"
   echo "已更新内核配置：禁用 CONFIG_LOCALVERSION_AUTO"
@@ -185,12 +183,6 @@ fi
 if [ -f "$DEV/BoardConfig.mk" ] && ! grep -q 'TARGET_KERNEL_ADDITIONAL_FLAGS += LOCALVERSION=' "$DEV/BoardConfig.mk"; then
   sed -i '/TARGET_KERNEL_ADDITIONAL_FLAGS += CONFIG_WAFFLE_DTB=y/a TARGET_KERNEL_ADDITIONAL_FLAGS += LOCALVERSION=' "$DEV/BoardConfig.mk"
   echo "已添加 TARGET_KERNEL_ADDITIONAL_FLAGS += LOCALVERSION= 到 BoardConfig.mk"
-fi
-if [ -d "$KERNEL_DIR" ] && [ -f "$KERNEL_GETPRIO_PATCH" ] \
-   && ! grep -q 'NEXTAOSP: block cross-app UID probing' "$KERNEL_DIR/kernel/sys.c" \
-   && git -C "$KERNEL_DIR" apply --check "$KERNEL_GETPRIO_PATCH" 2>/dev/null; then
-  git -C "$KERNEL_DIR" apply "$KERNEL_GETPRIO_PATCH"
-  echo "已应用内核 getpriority UID 探测隐藏补丁"
 fi
 
 # Settings AppDataUsage: prefer AuroraProxy firewall when present, fallback to Datura.

@@ -4,6 +4,8 @@ package org.auroraaosp.autobackup
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import java.io.File
+import java.nio.file.Files
 import java.util.ArrayDeque
 
 data class ScannedFile(
@@ -146,7 +148,88 @@ object TreeScanner {
         return ScanResult(files, skipped, errors, truncated)
     }
 
+    fun scanLocalDirectory(
+        root: File,
+        maxFiles: Int,
+        cancelled: () -> Boolean,
+    ): ScanResult {
+        if (!root.isDirectory || !root.canRead()) {
+            return ScanResult(emptyList(), 0, listOf("directory is not readable: ${root.absolutePath}"))
+        }
+        val files = mutableListOf<ScannedFile>()
+        val errors = mutableListOf<String>()
+        var skipped = 0
+        var truncated = false
+        val rootUri = Uri.fromFile(root)
+        val queue = ArrayDeque<Pair<File, String>>()
+        queue.add(root to "")
+        var visitedDirectories = 0
+        while (queue.isNotEmpty()) {
+            if (cancelled()) break
+            val (dir, prefix) = queue.removeFirst()
+            if (visitedDirectories++ > MAX_DEPTH * 1024) {
+                truncated = true
+                break
+            }
+            val children = dir.listFiles()
+            if (children == null) {
+                if (errors.size < 20) errors += "cannot list ${if (prefix.isEmpty()) root.name else prefix}"
+                continue
+            }
+            for (child in children) {
+                if (cancelled()) break
+                if (files.size >= maxFiles) {
+                    truncated = true
+                    break
+                }
+                val name = child.name
+                if (name.isEmpty() || name == "." || name == ".." || name.endsWith(".tmp") ||
+                    name.contains('/') || name.contains('\\') || name.any { it < ' ' || it == '\u007f' }
+                ) {
+                    skipped++
+                    continue
+                }
+                if (runCatching { Files.isSymbolicLink(child.toPath()) }.getOrDefault(false)) {
+                    skipped++
+                    continue
+                }
+                val path = if (prefix.isEmpty()) name else "$prefix/$name"
+                if (path.length > MAX_PATH) {
+                    skipped++
+                    continue
+                }
+                if (child.isDirectory) {
+                    if (path.count { it == '/' } < MAX_DEPTH) {
+                        queue.add(child to path)
+                    } else {
+                        truncated = true
+                    }
+                } else if (child.isFile && child.canRead()) {
+                    files += ScannedFile(
+                        treeUri = rootUri,
+                        documentId = path,
+                        path = path,
+                        uri = Uri.fromFile(child),
+                        size = child.length(),
+                        mtime = child.lastModified().coerceAtLeast(0L),
+                    )
+                } else {
+                    skipped++
+                }
+            }
+            if (truncated) break
+        }
+        files.sortBy { it.path }
+        return ScanResult(files, skipped, errors, truncated)
+    }
+
     fun stat(context: Context, file: ScannedFile): Pair<Long, Long>? {
+        if (file.uri.scheme == "file") {
+            val localPath = file.uri.path ?: return null
+            val f = File(localPath)
+            if (!f.isFile) return null
+            return f.length() to f.lastModified().coerceAtLeast(0L)
+        }
         return try {
             context.contentResolver.query(
                 file.uri,

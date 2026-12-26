@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Aurora 备份</string>
-    <string name="app_subtitle">通过系统 ZeroTier 网络按时推送目录</string>
+    <string name="app_subtitle">通过系统 ZeroTier 自动归档应用、系统数据与目录</string>
 
     <string name="section_zerotier">ZeroTier 网络</string>
     <string name="zt_checking">正在检查 aurorazt0…</string>
@@ -57,12 +57,12 @@
     <string name="toast_save_failed">无法保存设置：%1$s</string>
     <string name="toast_running">备份正在进行中。</string>
     <string name="toast_started">已开始备份。</string>
-    <string name="toast_not_configured">请先填写并保存主机与至少一个目录。</string>
+    <string name="toast_not_configured">请先填写主机并配置至少一项备份内容。</string>
 
     <string name="err_no_host">请填写主机地址。</string>
     <string name="err_bad_port">端口必须在 1 到 65535 之间。</string>
     <string name="err_no_token">请填写访问令牌。</string>
-    <string name="err_no_dirs">请至少添加一个目录。</string>
+    <string name="err_no_dirs">请至少添加一个目录，或开启应用/系统数据备份。</string>
     <string name="err_no_device">请填写设备名称。</string>
     <string name="err_host_invalid">只填写地址，不要包含协议、路径或端口。</string>
     <string name="err_bad_token">该访问令牌对此主机无效。</string>
@@ -111,4 +111,24 @@
     <string name="notif_cancelled_title">备份已取消</string>
 
     <string name="open_app">打开 Aurora 备份</string>
+
+    <string name="section_apps_system">应用与系统数据（.vbak 完整归档）</string>
+    <string name="switch_backup_apps">备份用户应用（APK + CE/DE + 外部数据）</string>
+    <string name="switch_exclude_cache">排除应用缓存目录</string>
+    <string name="switch_backup_system_data">备份通话记录、短信与 Wi-Fi 密码</string>
+    <string name="switch_backup_contacts_settings">备份联系人（VCF）与系统设置快照</string>
+    <string name="hint_archive_passphrase">归档加密口令（可选，AES-256-GCM）</string>
+    <string name="btn_select_apps">选择应用</string>
+    <string name="btn_manage_archives">本地恢复管理</string>
+    <string name="apps_summary_all">全部已安装的用户应用</string>
+    <string name="apps_summary_selected">已指定 %1$d 个应用</string>
+    <string name="dialog_select_apps_title">选择要备份的应用</string>
+    <string name="dialog_select_all_default">备份全部应用</string>
+    <string name="dialog_ok">确定</string>
+    <string name="dialog_cancel">取消</string>
+    <string name="err_no_app_backup_service">系统 app_data_backup 服务不可用。</string>
+    <string name="err_open_restore_manager">未找到系统本地恢复管理界面。</string>
+    <string name="toast_grant_all_files">请授予所有文件访问权限以读取并同步 .vbak 归档。</string>
+    <string name="tree_app_system_archives">应用与系统归档 (.vbak)</string>
+    <string name="tree_contacts_settings">联系人与系统设置</string>
 </resources>

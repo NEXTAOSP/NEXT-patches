@@ -14,10 +14,12 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -314,6 +316,7 @@ internal fun FullBleedBandOverlay(
             Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.66f * reveal.value))
+                .imePadding()
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -342,6 +345,7 @@ internal fun FullBleedBandOverlay(
                         Column(
                             Modifier
                                 .fillMaxWidth()
+                                .statusBarsPadding()
                                 .padding(horizontal = 20.dp, vertical = 22.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
@@ -379,6 +383,7 @@ internal fun FullBleedBandOverlay(
                         Column(
                             Modifier
                                 .fillMaxWidth()
+                                .statusBarsPadding()
                                 .padding(horizontal = 20.dp, vertical = 22.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
@@ -468,6 +473,8 @@ internal fun FullBleedBandOverlay(
                             Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
+                                .heightIn(max = 520.dp)
+                                .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 20.dp, vertical = 18.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {

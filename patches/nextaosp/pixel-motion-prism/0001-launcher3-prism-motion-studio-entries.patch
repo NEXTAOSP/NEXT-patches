@@ -1,0 +1,118 @@
+diff --git a/res/values-zh-rCN/prism_motion_strings.xml b/res/values-zh-rCN/prism_motion_strings.xml
+new file mode 100644
+index 0000000..5c53785
+--- /dev/null
++++ b/res/values-zh-rCN/prism_motion_strings.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="prism_motion_studio_title">桌面动效与多任务（Prism）</string>
++    <string name="prism_motion_studio_summary">应用开合曲线、内容缩放、壁纸景深、错落下沉、启动页分层与多任务 Dock</string>
++    <string name="prism_home_motion_title">开合动效、下沉与壁纸缩放</string>
++    <string name="prism_home_motion_summary">在 Prism 工坊调节 PixelMotionSuite 曲线、最低下沉强度与安卓 11 壁纸缩放</string>
++    <string name="prism_icon_corners_title">图标平滑圆角与形状（Capsule）</string>
++    <string name="prism_icon_corners_summary">独立调节桌面、底栏、抽屉图标与底部搜索栏的 Capsule G2 平滑圆角</string>
++    <string name="prism_recents_dock_title">多任务 Dock 与应用排序（Prism）</string>
++    <string name="prism_recents_dock_summary">独立应用栏、小窗启动、卡片伸展回弹时序与自选应用顺序</string>
++</resources>
+diff --git a/res/values/prism_motion_strings.xml b/res/values/prism_motion_strings.xml
+new file mode 100644
+index 0000000..83a6577
+--- /dev/null
++++ b/res/values/prism_motion_strings.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="prism_motion_studio_title">Motion &amp; Recents Studio (Prism)</string>
++    <string name="prism_motion_studio_summary">App open/close curves, content scale, wallpaper zoom, workspace dip, splash layers &amp; Recents Dock</string>
++    <string name="prism_home_motion_title">App motion, dip &amp; wallpaper zoom</string>
++    <string name="prism_home_motion_summary">Configure PixelMotionSuite curves, workspace dip intensity &amp; A11 wallpaper zoom in Prism Studio</string>
++    <string name="prism_icon_corners_title">Smooth icon &amp; search bar corners (Capsule)</string>
++    <string name="prism_icon_corners_summary">Adjust Capsule G2 continuous corner radius for icons, dock and search bar</string>
++    <string name="prism_recents_dock_title">Recents Dock &amp; app order (Prism)</string>
++    <string name="prism_recents_dock_summary">Overview dock, freeform launch, card rebound timing &amp; custom app order</string>
++</resources>
+diff --git a/res/xml/launcher_home_screen_preferences.xml b/res/xml/launcher_home_screen_preferences.xml
+index 4ac62c0..0f39272 100644
+--- a/res/xml/launcher_home_screen_preferences.xml
++++ b/res/xml/launcher_home_screen_preferences.xml
+@@ -269,4 +269,16 @@
+ 
+     </PreferenceCategory>
+ 
++
++    <Preference
++        android:key="pref_prism_home_motion"
++        android:title="@string/prism_home_motion_title"
++        android:summary="@string/prism_home_motion_summary">
++        <intent
++            android:action="org.nextaosp.action.MOTION_STUDIO"
++            android:targetPackage="org.prismengine.studio"
++            android:targetClass="org.prismengine.studio.MotionStudioActivity">
++            <extra android:name="tab" android:value="motion" />
++        </intent>
++    </Preference>
+ </androidx.preference.PreferenceScreen>
+diff --git a/res/xml/launcher_icons_preferences.xml b/res/xml/launcher_icons_preferences.xml
+index 40b3045..1630b19 100644
+--- a/res/xml/launcher_icons_preferences.xml
++++ b/res/xml/launcher_icons_preferences.xml
+@@ -39,4 +39,16 @@
+         settings:units="%"
+         android:defaultValue="100" />
+ 
++
++    <Preference
++        android:key="pref_prism_icon_corners"
++        android:title="@string/prism_icon_corners_title"
++        android:summary="@string/prism_icon_corners_summary">
++        <intent
++            android:action="org.nextaosp.action.APPEARANCE_STUDIO"
++            android:targetPackage="org.prismengine.studio"
++            android:targetClass="org.prismengine.studio.AppearanceStudioActivity">
++            <extra android:name="section" android:value="corners" />
++        </intent>
++    </Preference>
+ </androidx.preference.PreferenceScreen>
+diff --git a/res/xml/launcher_preferences.xml b/res/xml/launcher_preferences.xml
+index c450701..51b3f5d 100644
+--- a/res/xml/launcher_preferences.xml
++++ b/res/xml/launcher_preferences.xml
+@@ -72,4 +72,16 @@
+             android:targetClass="com.android.launcher3.settings.SettingsMisc" />
+     </Preference>
+ 
++
++    <Preference
++        android:key="pref_prism_motion_studio"
++        android:title="@string/prism_motion_studio_title"
++        android:summary="@string/prism_motion_studio_summary">
++        <intent
++            android:action="org.nextaosp.action.MOTION_STUDIO"
++            android:targetPackage="org.prismengine.studio"
++            android:targetClass="org.prismengine.studio.MotionStudioActivity">
++            <extra android:name="tab" android:value="motion" />
++        </intent>
++    </Preference>
+ </androidx.preference.PreferenceScreen>
+diff --git a/res/xml/launcher_recents_preferences.xml b/res/xml/launcher_recents_preferences.xml
+index d69616f..df2f8a0 100644
+--- a/res/xml/launcher_recents_preferences.xml
++++ b/res/xml/launcher_recents_preferences.xml
+@@ -57,4 +57,16 @@
+             android:persistent="true"
+             launcher:iconSpaceReserved="false" />
+     </PreferenceCategory>
++
++    <Preference
++        android:key="pref_prism_recents_dock"
++        android:title="@string/prism_recents_dock_title"
++        android:summary="@string/prism_recents_dock_summary">
++        <intent
++            android:action="org.nextaosp.action.RECENTS_DOCK_STUDIO"
++            android:targetPackage="org.prismengine.studio"
++            android:targetClass="org.prismengine.studio.MotionStudioActivity">
++            <extra android:name="tab" android:value="recents" />
++        </intent>
++    </Preference>
+ </androidx.preference.PreferenceScreen>

@@ -48,7 +48,7 @@ private fun shapeForCorner(cornerDp: Float): Shape =
  * (e.g. iOS 27) without adding new engine enums.
  */
 @Composable
-internal fun ParametricSwitch(
+fun ParametricSwitch(
     checked: Boolean,
     enabled: Boolean,
     recipe: SwitchRecipe,

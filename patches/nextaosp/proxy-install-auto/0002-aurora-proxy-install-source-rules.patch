@@ -1,0 +1,409 @@
+diff --git a/vendor/auroraos/proxy/app/src/main/kotlin/org/auroraaosp/proxy/ProxyPolicyStore.kt b/vendor/auroraos/proxy/app/src/main/kotlin/org/auroraaosp/proxy/ProxyPolicyStore.kt
+index 219230d..a6e1755 100644
+--- a/vendor/auroraos/proxy/app/src/main/kotlin/org/auroraaosp/proxy/ProxyPolicyStore.kt
++++ b/vendor/auroraos/proxy/app/src/main/kotlin/org/auroraaosp/proxy/ProxyPolicyStore.kt
+@@ -27,6 +27,9 @@ import android.os.Process
+ import android.os.UserHandle
+ import android.provider.Settings
+ 
++import org.json.JSONArray
++import org.json.JSONObject
++
+ enum class ProxyRouteMode {
+     FOLLOW_VPN,
+     FORCE_PROXY,
+@@ -66,11 +69,28 @@ data class AppEntry(
+     val firewall: AppFirewallState,
+ )
+ 
++data class InstallSourceRule(
++    val sourcePackage: String,
++    val hideVpn: Boolean,
++    val routeMode: ProxyRouteMode,
++)
++
++data class InstallerApp(
++    val packageName: String,
++    val label: String,
++)
++
+ object ProxyPolicyStore {
+     const val KEY_OVERRIDE_ENABLED = "nextaosp_vpn_proxy_override_enabled"
+     const val KEY_FORCE_PROXY_PKGS = "nextaosp_vpn_proxy_force_proxy_pkgs"
+     const val KEY_FORCE_DIRECT_PKGS = "nextaosp_vpn_proxy_force_direct_pkgs"
+     const val KEY_VPN_HIDE_PKGS = "nextaosp_vpn_hide_pkgs"
++    const val KEY_INSTALL_AUTO_ENABLED = "nextaosp_proxy_install_auto_enabled"
++    const val KEY_INSTALL_RULES = "nextaosp_proxy_install_rules"
++
++    private const val ROUTE_FOLLOW_VPN = "follow_vpn"
++    private const val ROUTE_FORCE_PROXY = "force_proxy"
++    private const val ROUTE_FORCE_DIRECT = "force_direct"
+ 
+     private const val KEY_DEFAULT_RESTRICT_DATA = "default_restrict_network_data"
+     private const val KEY_CLEARTEXT_POLICY = "cleartext_network_policy"
+@@ -157,6 +177,85 @@ object ProxyPolicyStore {
+         writePkgSet(context, KEY_VPN_HIDE_PKGS, hideSet)
+     }
+ 
++    fun isInstallAutoEnabled(context: Context): Boolean =
++        Settings.Secure.getInt(context.contentResolver, KEY_INSTALL_AUTO_ENABLED, 0) != 0
++
++    fun setInstallAutoEnabled(context: Context, enabled: Boolean) {
++        Settings.Secure.putInt(
++            context.contentResolver,
++            KEY_INSTALL_AUTO_ENABLED,
++            if (enabled) 1 else 0,
++        )
++    }
++
++    fun loadInstallRules(context: Context): List<InstallSourceRule> {
++        val raw = Settings.Secure.getString(context.contentResolver, KEY_INSTALL_RULES)
++        if (raw.isNullOrBlank()) return emptyList()
++        return try {
++            val array = JSONArray(raw)
++            val rules = ArrayList<InstallSourceRule>(array.length())
++            val seen = HashSet<String>()
++            for (i in 0 until array.length()) {
++                val obj = array.optJSONObject(i) ?: continue
++                val source = obj.optString("source").trim()
++                if (source.isEmpty() || !seen.add(source)) continue
++                val route = when (obj.optString("route", ROUTE_FOLLOW_VPN)) {
++                    ROUTE_FORCE_PROXY -> ProxyRouteMode.FORCE_PROXY
++                    ROUTE_FORCE_DIRECT -> ProxyRouteMode.FORCE_DIRECT
++                    else -> ProxyRouteMode.FOLLOW_VPN
++                }
++                rules.add(
++                    InstallSourceRule(
++                        sourcePackage = source,
++                        hideVpn = obj.optBoolean("hide_vpn", false),
++                        routeMode = route,
++                    )
++                )
++            }
++            rules
++        } catch (_: Exception) {
++            emptyList()
++        }
++    }
++
++    fun saveInstallRules(context: Context, rules: List<InstallSourceRule>) {
++        val array = JSONArray()
++        rules.asSequence()
++            .filter { it.sourcePackage.isNotBlank() }
++            .distinctBy { it.sourcePackage }
++            .sortedBy { it.sourcePackage }
++            .forEach { rule ->
++                array.put(
++                    JSONObject()
++                        .put("source", rule.sourcePackage)
++                        .put("hide_vpn", rule.hideVpn)
++                        .put(
++                            "route",
++                            when (rule.routeMode) {
++                                ProxyRouteMode.FOLLOW_VPN -> ROUTE_FOLLOW_VPN
++                                ProxyRouteMode.FORCE_PROXY -> ROUTE_FORCE_PROXY
++                                ProxyRouteMode.FORCE_DIRECT -> ROUTE_FORCE_DIRECT
++                            },
++                        )
++                )
++            }
++        Settings.Secure.putString(context.contentResolver, KEY_INSTALL_RULES, array.toString())
++    }
++
++    fun loadInstallerApps(context: Context): List<InstallerApp> {
++        val pm = context.packageManager
++        return pm.getInstalledApplications(PackageManager.MATCH_ALL)
++            .mapNotNull { info ->
++                val label = try {
++                    pm.getApplicationLabel(info).toString().ifBlank { info.packageName }
++                } catch (_: Exception) {
++                    info.packageName
++                }
++                InstallerApp(info.packageName, label)
++            }
++            .sortedBy { it.label.lowercase() }
++    }
++
+     fun forceStopApp(context: Context, packageName: String): Boolean {
+         return try {
+             val am = context.getSystemService(ActivityManager::class.java) ?: return false
+diff --git a/vendor/auroraos/proxy/app/src/main/kotlin/org/auroraaosp/proxy/ui/ProxyActivity.kt b/vendor/auroraos/proxy/app/src/main/kotlin/org/auroraaosp/proxy/ui/ProxyActivity.kt
+index 25c62f5..a1ee849 100644
+--- a/vendor/auroraos/proxy/app/src/main/kotlin/org/auroraaosp/proxy/ui/ProxyActivity.kt
++++ b/vendor/auroraos/proxy/app/src/main/kotlin/org/auroraaosp/proxy/ui/ProxyActivity.kt
+@@ -32,10 +32,12 @@ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.heightIn
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.lazy.LazyColumn
+ import androidx.compose.foundation.lazy.items
+ import androidx.compose.foundation.lazy.rememberLazyListState
++import androidx.compose.material3.AlertDialog
+ import androidx.compose.material3.AssistChip
+ import androidx.compose.material3.Card
+ import androidx.compose.material3.CardDefaults
+@@ -47,6 +49,7 @@ import androidx.compose.material3.OutlinedTextField
+ import androidx.compose.material3.Scaffold
+ import androidx.compose.material3.Switch
+ import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
+ import androidx.compose.material3.TopAppBar
+ import androidx.compose.material3.dynamicDarkColorScheme
+ import androidx.compose.material3.dynamicLightColorScheme
+@@ -68,6 +71,8 @@ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.withContext
+ import org.auroraaosp.proxy.ActiveVpnInfo
+ import org.auroraaosp.proxy.AppEntry
++import org.auroraaosp.proxy.InstallSourceRule
++import org.auroraaosp.proxy.InstallerApp
+ import org.auroraaosp.proxy.ProxyPolicyStore
+ import org.auroraaosp.proxy.ProxyRouteMode
+ 
+@@ -120,6 +125,13 @@ private fun ProxyControlScreen(targetUid: Int) {
+     var showGlobalSettings by remember { mutableStateOf(false) }
+     var expandedPkg by remember { mutableStateOf<String?>(null) }
+     var reloadNonce by remember { mutableIntStateOf(0) }
++    var installAutoEnabled by remember {
++        mutableStateOf(ProxyPolicyStore.isInstallAutoEnabled(context))
++    }
++    var installRules by remember { mutableStateOf(ProxyPolicyStore.loadInstallRules(context)) }
++    var showSourcePicker by remember { mutableStateOf(false) }
++    var installerApps by remember { mutableStateOf<List<InstallerApp>>(emptyList()) }
++    var sourceQuery by remember { mutableStateOf("") }
+ 
+     val listState = rememberLazyListState()
+ 
+@@ -130,6 +142,14 @@ private fun ProxyControlScreen(targetUid: Int) {
+         apps = loaded
+     }
+ 
++    LaunchedEffect(showSourcePicker) {
++        if (showSourcePicker && installerApps.isEmpty()) {
++            installerApps = withContext(Dispatchers.IO) {
++                ProxyPolicyStore.loadInstallerApps(context)
++            }
++        }
++    }
++
+     LaunchedEffect(targetUid, apps) {
+         if (targetUid > 0 && apps.isNotEmpty()) {
+             val match = apps.firstOrNull { it.uid == targetUid }
+@@ -175,6 +195,17 @@ private fun ProxyControlScreen(targetUid: Int) {
+         }
+     }
+ 
++    fun updateInstallRules(transform: (List<InstallSourceRule>) -> List<InstallSourceRule>) {
++        val updated = transform(installRules)
++        installRules = updated
++        ProxyPolicyStore.saveInstallRules(context, updated)
++    }
++
++    fun installSourceLabel(sourcePackage: String): String =
++        apps.firstOrNull { it.packageName == sourcePackage }?.label
++            ?: installerApps.firstOrNull { it.packageName == sourcePackage }?.label
++            ?: sourcePackage
++
+     val forceProxyCount = apps.count { it.routeMode == ProxyRouteMode.FORCE_PROXY }
+     val forceDirectCount = apps.count { it.routeMode == ProxyRouteMode.FORCE_DIRECT }
+     val vpnHiddenCount = apps.count { it.vpnHidden }
+@@ -293,6 +324,118 @@ private fun ProxyControlScreen(targetUid: Int) {
+                                     )
+                                 }
+                             }
++
++                            HorizontalDivider()
++
++                            Text(
++                                text = "按安装来源自动配置新应用",
++                                style = MaterialTheme.typography.titleSmall,
++                                fontWeight = FontWeight.SemiBold,
++                            )
++                            Row(
++                                modifier = Modifier.fillMaxWidth(),
++                                verticalAlignment = Alignment.CenterVertically,
++                                horizontalArrangement = Arrangement.SpaceBetween,
++                            ) {
++                                Text("启用安装来源规则", style = MaterialTheme.typography.bodyMedium)
++                                Switch(
++                                    checked = installAutoEnabled,
++                                    onCheckedChange = { checked ->
++                                        installAutoEnabled = checked
++                                        ProxyPolicyStore.setInstallAutoEnabled(context, checked)
++                                    },
++                                )
++                            }
++                            Text(
++                                text = "仅对之后新安装的应用生效；应用更新和已安装应用不会被追溯修改。",
++                                style = MaterialTheme.typography.bodySmall,
++                                color = MaterialTheme.colorScheme.onSurfaceVariant,
++                            )
++                            installRules.forEach { rule ->
++                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
++                                    Row(
++                                        modifier = Modifier.fillMaxWidth(),
++                                        verticalAlignment = Alignment.CenterVertically,
++                                        horizontalArrangement = Arrangement.SpaceBetween,
++                                    ) {
++                                        Column(modifier = Modifier.weight(1f)) {
++                                            Text(
++                                                text = installSourceLabel(rule.sourcePackage),
++                                                style = MaterialTheme.typography.labelMedium,
++                                                fontWeight = FontWeight.Medium,
++                                                maxLines = 1,
++                                                overflow = TextOverflow.Ellipsis,
++                                            )
++                                            Text(
++                                                text = rule.sourcePackage,
++                                                style = MaterialTheme.typography.bodySmall,
++                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
++                                                maxLines = 1,
++                                                overflow = TextOverflow.Ellipsis,
++                                            )
++                                        }
++                                        TextButton(
++                                            onClick = {
++                                                updateInstallRules { rules ->
++                                                    rules.filterNot {
++                                                        it.sourcePackage == rule.sourcePackage
++                                                    }
++                                                }
++                                            },
++                                        ) {
++                                            Text("移除")
++                                        }
++                                    }
++                                    Row(
++                                        modifier = Modifier.fillMaxWidth(),
++                                        verticalAlignment = Alignment.CenterVertically,
++                                        horizontalArrangement = Arrangement.SpaceBetween,
++                                    ) {
++                                        Text("隐藏 VPN", style = MaterialTheme.typography.bodySmall)
++                                        Switch(
++                                            checked = rule.hideVpn,
++                                            onCheckedChange = { checked ->
++                                                updateInstallRules { rules ->
++                                                    rules.map {
++                                                        if (it.sourcePackage == rule.sourcePackage) {
++                                                            it.copy(hideVpn = checked)
++                                                        } else {
++                                                            it
++                                                        }
++                                                    }
++                                                }
++                                            },
++                                        )
++                                    }
++                                    Text("代理分流", style = MaterialTheme.typography.labelSmall)
++                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                                        listOf(
++                                            ProxyRouteMode.FOLLOW_VPN to "跟随 VPN",
++                                            ProxyRouteMode.FORCE_PROXY to "强制代理",
++                                            ProxyRouteMode.FORCE_DIRECT to "强制直连",
++                                        ).forEach { (mode, label) ->
++                                            FilterChip(
++                                                selected = rule.routeMode == mode,
++                                                onClick = {
++                                                    updateInstallRules { rules ->
++                                                        rules.map {
++                                                            if (it.sourcePackage == rule.sourcePackage) {
++                                                                it.copy(routeMode = mode)
++                                                            } else {
++                                                                it
++                                                            }
++                                                        }
++                                                    }
++                                                },
++                                                label = { Text(label) },
++                                            )
++                                        }
++                                    }
++                                }
++                            }
++                            OutlinedButton(onClick = { showSourcePicker = true }) {
++                                Text("添加安装来源")
++                            }
+                         }
+                     }
+                 }
+@@ -363,6 +506,79 @@ private fun ProxyControlScreen(targetUid: Int) {
+             }
+         }
+     }
++
++    if (showSourcePicker) {
++        val filteredInstallers = installerApps.filter { candidate ->
++            val q = sourceQuery.trim().lowercase()
++            q.isEmpty() ||
++                candidate.label.lowercase().contains(q) ||
++                candidate.packageName.lowercase().contains(q)
++        }
++        AlertDialog(
++            onDismissRequest = {
++                showSourcePicker = false
++                sourceQuery = ""
++            },
++            title = { Text("选择安装来源") },
++            text = {
++                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                    OutlinedTextField(
++                        value = sourceQuery,
++                        onValueChange = { sourceQuery = it },
++                        modifier = Modifier.fillMaxWidth(),
++                        singleLine = true,
++                        label = { Text("搜索来源应用") },
++                    )
++                    if (filteredInstallers.isEmpty()) {
++                        Text("没有匹配的应用", style = MaterialTheme.typography.bodySmall)
++                    } else {
++                        LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
++                            items(filteredInstallers, key = { it.packageName }) { candidate ->
++                                Column(
++                                    modifier = Modifier
++                                        .fillMaxWidth()
++                                        .clickable {
++                                            if (installRules.none {
++                                                    it.sourcePackage == candidate.packageName
++                                                }) {
++                                                updateInstallRules { rules ->
++                                                    rules + InstallSourceRule(
++                                                        sourcePackage = candidate.packageName,
++                                                        hideVpn = true,
++                                                        routeMode = ProxyRouteMode.FOLLOW_VPN,
++                                                    )
++                                                }
++                                            }
++                                            showSourcePicker = false
++                                            sourceQuery = ""
++                                        }
++                                        .padding(vertical = 8.dp),
++                                ) {
++                                    Text(
++                                        text = candidate.label,
++                                        style = MaterialTheme.typography.bodyMedium,
++                                    )
++                                    Text(
++                                        text = candidate.packageName,
++                                        style = MaterialTheme.typography.bodySmall,
++                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
++                                    )
++                                }
++                            }
++                        }
++                    }
++                }
++            },
++            confirmButton = {
++                TextButton(
++                    onClick = {
++                        showSourcePicker = false
++                        sourceQuery = ""
++                    },
++                ) { Text("关闭") }
++            },
++        )
++    }
+ }
+ 
+ @OptIn(ExperimentalLayoutApi::class)

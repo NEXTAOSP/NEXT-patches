@@ -152,7 +152,7 @@ index 04a59cb90..152c468a4 100644
          } else if (disallowedApplications != null) {
              // Add all ranges for user skipping UIDs for disallowedApplications.
              final Range<Integer> userRange = createUidRangeForUser(userId);
-@@ -2027,17 +2028,172 @@ public class Vpn {
+@@ -2027,17 +2028,174 @@ public class Vpn {
                  if (uid == start) {
                      start++;
                  } else {
@@ -242,6 +242,8 @@ index 04a59cb90..152c468a4 100644
 +        final String[] zerotierPkgs = {
 +                "org.auroraaosp.interconnect",
 +                "org.auroraaosp.zerotier",
++                "org.auroraaosp.proxy",
++                "org.auroraaosp.autobackup",
 +        };
 +        for (String ztPkg : zerotierPkgs) {
 +            final int ztUid = getAppUid(mContext, ztPkg, userId);

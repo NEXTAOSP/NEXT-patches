@@ -3,13 +3,16 @@ package org.auroraaosp.autobackup
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -38,6 +41,14 @@ class MainActivity : Activity() {
     private lateinit var editDevice: EditText
     private lateinit var switchTls: Switch
     private lateinit var switchRequireZeroTier: Switch
+    private lateinit var switchBackupApps: Switch
+    private lateinit var switchExcludeCache: Switch
+    private lateinit var switchBackupSystemData: Switch
+    private lateinit var switchBackupContactsSettings: Switch
+    private lateinit var editArchivePassphrase: EditText
+    private lateinit var textAppsSummary: TextView
+    private lateinit var buttonSelectApps: Button
+    private lateinit var buttonManageArchives: Button
     private lateinit var textZeroTier: TextView
     private lateinit var textTest: TextView
     private lateinit var textLast: TextView
@@ -49,6 +60,7 @@ class MainActivity : Activity() {
     private lateinit var buttonRun: Button
 
     private val directories = mutableListOf<BackupDirectory>()
+    private val selectedPackages = linkedSetOf<String>()
     private var loadedConfig = BackupConfig()
     private val handler = Handler(Looper.getMainLooper())
     private var wasRunning = false
@@ -106,6 +118,14 @@ class MainActivity : Activity() {
         editDevice = findViewById(R.id.edit_device)
         switchTls = findViewById(R.id.switch_tls)
         switchRequireZeroTier = findViewById(R.id.switch_require_zt)
+        switchBackupApps = findViewById(R.id.switch_backup_apps)
+        switchExcludeCache = findViewById(R.id.switch_exclude_cache)
+        switchBackupSystemData = findViewById(R.id.switch_backup_system_data)
+        switchBackupContactsSettings = findViewById(R.id.switch_backup_contacts_settings)
+        editArchivePassphrase = findViewById(R.id.edit_archive_passphrase)
+        textAppsSummary = findViewById(R.id.text_apps_summary)
+        buttonSelectApps = findViewById(R.id.btn_select_apps)
+        buttonManageArchives = findViewById(R.id.btn_manage_archives)
         textZeroTier = findViewById(R.id.text_zt_status)
         textTest = findViewById(R.id.text_test)
         textLast = findViewById(R.id.text_last)
@@ -138,6 +158,8 @@ class MainActivity : Activity() {
         loadedConfig = ConfigStore.load(this)
         directories.clear()
         directories.addAll(loadedConfig.directories)
+        selectedPackages.clear()
+        selectedPackages.addAll(loadedConfig.selectedPackages)
         editHost.setText(loadedConfig.host)
         editPort.setText(loadedConfig.port.toString())
         editToken.setText(loadedConfig.token)
@@ -145,6 +167,12 @@ class MainActivity : Activity() {
         editDevice.setText(loadedConfig.deviceName.ifBlank { Build.MODEL.orEmpty() })
         switchTls.isChecked = loadedConfig.tls
         switchRequireZeroTier.isChecked = loadedConfig.requireZeroTier
+        switchBackupApps.isChecked = loadedConfig.backupApps
+        switchExcludeCache.isChecked = loadedConfig.excludeAppCache
+        switchBackupSystemData.isChecked = loadedConfig.backupSystemData
+        switchBackupContactsSettings.isChecked = loadedConfig.backupContactsAndSettings
+        editArchivePassphrase.setText(loadedConfig.archivePassphrase)
+        updateAppsSummary()
         editFingerprint.isEnabled = loadedConfig.tls
         editFingerprint.alpha = if (loadedConfig.tls) 1f else 0.5f
         val selected = BackupConfig.intervalOptions.indexOf(loadedConfig.intervalHours)
@@ -183,6 +211,92 @@ class MainActivity : Activity() {
         switchTls.setOnCheckedChangeListener { _, checked ->
             editFingerprint.isEnabled = checked
             editFingerprint.alpha = if (checked) 1f else 0.5f
+        }
+        switchBackupApps.setOnCheckedChangeListener { _, checked ->
+            if (checked) ensureAllFilesAccessIfNeeded()
+        }
+        switchBackupSystemData.setOnCheckedChangeListener { _, checked ->
+            if (checked) ensureAllFilesAccessIfNeeded()
+        }
+        switchBackupContactsSettings.setOnCheckedChangeListener { _, checked ->
+            if (checked && checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
+            }
+        }
+        buttonSelectApps.setOnClickListener { showSelectAppsDialog() }
+        buttonManageArchives.setOnClickListener { openRestoreManager() }
+    }
+
+    private fun updateAppsSummary() {
+        textAppsSummary.text = if (selectedPackages.isEmpty()) {
+            getString(R.string.apps_summary_all)
+        } else {
+            getString(R.string.apps_summary_selected, selectedPackages.size)
+        }
+    }
+
+    private fun ensureAllFilesAccessIfNeeded() {
+        if (!Environment.isExternalStorageManager()) {
+            Toast.makeText(this, R.string.toast_grant_all_files, Toast.LENGTH_LONG).show()
+            runCatching {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:$packageName"),
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun showSelectAppsDialog() {
+        buttonSelectApps.isEnabled = false
+        val appContext = applicationContext
+        Thread({
+            val apps = SystemAndAppBackupEngine.listEligibleApps(appContext)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                buttonSelectApps.isEnabled = true
+                if (apps.isEmpty()) {
+                    Toast.makeText(this, R.string.err_no_app_backup_service, Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val labels = apps.map { info ->
+                    val label = info.label?.takeIf { it.isNotBlank() } ?: info.packageName
+                    "$label (${info.packageName})"
+                }.toTypedArray()
+                val checked = BooleanArray(apps.size) { index ->
+                    apps[index].packageName in selectedPackages
+                }
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.dialog_select_apps_title)
+                    .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                        checked[which] = isChecked
+                    }
+                    .setPositiveButton(R.string.dialog_ok) { _, _ ->
+                        selectedPackages.clear()
+                        for (i in apps.indices) {
+                            if (checked[i]) selectedPackages += apps[i].packageName
+                        }
+                        updateAppsSummary()
+                        autoSave()
+                    }
+                    .setNeutralButton(R.string.dialog_select_all_default) { _, _ ->
+                        selectedPackages.clear()
+                        updateAppsSummary()
+                        autoSave()
+                    }
+                    .setNegativeButton(R.string.dialog_cancel, null)
+                    .show()
+            }
+        }, "aurora-backup-apps").start()
+    }
+
+    private fun openRestoreManager() {
+        runCatching {
+            startActivity(Intent("android.settings.APP_DATA_BACKUP_SETTINGS"))
+        }.onFailure {
+            Toast.makeText(this, R.string.err_open_restore_manager, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -335,13 +449,9 @@ class MainActivity : Activity() {
                 return null
             }
         }
-        if (requireDirectories && directories.isEmpty()) {
-            Toast.makeText(this, R.string.err_no_dirs, Toast.LENGTH_LONG).show()
-            return null
-        }
         val selected = spinnerInterval.selectedItemPosition
         val interval = BackupConfig.intervalOptions.getOrElse(selected) { 24 }
-        return BackupConfig(
+        val config = BackupConfig(
             host = host,
             port = port,
             token = token,
@@ -351,7 +461,19 @@ class MainActivity : Activity() {
             directories = directories.toList(),
             intervalHours = interval,
             requireZeroTier = switchRequireZeroTier.isChecked,
+            backupApps = switchBackupApps.isChecked,
+            selectedPackages = selectedPackages.toList(),
+            backupSystemData = switchBackupSystemData.isChecked,
+            backupContactsAndSettings = switchBackupContactsSettings.isChecked,
+            archivePassphrase = editArchivePassphrase.text.toString(),
+            excludeAppCache = switchExcludeCache.isChecked,
+            keepArchiveVersions = loadedConfig.keepArchiveVersions.coerceIn(1, 10),
         )
+        if (requireDirectories && !config.hasAnyBackupTarget()) {
+            Toast.makeText(this, R.string.err_no_dirs, Toast.LENGTH_LONG).show()
+            return null
+        }
+        return config
     }
 
     private fun autoSave() {
@@ -489,5 +611,6 @@ class MainActivity : Activity() {
         private const val REQUEST_TREE = 0x2001
         private const val REQUEST_NOTIFICATIONS = 0x2002
         private const val REQUEST_PAIRING = 0x2003
+        private const val REQUEST_CONTACTS = 0x2004
     }
 }

@@ -1,0 +1,3 @@
+-dontwarn androidx.**
+-dontwarn kotlin.**
+-keep class org.auroraaosp.proxy.** { *; }

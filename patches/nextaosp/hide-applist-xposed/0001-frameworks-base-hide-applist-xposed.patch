@@ -1,0 +1,318 @@
+diff --git a/core/java/com/android/internal/util/voltage/HideAppListUtils.java b/core/java/com/android/internal/util/voltage/HideAppListUtils.java
+--- a/core/java/com/android/internal/util/voltage/HideAppListUtils.java
++++ b/core/java/com/android/internal/util/voltage/HideAppListUtils.java
+@@ -2,14 +2,30 @@
+ 
+ import android.content.ContentResolver;
+ import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.PackageInfo;
++import android.content.pm.PackageManager;
++import android.os.Bundle;
+ import android.os.SystemProperties;
+ import android.provider.Settings;
++import android.util.Slog;
+ 
+ import java.util.Arrays;
+ import java.util.HashSet;
++import java.util.List;
+ import java.util.Set;
+ 
+ public class HideAppListUtils {
++    public static final boolean DEFAULT_AUTO_HIDE_XPOSED = true;
++
++    private static final String TAG = "HideAppListUtils";
++    private static final String[] XPOSED_METADATA_KEYS = {
++            "xposedmodule",
++            "xposedminversion",
++            "xposeddescription",
++            "xposedscope",
++    };
++
+     enum Action {
+         ADD,
+         REMOVE,
+@@ -63,6 +79,52 @@
+         return new HashSet<>();
+     }
+ 
++    public static boolean isAutoHideXposedEnabled(Context context) {
++        if (context == null) {
++            return DEFAULT_AUTO_HIDE_XPOSED;
++        }
++        return Settings.Secure.getInt(
++                context.getContentResolver(),
++                Settings.Secure.SPOOF_HIDE_APPLIST_AUTO_XPOSED_ENABLED,
++                DEFAULT_AUTO_HIDE_XPOSED ? 1 : 0) == 1;
++    }
++
++    public static Set<String> getXposedModulePackages(Context context) {
++        final Set<String> modules = new HashSet<>();
++        if (context == null) {
++            return modules;
++        }
++        try {
++            final PackageManager pm = context.getPackageManager();
++            final List<PackageInfo> packages = pm.getInstalledPackages(
++                    PackageManager.GET_META_DATA);
++            for (PackageInfo info : packages) {
++                if (info == null || info.packageName == null || info.applicationInfo == null) {
++                    continue;
++                }
++                if (isXposedModule(info.applicationInfo)) {
++                    modules.add(info.packageName);
++                }
++            }
++        } catch (Exception e) {
++            Slog.w(TAG, "Failed to scan Xposed modules", e);
++        }
++        return modules;
++    }
++
++    private static boolean isXposedModule(ApplicationInfo appInfo) {
++        final Bundle metaData = appInfo.metaData;
++        if (metaData == null) {
++            return false;
++        }
++        for (String key : XPOSED_METADATA_KEYS) {
++            if (metaData.containsKey(key)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     private static void putAppsForUser(
+             Context context, String packageName, int userId, Action action) {
+         if (context == null || userId < 0) {
+diff --git a/core/java/com/android/internal/util/voltage/HideAppListCache.java b/core/java/com/android/internal/util/voltage/HideAppListCache.java
+--- a/core/java/com/android/internal/util/voltage/HideAppListCache.java
++++ b/core/java/com/android/internal/util/voltage/HideAppListCache.java
+@@ -33,8 +33,13 @@
+ 
+     private static final String TAG = "HideAppListCache";
+ 
++    private static volatile Set<String> sManualApps = Collections.emptySet();
++    private static volatile Set<String> sXposedModuleApps = Collections.emptySet();
+     private static volatile Set<String> sCachedApps = Collections.emptySet();
++    private static volatile boolean sAutoHideXposed =
++            HideAppListUtils.DEFAULT_AUTO_HIDE_XPOSED;
+     private static volatile boolean sObserverRegistered = false;
++    private static volatile Context sContext;
+ 
+     private HideAppListCache() {}
+ 
+@@ -42,33 +47,69 @@
+         if (sObserverRegistered) return;
+         sObserverRegistered = true;
+ 
+-        final ContentResolver cr = context.getContentResolver();
++        final Context appContext = context.getApplicationContext();
++        sContext = appContext != null ? appContext : context;
++        final ContentResolver cr = sContext.getContentResolver();
+ 
+-        reload(cr);
++        reloadAll(sContext);
+ 
+         final Uri uri = Settings.Secure.getUriFor(Settings.Secure.HIDE_APPLIST);
+-        cr.registerContentObserver(uri, false,
+-                new ContentObserver(new Handler(Looper.getMainLooper())) {
+-                    @Override
+-                    public void onChange(boolean selfChange) {
+-                        reload(cr);
+-                    }
+-                });
++        final Uri xposedUri = Settings.Secure.getUriFor(
++                Settings.Secure.SPOOF_HIDE_APPLIST_AUTO_XPOSED_ENABLED);
++        final ContentObserver manualObserver = new ContentObserver(
++                new Handler(Looper.getMainLooper())) {
++            @Override
++            public void onChange(boolean selfChange) {
++                reloadManual(sContext.getContentResolver());
++            }
++        };
++        final ContentObserver xposedObserver = new ContentObserver(
++                new Handler(Looper.getMainLooper())) {
++            @Override
++            public void onChange(boolean selfChange) {
++                reloadAll(sContext);
++            }
++        };
++        cr.registerContentObserver(uri, false, manualObserver);
++        cr.registerContentObserver(xposedUri, false, xposedObserver);
+     }
+ 
+-    private static void reload(ContentResolver cr) {
++    private static Set<String> readManualApps(ContentResolver cr) {
+         try {
+             final String raw = Settings.Secure.getString(cr, Settings.Secure.HIDE_APPLIST);
+             if (raw == null || raw.isEmpty() || raw.equals(",")) {
+-                sCachedApps = Collections.emptySet();
+-            } else {
+-                sCachedApps = Collections.unmodifiableSet(
+-                        new HashSet<>(Arrays.asList(raw.split(","))));
++                return Collections.emptySet();
+             }
+-            Slog.d(TAG, "Cache reloaded: " + sCachedApps.size() + " hidden app(s)");
++            return new HashSet<>(Arrays.asList(raw.split(",")));
+         } catch (Exception e) {
+-            Slog.e(TAG, "Failed to reload hidden-app cache", e);
++            Slog.e(TAG, "Failed to read hidden-app list", e);
++            return Collections.emptySet();
+         }
++    }
++
++    private static void reloadManual(ContentResolver cr) {
++        sManualApps = Collections.unmodifiableSet(readManualApps(cr));
++        rebuildEffective();
++    }
++
++    private static void reloadAll(Context context) {
++        sManualApps = Collections.unmodifiableSet(
++                readManualApps(context.getContentResolver()));
++        sAutoHideXposed = HideAppListUtils.isAutoHideXposedEnabled(context);
++        sXposedModuleApps = sAutoHideXposed
++                ? Collections.unmodifiableSet(new HashSet<>(
++                        HideAppListUtils.getXposedModulePackages(context)))
++                : Collections.emptySet();
++        rebuildEffective();
++    }
++
++    private static void rebuildEffective() {
++        final Set<String> effective = new HashSet<>(sManualApps);
++        if (sAutoHideXposed) {
++            effective.addAll(sXposedModuleApps);
++        }
++        sCachedApps = Collections.unmodifiableSet(effective);
++        Slog.d(TAG, "Cache reloaded: " + effective.size() + " hidden app(s)");
+     }
+ 
+     public static boolean shouldHide(String packageName) {
+@@ -81,7 +122,24 @@
+         return sCachedApps;
+     }
+ 
++    public static Set<String> getManualSnapshot() {
++        return sManualApps;
++    }
++
++    public static Set<String> getXposedModuleSnapshot() {
++        return sXposedModuleApps;
++    }
++
++    public static void refresh(Context context) {
++        if (context != null) {
++            reloadAll(context);
++        }
++    }
++
+     public static void invalidate(ContentResolver cr) {
+-        reload(cr);
++        final Context context = sContext;
++        if (context != null) {
++            reloadAll(context);
++        }
+     }
+ }
+diff --git a/services/core/java/com/android/server/HideAppListService.java b/services/core/java/com/android/server/HideAppListService.java
+--- a/services/core/java/com/android/server/HideAppListService.java
++++ b/services/core/java/com/android/server/HideAppListService.java
+@@ -34,10 +34,12 @@
+ 
+     private final Context mContext;
+     private final Handler mHandler = new Handler();
++    private final Runnable mXposedRefreshRunnable;
+ 
+     public HideAppListService(Context context) {
+         super(context);
+         mContext = context;
++        mXposedRefreshRunnable = () -> HideAppListCache.refresh(mContext);
+     }
+ 
+     @Override
+@@ -52,24 +54,37 @@
+ 
+             IntentFilter filter = new IntentFilter();
+             filter.addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED);
++            filter.addAction(Intent.ACTION_PACKAGE_ADDED);
++            filter.addAction(Intent.ACTION_PACKAGE_CHANGED);
++            filter.addAction(Intent.ACTION_PACKAGE_REPLACED);
+             filter.addDataScheme("package");
+-            mContext.registerReceiver(new PackageUninstallReceiver(), filter);
++            mContext.registerReceiver(new PackageChangeReceiver(), filter);
+         }
+     }
+ 
+-    private class PackageUninstallReceiver extends BroadcastReceiver {
++    private class PackageChangeReceiver extends BroadcastReceiver {
+         @Override
+         public void onReceive(Context context, Intent intent) {
+-            String packageName = intent.getData().getSchemeSpecificPart();
+-            if (packageName != null) {
++            final String action = intent.getAction();
++            final String packageName = intent.getData() != null
++                    ? intent.getData().getSchemeSpecificPart() : null;
++            if (Intent.ACTION_PACKAGE_FULLY_REMOVED.equals(action) && packageName != null) {
+                 Slog.i(TAG, "Package uninstalled: " + packageName);
+                 removeFromHideAppList(packageName);
++            }
++            if (action != null) {
++                scheduleXposedRefresh();
+             }
+         }
+     }
+ 
++    private void scheduleXposedRefresh() {
++        mHandler.removeCallbacks(mXposedRefreshRunnable);
++        mHandler.postDelayed(mXposedRefreshRunnable, 1000);
++    }
++
+     private void removeFromHideAppList(String packageName) {
+-        Set<String> current = HideAppListCache.getSnapshot();
++        Set<String> current = HideAppListCache.getManualSnapshot();
+         if (current.isEmpty() || !current.contains(packageName)) {
+             return;
+         }
+diff --git a/services/core/java/com/android/server/pm/ComputerEngine.java b/services/core/java/com/android/server/pm/ComputerEngine.java
+--- a/services/core/java/com/android/server/pm/ComputerEngine.java
++++ b/services/core/java/com/android/server/pm/ComputerEngine.java
+@@ -1191,9 +1191,7 @@
+             return false;
+         }
+ 
+-        final String hiddenList = android.provider.Settings.Secure.getString(
+-                mContext.getContentResolver(), android.provider.Settings.Secure.HIDE_APPLIST);
+-        if (hiddenList == null || hiddenList.isEmpty() || hiddenList.equals(",")) {
++        if (HideAppListCache.getSnapshot().isEmpty()) {
+             return false;
+         }
+ 
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -14882,6 +14882,14 @@
+         @Readable
+         public static final String HIDE_APPLIST = "hide_applist";
+ 
++        /**
++         * Whether installed Xposed modules are automatically hidden from app list checks (0/1).
++         * @hide
++         */
++        @Readable
++        public static final String SPOOF_HIDE_APPLIST_AUTO_XPOSED_ENABLED =
++                "spoof_hide_applist_auto_xposed_enabled";
++
+         /** @hide */
+         @Protected(read = {KnownSystemPackage.SETTINGS, KnownSystemPackage.SYSTEM_UI},
+                 readWrite = {KnownSystemPackage.SETTINGS, KnownSystemPackage.SYSTEM_UI})
+diff --git a/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java b/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java
+--- a/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java
++++ b/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java
+@@ -564,6 +564,7 @@
+         VALIDATORS.put(Secure.USER_ACTIVITY_END_TIME, NONE_NEGATIVE_LONG_VALIDATOR);
+         VALIDATORS.put(Secure.FEATURE_TOUCH_HOVERING, BOOLEAN_VALIDATOR);
+         VALIDATORS.put(Secure.SWAP_CAPACITIVE_KEYS, BOOLEAN_VALIDATOR);
++        VALIDATORS.put(Secure.SPOOF_HIDE_APPLIST_AUTO_XPOSED_ENABLED, BOOLEAN_VALIDATOR);
+         VALIDATORS.put(Secure.HIDE_APPLIST, ANY_STRING_VALIDATOR);
+         VALIDATORS.put(Secure.HIDE_DEVELOPER_STATUS, ANY_STRING_VALIDATOR);
+         VALIDATORS.put(Secure.NEXT_ENV_HIDE_APP_MASKS, ANY_STRING_VALIDATOR);

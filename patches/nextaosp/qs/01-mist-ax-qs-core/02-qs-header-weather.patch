@@ -1,0 +1,44 @@
+From 9e9f5fef2b5ac44f671c5a47f3591376b24ef326 Mon Sep 17 00:00:00 2001
+From: Zabuka_zuzu <zuzu950444@gmail.com>
+Date: Wed, 30 Sep 2026 21:12:07 +0000
+Subject: [PATCH] SystemUI: Improve QS header and weather integration
+
+Add a configurable weather display to the QS header using OmniJaws,
+including live updates through weather and settings observers.
+
+Propagate QS expansion progress to the panel content and apply scene
+motion to the tile grid.
+
+Also adjust QS header clock/date sizing, scene transitions, media
+artwork state handling, and remove the inline grid settings UI.
+
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+index 10c6dafc9..085dc55de 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/composefragment/QSFragmentCompose.kt
+@@ -157,6 +157,7 @@ import com.android.systemui.qs.composefragment.viewmodel.QSFragmentComposeViewMo
+ import com.android.systemui.qs.panels.shared.model.QSFragmentComposeClippingTableLog
+ import com.android.systemui.qs.panels.ui.compose.AxQuickSettingsHeader
+ import com.android.systemui.qs.panels.ui.compose.EditMode
++import com.android.systemui.qs.panels.ui.compose.LocalAxQsExpansionProgress
+ import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
+ import com.android.systemui.qs.panels.ui.compose.TileGrid
+ import com.android.systemui.qs.panels.ui.compose.IosControlPanel
+@@ -486,11 +487,13 @@ constructor(
+                         LaunchedEffect(Unit) { viewModel.onQSOpen() }
+                         Element(
+                             QuickSettings.rootElementKey,
+-                            Modifier.axQuickSettingsSceneMotion {
+-                                viewModel.expansionState.progress
+-                            },
++                            Modifier,
+                         ) {
+-                            QuickSettingsElement()
++                            CompositionLocalProvider(
++                                LocalAxQsExpansionProgress provides { viewModel.expansionState.progress }
++                            ) {
++                                QuickSettingsElement()
++                            }
+                         }
+                     }
+                 }

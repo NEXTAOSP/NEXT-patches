@@ -3,6 +3,8 @@ package org.auroraaosp.autobackup
 
 import android.content.Context
 import android.net.Uri
+import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
@@ -69,11 +71,45 @@ class SyncEngine(
         var uploadedBytes = 0L
         var completedTrees = 0
         val failures = mutableListOf<String>()
-        for (directory in config.directories) {
+
+        val syncTargets = mutableListOf<Pair<BackupDirectory, File?>>()
+        config.directories.forEach { syncTargets += it to null }
+
+        if (config.backupApps || config.backupSystemData || config.backupContactsAndSettings) {
+            val outcome = try {
+                SystemAndAppBackupEngine.runLocalArchives(
+                    context = context,
+                    config = config,
+                    onStatus = { listener.onStatus(it) },
+                    cancelled = cancelled,
+                )
+            } catch (_: SyncCancelledException) {
+                return EngineResult(false, uploadedFiles, uploadedBytes, cancelledMessage(), true)
+            }
+            failures += outcome.warnings
+            if (outcome.hasVbakArchives) {
+                syncTargets += BackupDirectory(
+                    SystemAndAppBackupEngine.LOCAL_VBAK_URI,
+                    context.getString(R.string.tree_app_system_archives),
+                ) to SystemAndAppBackupEngine.vbakDirectory()
+            }
+            if (outcome.hasSystemSnapshot) {
+                syncTargets += BackupDirectory(
+                    SystemAndAppBackupEngine.LOCAL_SYSTEM_SNAPSHOT_URI,
+                    context.getString(R.string.tree_contacts_settings),
+                ) to SystemAndAppBackupEngine.systemSnapshotDirectory(context)
+            }
+        }
+
+        for ((directory, localDir) in syncTargets) {
             if (cancelled()) return EngineResult(false, uploadedFiles, uploadedBytes, cancelledMessage(), true)
             listener.onStatus(context.getString(R.string.sync_scanning, directory.label))
             val scan = try {
-                TreeScanner.scan(context, Uri.parse(directory.uri), info.maxFiles, cancelled)
+                if (localDir != null) {
+                    TreeScanner.scanLocalDirectory(localDir, info.maxFiles, cancelled)
+                } else {
+                    TreeScanner.scan(context, Uri.parse(directory.uri), info.maxFiles, cancelled)
+                }
             } catch (error: Exception) {
                 failures += "${directory.label}: ${describe(error)}"
                 continue
@@ -269,8 +305,11 @@ class SyncEngine(
                     offset = 0
                 }
                 if (offset < size) {
-                    val input = context.contentResolver.openInputStream(file.uri)
-                        ?: throw IOException("cannot open ${file.path}")
+                    val input = if (file.uri.scheme == "file") {
+                        FileInputStream(File(file.uri.path ?: throw IOException("invalid file path: ${file.path}")))
+                    } else {
+                        context.contentResolver.openInputStream(file.uri)
+                    } ?: throw IOException("cannot open ${file.path}")
                     input.use { stream ->
                         skipFully(stream, offset)
                         val buffer = ByteArray(CHUNK_SIZE)

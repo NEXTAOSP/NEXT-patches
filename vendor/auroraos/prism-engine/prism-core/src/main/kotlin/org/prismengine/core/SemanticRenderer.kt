@@ -26,6 +26,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import org.prismengine.core.choreography.ChoreographyRole
+import org.prismengine.core.choreography.LocalPrismChoreographer
+import org.prismengine.core.choreography.prismChoreographyChild
+import org.prismengine.core.choreography.prismChoreographyElement
 
 data class NodePosition(val index: Int, val count: Int, val row: Int, val column: Int)
 
@@ -60,16 +64,30 @@ internal fun SemanticNode(
     controlRecipe: ControlRecipe? = null,
     surfaceShader: String? = null,
     resourceLoader: (String) -> ByteArray? = { null },
+    pageId: String = "root",
+    ghostSurfaceColor: Color = Color.Transparent,
+    cornerRadiusDp: Float = appearance.corner,
 ) {
     val interaction = if (node is PrismNode.Action || node is PrismNode.Toggle) remember { MutableInteractionSource() } else null
     val checked = (node as? PrismNode.Toggle)?.checked == true
     val colors = MaterialTheme.colorScheme
+    val choreographer = LocalPrismChoreographer.current
+    val elementId = "$pageId/${node.id}"
     val rootFill = (tree as? SlotTree.Branch)?.fill ?: SlotFill.None
     val background = slotColor(rootFill, checked, colors) ?: if (tile) colors.surface else Color.Transparent
+    val effectiveGhostSurface = if (background.alpha > 0.01f) background else ghostSurfaceColor
     val content = when (rootFill) {
         SlotFill.Accent -> colors.onPrimary
         SlotFill.CheckedAccent -> if (checked) colors.onPrimary else colors.onSurface
         else -> colors.onSurface
+    }
+    val elementRole = when {
+        node is PrismNode.Custom && position.index == 0 -> ChoreographyRole.Hero
+        node is PrismNode.Custom -> ChoreographyRole.Custom
+        tile -> ChoreographyRole.Tile
+        node is PrismNode.Action -> ChoreographyRole.Action
+        node is PrismNode.Toggle -> ChoreographyRole.Row
+        else -> ChoreographyRole.Card
     }
     val actions = remember(node) {
         (node as? PrismNode.Toggle)?.onSecondaryDetail?.let { detail ->
@@ -81,24 +99,51 @@ internal fun SemanticNode(
     } else {
         0f
     }
-    val transform = with(effects) { modifier.transform(node, position, progress, interaction) }
-    val base = transform.then(if (effects.clipsShape) Modifier else Modifier.clip(shape))
-        .background(background)
-        .prismAgslEffect(surfaceShader, resourceLoader, appearance.corner, pressedForShader, colors.primary)
-        .heightIn(min = if (tile) 48.dp else 72.dp)
+    val trackedModifier = modifier.prismChoreographyElement(
+        id = elementId,
+        pageId = pageId,
+        role = elementRole,
+        sharedKey = node.label.sharedKey,
+        title = node.title,
+        subtitle = node.label.subtitle,
+        iconToken = node.label.icon,
+        cornerRadiusDp = cornerRadiusDp,
+        surfaceColor = effectiveGhostSurface,
+        contentColor = content,
+        index = position.index,
+        count = position.count,
+    )
+    val transform = with(effects) { trackedModifier.transform(node, position, progress, interaction) }
+    val base = if (node is PrismNode.Custom && !tile) {
+        transform
+    } else {
+        transform.then(if (effects.clipsShape) Modifier else Modifier.clip(shape))
+            .background(background)
+            .prismAgslEffect(surfaceShader, resourceLoader, appearance.corner, pressedForShader, colors.primary)
+            .heightIn(min = if (tile) 48.dp else 72.dp)
+    }
     val dualTargetToggle = !tile && node is PrismNode.Toggle && node.onSecondaryDetail != null
     val semanticModifier = when {
         node is PrismNode.Action -> base.clickable(
             interactionSource = interaction, indication = ripple(), enabled = node.enabled,
-            role = Role.Button, onClick = node.invoke,
+            role = Role.Button, onClick = {
+                choreographer?.markTrigger(pageId, elementId)
+                node.invoke()
+            },
         )
         dualTargetToggle -> base.clickable(
             interactionSource = interaction, indication = ripple(), enabled = true,
-            role = Role.Button, onClick = (node as PrismNode.Toggle).onSecondaryDetail!!,
+            role = Role.Button, onClick = {
+                choreographer?.markTrigger(pageId, elementId)
+                (node as PrismNode.Toggle).onSecondaryDetail!!()
+            },
         )
         node is PrismNode.Toggle -> base.toggleable(
             value = node.checked, enabled = node.enabled, role = Role.Switch,
-            interactionSource = interaction, indication = ripple(), onValueChange = node.onChange,
+            interactionSource = interaction, indication = ripple(), onValueChange = {
+                choreographer?.markTrigger(pageId, elementId)
+                node.onChange(it)
+            },
         ).semantics {
             if (actions.isNotEmpty()) customActions = actions
         }
@@ -122,7 +167,7 @@ internal fun SemanticNode(
         }) {
             val front: @Composable () -> Unit = {
                 if (node is PrismNode.Custom) {
-                    Box(Modifier.fillMaxWidth()) {
+                    Box(Modifier.fillMaxWidth().prismChoreographyChild(pageId, elementId)) {
                         node.content()
                     }
                 } else {
@@ -131,6 +176,9 @@ internal fun SemanticNode(
                         Modifier.fillMaxWidth().then(if (tile) Modifier.fillMaxHeight() else Modifier),
                         root = true,
                         dualTargetToggle = dualTargetToggle,
+                        tile = tile,
+                        pageId = pageId,
+                        parentElementId = elementId,
                     )
                 }
             }
@@ -155,9 +203,12 @@ private fun RenderSlot(
     slot: SlotTree, node: PrismNode, appearance: PrismAppearance, controlStyle: ControlStyle,
     controlRecipe: ControlRecipe?,
     modifier: Modifier, root: Boolean = false, dualTargetToggle: Boolean = false,
+    tile: Boolean = false,
+    pageId: String = "root",
+    parentElementId: String = "",
 ) {
     if (slot is SlotTree.Leaf) {
-        SemanticLeaf(slot, node, appearance, controlStyle, controlRecipe, modifier, dualTargetToggle)
+        SemanticLeaf(slot, node, appearance, controlStyle, controlRecipe, modifier, dualTargetToggle, tile, pageId, parentElementId)
         return
     }
     slot as SlotTree.Branch
@@ -172,6 +223,9 @@ private fun RenderSlot(
                     child, node, appearance, controlStyle, controlRecipe,
                     if (child.weight > 0f) Modifier.weight(child.weight) else Modifier,
                     dualTargetToggle = dualTargetToggle,
+                    tile = tile,
+                    pageId = pageId,
+                    parentElementId = parentElementId,
                 )
             }
         }
@@ -181,6 +235,9 @@ private fun RenderSlot(
                     child, node, appearance, controlStyle, controlRecipe,
                     if (child.weight > 0f) Modifier.weight(child.weight) else Modifier,
                     dualTargetToggle = dualTargetToggle,
+                    tile = tile,
+                    pageId = pageId,
+                    parentElementId = parentElementId,
                 )
             }
         }
@@ -190,6 +247,9 @@ private fun RenderSlot(
                     child, node, appearance, controlStyle, controlRecipe,
                     Modifier.align(child.alignment.composeAlignment()),
                     dualTargetToggle = dualTargetToggle,
+                    tile = tile,
+                    pageId = pageId,
+                    parentElementId = parentElementId,
                 )
             }
         }
@@ -217,9 +277,17 @@ private fun SemanticLeaf(
     controlRecipe: ControlRecipe?,
     modifier: Modifier,
     dualTargetToggle: Boolean = false,
+    tile: Boolean = false,
+    pageId: String = "root",
+    parentElementId: String = "",
 ) {
-    val contentModifier = if (node.kind == NodeKind.Slider || node.kind == NodeKind.Choice || dualTargetToggle) modifier
-        else modifier.clearAndSetSemantics {}
+    val compensated = if (parentElementId.isNotEmpty()) {
+        modifier.prismChoreographyChild(pageId, parentElementId)
+    } else {
+        modifier
+    }
+    val contentModifier = if (node.kind == NodeKind.Slider || node.kind == NodeKind.Choice || dualTargetToggle) compensated
+        else compensated.clearAndSetSemantics {}
     val style = when (slot.slot) {
         SlotKind.Title -> if (controlStyle != ControlStyle.AngularFlat) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall
         SlotKind.Subtitle -> if (controlStyle != ControlStyle.AngularFlat) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall
@@ -229,10 +297,19 @@ private fun SemanticLeaf(
     val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant
     when (slot.slot) {
         SlotKind.Icon -> {
-            val iconSize = (if (slot.size > 0f) slot.size else 24f).dp
+            val minSlotSize = (if (slot.size > 0f) slot.size else 24f).dp
             val customIcon = node.iconContent
             if (customIcon != null) {
-                Box(contentModifier.size(iconSize), contentAlignment = Alignment.Center) {
+                val maxSlotSize = if (tile) maxOf(minSlotSize, 36.dp) else maxOf(minSlotSize, 44.dp)
+                Box(
+                    contentModifier.sizeIn(
+                        minWidth = minSlotSize,
+                        minHeight = minSlotSize,
+                        maxWidth = maxSlotSize,
+                        maxHeight = maxSlotSize,
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
                     customIcon()
                 }
             } else {
@@ -338,19 +415,19 @@ private fun SemanticLeaf(
                             onValueChange = node.onChange,
                             valueRange = node.range,
                             enabled = node.enabled,
-                            modifier = modifier,
+                            modifier = compensated,
                         )
                     } else {
                         val effectiveRecipe = controlRecipe ?: ControlRecipe.fromStyle(controlStyle)
-                        ParametricSlider(node, effectiveRecipe.slider, modifier)
+                        ParametricSlider(node, effectiveRecipe.slider, compensated)
                     }
                 }
                 is PrismNode.Choice -> {
                     if (useNativeExpressive) {
-                        ChoiceControl(node, appearance, modifier)
+                        ChoiceControl(node, appearance, compensated)
                     } else {
                         val effectiveRecipe = controlRecipe ?: ControlRecipe.fromStyle(controlStyle)
-                        ParametricChoiceControl(node, appearance, effectiveRecipe.choice, modifier)
+                        ParametricChoiceControl(node, appearance, effectiveRecipe.choice, compensated)
                     }
                 }
                 else -> Unit
@@ -370,7 +447,7 @@ private fun PrismNode.displayValue(): String? = when (this) {
 
 /** Stock uwuAOSP Plus MD3E Switch matching `SettingsSwitch.kt` verbatim. */
 @Composable
-private fun UwuNativeMd3eSwitch(
+internal fun UwuNativeMd3eSwitch(
     checked: Boolean,
     onCheckedChange: ((Boolean) -> Unit)?,
     enabled: Boolean,
@@ -477,19 +554,26 @@ internal fun SemanticOverlay(overlay: PrismOverlay?, recipe: LayoutRecipe, appea
             confirmButton = { TextButton(onClick = overlay.onDismiss) { Text(appearance.text.apply("关闭", TextScope.Button)) } },
         )
         is PrismOverlay.Sheet -> ModalBottomSheet(onDismissRequest = overlay.onDismiss) {
-            Text(appearance.text.apply(overlay.title, TextScope.Title), Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.headlineSmall)
-            RenderSection(
-                PrismSection("overlay", overlay.title, "", listOf(overlay.collection)),
-                recipe, appearance, ExpressiveEffects, Modifier.weight(1f, fill = false),
-            )
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+                Text(appearance.text.apply(overlay.title, TextScope.Title), Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.headlineSmall)
+                RenderSection(
+                    PrismSection("overlay", overlay.title, "", listOf(overlay.collection)),
+                    recipe, appearance, ExpressiveEffects, Modifier.weight(1f, fill = false),
+                )
+            }
         }
         is PrismOverlay.Menu -> Dialog(onDismissRequest = overlay.onDismiss) {
-            Surface(shape = RoundedCornerShape(appearance.corner.dp)) {
+            Surface(shape = RoundedCornerShape(appearance.corner.dp), modifier = Modifier.imePadding()) {
                 Column(Modifier.padding(12.dp)) {
                     Text(appearance.text.apply(overlay.title, TextScope.Title), Modifier.padding(12.dp), style = MaterialTheme.typography.titleLarge)
                     overlay.actions.forEachIndexed { index, action ->
-                        SemanticNode(action, recipe.slots.getValue(action.kind), appearance, Modifier.fillMaxWidth(),
-                            NodePosition(index, overlay.actions.size, index, 0), null, ExpressiveEffects, controlStyle = recipe.controls)
+                        SemanticNode(
+                            action, recipe.slots.getValue(action.kind), appearance, Modifier.fillMaxWidth(),
+                            NodePosition(index, overlay.actions.size, index, 0), null, ExpressiveEffects,
+                            controlStyle = recipe.controls,
+                            controlRecipe = recipe.controlRecipe,
+                            pageId = "overlay-menu",
+                        )
                     }
                 }
             }
@@ -498,7 +582,15 @@ internal fun SemanticOverlay(overlay: PrismOverlay?, recipe: LayoutRecipe, appea
             var text by rememberSaveable(overlay.title) { mutableStateOf(overlay.value) }
             AlertDialog(
                 onDismissRequest = overlay.onDismiss, title = { Text(appearance.text.apply(overlay.title, TextScope.Title)) },
-                text = { OutlinedTextField(text, { if (it.length <= 120) text = it }, singleLine = true, label = { Text(appearance.text.apply(overlay.title, TextScope.Title)) }) },
+                text = {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { if (it.length <= 120) text = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().imePadding(),
+                        label = { Text(appearance.text.apply(overlay.title, TextScope.Title)) },
+                    )
+                },
                 confirmButton = { TextButton(onClick = { overlay.onSave(text) }) { Text(appearance.text.apply("保存", TextScope.Button)) } },
                 dismissButton = { TextButton(onClick = overlay.onDismiss) { Text(appearance.text.apply("取消", TextScope.Button)) } },
             )

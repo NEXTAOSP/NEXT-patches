@@ -34,24 +34,38 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
+import org.prismengine.core.choreography.ChoreographyRecipe
+import org.prismengine.core.choreography.ChoreographyRole
+import org.prismengine.core.choreography.LocalPrismChoreographer
+import org.prismengine.core.choreography.LocalPrismChoreographyRecipe
+import org.prismengine.core.choreography.PrismChoreographyHost
+import org.prismengine.core.choreography.prismChoreographyElement
+
+/** Exposes the active [PrismAppearance] tokens to [PrismNode.Custom] descendants inside [PrismHost]. */
+val LocalPrismAppearance = staticCompositionLocalOf { BaselineMd3eArchetype.appearance }
+
+/** Exposes the active [LayoutRecipe] to [PrismNode.Custom] descendants inside [PrismHost]. */
+val LocalPrismRecipe = staticCompositionLocalOf { BaselineMd3eArchetype.recipe }
 
 @Composable
 fun resolvePrismColorScheme(
@@ -84,20 +98,60 @@ fun resolvePrismColorScheme(
         }
     }
     // Sparse per-pack role overrides always win, independently for light and dark role sets.
+    // Derive the full 48-role surface container ladder from explicit surface/background overrides
+    // so GroupedCards and floating capsules stay coherent with custom palettes.
     val roles = if (dark) appearance.darkRoles else appearance.roles
-    return remember(base, roles) {
+    return remember(base, roles, dark) {
         if (!roles.isExplicit()) {
             base
         } else {
+            val primary = roles.primary?.let(::Color) ?: base.primary
+            val onPrimary = roles.onPrimary?.let(::Color) ?: base.onPrimary
+            val background = roles.background?.let(::Color) ?: base.background
+            val onBackground = roles.onBackground?.let(::Color) ?: base.onBackground
+            val surface = roles.surface?.let(::Color) ?: base.surface
+            val onSurface = roles.onSurface?.let(::Color) ?: base.onSurface
+            val surfaceVariant = roles.surfaceVariant?.let(::Color) ?: base.surfaceVariant
+            val onSurfaceVariant = roles.onSurfaceVariant?.let(::Color) ?: base.onSurfaceVariant
+            val deriveSurfaces = roles.surface != null || roles.background != null
+            val surfaceLowest = if (deriveSurfaces) {
+                if (dark) lerp(background, Color.Black, 0.25f) else lerp(surface, Color.White, 0.65f)
+            } else base.surfaceContainerLowest
+            val surfaceLow = if (deriveSurfaces) {
+                lerp(background, surface, 0.35f)
+            } else base.surfaceContainerLow
+            val surfaceContainer = if (deriveSurfaces) {
+                lerp(background, surfaceVariant, if (dark) 0.28f else 0.30f)
+            } else base.surfaceContainer
+            val surfaceHigh = if (deriveSurfaces) {
+                lerp(surface, surfaceVariant, if (dark) 0.45f else 0.48f)
+            } else base.surfaceContainerHigh
+            val surfaceHighest = if (deriveSurfaces) {
+                lerp(surface, surfaceVariant, if (dark) 0.72f else 0.75f)
+            } else base.surfaceContainerHighest
+            val surfaceBright = if (deriveSurfaces) {
+                if (dark) lerp(surface, surfaceVariant, 0.55f) else lerp(surface, Color.White, 0.50f)
+            } else base.surfaceBright
+            val surfaceDim = if (deriveSurfaces) {
+                if (dark) background else lerp(background, surfaceVariant, 0.45f)
+            } else base.surfaceDim
             base.copy(
-                primary = roles.primary?.let(::Color) ?: base.primary,
-                onPrimary = roles.onPrimary?.let(::Color) ?: base.onPrimary,
-                background = roles.background?.let(::Color) ?: base.background,
-                onBackground = roles.onBackground?.let(::Color) ?: base.onBackground,
-                surface = roles.surface?.let(::Color) ?: base.surface,
-                onSurface = roles.onSurface?.let(::Color) ?: base.onSurface,
-                surfaceVariant = roles.surfaceVariant?.let(::Color) ?: base.surfaceVariant,
-                onSurfaceVariant = roles.onSurfaceVariant?.let(::Color) ?: base.onSurfaceVariant,
+                primary = primary,
+                onPrimary = onPrimary,
+                background = background,
+                onBackground = onBackground,
+                surface = surface,
+                onSurface = onSurface,
+                surfaceVariant = surfaceVariant,
+                onSurfaceVariant = onSurfaceVariant,
+                surfaceTint = primary,
+                surfaceBright = surfaceBright,
+                surfaceDim = surfaceDim,
+                surfaceContainerLowest = surfaceLowest,
+                surfaceContainerLow = surfaceLow,
+                surfaceContainer = surfaceContainer,
+                surfaceContainerHigh = surfaceHigh,
+                surfaceContainerHighest = surfaceHighest,
             )
         }
     }
@@ -112,12 +166,14 @@ fun PrismRecipeSurface(
     modifier: Modifier = Modifier,
     effects: RecipeEffects = ExpressiveEffects,
     resourceLoader: ((String) -> ByteArray?)? = null,
+    choreography: ChoreographyRecipe? = null,
 ) {
     val colors = resolvePrismColorScheme(appearance)
     // A host may pass the theme loader explicitly or provide it once through
     // LocalPrismResourceLoader (PrismHost does this). Pack fonts and pack icon fonts both need it.
     val ambientLoader = LocalPrismResourceLoader.current
     val loader: (String) -> ByteArray? = resourceLoader ?: ambientLoader
+    val activeChoreography = choreography ?: LocalPrismChoreographyRecipe.current
     val bodyFont = remember(appearance.font, loader) {
         resolvePrismFontFamily(appearance.font, loader)
     }
@@ -134,26 +190,35 @@ fun PrismRecipeSurface(
         applyPrismFonts(PrismMd3eTypography, bodyFont, displayFont)
     }
     PrismTheme(colorScheme = colors, typography = typography) {
-        CompositionLocalProvider(LocalPrismIconSpec provides iconSpec) {
-        val holder = rememberSaveableStateHolder()
-        Surface(modifier.fillMaxSize(), color = colors.background, contentColor = colors.onBackground) {
-            if (shell.sections.isNotEmpty()) {
-                val selected = shell.sections.indexOfFirst { it.id == shell.selectedSection }.coerceAtLeast(0)
-                when (recipe.shell) {
-                    ShellTopology.BottomBar, ShellTopology.FloatingCapsule ->
-                        StandardShell(shell, selected, recipe, appearance, loader) { section, padding ->
-                            holder.SaveableStateProvider(section.id) {
-                                RenderSection(section, recipe, appearance, effects, Modifier.fillMaxSize(), padding = padding, resourceLoader = loader)
+        CompositionLocalProvider(
+            LocalPrismIconSpec provides iconSpec,
+            LocalPrismAppearance provides appearance,
+            LocalPrismRecipe provides recipe,
+        ) {
+            val holder = rememberSaveableStateHolder()
+            Surface(modifier.fillMaxSize(), color = colors.background, contentColor = colors.onBackground) {
+                PrismChoreographyHost(
+                    recipe = activeChoreography,
+                    resourceLoader = loader,
+                ) {
+                    if (shell.sections.isNotEmpty()) {
+                        val selected = shell.sections.indexOfFirst { it.id == shell.selectedSection }.coerceAtLeast(0)
+                        when (recipe.shell) {
+                            ShellTopology.BottomBar, ShellTopology.FloatingCapsule ->
+                                StandardShell(shell, selected, recipe, appearance, loader) { section, padding ->
+                                    holder.SaveableStateProvider(section.id) {
+                                        RenderSection(section, recipe, appearance, effects, Modifier.fillMaxSize(), padding = padding, resourceLoader = loader)
+                                    }
+                                }
+                            ShellTopology.PanoramaPivot -> PanoramaShell(shell, selected, appearance) { page, mod, offset ->
+                                val section = shell.sections[page]
+                                RenderSection(section, recipe, appearance, effects, mod, offset, resourceLoader = loader)
                             }
                         }
-                    ShellTopology.PanoramaPivot -> PanoramaShell(shell, selected, appearance) { page, modifier, offset ->
-                        val section = shell.sections[page]
-                        RenderSection(section, recipe, appearance, effects, modifier, offset, resourceLoader = loader)
                     }
+                    SemanticOverlay(shell.overlay, recipe, appearance)
                 }
             }
-            SemanticOverlay(shell.overlay, recipe, appearance)
-        }
         }
     }
 }
@@ -170,6 +235,8 @@ private fun StandardShell(
     val pager = rememberPagerState(initialPage = selected.coerceIn(0, (count - 1).coerceAtLeast(0))) { count }
     val scope = rememberCoroutineScope()
     val currentShell by rememberUpdatedState(shell)
+    val choreographer = LocalPrismChoreographer.current
+    var lastObservedIndex by remember { mutableIntStateOf(selected.coerceIn(0, (count - 1).coerceAtLeast(0))) }
 
     LaunchedEffect(pager, count) {
         snapshotFlow { pager.settledPage }.collect { page ->
@@ -181,6 +248,14 @@ private fun StandardShell(
     }
     LaunchedEffect(selected, count) {
         val target = selected.coerceIn(0, (count - 1).coerceAtLeast(0))
+        val shouldChoreograph = target != lastObservedIndex && pager.settledPage != target
+        val fromSection = sections.getOrNull(lastObservedIndex)
+        val toSection = sections.getOrNull(target)
+        val dir = if (target >= lastObservedIndex) 1 else -1
+        lastObservedIndex = target
+        if (shouldChoreograph && fromSection != null && toSection != null) {
+            choreographer?.beginTransition(scope, fromSection.id, toSection.id, dir)
+        }
         if (pager.currentPage != target) {
             pager.animateScrollToPage(target)
         }
@@ -197,17 +272,28 @@ private fun StandardShell(
     val useFloatingCapsule = count > 1 && recipe.shell == ShellTopology.FloatingCapsule
     val useDockedBar = count > 1 && recipe.shell == ShellTopology.BottomBar
     val layoutDir = LocalLayoutDirection.current
+    val density = LocalDensity.current
+    var capsuleOuterHeightPx by remember { mutableIntStateOf(0) }
+    val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
-            modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+            modifier = Modifier.nestedScroll(scroll.nestedScrollConnection).imePadding(),
             containerColor = pageBackground,
             topBar = {
                 LargeTopAppBar(
                     title = {
                         Text(
                             appearance.text.apply(section.title, TextScope.Section),
-                            Modifier.semantics { heading() },
+                            Modifier
+                                .prismChoreographyElement(
+                                    id = "${section.id}/header",
+                                    pageId = section.id,
+                                    role = ChoreographyRole.Header,
+                                    title = section.title,
+                                    iconToken = section.icon,
+                                )
+                                .semantics { heading() },
                         )
                     },
                     colors = TopAppBarDefaults.largeTopAppBarColors(
@@ -215,7 +301,30 @@ private fun StandardShell(
                         scrolledContainerColor = pageBackground,
                     ),
                     actions = {
-                        if (shell.commands.isNotEmpty()) CommandMenu(shell.commands, appearance)
+                        if (shell.commands.size == 1) {
+                            val single = shell.commands[0]
+                            val resolved = resolvePrismIcon(single.label.icon)
+                            if (resolved != null) {
+                                IconButton(
+                                    onClick = single.invoke,
+                                    enabled = single.enabled,
+                                    modifier = Modifier.semantics {
+                                        contentDescription = appearance.text.apply(single.title, TextScope.Button)
+                                    },
+                                ) {
+                                    Text(
+                                        text = resolved.text,
+                                        fontSize = 22.sp,
+                                        fontFamily = resolved.fontFamily,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            } else {
+                                CommandMenu(shell.commands, appearance)
+                            }
+                        } else if (shell.commands.isNotEmpty()) {
+                            CommandMenu(shell.commands, appearance)
+                        }
                     },
                     scrollBehavior = scroll,
                 )
@@ -256,15 +365,25 @@ private fun StandardShell(
                 }
             },
         ) { padding ->
+            val measuredCapsuleDp = if (capsuleOuterHeightPx > 0) {
+                with(density) { capsuleOuterHeightPx.toDp() }
+            } else {
+                navBottomInset + 88.dp
+            }
             val effectivePadding = if (useFloatingCapsule) {
                 PaddingValues(
                     start = padding.calculateStartPadding(layoutDir),
                     top = padding.calculateTopPadding(),
                     end = padding.calculateEndPadding(layoutDir),
-                    bottom = padding.calculateBottomPadding() + 88.dp,
+                    bottom = maxOf(padding.calculateBottomPadding(), measuredCapsuleDp) + 8.dp,
                 )
             } else {
-                padding
+                PaddingValues(
+                    start = padding.calculateStartPadding(layoutDir),
+                    top = padding.calculateTopPadding(),
+                    end = padding.calculateEndPadding(layoutDir),
+                    bottom = maxOf(padding.calculateBottomPadding(), navBottomInset),
+                )
             }
             if (count <= 1) {
                 content(section, effectivePadding)
@@ -290,7 +409,9 @@ private fun StandardShell(
                     shell.onSelectSection(target.id)
                     scope.launch { pager.animateScrollToPage(idx) }
                 },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .onSizeChanged { capsuleOuterHeightPx = it.height },
             )
         }
     }
@@ -322,6 +443,7 @@ private fun NovaFloatingCapsuleBar(
     }
     val activeVisual = if (dragging) dragPreviewIndex else selected
     val latestOnSelect by rememberUpdatedState(onSelectIndex)
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     Box(
         modifier = modifier
@@ -341,18 +463,23 @@ private fun NovaFloatingCapsuleBar(
                 )
                 .widthIn(max = 460.dp)
                 .onSizeChanged { barWidthPx = it.width.coerceAtLeast(1) }
-                .pointerInput(count) {
+                .pointerInput(count, isRtl) {
                     var dragX = 0f
+                    fun indexForX(x: Float): Int {
+                        val frac = (x / barWidthPx).coerceIn(0f, 0.9999f)
+                        val directed = if (isRtl) 1f - frac else frac
+                        return (directed * count).toInt().coerceIn(0, count - 1)
+                    }
                     detectHorizontalDragGestures(
                         onDragStart = { offset ->
                             dragging = true
                             dragX = offset.x
-                            dragPreviewIndex = ((dragX / barWidthPx) * count).toInt().coerceIn(0, count - 1)
+                            dragPreviewIndex = indexForX(dragX)
                         },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
                             dragX = (dragX + dragAmount).coerceIn(0f, barWidthPx.toFloat())
-                            dragPreviewIndex = ((dragX / barWidthPx) * count).toInt().coerceIn(0, count - 1)
+                            dragPreviewIndex = indexForX(dragX)
                         },
                         onDragEnd = {
                             dragging = false
@@ -380,8 +507,13 @@ private fun NovaFloatingCapsuleBar(
                             animationSpec = tween(180),
                             label = "nova_pill_color",
                         )
+                        val unselectedColor = if (!capsuleShader.isNullOrBlank()) {
+                            colors.onSurface.copy(alpha = 0.80f)
+                        } else {
+                            colors.onSurfaceVariant
+                        }
                         val itemColor by animateColorAsState(
-                            targetValue = if (isSelected) colors.onPrimary else colors.onSurfaceVariant,
+                            targetValue = if (isSelected) colors.onPrimary else unselectedColor,
                             animationSpec = tween(180),
                             label = "nova_item_color",
                         )
@@ -422,13 +554,16 @@ private fun NovaFloatingCapsuleBar(
                     }
                 }
             }
-            // When the pack ships its own sandboxed AGSL capsule shader, render directly on a clean
-            // translucent Surface so the pack does not rely on any system-bundled glass backend.
+            // When the pack ships its own sandboxed AGSL capsule shader, render on a high-contrast
+            // translucent Surface with a subtle outline so labels remain legible even when AGSL falls back.
             if (!capsuleShader.isNullOrBlank()) {
                 Surface(
                     shape = CircleShape,
-                    color = colors.surface.copy(alpha = 0.72f),
+                    color = colors.surfaceContainerHigh.copy(alpha = 0.90f),
+                    contentColor = colors.onSurface,
+                    tonalElevation = 4.dp,
                     shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.45f)),
                 ) {
                     capsuleContent()
                 }
@@ -452,6 +587,9 @@ private fun PanoramaShell(
     val pager = rememberPagerState(initialPage = if (count == 1) 0 else middle + selected) { if (count > 1) Int.MAX_VALUE else 1 }
     val scope = rememberCoroutineScope()
     val currentShell by rememberUpdatedState(shell)
+    val choreographer = LocalPrismChoreographer.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    var lastObservedIndex by remember { mutableIntStateOf(selected.coerceIn(0, (count - 1).coerceAtLeast(0))) }
     LaunchedEffect(pager, count) {
         snapshotFlow { pager.settledPage }.collect { page ->
             val section = currentShell.sections[page % count]
@@ -466,10 +604,17 @@ private fun PanoramaShell(
             relative < -count / 2 -> relative + count
             else -> relative
         }
+        val target = selected.coerceIn(0, (count - 1).coerceAtLeast(0))
+        val fromSection = sections.getOrNull(lastObservedIndex)
+        val toSection = sections.getOrNull(target)
+        lastObservedIndex = target
+        if (offset != 0 && fromSection != null && toSection != null) {
+            choreographer?.beginTransition(scope, fromSection.id, toSection.id, if (offset >= 0) 1 else -1)
+        }
         if (offset != 0) pager.animateScrollToPage(page + offset)
     }
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(),
     ) {
         val rawHeader = when {
             appearance.label.isBlank() -> shell.title
@@ -481,7 +626,7 @@ private fun PanoramaShell(
         if (!hideDuplicateHeader) {
             Text(
                 headerLabel.uppercase(),
-                Modifier.padding(start = appearance.outerPadding.dp, top = 12.dp),
+                Modifier.padding(start = appearance.outerPadding.dp, end = appearance.outerPadding.dp, top = 12.dp),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.4.sp,
@@ -497,12 +642,13 @@ private fun PanoramaShell(
                 horizontalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 val displayed = if (count == 1) 1 else 2
+                val parallaxSign = if (isRtl) 1f else -1f
                 repeat(displayed) { index ->
                     val section = sections[(active + index) % count]
                     Text(
                         appearance.text.apply(section.title, TextScope.Section),
                         modifier = Modifier.heightIn(min = 48.dp).graphicsLayer {
-                            translationX = -(pager.currentPageOffsetFraction * 44.dp.toPx())
+                            translationX = parallaxSign * (pager.currentPageOffsetFraction * 44.dp.toPx())
                         }.then(if (index == 0) Modifier else Modifier.widthIn(max = 150.dp))
                             .selectable(index == 0, role = Role.Tab, onClick = {
                                 if (index != 0) scope.launch { pager.animateScrollToPage(pager.currentPage + index) }
@@ -671,6 +817,7 @@ internal fun RenderSection(
     val density = androidx.compose.ui.platform.LocalLayoutDirection.current
     val outer = appearance.outerPadding.dp
     val shape = remember(appearance.corner) { RoundedCornerShape(appearance.corner.dp) }
+    val pageId = section.id
     LazyColumn(
         modifier.semantics { isTraversalGroup = true },
         contentPadding = PaddingValues(
@@ -678,24 +825,39 @@ internal fun RenderSection(
             top = 8.dp + padding.calculateTopPadding(), bottom = 16.dp + padding.calculateBottomPadding(),
         ),
     ) {
-        section.collections.forEach { collection ->
-            if (collection.title != null && appearance.showSectionHeading) {
+        section.collections.forEachIndexed { colIndex, collection ->
+            val hasHeading = collection.title != null && appearance.showSectionHeading
+            if (hasHeading) {
                 item(key = "${collection.id}/heading", contentType = "section-heading") {
                     val isGrouped = recipe.collectionFor(collection.role) == CollectionTopology.GroupedCards
                     Text(
-                        appearance.text.apply(collection.title, TextScope.Heading),
-                        Modifier.padding(
-                            start = if (isGrouped) 8.dp else 0.dp,
-                            top = 16.dp,
-                            bottom = 8.dp,
-                        ).semantics { heading() },
+                        appearance.text.apply(collection.title!!, TextScope.Heading),
+                        Modifier
+                            .prismChoreographyElement(
+                                id = "$pageId/heading/${collection.id}",
+                                pageId = pageId,
+                                role = ChoreographyRole.Title,
+                                title = collection.title,
+                                index = colIndex,
+                                count = section.collections.size,
+                            )
+                            .padding(
+                                start = if (isGrouped) 8.dp else 0.dp,
+                                top = if (colIndex == 0) 8.dp else 16.dp,
+                                bottom = 8.dp,
+                            )
+                            .semantics { heading() },
                         style = if (isGrouped) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
-                        color = if (isGrouped) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.primary,
                     )
+                }
+            } else if (colIndex > 0) {
+                item(key = "${collection.id}/group-spacer", contentType = "group-spacer") {
+                    Spacer(Modifier.height(12.dp))
                 }
             }
             when (recipe.collectionFor(collection.role)) {
-                CollectionTopology.TileGrid -> tileItems(collection, recipe, appearance, shape, effects, progress, resourceLoader)
+                CollectionTopology.TileGrid -> tileItems(pageId, collection, recipe, appearance, shape, effects, progress, resourceLoader)
                 CollectionTopology.GroupedCards, CollectionTopology.VerticalList -> {
                     val grouped = recipe.collectionFor(collection.role) == CollectionTopology.GroupedCards
                     items(
@@ -703,20 +865,30 @@ internal fun RenderSection(
                         contentType = { collection.nodes[it].kind },
                     ) { index ->
                         val node = collection.nodes[index]
-                        val container = if (!grouped) shape else {
+                        val isCustom = node is PrismNode.Custom
+                        val container = if (!grouped || isCustom) shape else {
                             val top = if (index == 0) appearance.corner.dp else 4.dp
                             val bottom = if (index == collection.nodes.lastIndex) appearance.corner.dp else 4.dp
                             RoundedCornerShape(top, top, bottom, bottom)
                         }
-                        val base = Modifier.fillMaxWidth().padding(bottom = if (grouped) 2.dp else appearance.gap.dp)
+                        val bottomGap = when {
+                            isCustom -> if (index < collection.nodes.lastIndex) 12.dp else 0.dp
+                            grouped -> 2.dp
+                            else -> appearance.gap.dp
+                        }
+                        val base = Modifier.fillMaxWidth().padding(bottom = bottomGap)
+                        val surfaceBg = if (grouped && !isCustom) MaterialTheme.colorScheme.surfaceBright else Color.Transparent
                         SemanticNode(
                             node, recipe.slots.getValue(node.kind), appearance,
-                            if (grouped) base.clip(container).background(MaterialTheme.colorScheme.surfaceBright) else base,
+                            if (grouped && !isCustom) base.clip(container).background(surfaceBg) else base,
                             NodePosition(index, collection.nodes.size, index, 0), progress, effects, shape = container,
                             controlStyle = recipe.controls,
                             controlRecipe = recipe.controlRecipe,
                             surfaceShader = recipe.shaders.surface,
                             resourceLoader = resourceLoader,
+                            pageId = pageId,
+                            ghostSurfaceColor = surfaceBg,
+                            cornerRadiusDp = if (grouped && !isCustom && index > 0 && index < collection.nodes.lastIndex) 4f else appearance.corner,
                         )
                     }
                 }
@@ -726,6 +898,7 @@ internal fun RenderSection(
 }
 
 private fun LazyListScope.tileItems(
+    pageId: String,
     collection: PrismCollection, recipe: LayoutRecipe, appearance: PrismAppearance,
     shape: RoundedCornerShape, effects: RecipeEffects, progress: PageProgress?,
     resourceLoader: (String) -> ByteArray? = { null },
@@ -759,6 +932,9 @@ private fun LazyListScope.tileItems(
                                 controlRecipe = recipe.controlRecipe,
                                 surfaceShader = recipe.shaders.surface,
                                 resourceLoader = resourceLoader,
+                                pageId = pageId,
+                                ghostSurfaceColor = MaterialTheme.colorScheme.surface,
+                                cornerRadiusDp = appearance.corner,
                             )
                         }
                     }

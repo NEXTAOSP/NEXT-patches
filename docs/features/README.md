@@ -9,13 +9,19 @@
 
 ## 索引
 
+- [NEXTAOSP 系统更新修复与 Infinity-X 17 更新 UI 完整移植](20261225-infinityx-updater-ui-and-ota-fix.md) — 修复自建 HTTP OTA 源解析、本地更新导入、SELinux 属性标签并完整移植 Infinity-X 17 更新 UI（2026-12-25）
+- [PixelMotionSuite v2.6 全量内置、Prism 深度自定义化与系统入口设计](20261225-pixelmotionsuite-v26-prism-design.md) — 基于上游 v2.6 的 28 项功能清单、Prism Schema 扩展、Prism Studio 配置页架构与系统多入口映射（2026-12-25）
 - [NEXTAOSP 未完成与未接入功能清单](20261224-nextaosp-incomplete-features.md) — 当前基线的部分接入、已有未接入、旧 uwu 功能和构建重放缺口总表（2026-12-24）
+- [按应用安装来源自动配置新应用的代理策略](20261224-proxy-install-source-auto-rules.md) — 新装用户应用按 installer/initiating/originating 来源自动写入 VPN 隐藏与代理分流名单（2026-12-24）
 - [锁屏液态玻璃与锁屏能力审计](20261204-lockscreen-audit.md) — 八处光学/落位错误、挂载矩阵、锁屏缺失能力清单、修复顺序与验收标准（2026-12-04）
 
 2026-11-12 起的条目基于 uwuAOSP 17.0 上游基线开发，项目品牌、产品目标、系统属性与构建输出统一为 **AuroraAOSP / aurora**（详见 [20261207-auroraaosp-rebrand-about-livedisplay.md](20261207-auroraaosp-rebrand-about-livedisplay.md)）。旧版历史条目的状态对应其原基线，保留历史原貌。新版范围见 [重建设计](../AURORA-REBUILD.md)。
 
 | 文档 | 状态 | 开关 | 说明 |
 |------|------|------|------|
+| [20261225-infinityx-updater-ui-and-ota-fix.md](20261225-infinityx-updater-ui-and-ota-fix.md) | 源码接入 / `Updater` 与 `selinux_policy` 编通 / `aapt2` 与 DEX 校验通过 / 真机未验收 | 系统设置 → 系统 → 系统更新（`com.voltage.updater`） | 移植 Infinity-X 17 更新 UI、支持自建 HTTP `releases.json` 与传统格式双解析、修复本地更新导入与 SELinux 属性标签 |
+| [20261225-pixelmotionsuite-v26-prism-design.md](20261225-pixelmotionsuite-v26-prism-design.md) | M1 契约/Studio/入口编通（M2–M5 待实施；真机未验收） | Prism Studio (`MOTION_STUDIO` / `APPEARANCE_STUDIO`) + `system.{motion,corners,navigation,status_icons}.v1` | PixelMotionSuite v2.6 全量去 Xposed 源码内置方案、Prism 高度自定义 Schema 扩展、Studio 原版配置页与系统各功能直达入口映射 |
+| [20261224-hide-applist-auto-xposed.md](20261224-hide-applist-auto-xposed.md) | 源码接入 / 静态检查通过 / 未编译 / 真机未验收 | Spoofing → 隐藏应用 → 自动隐藏 Xposed 模块（默认开启） | 识别声明 Xposed 模块元数据的应用并自动纳入隐藏列表，可开关；自动项不写入手工名单 |
 | [20261211-zerotier-account-server.md](20261211-zerotier-account-server.md) | 源码接入 / 主机与浏览器端到端通过 / VPS 443 直连部署 / AuroraProxy 真机注册与恢复通过 | AuroraProxy “账户”页 | 单端口 ZeroTier 信息托管：IMEI+序列号识别、账号最多 10 台、RSA 信封、代理应用自动入网 |
 | [20261210-aurora-autobackup.md](20261210-aurora-autobackup.md) | 源码接入 / 主机测试通过 / Android 快速编译与签名 APK 通过 / Soong 待重试 / 真机未验收 | `AuroraBackup` 产品包 | 独立 ZeroTier 目录定时备份：手机 App + Go 主机接收端，增量/续传/快照恢复 |
 | [20261209-clock-glass-and-animation-fix.md](20261209-clock-glass-and-animation-fix.md) | 源码修复 / 编译 / 真机未验收 | Prism 时钟玻璃相关 | 时钟液态玻璃 + 时钟动画缺陷修复 + 熄屏反向飞行；补丁组 `patches/uwu/clock-glass-fix`（已归档到 `backups/mcode-20261210/`） |

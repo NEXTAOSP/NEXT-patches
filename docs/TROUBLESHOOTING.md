@@ -45,6 +45,18 @@
 
 ## 条目
 
+### 2026-12-24 — KernelSU 早加载只认 ReSukiSU：Nova 随机 daemon 名 / FinaSU 改名 / 旧加载器残留
+
+- **功能 / 上下文**：`docs/features/20261222-ksu-early-post-fs-data-grant.md`；Powerhub「KernelSU 早加载 Root」管理器和 `aurora_ksu_grant.sh`
+- **症状**：SukiSU Nova 不出现在管理器列表；FinaSU 能被选中但冷启后仍是旧管理器生效；只有 ReSukiSU 正常。
+- **核对源码**：
+  1. SukiSU Nova v3.0.0 的 manager APK 按构建随机化 daemon 名（`lib<random>.so`，PR #1009），不存在 `libksud.so`，原 `hasLibKsud()` 会漏掉它。
+  2. FinaSU 官方 APK 仍带 `libksud.so`，但改装包可见 `libsud.so`（Shark-en #122）。
+  3. 旧 `stage` 失败时不清理 `/data/misc/auroraos/ksud`，下一次冷启会用旧管理器的 ksud 配新包名执行 late-load，实际加载的仍是旧管理器模块。
+- **解决方法**：UI 增加 `libsud.so` 与已知管理器包候选、把当前 `nativeLibraryDir` 写入 `manager_lib`；脚本按标记扫描随机名 ksud（`userspace/ksud/src`）、按最新 `/data/app` 目录取库、stage 失败清除旧加载器，并记录/校验 `staged_pkg`，不一致时状态 `stale_staged`，不再错误加载。stage/clear 属性改为 `stage`/`stage2`、`clear`/`clear2` 交替，确保重复选择仍触发 init；rc 保留原值触发兼容手动 setprop。
+- **验证（静态）**：`sh -n`；临时目录模拟 Nova/FinaSU/ReSukiSU 布局及 `manager_lib` 精确目录，daemon 定位均正确。真机切换与 FinaSU 管理器签名验收待做。
+- **后续**：若 FinaSU 模块已 loaded 但管理器首页无驱动，先核对 APK 是否被第三方重签（官方签名固定）；改装包需要 FinaSU 自己的动态管理器授权，不能用改包名绕过。
+
 ### 2026-12-20 — AuroraLynx（Skyward）接入 OnePlus 12：envsetup 误杀与 build/make 补丁重定位
 
 - **功能 / 上下文**：`docs/features/20261220-oneplus12-waffle-voltage-bringup.md`
